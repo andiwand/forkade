@@ -9,6 +9,7 @@ const DIRS = [
   [0, -1],
 ]; // east, south, west, north
 const KINDS = ['noodles', 'sauce', 'cheese'];
+const REACH = 9;
 const key = (x, z) => x + ',' + z;
 const at = (x, z, y = 0) => [(x - 7) * C, y, (z - 8) * C];
 
@@ -30,8 +31,10 @@ defineGame({
     sabotage: { type: 'boolean', label: 'Others can turn your belts', default: true },
   },
   controls: [
-    { key: 'Click', label: 'Lay a belt in front of you, the way you look' },
-    { key: 'Right click', label: 'Take a belt away' },
+    { key: 'Drag', label: 'Lay a line of belts under the mouse' },
+    { key: 'Click', label: 'Lay one belt, or turn the one that is there' },
+    { key: 'R', label: 'Turn the next belt' },
+    { key: 'Right click', label: 'Take belts away' },
     { key: 'Q', label: 'Shove' },
   ],
   tags: ['building', 'teams', 'top-down'],
@@ -88,7 +91,7 @@ defineGame({
       for (let x = 10; x < 14; x++) add(x, 3, 0);
       return cells;
     });
-    for (const p of game.players) p.data = { cursor: null, shove: 0 };
+    for (const p of game.players) p.data = { cursor: null, shove: 0, d: 0, drag: null };
     this.board(game);
   },
 
@@ -103,19 +106,40 @@ defineGame({
       objective: 'Hoppers → pot → window. First to ' + game.settings.plates + ' plates.',
       bars: game.teams.map((t, i) => ({ label: t.name + ' ' + s.plates[i], value: s.plates[i], max: game.settings.plates, color: t.color })),
       keys: [
-        { key: 'Click', label: 'Belt' },
+        { key: 'Drag', label: 'Lay belts' },
+        { key: 'Click', label: 'Turn a belt' },
+        { key: 'R', label: 'Turn the next one' },
         { key: 'Right click', label: 'Remove' },
       ],
     });
   },
 
-  /** The cell in front of somebody, and the direction they look to. */
+  /** The cell under the mouse of somebody. */
   target(p) {
-    const f = V.dir(p.turn);
-    const x = Math.round((p.pos[0] + f[0] * 1.15) / C + 7);
-    const z = Math.round((p.pos[2] + f[2] * 1.15) / C + 8);
-    const d = Math.abs(f[0]) > Math.abs(f[2]) ? (f[0] > 0 ? 0 : 2) : f[2] > 0 ? 1 : 3;
-    return { x, z, d };
+    const c = p.cursor ?? p.pos;
+    const x = Math.round(c[0] / C + 7);
+    const z = Math.round(c[2] / C + 8);
+    return { x, z, near: V.flat(p, c) < REACH };
+  },
+
+  /** While the button is down, the belts follow the mouse, one cell after the other. */
+  drag(game, p) {
+    const s = game.state;
+    const d = p.data;
+    if (!p.input.primary) d.drag = null;
+    const to = this.target(p);
+    for (let i = 0; i < 6 && d.drag && to.near; i++) {
+      const [dx, dz] = [to.x - d.drag.x, to.z - d.drag.z];
+      if (!dx && !dz) return;
+      d.d = Math.abs(dx) >= Math.abs(dz) ? (dx > 0 ? 0 : 2) : dz > 0 ? 1 : 3;
+      const last = s.belts.get(key(d.drag.x, d.drag.z));
+      if (last) this.build(game, p, last.x, last.z, d.d);
+      const next = { x: d.drag.x + DIRS[d.d][0], z: d.drag.z + DIRS[d.d][1] };
+      const free = next.x >= 0 && next.x < COLS && this.half(next.z) === p.team && !s.fixed.has(key(next.x, next.z));
+      // The line ends at a pot, a window or a wall.
+      d.drag = free ? next : null;
+      if (free) this.build(game, p, next.x, next.z, d.d);
+    }
   },
 
   half: (z) => (z >= 0 && z <= 7 ? 0 : z >= 9 && z <= 16 ? 1 : -1),
@@ -153,10 +177,12 @@ defineGame({
 
   onAction(game, { player, action }) {
     const c = this.target(player);
-    if (action === 'primary') this.build(game, player, c.x, c.z, c.d);
-    if (action === 'secondary') {
-      const b = game.state.belts.get(key(c.x, c.z));
-      if (b && b.team === player.team) this.scrap(game, b);
+    if (action === 'reload') player.data.d = (player.data.d + 1) % 4;
+    if (action === 'primary') {
+      if (!c.near) return player.tip('Too far away. Walk closer.');
+      const old = game.state.belts.get(key(c.x, c.z));
+      this.build(game, player, c.x, c.z, old ? (old.d + 1) % 4 : player.data.d);
+      player.data.drag = this.half(c.z) === player.team ? c : null;
     }
     if (action === 'ability' && game.time > player.data.shove) {
       player.data.shove = game.time + 2;
@@ -234,16 +260,20 @@ defineGame({
     }
     for (const p of game.players) {
       if (p.isBot) continue;
+      this.drag(game, p);
       const c = this.target(p);
-      const ok = c.x >= 0 && c.x < COLS && this.half(c.z) >= 0 && !s.fixed.has(key(c.x, c.z));
+      const old = s.belts.get(key(c.x, c.z));
+      if (p.input.secondary && c.near && old?.team === p.team) this.scrap(game, old);
+      const ok = c.near && c.x >= 0 && c.x < COLS && (this.half(c.z) === p.team || !!old) && !s.fixed.has(key(c.x, c.z));
+      const d = old ? old.d : p.data.d;
       if (!p.data.cursor)
         p.data.cursor = game.spawn({ model: 'belt', pos: at(c.x, c.z), size: [C * 0.96, 0.3, C * 0.96], color: '#ffffff', mat: 'ghost', only: p });
-      const now = ok + key(c.x, c.z) + c.d;
+      const now = ok + key(c.x, c.z) + d;
       if (now !== p.data.seen) {
         p.data.seen = now;
         p.data.cursor.hidden = !ok;
         p.data.cursor.pos = at(c.x, c.z, 0.05);
-        p.data.cursor.turn = -90 * c.d;
+        p.data.cursor.turn = -90 * d;
       }
     }
   },

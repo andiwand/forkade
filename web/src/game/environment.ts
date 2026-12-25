@@ -209,6 +209,16 @@ export class Environment {
     }
   }
 
+  shadows(how: 'off' | 'simple' | 'fine') {
+    const s = this.sun.shadow;
+    const size = how === 'fine' ? 2048 : 1024;
+    this.sun.castShadow = how !== 'off';
+    if (s.mapSize.x === size) return;
+    s.mapSize.set(size, size);
+    s.map?.dispose();
+    s.map = null;
+  }
+
   private airLook(a: Realm['air']) {
     const m = this.air.material as THREE.MeshBasicMaterial;
     const [color, opacity, count] = {
@@ -246,7 +256,7 @@ export class Environment {
       c.right = c.top = wide;
       c.updateProjectionMatrix();
     }
-    const g = ((wide * 2) / 2048) * 8;
+    const g = ((wide * 2) / this.sun.shadow.mapSize.x) * 8;
     const x = Math.round(focus.x / g) * g;
     const z = Math.round(focus.z / g) * g;
     this.sun.target.position.set(x, 0, z);

@@ -22,6 +22,8 @@ export interface Version {
   at: number;
   note: string;
   from: string[];
+  /** Who had the ideas in it, besides the author. */
+  ideas: string[];
   /** Hash of the built-in file it was copied from. */
   builtin: string | null;
 }
@@ -99,6 +101,7 @@ export class Library {
         at: Number(at) * 1000,
         note: (message ?? '').split('\n')[0]!.replace(/^[a-z0-9-]+: /, ''),
         from: trailer('Forked-From'),
+        ideas: trailer('Idea-By'),
         builtin: trailer('Builtin')[0] ?? null,
       });
       this.versions.set(
@@ -126,7 +129,7 @@ export class Library {
   }
 
   /** Saves a new version. The same code again makes none. */
-  save(id: string, code: string, o: { author: string; note: string; from?: string[]; builtin?: string }): Promise<number> {
+  save(id: string, code: string, o: { author: string; note: string; from?: string[]; ideas?: string[]; builtin?: string }): Promise<number> {
     return this.serial(async () => {
       if (!isSlug(id)) throw new Error('Not a name for a game: ' + id);
       const last = this.latest(id);
@@ -136,7 +139,12 @@ export class Library {
       writeFileSync(join(this.dir, id, 'game.js'), code);
       const who = o.author.replace(/[<>\n\r\0]/g, '').trim() || 'somebody';
       const note = o.note.replace(/\s+/g, ' ').trim().slice(0, 200) || (last ? 'Change' : 'First version');
-      const trailers = [...(o.from ?? []).map((f) => 'Forked-From: ' + f), ...(o.builtin ? ['Builtin: ' + o.builtin] : [])];
+      const ideas = (o.ideas ?? []).map((i) => i.replace(/\s+/g, ' ').trim());
+      const trailers = [
+        ...(o.from ?? []).map((f) => 'Forked-From: ' + f),
+        ...ideas.map((i) => 'Idea-By: ' + i),
+        ...(o.builtin ? ['Builtin: ' + o.builtin] : []),
+      ];
       await this.git('add', '--', id + '/game.js');
       await this.git(
         'commit',
@@ -151,7 +159,7 @@ export class Library {
       );
       await this.git('tag', id + '/v' + n);
       const list = this.versions.get(id) ?? [];
-      list.push({ n, author: who, at: Date.now(), note, from: o.from ?? [], builtin: o.builtin ?? null });
+      list.push({ n, author: who, at: Date.now(), note, from: o.from ?? [], ideas, builtin: o.builtin ?? null });
       this.versions.set(id, list);
       return n;
     });

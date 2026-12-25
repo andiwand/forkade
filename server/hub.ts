@@ -3,7 +3,17 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { WebSocket } from 'ws';
-import { PHRASES, type AiJob, type ClientMsg, type MatchInfo, type MatchResult, type ServerMsg, type Settings } from '../shared/protocol.ts';
+import {
+  PHRASES,
+  type AiJob,
+  type ClientMsg,
+  type Idea,
+  type MatchInfo,
+  type MatchResult,
+  type Role,
+  type ServerMsg,
+  type Settings,
+} from '../shared/protocol.ts';
 import { BOT_NAMES, cleanLook, randomLook } from '../shared/look.ts';
 import { cleanSettings } from '../engine/manifest.ts';
 import type { Auth, User } from './auth.ts';
@@ -47,7 +57,8 @@ export class Hub {
   private lobby!: RoomProcess;
   private lobbyFile: string;
   aiReady = false;
-  jobs: () => AiJob[] = () => [];
+  /** What the computer does, and what people suggest. */
+  jobs: () => { jobs: AiJob[]; ideas: Idea[]; role: Role } = () => ({ jobs: [], ideas: [], role: 'dev' });
   /** The last things that were said, for whoever comes in later. */
   private chats: { from: string; text: string; at: number; kids: boolean }[] = [];
   private jobsTimer: NodeJS.Timeout | null = null;
@@ -93,7 +104,7 @@ export class Hub {
     this.clients.set(user.id, c);
     this.send(c, { t: 'hello', me: this.auth.me(user), ai: this.aiReady && !user.kid });
     this.send(c, { t: 'games', games: this.games.list(user) });
-    this.send(c, { t: 'ai', jobs: user.kid ? [] : this.jobs() });
+    this.send(c, { t: 'ai', ...this.visible(user) });
     this.send(c, { t: 'chats', list: this.chats.filter((l) => !user.kid || l.kids).map(({ from, text, at }) => ({ from, text, at })) });
     // After a lost connection one goes on where one was.
     this.enter(c, party?.state === 'playing' ? party : null);
@@ -182,10 +193,21 @@ export class Hub {
     this.lobby.send({ t: 'tell', what: 'games', value: this.games.doors() });
   }
 
+  /** Nothing for children, and nothing about drafts that this person can't open. */
+  private visible(u: User): { jobs: AiJob[]; ideas: Idea[]; role: Role } {
+    if (u.kid) return { jobs: [], ideas: [], role: 'admin' };
+    const { jobs, ideas, role } = this.jobs();
+    const open = (id: string | null) => {
+      const g = id ? this.games.row(id) : null;
+      return !g || this.games.sees(u, g);
+    };
+    return { jobs: jobs.filter((j) => open(j.game)), ideas: ideas.filter((i) => open(i.game)), role };
+  }
+
   jobsChanged() {
     this.jobsTimer ??= setTimeout(() => {
       this.jobsTimer = null;
-      for (const c of this.clients.values()) if (!c.user.kid) this.send(c, { t: 'ai', jobs: this.jobs() });
+      for (const c of this.clients.values()) if (!c.user.kid) this.send(c, { t: 'ai', ...this.visible(c.user) });
     }, 200);
   }
 

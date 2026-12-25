@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type Anthropic from '@anthropic-ai/sdk';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { afterAll, beforeAll, expect, describe, test } from 'vitest';
 import { Ai } from '../server/ai.ts';
 import { Auth, type User } from '../server/auth.ts';
 import { Db } from '../server/db.ts';
@@ -120,4 +120,64 @@ test('a refusal and a used up budget end it', async () => {
 test('children can not use it', async () => {
   const ai = new Ai(db, games, claude([]));
   await expect(ai.start({ ...dev, kid: 1 }, 'a game', [], false)).rejects.toThrow('grown-up');
+});
+
+describe('ideas and history', () => {
+  const user = (name: string, role = 'user') => {
+    db.run("INSERT INTO users (id, name, password, role, look, created) VALUES (?, ?, 'x', ?, '{}', 0)", name, name, role);
+    return db.get<User>('SELECT * FROM users WHERE id = ?', name)!;
+  };
+  test('every version keeps its own talk, and who had the idea', { timeout: 60_000 }, async () => {
+    const code = GOOD.replace('Duck Race', 'Duck Pond');
+    const { job, ai } = await wish([{ say: 'A pond.', tools: [['write_game', { code }]] }, { say: 'Ready.' }]);
+    expect(job.state).toBe('done');
+    const kim = user('Kim');
+    ai.suggest(kim, 'More stars please', null, 'duck-pond');
+    const idea = ai.ideas().at(-1)!;
+    expect([idea.userName, idea.text]).toEqual(['Kim', 'More stars please']);
+    await expect(ai.decide(kim, idea.id, true)).rejects.toThrow('devs');
+    // Another dev than the one who made it takes it.
+    const dan = user('Dan', 'dev');
+    const steps = claude([{ say: 'More it is.', tools: [['write_game', { code: code.replace('count: ', 'count: 1') }]] }]);
+    const ai2 = new Ai(db, games, steps);
+    await ai2.decide(dan, idea.id, true);
+    while (ai2.list().at(-1)!.state === 'working') await new Promise((r) => setTimeout(r, 20));
+    expect(
+      ai2
+        .list()
+        .at(-1)!
+        .log.filter((l) => l.kind === 'error'),
+    ).toEqual([]);
+    expect(ai2.ideas()).toEqual([]);
+    const [two, one] = ai2.story(kim, 'duck-pond');
+    expect([one!.version, one!.author, one!.ideas]).toEqual([1, 'Dora & Claude', []]);
+    expect([two!.version, two!.author, two!.ideas]).toEqual([2, 'Dan & Claude', ['Kim']]);
+    expect(one!.log![0]).toEqual({ kind: 'you', text: 'a race of ducks', by: 'Dora' });
+    expect(two!.log![0]).toEqual({ kind: 'you', text: 'More stars please', by: 'Kim' });
+    expect(two!.log!.some((l) => l.text === 'A pond.')).toBe(false);
+    // The author, the origin and the idea survive in git alone.
+    const again = new Library(join(dir, 'games'));
+    await again.open();
+    expect(again.history('duck-pond').at(-1)!.ideas).toEqual(['Kim']);
+  });
+  test('an idea that is taken in the middle of the work reaches Claude', { timeout: 60_000 }, async () => {
+    requests.length = 0;
+    const code = GOOD.replace('Duck Race', 'Duck Lake');
+    const ai = new Ai(db, games, claude([{ tools: [['write_game', { code }]] }, { tools: [['playtest', {}]] }, { say: 'Fine.' }, { say: 'Hats, too.' }]));
+    const id = await ai.start(dev, 'a lake', [], false);
+    ai.suggest(user('Lou'), 'Ducks wear hats', id, null);
+    await ai.decide(dev, ai.ideas().at(-1)!.id, true);
+    while (ai.list().at(-1)!.state === 'working') await new Promise((r) => setTimeout(r, 20));
+    expect(ai.list().at(-1)!.state).toBe('done');
+    expect(JSON.stringify(requests.at(-1)!.messages)).toContain('Ducks wear hats');
+    expect(ai.story(dev, 'duck-lake')[0]!.ideas).toEqual(['Lou']);
+    for (let i = 1; i < requests.length; i++) expect(requests[i]!.messages.slice(0, requests[i - 1]!.messages.length)).toEqual(requests[i - 1]!.messages);
+  });
+  test('children can not suggest, and nobody can flood', () => {
+    const ai = new Ai(db, games, claude([]));
+    expect(() => ai.suggest({ ...dev, kid: 1 }, 'more ducks', null, 'longship')).toThrow('grown-up');
+    const max = user('Max');
+    for (let i = 0; i < 5; i++) ai.suggest(max, 'idea ' + i, null, 'longship');
+    expect(() => ai.suggest(max, 'one more', null, 'longship')).toThrow('Five');
+  });
 });

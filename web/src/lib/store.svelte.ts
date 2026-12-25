@@ -1,5 +1,5 @@
 // Everything the page knows from the server, and the connection to it.
-import type { AiJob, ClientMsg, GameEvent, GameInfo, Hud, MatchInfo, Me, Role, SceneInfo, ScoreRow, ServerMsg } from '../../../shared/protocol.ts';
+import type { AiJob, Idea, ClientMsg, GameEvent, GameInfo, Hud, MatchInfo, Me, Role, SceneInfo, ScoreRow, ServerMsg } from '../../../shared/protocol.ts';
 
 export async function api<T = { ok: boolean }>(path: string, data?: unknown): Promise<T> {
   const r = await fetch(
@@ -13,9 +13,11 @@ export async function api<T = { ok: boolean }>(path: string, data?: unknown): Pr
 
 export type Panel =
   | { kind: 'menu' }
+  | { kind: 'options' }
   | { kind: 'game'; id: string }
   | { kind: 'party' }
-  | { kind: 'computer'; tab?: 'games' | 'make' }
+  | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string }
+  | { kind: 'story'; id: string }
   | { kind: 'code'; id: string | null }
   | { kind: 'wardrobe' }
   | { kind: 'admin' }
@@ -42,6 +44,8 @@ class Store {
   mine = $state<string | null>(null);
   online = $state.raw<{ id: string; name: string; role: Role; where: string }[]>([]);
   jobs = $state.raw<AiJob[]>([]);
+  ideas = $state.raw<Idea[]>([]);
+  aiRole = $state<Role>('dev');
   scene = $state.raw<SceneInfo | null>(null);
   hud = $state.raw<Hud>({});
   top = $state.raw<{ time: number | null; scores: ScoreRow[] | null; you: number | null; phase: string }>({
@@ -152,6 +156,8 @@ class Store {
         break;
       case 'ai':
         this.jobs = m.jobs;
+        this.ideas = m.ideas;
+        this.aiRole = m.role;
         break;
       case 'toast':
         this.note(m.text, m.match);
@@ -172,6 +178,8 @@ class Store {
         this.top = { time: null, scores: null, you: null, phase: 'play' };
         this.ammo = null;
         this.banner = this.tip = null;
+        // What happened in the last match is over; invitations stay.
+        this.feed = this.feed.filter((f) => f.match);
         // A match begins: whatever was open is in the way.
         if (m.scene.match) this.panel = null;
         this.onWorld(m);

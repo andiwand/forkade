@@ -207,6 +207,7 @@
       this.weapon = null;
       this.role = 'player';
       this.input = { x: 0, z: 0, jump: false, sprint: false, use: false, primary: false, secondary: false, crouch: false };
+      this.cursor = null;
       this._hold = null;
       this._respawn = null;
       actors.set(this.id, this);
@@ -628,13 +629,21 @@
       const c = vec(o.at ?? [0, 0, 0]);
       const outer = num(o.radius, 20);
       const inner = num(o.inner, 0);
+      // Not into what already stands there. Floors and whole buildings of the map don't count.
+      const wide = (s) => Math.max(s[0], s[2]) * 0.45;
+      const sizes = {};
+      const sizeOf = (m) => (sizes[m] ??= o.size ? vec(o.size) : (ownModels.get(m) ?? ask('size', [0, m])));
+      const there = [...things.values()].filter((t) => (t.solid || t.touch) && !t.hidden && t.size[1] > 0.3 && wide(t.size) < 5.5);
       for (let i = 0; i < count * 8 && made.length < count; i++) {
         const a = rand(0, 2 * Math.PI);
         const r = Math.sqrt(rand(inner * inner, outer * outer));
         const p = [c[0] + Math.cos(a) * r, c[1], c[2] + Math.sin(a) * r];
         if ([...made, ...(o.avoid ?? [])].some((m) => V.flat(m, p) < num(o.gap, 1.5))) continue;
         const { at, radius, inner: _i, gap, avoid, ...rest } = o;
-        made.push(game.spawn({ model: Array.isArray(model) ? pick(model) : model, pos: p, turn: rand(360), ...rest }));
+        const name = Array.isArray(model) ? pick(model) : model;
+        const own = wide(sizeOf(name));
+        if (there.some((t) => V.flat(t, p) < own + wide(t.size))) continue;
+        made.push(game.spawn({ model: name, pos: p, turn: rand(360), ...rest }));
       }
       return made;
     },
@@ -838,6 +847,7 @@
       i.crouch = !!(w & 32);
       i.x = r[12];
       i.z = r[13];
+      a.cursor = r[14] === null ? null : [r[14], 0, r[15]];
     }
     for (const r of f.e) {
       const t = things.get(r[0]);

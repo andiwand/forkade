@@ -7,7 +7,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
-import type { AiJob, Role } from '../shared/protocol.ts';
+import type { AiJob, Role, Chapter, Idea, TalkLine } from '../shared/protocol.ts';
 import { rank, type User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
@@ -113,7 +113,15 @@ interface Job extends AiJob {
   good: string;
   messages: Message[];
   abort: AbortController;
+  /** Where the talk about the version in the making begins in the log. */
+  chapter: number;
+  /** Ideas that were taken while it works. They wait for the next place where Claude listens. */
+  queue: Idea[];
+  note: string;
+  /** Whose ideas go into the next version. */
+  credit: string[];
 }
+const IDEAS = 'SELECT i.id, i.job, i.game, i.user, u.name userName, i.text FROM ideas i JOIN users u ON u.id = i.user WHERE i.state = ';
 
 export class Ai {
   private db: Db;
@@ -123,6 +131,7 @@ export class Ai {
   private system: Anthropic.Beta.Messages.BetaTextBlockParam[];
   onChange: () => void = () => undefined;
   onDone: (job: AiJob) => void = () => undefined;
+  onIdea: (text: string) => void = () => undefined;
 
   constructor(db: Db, games: Games, client?: Anthropic) {
     this.db = db;
@@ -160,6 +169,89 @@ export class Ai {
     }));
   }
 
+  /** The ideas that wait for a dev, the newest last. */
+  ideas(): Idea[] {
+    return this.db.all<Idea>(IDEAS + "'open' ORDER BY i.id DESC LIMIT 60").reverse();
+  }
+
+  /** Anybody but a child may suggest something, for the work of now or for a game. */
+  suggest(u: User, text: string, job: string | null, game: string | null) {
+    if (u.kid) throw new HttpError(403, 'Ask a grown-up for this');
+    if (text.length < 3) throw new HttpError(400, 'What is your idea?');
+    if (job ? !this.jobs.has(job) : !game) throw new HttpError(404, 'The computer does not remember this');
+    if (!job) this.games.need(u, game);
+    const open = this.db.get<{ n: number }>("SELECT count(*) n FROM ideas WHERE user = ? AND state = 'open'", u.id)!.n;
+    if (open >= 5) throw new HttpError(429, 'Five of your ideas are still waiting. Take one back first.');
+    this.db.run('INSERT INTO ideas (job, game, user, text, at) VALUES (?, ?, ?, ?, ?)', job, job ? this.jobs.get(job)!.game : game, u.id, text, Date.now());
+    this.onChange();
+  }
+
+  /** Takes an idea or turns it down. Devs and admins decide; one can take back an idea of one's own. */
+  async decide(u: User, id: number, yes: boolean) {
+    const idea = this.db.get<Idea>(IDEAS + "'open' AND i.id = ?", id);
+    if (!idea) throw new HttpError(404, 'This idea is gone');
+    if (rank(u.role) < 1 && (yes || idea.user !== u.id)) throw new HttpError(403, 'Only for devs');
+    if (!yes) return this.settle(idea, 'declined');
+    if (u.kid || rank(u.role) < rank(this.settings().role)) throw new HttpError(403, 'Only ' + this.settings().role + 's can use the computer');
+    const job = idea.job ? this.jobs.get(idea.job) : undefined;
+    // Two people may press the button at the same time.
+    if (!this.settle(idea, 'taken')) throw new HttpError(404, 'This idea is gone');
+    try {
+      if (job?.state === 'working') {
+        job.queue.push(idea);
+        this.say(job, 'do', u.name + ' takes an idea of ' + idea.userName);
+      } else if (job && job.user === u.id) this.more(u, job.id, idea.text, idea.userName);
+      else {
+        const game = idea.game ?? job?.game;
+        if (!game) throw new HttpError(409, 'There is no game yet that this belongs to');
+        await this.start(u, idea.text, [game], true, idea.userName);
+      }
+    } catch (e) {
+      this.db.run("UPDATE ideas SET state = 'open' WHERE id = ?", id);
+      this.onChange();
+      throw e;
+    }
+    this.onIdea(u.name + ' takes the idea of ' + idea.userName + ': ' + idea.text.slice(0, 80));
+  }
+  private settle(idea: Idea, state: 'taken' | 'declined'): boolean {
+    const ok = this.db.run("UPDATE ideas SET state = ? WHERE id = ? AND state = 'open'", state, idea.id) > 0;
+    this.onChange();
+    return ok;
+  }
+  /** Tells Claude about the ideas that were taken in the meantime. */
+  private listen(job: Job): string {
+    const ideas = job.queue.splice(0);
+    for (const i of ideas) this.log(job, { kind: 'you', text: i.text, by: i.userName });
+    for (const i of ideas) {
+      job.note += ' + ' + i.text.slice(0, 60);
+      if (i.user !== job.user && !job.credit.includes(i.userName)) job.credit.push(i.userName);
+    }
+    return ideas.length ? 'Another wish for the draft came in. Work it in, and playtest again:\n' + ideas.map((i) => i.text).join('\n') : '';
+  }
+
+  /** How the versions of a game came to be, the newest first. */
+  story(u: User, id: string): Chapter[] {
+    const g = this.games.need(u, id);
+    const talks = new Map(this.db.all<{ version: number; log: string }>('SELECT version, log FROM talks WHERE game = ?', g.id).map((t) => [t.version, t.log]));
+    return this.games.library
+      .history(g.id)
+      .map((h) => ({
+        version: h.n,
+        author: h.author,
+        note: h.note,
+        at: h.at,
+        from: h.from,
+        ideas: h.ideas,
+        log: talks.has(h.n) ? (JSON.parse(talks.get(h.n)!) as TalkLine[]) : null,
+      }))
+      .reverse();
+  }
+  /** Keeps the talk with the version that came out of it. */
+  private keep(job: Job, game: string, version: number) {
+    this.db.run('INSERT OR REPLACE INTO talks VALUES (?, ?, ?)', game, version, JSON.stringify(job.log.slice(job.chapter).slice(-400)));
+    job.chapter = job.log.length;
+  }
+
   settings(): { budget: number; role: Role } {
     return { budget: this.db.config('ai.budget', Number(process.env.FORKADE_AI_BUDGET) || 10), role: this.db.config<Role>('ai.role', 'dev') };
   }
@@ -179,7 +271,7 @@ export class Ai {
   }
 
   /** Starts on a wish: a new game, a change of one, or a mix of several. */
-  async start(u: User, prompt: string, ids: string[], change: boolean): Promise<string> {
+  async start(u: User, prompt: string, ids: string[], change: boolean, by = u.name): Promise<string> {
     this.check(u);
     const rows = ids.slice(0, 3).map((id) => this.games.need(u, id));
     const target = change && rows.length === 1 && this.games.edits(u, rows[0]!) ? rows[0]!.id : null;
@@ -205,7 +297,11 @@ export class Ai {
       game: target,
       state: 'working',
       prompt,
-      log: [{ kind: 'you', text: prompt }],
+      log: [{ kind: 'you', text: prompt, by }],
+      chapter: 0,
+      queue: [],
+      note: prompt.slice(0, 120),
+      credit: by === u.name ? [] : [by],
       costUsd: 0,
       target,
       from: target ? [] : from,
@@ -221,7 +317,7 @@ export class Ai {
   }
 
   /** Goes on with a job that is done: "make it faster". */
-  more(u: User, id: string, prompt: string) {
+  more(u: User, id: string, prompt: string, by = u.name) {
     const job = this.jobs.get(id);
     if (!job || job.user !== u.id) throw new HttpError(404, 'The computer does not remember this');
     this.check(u);
@@ -229,7 +325,10 @@ export class Ai {
     job.abort = new AbortController();
     job.prompt = prompt;
     job.start = job.draft;
-    job.log.push({ kind: 'you', text: prompt });
+    job.chapter = job.log.length;
+    job.note = prompt.slice(0, 120);
+    job.credit = by === u.name ? [] : [by];
+    job.log.push({ kind: 'you', text: prompt, by });
     // From here on it changes the game that it has made.
     if (job.game) job.target = job.game;
     job.messages.push({ role: 'user', content: prompt });
@@ -241,17 +340,25 @@ export class Ai {
     if (job && (job.user === u.id || u.role === 'admin')) job.abort.abort();
   }
 
-  private say(job: Job, kind: AiJob['log'][number]['kind'], text: string) {
-    job.log.push({ kind, text: text.slice(0, 2000) });
+  private log(job: Job, line: TalkLine) {
+    job.log.push({ ...line, text: line.text.slice(0, 2000) });
     this.onChange();
   }
+  private say(job: Job, kind: TalkLine['kind'], text: string) {
+    this.log(job, { kind, text });
+  }
 
-  private async work(job: Job, u: User) {
+  private async work(job: Job, u: User): Promise<void> {
     this.onChange();
     try {
       let repairs = 0;
       for (;;) {
         await this.converse(job);
+        const more = this.listen(job);
+        if (more) {
+          job.messages.push({ role: 'user', content: more });
+          continue;
+        }
         // It said no to the wish, or only answered a question: there is nothing to save.
         if (job.draft === job.start) {
           job.state = 'done';
@@ -268,20 +375,32 @@ export class Ai {
         }
         break;
       }
-      const note = job.prompt.slice(0, 120);
+      // Ideas that came during the last check still belong to this version.
+      const late = this.listen(job);
+      if (late) {
+        job.messages.push({ role: 'user', content: late });
+        return await this.work(job, u);
+      }
+      const note = job.note.slice(0, 200);
       if (job.target) {
-        const { version } = await this.games.save({ id: u.id, name: u.name + ' & Claude' }, job.target, job.draft, note, true);
+        const { version } = await this.games.save({ id: u.id, name: u.name + ' & Claude' }, job.target, job.draft, note, true, job.credit);
         job.game = job.target;
         this.say(job, 'do', 'Saved as ' + job.target + '/v' + version);
+        this.keep(job, job.target, version);
       } else {
-        const { id } = await this.games.create({ ...u, name: u.name + ' & Claude' }, job.draft, { from: job.from, note, tested: true });
+        const { id } = await this.games.create({ ...u, name: u.name + ' & Claude' }, job.draft, { from: job.from, note, tested: true, ideas: job.credit });
         job.game = id;
         this.say(job, 'do', 'Saved as ' + id + '/v1');
+        this.keep(job, id, 1);
+        // Ideas for the work are now ideas for the game.
+        this.db.run('UPDATE ideas SET game = ? WHERE job = ? AND game IS NULL', id, job.id);
       }
       job.state = 'done';
       this.onDone(job);
     } catch (e) {
       job.state = 'failed';
+      // What Claude has not heard yet can be taken again.
+      for (const i of job.queue.splice(0)) this.db.run("UPDATE ideas SET state = 'open' WHERE id = ?", i.id);
       this.say(job, 'error', explain(e));
     }
     this.onChange();
@@ -311,7 +430,7 @@ export class Ai {
         { signal: job.abort.signal },
       );
       let typed = 0;
-      let line: AiJob['log'][number] | null = null;
+      let line: TalkLine | null = null;
       stream.on('inputJson', (part) => {
         typed += part.length;
         if (typed < 400) return;
@@ -349,7 +468,8 @@ export class Ai {
         const r = await this.tool(job, b.name, b.input);
         results.push({ type: 'tool_result', tool_use_id: b.id, content: r.text, ...(r.error ? { is_error: true } : {}) });
       }
-      job.messages.push({ role: 'user', content: results });
+      const more = this.listen(job);
+      job.messages.push({ role: 'user', content: more ? [...results, { type: 'text', text: more }] : results });
     }
     throw new Error('It took too many steps');
   }

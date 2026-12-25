@@ -1,6 +1,7 @@
 // The picture of a room: it keeps what the server has told, moves everything smoothly between two
 // messages, runs the player's own steps ahead of the server, and draws.
 import * as THREE from 'three';
+import { loadGraphics, saveGraphics, type Graphics } from './graphics.ts';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -93,6 +94,7 @@ interface Actor {
   bubble: TextSprite | null;
   said: { text: string; until: number } | null;
   turnUntil: number;
+  seat: number | null;
 }
 interface Ent {
   id: number;
@@ -166,11 +168,13 @@ export class View {
   /** Set by the page: draws nothing while a big panel covers everything. */
   paused = false;
 
+  graphics: Graphics = loadGraphics();
+
   private input: Input;
-  private send: (m: { t: 'in'; i: InputStep[]; k: number }) => void;
+  private send: (m: { t: 'in'; i: InputStep[]; k: number; y?: number | null }) => void;
   private on: ViewEvents;
 
-  constructor(canvas: HTMLCanvasElement, input: Input, send: (m: { t: 'in'; i: InputStep[]; k: number }) => void, on: ViewEvents) {
+  constructor(canvas: HTMLCanvasElement, input: Input, send: (m: { t: 'in'; i: InputStep[]; k: number; y?: number | null }) => void, on: ViewEvents) {
     this.input = input;
     this.send = send;
     this.on = on;
@@ -192,6 +196,7 @@ export class View {
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.setGraphics(this.graphics);
     this.frame = requestAnimationFrame(this.loop);
   }
 
@@ -219,7 +224,7 @@ export class View {
     this.k = 0;
     this.pending = [];
     this.outbox = [];
-    this.seq = 0;
+    // The steps keep counting: old ones that arrive late must not look newer than the next ones.
     this.params = null;
     this.me = null;
     this.watching = null;
@@ -237,8 +242,7 @@ export class View {
     const r = this.env.realm;
     this.world.ground = r.ground.on ? 0 : null;
     this.renderer.toneMappingExposure = r.exposure;
-    this.bloom.enabled = r.bloom > 0;
-    this.bloom.strength = r.bloom;
+    this.glow();
     this.sound.ambience(r.air);
     ownModels(this.wv.models ?? {});
     this.sound.music.play(this.wv.music === null ? null : { style: r.music, ...this.wv.music }, this.tuneSeed);
@@ -279,6 +283,7 @@ export class View {
           bubble: null,
           said: null,
           turnUntil: 0,
+          seat: null,
         };
         const x = a;
         a.ch.step = () => this.sound.play('step', x.p, this.isMe(x) ? 0.6 : 0.9);
@@ -478,7 +483,7 @@ export class View {
       if (this.pending.length > 120) this.pending.shift();
     }
     if (this.outbox.length >= 2) {
-      this.send({ t: 'in', i: this.outbox, k: Math.max(0, Math.round(this.renderK)) });
+      this.send({ t: 'in', i: this.outbox, k: Math.max(0, Math.round(this.renderK)), y: this.info.you });
       this.outbox = [];
     }
     this.slip.multiplyScalar(Math.exp(-dt * 12));
@@ -516,7 +521,10 @@ export class View {
       // Characters look where they walk, or where they aim when that matters. Players and NPCs
       // follow the same rule, so nobody can be told by it.
       const aims = !!a.v.weapon || this.mode === 'first' || !!a.v.emote || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
-      const want = aims ? at.r : a.speed > 0.7 && v > 0.3 ? Math.atan2(-dx, -dz) : a.yaw;
+      // Who sits stays the way the seat stands.
+      if (a.v.emote === 'sit') a.seat ??= me ? at.r : (a.v.r ?? at.r);
+      else a.seat = null;
+      const want = a.seat !== null ? a.seat : aims ? at.r : a.speed > 0.7 && v > 0.3 ? Math.atan2(-dx, -dz) : a.yaw;
       a.yaw += angle(want - a.yaw) * (1 - Math.exp(-dt * (aims ? 22 : 12)));
       const root = a.ch.root;
       root.position.set(...at.p);
@@ -681,12 +689,13 @@ export class View {
       cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 7));
       cam.updateProjectionMatrix();
     }
-    const rock = this.wv.rock ?? 0;
+    const calm = this.graphics.shake === 'off';
+    const rock = calm ? 0 : (this.wv.rock ?? 0);
     if (rock) {
       cam.rotateZ(Math.sin(now * 0.8) * 0.055 * rock);
       cam.rotateX(Math.sin(now * 0.6 + 1) * 0.03 * rock);
     }
-    if (this.shaking > 0.01) {
+    if (this.shaking > 0.01 && !calm) {
       const s = Math.min(1, this.shaking) * 0.05;
       cam.rotateX(Math.sin(now * 71) * s);
       cam.rotateY(Math.sin(now * 57 + 2) * s);
@@ -766,8 +775,29 @@ export class View {
     this.apply();
   }
 
+  setGraphics(g: Graphics) {
+    this.graphics = { ...g };
+    saveGraphics(this.graphics);
+    this.scale = 1;
+    this.slow = 0;
+    this.env.shadows(g.shadows);
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      const samples = g.smooth === 'on' ? 4 : 0;
+      if (t.samples === samples) continue;
+      t.samples = samples;
+      t.dispose();
+    }
+    this.glow();
+    if (this.size.w) this.apply();
+  }
+
+  private glow() {
+    this.bloom.strength = this.env.realm.bloom * { off: 0, soft: 0.5, full: 1 }[this.graphics.glow];
+    this.bloom.enabled = this.bloom.strength > 0;
+  }
+
   private apply() {
-    const ratio = Math.min(2, devicePixelRatio) * this.scale;
+    const ratio = Math.min(2, devicePixelRatio) * { auto: this.scale, full: 1, less: 0.75, half: 0.5 }[this.graphics.sharp];
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(this.size.w, this.size.h, false);
     this.composer.setPixelRatio(ratio);
@@ -784,7 +814,7 @@ export class View {
     this.fps = Math.round(this.counted / this.since);
     this.counted = this.since = 0;
     this.on.onStats({ fps: this.fps, ping: this.ping, calls: this.renderer.info.render.calls });
-    if (document.hidden) return;
+    if (document.hidden || this.graphics.sharp !== 'auto') return;
     if (this.fps < 48 && this.scale > 0.45) {
       if (++this.slow >= 2) {
         this.scale = Math.max(0.45, this.scale - 0.12);

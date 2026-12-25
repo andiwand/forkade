@@ -35,14 +35,30 @@
     <div class="col">
       <section class="card col">
         <h3>Invite somebody</h3>
+        <p class="small dim">Their role, and how many people can use the link</p>
         <div class="row">
-          <select bind:value={role}>
+          <select bind:value={role} aria-label="Role">
             {#each PEOPLE as r (r)}<option>{r}</option>{/each}
-          </select><input type="number" min="1" max="50" bind:value={uses} aria-label="How many people" /><button onclick={invite}>
-            Make&nbsp;a&nbsp;link
-          </button>
+          </select><input
+            data-bwignore
+            data-1p-ignore
+            data-lpignore="true"
+            type="number"
+            min="1"
+            max="50"
+            bind:value={uses}
+            aria-label="How many people"
+          /><button onclick={invite}> Make&nbsp;a&nbsp;link </button>
         </div>
-        {#if link}<input readonly value={link} onfocus={(e) => e.currentTarget.select()} aria-label="Invite link" />{/if}
+        {#if link}<input
+            data-bwignore
+            data-1p-ignore
+            data-lpignore="true"
+            readonly
+            value={link}
+            onfocus={(e) => e.currentTarget.select()}
+            aria-label="Invite link"
+          />{/if}
         {#each d.invites as i (i.code)}<div class="row small">
             <span class="grow dim">{i.code} · {i.kid ? 'child' : i.role} · {i.uses} left · until {new Date(i.expires).toLocaleDateString()}</span><button
               class="plain"

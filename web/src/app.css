@@ -166,6 +166,17 @@ kbd {
   border-radius: 14px;
   padding: 13px 15px;
 }
+.keylist {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 7px 14px;
+  align-items: baseline;
+  margin: 9px 0 0;
+  font-size: 14px;
+}
+.keylist dd {
+  margin: 0;
+}
 .error {
   color: var(--bad);
 }

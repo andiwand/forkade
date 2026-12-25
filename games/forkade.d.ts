@@ -316,6 +316,9 @@ interface Player {
   /** What the person holds down right now, for controls of your own. x and z are the wanted direction. */
   readonly input: { x: number; z: number; jump: boolean; sprint: boolean; use: boolean; primary: boolean; secondary: boolean; crouch: boolean };
 
+  /** With the camera 'top': the place on the floor under the mouse. null for bots and other cameras. */
+  readonly cursor: Pos | null;
+
   team: number;
   score: number;
   /** Set maxHp above 0 for a health bar. */
@@ -439,7 +442,7 @@ interface Game {
     floorPattern?: Pattern;
     openings?: { side: 'n' | 'e' | 's' | 'w'; at?: number; width?: number; height?: number }[];
   }): Thing[];
-  /** Models at random places in a circle, not nearer than gap to each other and to avoid. */
+  /** Models at random places in a circle, not nearer than gap to each other and to avoid, and not inside solid things. */
   scatter(
     model: ModelName | ModelName[],
     count: number,

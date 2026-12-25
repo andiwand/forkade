@@ -30,6 +30,8 @@ export class Input {
   /** A panel or a text field has the keys. */
   blocked = false;
   speed = Number(localStorage.getItem('forkade.mouse') ?? 1);
+  /** From above: the place on the floor under the mouse. */
+  private floor: [number, number] | null = null;
   onKey: (code: string) => boolean = () => false;
   onAct: (n: string) => void = () => undefined;
   onEmote: (n: string) => void = () => undefined;
@@ -47,7 +49,16 @@ export class Input {
     this.el = el;
     const o = { signal: this.off.signal };
     addEventListener('keydown', (e) => this.key(e), o);
-    addEventListener('keyup', (e) => this.down.delete(e.code), o);
+    addEventListener(
+      'keyup',
+      (e) => {
+        this.down.delete(e.code);
+        // macOS says nothing about keys that go up while Cmd is down.
+        if (e.key === 'Meta') this.down.clear();
+      },
+      o,
+    );
+    document.addEventListener('visibilitychange', () => document.hidden && this.release(), o);
     addEventListener('blur', () => this.release(), o);
     el.addEventListener(
       'mousedown',
@@ -165,7 +176,9 @@ export class Input {
     const b = this.buttons | this.tapped;
     this.tapped = 0;
     const r3 = (v: number) => Math.round(v * 1000) / 1000;
-    return { s, mx: r3(x), mz: r3(z), b, r: r3(this.yaw), p: r3(this.pitch) };
+    const out: InputStep = { s, mx: r3(x), mz: r3(z), b, r: r3(this.yaw), p: r3(this.pitch) };
+    if (this.mode === 'top' && this.floor) out.c = [r3(this.floor[0]), r3(this.floor[1])];
+    return out;
   }
 
   private ray = new THREE.Raycaster();
@@ -174,6 +187,7 @@ export class Input {
     if (this.needsLock || this.blocked) return;
     this.ray.setFromCamera(new THREE.Vector2(this.cursor.x, this.cursor.y), cam);
     const p = new THREE.Vector3();
+    if (this.mode === 'top' && this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.95 - at[1]), p)) this.floor = [p.x, p.z];
     const plane = this.mode === 'top' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -at[1]) : new THREE.Plane(new THREE.Vector3(0, 0, 1), -at[2]);
     if (!this.ray.ray.intersectPlane(plane, p)) return;
     if (this.mode === 'side') this.yaw = p.x < at[0] ? Math.PI / 2 : -Math.PI / 2;

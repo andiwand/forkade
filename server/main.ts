@@ -30,9 +30,10 @@ await games.open(join(ROOT, 'games'));
 const ai = new Ai(db, games);
 const hub = new Hub(db, auth, games, join(ROOT, 'games/lobby.js'));
 hub.aiReady = ai.ready;
-hub.jobs = () => ai.list();
+hub.jobs = () => ({ jobs: ai.list(), ideas: ai.ideas(), role: ai.settings().role });
 games.onChange = () => hub.gamesChanged();
 ai.onChange = () => hub.jobsChanged();
+ai.onIdea = (t) => hub.toast(t);
 ai.onDone = (job) => {
   const m = job.game ? db.get<{ status: string }>('SELECT status FROM games WHERE id = ?', job.game) : undefined;
   if (m && m.status !== 'draft') hub.toast('The computer has finished “' + job.game + '” for ' + job.userName);
@@ -143,6 +144,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         status: g.status,
       };
     }
+    if (!post && what === 'story') return { chapters: ai.story(u, g.id) };
     if (post && what === 'code') {
       if (!games.edits(u, g)) throw new HttpError(403, 'Make a fork to change this game');
       if (Number(o.base) !== lib.latest(g.id))
@@ -161,6 +163,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       games.like(u, g.id);
       return { ok: true };
     }
+  }
+
+  if (route === 'POST ideas') {
+    if (path[1]) await ai.decide(u, Number(path[1]) || 0, path[2] === 'take');
+    else ai.suggest(u, text(o.text, 500), text(o.job, 20) || null, text(o.game, 80) || null);
+    return { ok: true };
   }
 
   if (route === 'POST ai') {
@@ -203,6 +211,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       if (!isRole(o.role) || !(budget >= 0 && budget <= 1000)) throw new HttpError(400, 'A role and a budget');
       db.setConfig('ai.budget', budget);
       db.setConfig('ai.role', o.role);
+      hub.jobsChanged();
       return { ok: true };
     }
   }

@@ -14,6 +14,8 @@ README.md for what it is, PLAN.md for what comes next.
 - `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
   (`hub.ts`), the agent loop (`ai.ts`), HTTP (`main.ts`).
 - `web/` Svelte 5 for the panels, three.js for the world (`web/src/game`).
+- `docs/making-games.md` the guide for people. The tests play the games in it. When the API changes,
+  look at its section "What you can rely on" too.
 
 ## Commands
 
@@ -38,5 +40,9 @@ README.md for what it is, PLAN.md for what comes next.
 - No asset files: models are built from shapes, sounds and music are synthesized.
 - The database gets new columns through `Db.column`, so older data keeps working.
 - The conversation with Claude is only ever appended to. Editing it breaks thinking and the cache.
+- Each version keeps the conversation that led to it (`talks`), and names whose ideas are in it
+  (`Idea-By` in git). Who can't open a draft gets neither its jobs nor its ideas (`visible` in `hub.ts`).
+- Input steps are counted on across rooms, and carry the id of the character they are meant for. Never
+  start the count again: the server ignores old numbers, and the player would stand still.
 - Never print a session, an invite or the setup code in logs or tests.
 - Plain technical English.

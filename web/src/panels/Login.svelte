@@ -36,9 +36,16 @@
     {#if fresh}
       <label>{app.setup ? 'Setup code (from the log of the server)' : 'Invite'}<input bind:value={code} required autocomplete="off" /></label>
     {/if}
-    <label>Name<input bind:value={name} required minlength="2" maxlength="20" autocomplete="username" /></label>
+    <label>Name<input bind:value={name} required minlength="2" maxlength="20" name="username" autocomplete="username" /></label>
     <label>
-      Password<input type="password" bind:value={password} required minlength={fresh ? 8 : 1} autocomplete={fresh ? 'new-password' : 'current-password'} />
+      Password<input
+        type="password"
+        name="password"
+        bind:value={password}
+        required
+        minlength={fresh ? 8 : 1}
+        autocomplete={fresh ? 'new-password' : 'current-password'}
+      />
     </label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button disabled={busy}>{fresh ? 'Come in' : 'Sign in'}</button>

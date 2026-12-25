@@ -23,6 +23,11 @@ export class Db {
       CREATE TABLE IF NOT EXISTS results (
         id INTEGER PRIMARY KEY, game TEXT NOT NULL, version INTEGER NOT NULL, at INTEGER NOT NULL, rows TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS ai_usage (at INTEGER NOT NULL, user TEXT, usd REAL NOT NULL);
+      CREATE TABLE IF NOT EXISTS talks (
+        game TEXT NOT NULL, version INTEGER NOT NULL, log TEXT NOT NULL, PRIMARY KEY (game, version));
+      CREATE TABLE IF NOT EXISTS ideas (
+        id INTEGER PRIMARY KEY, job TEXT, game TEXT, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
     this.column('users', 'kid', 'INTEGER NOT NULL DEFAULT 0');

@@ -15,14 +15,23 @@ const FONT = {
 };
 // What stands next to a door, so one sees what is behind it.
 const DECOR = {
-  manor: ['chair', 'candelabra'],
-  plaza: ['flower', 'streetlamp'],
+  manor: ['chair', 'plant'],
+  plaza: ['bush', 'bin'],
   gallery: ['easel', 'paintbucket'],
-  nightwood: ['deadtree', 'lantern'],
-  neon: ['screen', 'crate'],
-  toyfactory: ['gear', 'pot'],
-  north: ['barrel', 'oar'],
-  arcade: ['cabinet', 'stool'],
+  nightwood: ['stump', 'lantern'],
+  neon: ['crate', 'bin'],
+  toyfactory: ['pot', 'crate'],
+  north: ['barrel', 'crate'],
+  arcade: ['stool', 'plant'],
+};
+const FIELD = [23, 0, 6];
+const JUMP = [-21, 0, 6];
+const DANCE = [5.4, 0.14, 7];
+/** Things in a circle, by the angle from the campfire, looking at the middle. */
+const place = (angle, r, to = [0, 0, 0]) => {
+  const d = V.dir(180 + angle);
+  const pos = [d[0] * r, 0.14, d[2] * r];
+  return { pos, turn: V.turn(pos, to) };
 };
 
 defineGame({
@@ -65,12 +74,11 @@ defineGame({
       label: 'The Computer',
       color: '#4a3b5c',
       color2: '#5fe0ff',
-      light: { color: '#5fe0ff', power: 10, range: 7 },
+      light: { color: '#5fe0ff', power: 5, range: 6 },
     });
     game.spawn({
       model: 'mirror',
-      pos: [-10.6, 0.14, 6],
-      turn: 120,
+      ...place(-66, 12),
       size: [1.4, 2.4, 0.35],
       use: 'Change your look',
       reach: 2.4,
@@ -80,50 +88,49 @@ defineGame({
     });
     game.spawn({
       model: 'jukebox',
-      pos: [10.6, 0.14, 6],
-      turn: -120,
+      ...place(62, 12, DANCE),
       use: 'Dance!',
       tag: 'jukebox',
       color: '#ff7a59',
       color2: '#ffd23f',
-      light: { color: '#ff7a59', power: 8, range: 7 },
+      light: { color: '#ff7a59', power: 4, range: 6 },
     });
 
     // A fire to sit at.
-    game.spawn({ model: 'campfire', pos: [0, 0.14, 10], light: { color: '#ff9b42', power: 18, range: 11 } });
+    game.spawn({ model: 'campfire', pos: [0, 0.14, 10], light: { color: '#ff9b42', power: 8, range: 9 } });
     for (const t of [-55, 0, 55]) {
       const d = V.dir(180 + t);
       game.spawn({ model: 'log', pos: [d[0] * 2.3, 0.14, 10 + d[2] * 2.3], turn: t, use: 'Sit', reach: 1.6, tag: 'seat' });
     }
     // A ball, two goals and a trampoline.
     game.state = { goals: [0, 0], dance: [] };
-    game.state.ball = game.spawn({ model: 'ball', pos: [20, 1, 6], loose: true, bounce: 0.82, color: '#f5efe6', color2: '#ff5d5d' });
-    game.spawn({ pos: [20, 0.01, 6], size: [9, 0.03, 15], color: '#6fa866', pattern: 'stripes' });
+    game.state.ball = game.spawn({ model: 'ball', pos: [FIELD[0], 1, FIELD[2]], loose: true, bounce: 0.82, color: '#f5efe6', color2: '#ff5d5d' });
+    game.spawn({ pos: [FIELD[0], 0.01, FIELD[2]], size: [9, 0.03, 15], color: '#6fa866', pattern: 'stripes' });
     for (const k of [-1, 1]) {
       const c = k < 0 ? '#ff5d5d' : '#3f8cff';
-      for (const x of [-1.6, 1.6]) game.block([20 + x, 0, 6 + k * 7.6], [0.18, 2, 0.18], c);
-      game.block([20, 2, 6 + k * 7.6], [3.4, 0.18, 0.18], c);
-      game.spawn({ pos: [20, 0, 6 + k * 8.1], size: [3.2, 2, 0.5], color: c, mat: 'ghost', tag: 'goal', data: { k } });
+      for (const x of [-1.6, 1.6]) game.block([FIELD[0] + x, 0, FIELD[2] + k * 7.6], [0.18, 2, 0.18], c);
+      game.block([FIELD[0], 2, FIELD[2] + k * 7.6], [3.4, 0.18, 0.18], c);
+      game.spawn({ pos: [FIELD[0], 0, FIELD[2] + k * 8.1], size: [3.2, 2, 0.5], color: c, mat: 'ghost', tag: 'goal', data: { k } });
     }
-    game.spawn({ shape: 'cyl', pos: [-19, 0, 6], size: [3.4, 0.4, 3.4], color: '#7a5cff', solid: true });
-    game.spawn({ shape: 'cyl', pos: [-19, 0.4, 6], size: [2.9, 0.06, 2.9], color: '#30343f', touch: true, tag: 'trampoline' });
+    game.spawn({ shape: 'cyl', pos: JUMP, size: [3.4, 0.4, 3.4], color: '#7a5cff', solid: true });
+    game.spawn({ shape: 'cyl', pos: [JUMP[0], 0.4, JUMP[2]], size: [2.9, 0.06, 2.9], color: '#30343f', touch: true, tag: 'trampoline' });
     for (let x = 0; x < 4; x++)
       for (let z = 0; z < 4; z++)
-        game.state.dance.push(game.spawn({ pos: [5.4 + x * 1.1, 0.14, 7.6 + z * 1.1], size: [1.05, 0.05, 1.05], color: '#30343f', mat: 'glow' }));
+        game.state.dance.push(
+          game.spawn({ pos: [DANCE[0] + (x - 1.5) * 1.1, 0.14, DANCE[2] + (z - 1.5) * 1.1], size: [1.05, 0.05, 1.05], color: '#30343f', mat: 'glow' }),
+        );
 
-    const keep = [
-      [20, 0, 6],
-      [-19, 0, 6],
-      [20, 0, 0],
-      [20, 0, 12],
-    ];
+    // Nothing grows on the field, on the trampoline or in front of the sign.
+    const keep = [JUMP];
+    for (let x = -4; x <= 4; x += 2) for (let z = -8; z <= 8; z += 2) keep.push(V.add(FIELD, [x, 0, z]));
+    for (let x = -8; x <= 8; x += 2) keep.push([x, 0, -17.5]);
     for (const color of ['#6fae6b', '#8cc27a', '#5a9d78', '#e79a6b', '#f0b45f'])
       game.scatter(color > '#e' ? ['tree'] : ['tree', 'tree', 'pine'], color > '#e' ? 5 : 14, { radius: 46, inner: 27, gap: 4, avoid: keep, color });
     game.scatter(['bush', 'rock', 'mushroom', 'flower', 'flower', 'flower'], 90, {
       radius: 38,
       inner: 15.8,
       gap: 1.4,
-      avoid: [...keep, [20, 0, 3], [20, 0, 9], [18, 0, 6], [22, 0, 6]],
+      avoid: keep,
     });
     this.doors(game);
   },
@@ -144,16 +151,15 @@ defineGame({
       const x = (i - 3) * k * 6.4;
       game.spawn({
         model: 'letter' + i,
-        pos: [x, y - Math.abs(i - 3) ** 2 * 0.09, z + Math.abs(i - 3) ** 2 * 0.09],
-        turn: (3 - i) * 4,
+        pos: [x, y, z],
         color: LIGHTS[i % 5],
         bob: 0.05,
       });
     });
-    game.spawn({ pos: [0, y - 0.75, z - 0.25], size: [16.6, 3.5, 0.2], color: '#2c2658' });
-    game.spawn({ pos: [0, y - 0.95, z - 0.2], size: [17, 0.22, 0.4], color: '#ffd23f' });
-    game.spawn({ pos: [0, y + 2.72, z - 0.2], size: [17, 0.22, 0.4], color: '#ffd23f' });
-    for (const x of [-7.6, 7.6]) game.spawn({ shape: 'cyl', pos: [x, 0, z - 0.35], size: [0.4, y + 2.8, 0.4], color: '#8a5a3c' });
+    game.spawn({ pos: [0, y - 0.6, z - 0.27], size: [16.6, 3.58, 0.2], color: '#2c2658' });
+    game.spawn({ pos: [0, y - 0.8, z - 0.2], size: [17, 0.22, 0.4], color: '#ffd23f' });
+    game.spawn({ pos: [0, y + 2.96, z - 0.2], size: [17, 0.22, 0.4], color: '#ffd23f' });
+    for (const x of [-7.6, 7.6]) game.spawn({ shape: 'cyl', pos: [x, 0, z - 0.6], size: [0.4, y + 2.9, 0.4], color: '#8a5a3c' });
   },
 
   /** Lamp posts around the deck, with strings of coloured bulbs from one to the next. */
@@ -178,7 +184,7 @@ defineGame({
     }
     game.model('bulbs', { parts });
     for (let i = 0; i < n; i++) {
-      const p = V.circle(r, i + 0.5, n);
+      const p = V.circle(r, i, n);
       game.spawn({ shape: 'cyl', pos: p, size: [0.16, 3.6, 0.16], color: '#4a3b5c', solid: true });
       game.spawn({
         shape: 'sphere',
@@ -188,7 +194,7 @@ defineGame({
         mat: 'glow',
         light: i % 2 ? null : { color: '#ffd9a0', power: 9, range: 10 },
       });
-      const mid = V.circle(r * Math.cos(Math.PI / n), i + 1, n);
+      const mid = V.circle(r * Math.cos(Math.PI / n), i + 0.5, n);
       game.spawn({ model: 'bulbs', pos: mid, turn: V.turn(mid, [0, 0, 0]) });
     }
   },
@@ -218,8 +224,7 @@ defineGame({
     ])
       game.spawn({ model: 'balloon', pos: [x, y, z], color, color2, bob: 0.9, spin: 0.02 });
     [-1, 0, 1].forEach((i) => {
-      const p = V.circle(11.4, 21.2 + i * 1.1, 24, 0.14);
-      game.spawn({ model: 'cabinet', pos: p, turn: V.turn(p, [0, 0, 0]), color: ['#5d5ab4', '#e8604c', '#2fb8a6'][i + 1], color2: LIGHTS[i + 1], solid: true });
+      game.spawn({ model: 'cabinet', ...place(-42 + i * 7, 12.4), color: ['#5d5ab4', '#e8604c', '#2fb8a6'][i + 1], color2: LIGHTS[i + 1], solid: true });
     });
     for (const x of [-4.2, 4.2]) game.spawn({ model: 'plant', pos: [x, 0.14, -2.6], solid: true });
   },
@@ -276,7 +281,7 @@ defineGame({
     }
     if (thing.tag === 'seat') {
       player.teleport([thing.pos[0], thing.pos[1] + 0.5, thing.pos[2]], thing.turn);
-      player.emote('sit', 60);
+      player.emote('sit', 3600);
     }
   },
 
@@ -288,16 +293,16 @@ defineGame({
 
   tick(game) {
     const b = game.state.ball;
-    const x = b.pos[0] - 20;
-    const z = b.pos[2] - 6;
+    const x = b.pos[0] - FIELD[0];
+    const z = b.pos[2] - FIELD[2];
     if (Math.abs(x) < 1.5 && Math.abs(z) > 7.7 && Math.abs(z) < 9 && b.pos[1] < 2) {
       const k = z > 0 ? 0 : 1;
       game.state.goals[k]++;
       game.fx('confetti', b);
       game.sound('fanfare', b);
       game.feed('Goal! Red ' + game.state.goals[0] + ' : ' + game.state.goals[1] + ' Blue');
-      b.pos = [20, 2, 6];
-    } else if (Math.hypot(b.pos[0], b.pos[2]) > 50) b.pos = [20, 2, 6];
+      b.pos = V.add(FIELD, [0, 2, 0]);
+    } else if (Math.hypot(b.pos[0], b.pos[2]) > 50) b.pos = V.add(FIELD, [0, 2, 0]);
   },
 
   onFall(game, { player }) {

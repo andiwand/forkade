@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { EMOTES } from '../../shared/models.ts';
   import { PHRASES } from '../../shared/protocol.ts';
+  import { CHOICES, loadGraphics, type Graphics } from './game/graphics.ts';
   import { Input } from './game/input.ts';
   import { View } from './game/view.ts';
   import { api, app, say } from './lib/store.svelte.ts';
@@ -11,6 +12,7 @@
   import GameCard from './panels/GameCard.svelte';
   import Panel from './panels/Panel.svelte';
   import Party from './panels/Party.svelte';
+  import Story from './panels/Story.svelte';
   import Wardrobe from './panels/Wardrobe.svelte';
 
   let canvas: HTMLCanvasElement;
@@ -28,6 +30,22 @@
   let volume = $state(0.7);
   let tunes = $state(0.5);
   let mouse = $state(1);
+  let graphics = $state.raw<Graphics>(loadGraphics());
+  function draw(key: keyof Graphics, value: string) {
+    graphics = { ...graphics, [key]: value };
+    view?.setGraphics(graphics);
+  }
+
+  const KEYS = [
+    ['W A S D', 'Walk'],
+    ['Shift', 'Run'],
+    ['Space', 'Jump'],
+    ['C', 'Crouch'],
+    ['E', 'Use, pick up'],
+    ['F G H J', 'Bow, wave, laugh, dance'],
+    ['T', 'Chat'],
+    ['B', 'All emotes'],
+  ];
 
   const inMatch = $derived(!!app.scene?.match);
   const needsLock = $derived(app.scene?.camera === 'third' || app.scene?.camera === 'first');
@@ -153,16 +171,24 @@
     </div>
   {/if}
 
-  {#if scores.length}
-    <div class="scores">
-      {#if hasTeams}{#each teams as t, i (i)}<p style:color={t.color}>
-            <b>{t.name}</b><b>{scores.filter((s) => s.team === i).reduce((a, s) => a + s.score, 0)}</b>
-          </p>{/each}{/if}
-      {#each scores.slice(0, 10) as s, i (i)}
-        <p class:out={!s.alive} class:me={s.pid === app.me?.id} style:color={hasTeams ? teams[s.team]?.color : null}><span>{s.name}</span><b>{s.score}</b></p>
-      {/each}
+  <div class="right">
+    {#if scores.length}
+      <div class="scores">
+        {#if hasTeams}{#each teams as t, i (i)}<p style:color={t.color}>
+              <b>{t.name}</b><b>{scores.filter((s) => s.team === i).reduce((a, s) => a + s.score, 0)}</b>
+            </p>{/each}{/if}
+        {#each scores.slice(0, 10) as s, i (i)}
+          <p class:out={!s.alive} class:me={s.pid === app.me?.id} style:color={hasTeams ? teams[s.team]?.color : null}><span>{s.name}</span><b>{s.score}</b></p>
+        {/each}
+      </div>
+    {/if}
+    <div class="feed">
+      {#each app.feed as f (f.id)}<p>
+          {f.text}{#if f.match && f.match !== app.mine}
+            <kbd>Y</kbd> join{/if}
+        </p>{/each}
     </div>
-  {/if}
+  </div>
 
   {#each app.hud.draw ?? [] as d, i (i)}
     <div
@@ -179,12 +205,6 @@
       {d.kind === 'text' ? d.text : ''}
     </div>
   {/each}
-  <div class="feed">
-    {#each app.feed as f (f.id)}<p>
-        {f.text}{#if f.match && f.match !== app.mine}
-          <kbd>Y</kbd> join{/if}
-      </p>{/each}
-  </div>
   {#if app.banner}{#key app.banner.id}<div class="banner" style:color={app.banner.color}>
         <p>{app.banner.text}</p>
         {#if app.banner.sub}<span>{app.banner.sub}</span>{/if}
@@ -192,7 +212,7 @@
   {#if app.tip}<div class="tip">{app.tip.text}</div>{/if}
   {#if inMatch && (needsLock || app.hud.crosshair)}{#if needsLock}<div class="cross"></div>{/if}{/if}
 
-  {#if prompt && !app.panel}
+  {#if prompt && !app.panel && (locked || !needsLock)}
     <div class="prompt" class:free={!prompt.at} style:left={prompt.at ? prompt.at.x + 'px' : null} style:top={prompt.at ? prompt.at.y + 'px' : null}>
       <kbd>E</kbd>
       {prompt.text}{#if prompt.using > 0}<i style:width={prompt.using * 100 + '%'}></i>{/if}
@@ -222,6 +242,9 @@
     {#if app.typing}
       <form onsubmit={talk}>
         <input
+          data-bwignore
+          data-1p-ignore
+          data-lpignore="true"
           bind:this={chatBox}
           bind:value={text}
           maxlength="300"
@@ -260,13 +283,14 @@
   {@const p = app.panel}
   {#if p.kind === 'game'}{#key p.id}<GameCard id={p.id} />{/key}
   {:else if p.kind === 'party'}<Party />
-  {:else if p.kind === 'computer'}<Computer tab={p.tab ?? 'make'} />
+  {:else if p.kind === 'computer'}{#key p}<Computer tab={p.tab ?? 'make'} job={p.job} />{/key}
+  {:else if p.kind === 'story'}{#key p.id}<Story id={p.id} />{/key}
   {:else if p.kind === 'code'}{#key p.id}<Code id={p.id} />{/key}
   {:else if p.kind === 'wardrobe'}<Wardrobe />
   {:else if p.kind === 'admin'}<Admin />
   {:else if p.kind === 'phrases'}
     <Panel title="Say something">
-      <div class="row wrap">
+      <div class="phrases">
         {#each PHRASES as t, n (t)}<button
             class="soft"
             onclick={() => {
@@ -280,7 +304,7 @@
     </Panel>
   {:else if p.kind === 'emotes'}
     <Panel title="Emotes">
-      <div class="row wrap">
+      <div class="emotes">
         {#each EMOTES as e (e)}<button
             class="soft"
             onclick={() => {
@@ -292,11 +316,61 @@
           </button>{/each}
       </div>
     </Panel>
+  {:else if p.kind === 'options'}
+    <Panel title="Settings">
+      <div class="col">
+        <div class="card options">
+          <h3>Sound and mouse</h3>
+          <label>
+            <span>Sounds</span><input type="range" min="0" max="1" step="0.05" bind:value={volume} oninput={() => view?.sound.setVolume(volume)} />
+          </label>
+          <label>
+            <span>Music</span><input type="range" min="0" max="1" step="0.05" bind:value={tunes} oninput={() => view?.sound.music.setVolume(tunes)} />
+          </label>
+          <label>
+            <span>Mouse speed</span><input
+              type="range"
+              min="0.2"
+              max="3"
+              step="0.1"
+              bind:value={mouse}
+              oninput={() => {
+                if (input) input.speed = mouse;
+                localStorage.setItem('forkade.mouse', String(mouse));
+              }}
+            />
+          </label>
+        </div>
+        <div class="card options">
+          <h3>Graphics</h3>
+          {#each CHOICES as c (c.key)}<div class="option" role="group" aria-label={c.label}>
+              <span>{c.label}</span>
+              <div class="picks">
+                {#each c.options as [v, name] (v)}<button
+                    class:soft={graphics[c.key] !== v}
+                    aria-pressed={graphics[c.key] === v}
+                    onclick={() => draw(c.key, v)}
+                  >
+                    {name}
+                  </button>{/each}
+              </div>
+            </div>{/each}
+          <label class="option">
+            <span>Show frame rate</span><input
+              type="checkbox"
+              bind:checked={showStats}
+              onchange={() => localStorage.setItem('forkade.stats', showStats ? '1' : '0')}
+            />
+          </label>
+        </div>
+        <button class="soft" onclick={() => (app.panel = { kind: 'menu' })}>Back</button>
+      </div>
+    </Panel>
   {:else}
     <Panel title={inMatch ? (app.scene?.title ?? '') : 'Forkade'}>
       <div class="col">
-        <div class="row wrap">
-          <button onclick={() => (app.panel = null)}>Go on</button>
+        <div class="menu">
+          <button onclick={() => (app.panel = null)}>Keep playing</button>
           {#if inMatch}<button
               class="soft"
               onclick={() => {
@@ -309,52 +383,24 @@
           <button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'games' })}>Games</button>
           {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'make' })}>Make a game</button>{/if}
           <button class="soft" onclick={() => (app.panel = { kind: 'wardrobe' })}>Wardrobe</button>
+          <button class="soft" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
           {#if app.me?.role === 'admin'}<button class="soft" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}
         </div>
-        <div class="card keylist small">
-          <span><kbd>W A S D</kbd> walk</span><span><kbd>Shift</kbd> run</span><span><kbd>Space</kbd> jump</span><span><kbd>C</kbd> crouch</span><span>
-            <kbd>E</kbd> use
-          </span><span><kbd>Q</kbd> ability</span><span><kbd>R</kbd> reload</span><span><kbd>F G H J</kbd> bow, wave, laugh, dance</span>
-          {#each app.scene?.controls ?? [] as c (c.key)}<span><kbd>{c.key}</kbd> {c.label}</span>{/each}
+        {#if inMatch && app.scene?.controls.length}<div class="card">
+            <h3>In this game</h3>
+            <dl class="keylist">
+              {#each app.scene.controls as c (c.key)}<dt><kbd>{c.key}</kbd></dt>
+                <dd>{c.label}</dd>{/each}
+            </dl>
+          </div>{/if}
+        <div class="card">
+          <h3>Everywhere</h3>
+          <dl class="keylist">
+            {#each KEYS as [k, what] (k)}<dt><kbd>{k}</kbd></dt>
+              <dd>{what}</dd>{/each}
+          </dl>
         </div>
-        <label class="row">
-          <span style="width: 90px">Sounds</span><input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            bind:value={volume}
-            oninput={() => view?.sound.setVolume(volume)}
-          />
-        </label>
-        <label class="row">
-          <span style="width: 90px">Music</span><input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            bind:value={tunes}
-            oninput={() => view?.sound.music.setVolume(tunes)}
-          />
-        </label>
-        <label class="row">
-          <span style="width: 90px">Mouse</span><input
-            type="range"
-            min="0.2"
-            max="3"
-            step="0.1"
-            bind:value={mouse}
-            oninput={() => {
-              if (input) input.speed = mouse;
-              localStorage.setItem('forkade.mouse', String(mouse));
-            }}
-          />
-        </label>
-        <div class="row">
-          <label class="row grow">
-            <input type="checkbox" bind:checked={showStats} onchange={() => localStorage.setItem('forkade.stats', showStats ? '1' : '0')} />Show speed
-          </label><button class="plain" onclick={logout}>Sign out {app.me?.name}</button>
-        </div>
+        <button class="plain" onclick={logout}>Sign out ({app.me?.name})</button>
       </div>
     </Panel>
   {/if}
@@ -387,7 +433,18 @@
     position: absolute;
     left: 20px;
     top: 16px;
-    max-width: 320px;
+    max-width: min(320px, 27vw);
+  }
+  .right {
+    position: absolute;
+    right: 20px;
+    top: 16px;
+    max-width: min(320px, 27vw);
+    max-height: calc(100vh - 60px);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 14px;
   }
   .objective {
     font-size: 17px;
@@ -414,10 +471,12 @@
   }
   .count {
     position: absolute;
-    inset: 24% 0 auto;
+    inset: 22% 0 auto;
+    margin: auto;
+    width: min(680px, 44vw);
     text-align: center;
     display: grid;
-    gap: 10px;
+    gap: 14px;
     justify-items: center;
     font-size: 19px;
   }
@@ -435,10 +494,8 @@
     justify-content: center;
   }
   .scores {
-    position: absolute;
-    right: 20px;
-    top: 16px;
     min-width: 170px;
+    max-width: 100%;
     background: #1b1531a6;
     border-radius: 12px;
     padding: 8px 12px;
@@ -447,6 +504,11 @@
     display: flex;
     justify-content: space-between;
     gap: 18px;
+  }
+  .scores span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .scores .out {
     opacity: 0.45;
@@ -467,9 +529,6 @@
     border-radius: 0.6vh;
   }
   .feed {
-    position: absolute;
-    right: 20px;
-    top: 46%;
     text-align: right;
     display: grid;
     gap: 4px;
@@ -484,11 +543,13 @@
   .banner {
     position: absolute;
     inset: 19% 0 auto;
+    margin: auto;
+    width: min(900px, 44vw);
     text-align: center;
     animation: pop 0.3s ease-out;
   }
   .banner p {
-    font-size: 46px;
+    font-size: min(46px, 4.4vw);
     font-weight: 900;
     line-height: 1.1;
   }
@@ -499,9 +560,10 @@
   .tip {
     position: absolute;
     left: 50%;
-    bottom: 25%;
+    bottom: 31%;
     translate: -50%;
-    max-width: 560px;
+    width: max-content;
+    max-width: min(560px, 60vw);
     text-align: center;
     background: #241c3de6;
     padding: 9px 18px;
@@ -544,13 +606,16 @@
     bottom: 18px;
     left: 50%;
     translate: -50%;
+    width: max-content;
+    /* What the chat leaves free, on both sides. */
+    max-width: calc(54vw - 80px);
     display: grid;
-    gap: 7px;
+    gap: 9px;
     justify-items: center;
   }
   .bar {
     display: grid;
-    grid-template-columns: 90px 230px;
+    grid-template-columns: 110px 210px 110px;
     gap: 10px;
     align-items: center;
   }
@@ -596,7 +661,8 @@
     position: absolute;
     left: 20px;
     bottom: 18px;
-    width: 350px;
+    width: min(350px, 23vw);
+    min-width: 235px;
   }
   .chat .lines {
     max-height: 190px;
@@ -607,6 +673,7 @@
     overflow-wrap: anywhere;
   }
   .chat.open {
+    width: 350px;
     pointer-events: auto;
   }
   .chat.open .lines {
@@ -629,7 +696,8 @@
     position: fixed;
     inset: 0;
     display: grid;
-    place-items: center;
+    place-items: end center;
+    padding-bottom: 21vh;
     pointer-events: none;
     background: #140a2822;
   }
@@ -651,10 +719,48 @@
     font-size: 20px;
     z-index: 30;
   }
-  .keylist {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 16px;
+  .menu {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  /* An odd number of buttons: the first one takes the whole row. */
+  .menu button:first-child:nth-last-child(odd) {
+    grid-column: 1 / -1;
+  }
+  .options {
+    display: grid;
+    gap: 12px;
+  }
+  .options label,
+  .option {
+    display: grid;
+    grid-template-columns: 130px 1fr;
+    align-items: center;
+    gap: 14px;
+  }
+  .picks {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+  }
+  .picks button {
+    padding: 6px 4px;
+    font-size: 14px;
+  }
+  .emotes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 10px;
+  }
+  .emotes button {
+    text-transform: capitalize;
+  }
+  .phrases {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
   }
   @keyframes pop {
     from {

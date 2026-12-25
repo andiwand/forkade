@@ -8,6 +8,8 @@
 - Editor in the browser, forks, versions as git tags, playtests before every save
 - Claude as a game maker: new games, changes, mixes of up to three
 - Sounds and music from synthesizers, chat
+- The conversation behind each version, watching Claude work, ideas from everybody
+- Settings for the graphics
 
 ## Next
 

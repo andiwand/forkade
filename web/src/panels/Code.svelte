@@ -129,7 +129,7 @@ defineGame({
     {#if error}<pre class="card out error">{error}</pre>{/if}
     {#if report}<pre class="card out" class:error={!report.ok}>{report.text}</pre>{/if}
     <div class="row">
-      <input bind:value={note} placeholder="What did you change?" maxlength="200" />
+      <input data-bwignore data-1p-ignore data-lpignore="true" bind:value={note} placeholder="What did you change?" maxlength="200" />
       <button class="soft" disabled={!!busy} onclick={test}>Test with bots</button>
       {#if id && info?.edit}<button disabled={!!busy || !changed} onclick={save}>Save v{info.version + 1}</button>{/if}
       <button class:soft={id && info?.edit} disabled={!!busy || (!!id && !changed)} onclick={fork}>{id ? 'Save as my fork' : 'Create'}</button>

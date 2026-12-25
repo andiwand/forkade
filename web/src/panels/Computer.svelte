@@ -1,8 +1,10 @@
 <script lang="ts">
-  import { api, app, say, STATUS } from '../lib/store.svelte.ts';
+  import { api, app, rank, say, STATUS } from '../lib/store.svelte.ts';
+  import Ideas from './Ideas.svelte';
   import Panel from './Panel.svelte';
+  import Talk from './Talk.svelte';
 
-  let { tab = 'make' }: { tab?: 'games' | 'make' } = $props();
+  let { tab = 'make', job }: { tab?: 'games' | 'make' | 'ideas'; job?: string } = $props();
   // svelte-ignore state_referenced_locally
   let now = $state(app.me?.kid ? 'games' : tab);
   let wish = $state('');
@@ -10,11 +12,19 @@
   let change = $state(false);
   let busy = $state(false);
   let log = $state<HTMLElement>();
-  const job = $derived([...app.jobs].reverse().find((j) => j.user === app.me?.id) ?? null);
-  const others = $derived(app.jobs.filter((j) => j.user !== app.me?.id && j.state === 'working'));
+  /** The work that one watches: the chosen one, one's own, or what goes on right now. */
+  // svelte-ignore state_referenced_locally
+  let chosen = $state(job);
   let fresh = $state(false);
-  const going = $derived(job && !fresh ? job : null);
-  const ideas = [
+  const newest = $derived([...app.jobs].reverse());
+  const going = $derived(
+    fresh ? null : (newest.find((j) => j.id === chosen) ?? newest.find((j) => j.user === app.me?.id) ?? newest.find((j) => j.state === 'working') ?? null),
+  );
+  const mine = $derived(going?.user === app.me?.id);
+  const may = $derived(!!app.me && rank(app.me.role) >= rank(app.aiRole));
+  /** Speaks to Claude directly. Everybody else, and everybody while it works, leaves an idea. */
+  const asks = $derived(may && (!going || (mine && going.state !== 'working')));
+  const hints = [
     'Musical chairs on a sinking iceberg',
     'A stealth game where the guard is one of us',
     'Tag, but whoever is caught becomes furniture',
@@ -31,7 +41,7 @@
     busy = true;
     try {
       if (going && going.state !== 'working') await api('ai/' + going.id, { prompt: wish });
-      else await api('ai', { prompt: wish, games: picked, change: change && picked.length === 1 });
+      else chosen = (await api<{ id: string }>('ai', { prompt: wish, games: picked, change: change && picked.length === 1 })).id;
       wish = '';
       fresh = false;
     } catch (e) {
@@ -46,6 +56,8 @@
     {#if !app.me?.kid}<div class="row">
         <button class:soft={now !== 'make'} onclick={() => (now = 'make')}>Make</button><button class:soft={now !== 'games'} onclick={() => (now = 'games')}>
           All games
+        </button><button class:soft={now !== 'ideas'} onclick={() => (now = 'ideas')}>
+          Ideas{app.ideas.length ? ' (' + app.ideas.length + ')' : ''}
         </button><button class="soft" onclick={() => (app.panel = { kind: 'code', id: null })}>Write code</button>
       </div>{/if}
   {/snippet}
@@ -67,6 +79,7 @@
         </article>
       {/each}
     </div>
+  {:else if now === 'ideas'}<Ideas />
   {:else if !app.ai}
     <div class="card col">
       <h3>The computer is off</h3>
@@ -76,28 +89,38 @@
   {:else}
     <div class="make">
       <div class="log card" bind:this={log} aria-live="polite">
-        {#if going}
-          {#each going.log as l, i (i)}<p class={l.kind}>{l.text}</p>{/each}
-          {#if going.state === 'working'}<p class="do pulse">…</p>{/if}
-        {:else}
+        {#if going}<Talk log={going.log} working={going.state === 'working'} />
+        {:else if may}
           <p class="say">What shall we play? Say it in a sentence or two. Pick up to three games to change or to mix.</p>
-          {#each ideas as i (i)}<button class="soft idea" onclick={() => (wish = i)}>{i}</button>{/each}
-        {/if}
+          {#each hints as i (i)}<button class="soft idea" onclick={() => (wish = i)}>{i}</button>{/each}
+        {:else}<p class="say">
+            Only {app.aiRole}s can ask the computer for a game. You can watch it work here, and suggest things for a game that is in the making or already
+            there.
+          </p>{/if}
       </div>
       <div class="col side">
+        {#if app.jobs.length}
+          <h3>Watch</h3>
+          <div class="col watch">
+            {#each [...app.jobs].reverse() as j (j.id)}<button class:soft={going?.id !== j.id} onclick={() => ((chosen = j.id), (fresh = false))}>
+                <span>{j.state === 'working' ? '● ' : ''}{j.userName}: {j.prompt}</span>
+              </button>{/each}
+          </div>
+        {/if}
         {#if going}
-          <p class="small dim">{going.costUsd.toFixed(2)} $ so far</p>
-          {#if going.state === 'working'}<button class="soft" onclick={() => api('ai/' + going.id + '/stop', {}).catch(say)}>Stop</button>
+          <p class="small dim">${going.costUsd.toFixed(2)} so far</p>
+          {#if going.state === 'working'}
+            {#if mine || app.me?.role === 'admin'}<button class="soft" onclick={() => api('ai/' + going.id + '/stop', {}).catch(say)}>Stop</button>{/if}
           {:else}
             {#if going.game}<button onclick={() => (app.panel = { kind: 'game', id: going.game! })}>Play it</button><button
                 class="soft"
-                onclick={() => (app.panel = { kind: 'code', id: going.game })}
+                onclick={() => (app.panel = { kind: 'story', id: going.game! })}
               >
-                Look at the code
+                History
               </button>{/if}
-            <button class="soft" onclick={() => (fresh = true)}>Something else</button>
           {/if}
-        {:else}
+          {#if may}<button class="soft" onclick={() => (fresh = true)}>Make something else</button>{/if}
+        {:else if may}
           <h3>{picked.length > 1 ? 'Mix these' : 'Start from'}</h3>
           <div class="picks">
             {#each app.games as g (g.id)}<label class="row">
@@ -106,27 +129,30 @@
           </div>
           {#if picked.length === 1}<label class="row small"><input type="checkbox" bind:checked={change} />Change this game itself, if I may</label>{/if}
         {/if}
-        {#each others as o (o.id)}<p class="small dim">Also at work for {o.userName}: {o.prompt.slice(0, 60)}</p>{/each}
       </div>
-      <form
-        class="row ask"
-        onsubmit={(e) => {
-          e.preventDefault();
-          void ask();
-        }}
-      >
-        <textarea
-          rows="2"
-          bind:value={wish}
-          placeholder={going ? 'What should be different?' : 'A game where …'}
-          onkeydown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void ask();
-            }
-          }}></textarea>
-        <button disabled={busy || wish.trim().length < 3 || going?.state === 'working'}>Go</button>
-      </form>
+      {#if asks}<form
+          class="row ask"
+          onsubmit={(e) => {
+            e.preventDefault();
+            void ask();
+          }}
+        >
+          <textarea
+            data-bwignore
+            data-1p-ignore
+            data-lpignore="true"
+            rows="2"
+            bind:value={wish}
+            placeholder={going ? 'What should be different?' : 'A game where …'}
+            onkeydown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                void ask();
+              }
+            }}></textarea>
+          <button disabled={busy || wish.trim().length < 3}>Go</button>
+        </form>{/if}
+      {#if going && (!asks || app.ideas.some((i) => i.job === going.id))}<div class="ask"><Ideas job={going.id} /></div>{/if}
     </div>
   {/if}
 </Panel>
@@ -149,7 +175,7 @@
   .make {
     height: 100%;
     display: grid;
-    grid-template: 1fr auto / 1fr 260px;
+    grid-template: minmax(0, 1fr) / 1fr 260px;
     gap: 14px;
   }
   .log {
@@ -160,26 +186,9 @@
     gap: 8px;
     align-items: flex-start;
   }
-  .log p {
-    white-space: pre-wrap;
-  }
-  .you {
-    align-self: flex-end;
-    background: var(--line);
-    padding: 7px 12px;
-    border-radius: 12px 12px 3px;
-    max-width: 80%;
-  }
   .say {
     color: var(--sky);
     max-width: 80ch;
-  }
-  .do {
-    font:
-      500 13px/1.5 ui-monospace,
-      Menlo,
-      monospace;
-    color: var(--dim);
   }
   .side {
     overflow: auto;
@@ -195,12 +204,19 @@
   .idea {
     font-size: 13px;
   }
-  .pulse {
-    animation: p 1s infinite alternate;
+  .watch {
+    gap: 6px;
   }
-  @keyframes p {
-    from {
-      opacity: 0.2;
-    }
+  .watch button {
+    flex: none;
+    text-align: left;
+    font-size: 13px;
+  }
+  .watch span {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
 </style>

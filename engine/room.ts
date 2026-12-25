@@ -22,6 +22,7 @@ import {
   type CharState,
   type PropState,
   type Vec3,
+  STEP,
 } from '../shared/physics.ts';
 import {
   BTN,
@@ -51,6 +52,8 @@ const MAX_NPCS = 80;
 const REWIND = 12;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+/** Gestures that go together with walking. */
+const ON_THE_WAY = new Set(['wave', 'laugh', 'point', 'clap', 'cry']);
 const finite = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-1e5, Math.min(1e5, v)) : d);
 const vec = (v: unknown): Vec3 => {
   const a = Array.isArray(v) ? v : [];
@@ -114,6 +117,8 @@ interface Actor {
   usedUp: boolean;
   emote: string | null;
   emoteT: number;
+  /** How long somebody walks in spite of the gesture. */
+  walked: number;
   say: string | null;
   sayT: number;
   fell: boolean;
@@ -130,6 +135,7 @@ interface Actor {
   frozen: boolean;
   /** Where the keys want to go. */
   wish: [number, number];
+  cursor: [number, number] | null;
   hidden: boolean;
   ghost: boolean;
   nameHidden: boolean;
@@ -320,6 +326,7 @@ export class Room {
       usedUp: false,
       emote: null,
       emoteT: 0,
+      walked: 0,
       say: null,
       sayT: 0,
       fell: false,
@@ -334,6 +341,7 @@ export class Room {
       jump: 1,
       frozen: false,
       wish: [0, 0],
+      cursor: null,
       hidden: false,
       ghost: false,
       nameHidden: false,
@@ -436,7 +444,8 @@ export class Room {
     const a = this.viewers.get(pid)?.actor;
     if (!a) return;
     if (m.t === 'in') {
-      if (!Array.isArray(m.i)) return;
+      // Steps for the room before this one may still be on their way.
+      if (!Array.isArray(m.i) || (m.y !== undefined && m.y !== a.pub)) return;
       a.silent = 0;
       a.viewTick = finite(m.k);
       for (const i of m.i.slice(0, 20)) {
@@ -448,6 +457,7 @@ export class Room {
           b: finite(i.b) & 63,
           r: finite(i.r),
           p: Math.max(-1.55, Math.min(1.55, finite(i.p))),
+          ...(Array.isArray(i.c) ? { c: [finite(i.c[0]), finite(i.c[1])] as [number, number] } : {}),
         });
       }
       if (a.inputs.length > 30) a.inputs.splice(0, a.inputs.length - 12);
@@ -562,6 +572,8 @@ export class Room {
         a.pitch = i.p;
         a.buttons = i.b;
         a.wish = [i.mx, i.mz];
+        a.cursor = i.c ?? null;
+        if (!p.frozen) this.moves(a, i.mx || i.mz || i.b & BTN.jump);
         pressed |= i.b;
         step({ mx: i.mx, mz: i.mz, jump: !!(i.b & BTN.jump), sprint: !!(i.b & BTN.sprint) });
       }
@@ -572,10 +584,22 @@ export class Room {
       }
     } else {
       const i = this.think(a, dt);
+      a.cursor = null;
+      if (!p.frozen) this.moves(a, i.mx || i.mz);
       step(i);
       step({ ...i, jump: false });
     }
     if (p.frozen) a.buttons &= ~(BTN.use | BTN.primary | BTN.secondary);
+  }
+
+  /** Whoever walks stops sitting or dancing; one can still wave. */
+  private moves(a: Actor, on: unknown) {
+    if (!on || !a.emote || ON_THE_WAY.has(a.emote)) a.walked = 0;
+    // The last steps before sitting down don't count.
+    else if ((a.walked += STEP) > 0.25) {
+      a.emote = null;
+      a.emoteT = 0;
+    }
   }
 
   /** What a bot or an NPC presses, from its orders. */
@@ -1131,6 +1155,8 @@ export class Room {
         x.buttons,
         r2(x.wish[0]),
         r2(x.wish[1]),
+        x.cursor && r2(x.cursor[0]),
+        x.cursor && r2(x.cursor[1]),
       ]);
     const e: unknown[] = [];
     for (const x of this.ents.values())

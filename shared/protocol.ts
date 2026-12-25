@@ -235,6 +235,36 @@ export interface MatchResult {
   error?: string;
 }
 
+/** One line of what happened while a game was made. */
+export interface TalkLine {
+  kind: 'say' | 'do' | 'error' | 'you';
+  text: string;
+  /** Who asked for it, for the lines of people. */
+  by?: string;
+}
+/** What somebody would like to have. A dev or an admin takes it, and then it goes to Claude. */
+export interface Idea {
+  id: number;
+  /** For the work that goes on right now, or for a game. */
+  job: string | null;
+  game: string | null;
+  user: string;
+  userName: string;
+  text: string;
+}
+/** How a version came to be. log is null when a person wrote the code. */
+export interface Chapter {
+  version: number;
+  author: string;
+  note: string;
+  at: number;
+  /** The versions of other games that it comes from. */
+  from: string[];
+  /** Whose ideas are in it, when they are not the author's. */
+  ideas: string[];
+  log: TalkLine[] | null;
+}
+
 export interface AiJob {
   id: string;
   user: string;
@@ -242,7 +272,7 @@ export interface AiJob {
   game: string | null;
   state: 'working' | 'done' | 'failed';
   prompt: string;
-  log: { kind: 'say' | 'do' | 'error' | 'you'; text: string }[];
+  log: TalkLine[];
   costUsd: number;
 }
 
@@ -283,11 +313,13 @@ export interface InputStep {
   b: number;
   r: number;
   p: number;
+  /** From above only: the place on the floor under the mouse, x and z. */
+  c?: [number, number];
 }
 export const BTN = { jump: 1, sprint: 2, use: 4, primary: 8, secondary: 16, crouch: 32 } as const;
 
 export type ClientMsg =
-  | { t: 'in'; i: InputStep[]; k: number }
+  | { t: 'in'; i: InputStep[]; k: number; y?: number | null }
   | { t: 'act'; n: string }
   | { t: 'emote'; n: string }
   | { t: 'chat'; text: string }
@@ -321,5 +353,5 @@ export type ServerMsg =
   | { t: 'chat'; from: string; text: string; at: number }
   | { t: 'chats'; list: { from: string; text: string; at: number }[] }
   | { t: 'toast'; text: string; match?: string }
-  | { t: 'ai'; jobs: AiJob[] }
+  | { t: 'ai'; jobs: AiJob[]; ideas: Idea[]; role: Role }
   | { t: 'pong'; n: number };

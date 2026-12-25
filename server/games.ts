@@ -137,17 +137,22 @@ export class Games {
     code: string,
     note: string,
     tested = false,
+    ideas: string[] = [],
   ): Promise<{ version: number; report: PlaytestReport | null }> {
     const report = tested ? null : await playtestOf(code);
     if (report && !report.ok) return { version: 0, report };
-    const version = await this.library.save(id, code, { author: u.name, note });
+    const version = await this.library.save(id, code, { author: u.name, note, ideas });
     await this.manifest(id, version);
     this.onChange();
     return { version, report };
   }
 
   /** A new game out of code, with the games that it comes from. */
-  async create(u: User, code: string, o: { from: string[]; note: string; tested?: boolean }): Promise<{ id: string; report: PlaytestReport | null }> {
+  async create(
+    u: User,
+    code: string,
+    o: { from: string[]; note: string; tested?: boolean; ideas?: string[] },
+  ): Promise<{ id: string; report: PlaytestReport | null }> {
     const report = o.tested ? null : await playtestOf(code);
     if (report && !report.ok) return { id: '', report };
     const m = await manifestOf(code);
@@ -155,7 +160,7 @@ export class Games {
     const id = this.library.slug(m.manifest.name);
     // Who can review games doesn't have to wait for a review.
     const status: GameStatus = rank(u.role) >= 1 ? 'beta' : 'draft';
-    await this.library.save(id, code, { author: u.name, note: o.note || 'First version', from: o.from });
+    await this.library.save(id, code, { author: u.name, note: o.note || 'First version', from: o.from, ideas: o.ideas ?? [] });
     this.db.run('INSERT INTO games (id, status, owner, created) VALUES (?, ?, ?, ?)', id, status, u.id, Date.now());
     await this.manifest(id);
     this.onChange();

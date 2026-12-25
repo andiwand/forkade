@@ -64,12 +64,17 @@
         <button class="soft" onclick={() => create(false)}>Wait for friends</button>
         <span class="grow"></span>
         <button class="plain" onclick={() => api('games/' + id + '/like', {}).catch(say)} aria-pressed={g.liked}>{g.liked ? '♥' : '♡'} {g.likes}</button>
-        {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'code', id })}>Code</button>{/if}
+        {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'story', id })}>History</button><button
+            class="soft"
+            onclick={() => (app.panel = { kind: 'code', id })}
+          >
+            Code
+          </button>{/if}
       </div>
-      {#if m.controls.length}<p class="small dim">
-          {#each m.controls as c (c.key)}<kbd>{c.key}</kbd> {c.label} &nbsp;
-          {/each}
-        </p>{/if}
+      {#if m.controls.length}<dl class="keylist">
+          {#each m.controls as c (c.key)}<dt><kbd>{c.key}</kbd></dt>
+            <dd>{c.label}</dd>{/each}
+        </dl>{/if}
       {#if canEdit && app.me}
         <div class="row wrap small">
           {#if g.status === 'draft'}<span class="dim grow">Only you and the devs see a draft.</span><button class="soft" onclick={() => status('review')}>
@@ -82,7 +87,12 @@
           {#if app.me.role === 'admin' && g.status === 'published' && g.approved < g.version}<span class="dim grow">
               Children still get v{g.approved}.
             </span><button class="soft" onclick={() => status('published')}>Publish v{g.version}</button>{/if}
-          {#if app.me.role === 'admin' && g.status === 'published'}<button class="plain" onclick={() => status('beta')}>Back to beta</button>{/if}
+          {#if app.me.role === 'admin' && g.status === 'published' && g.approved >= g.version}<span class="dim grow">Published: everybody sees it.</span><button
+              class="soft"
+              onclick={() => status('beta')}
+            >
+              Back to beta
+            </button>{/if}
         </div>
       {/if}
     </div>
