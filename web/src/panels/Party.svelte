@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app } from '../lib/store.svelte.ts';
+  import { app, about } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
   import Settings from './Settings.svelte';
   const p = $derived(app.match);
@@ -24,6 +24,7 @@
       <div class="card">
         <h3>{p.members.length === 1 ? 'You are alone so far' : 'Here'}</h3>
         <p>{p.members.map((m) => m.name + (m.id === p.host ? ' (host)' : '')).join(', ')}</p>
+        {#if g?.secs}<p class="small dim">One match takes {about(g.secs)}</p>{/if}
       </div>
       {#if g?.manifest}<details class="card" open={p.state === 'gathering'}>
           <summary>Settings</summary><Settings

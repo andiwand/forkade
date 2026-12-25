@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, app, rank, say, STATUS } from '../lib/store.svelte.ts';
+  import { api, app, rank, say, about, STATUS } from '../lib/store.svelte.ts';
   import Ideas from './Ideas.svelte';
   import Panel from './Panel.svelte';
   import Talk from './Talk.svelte';
@@ -67,7 +67,11 @@
         <article class="card">
           <h3>{g.title}</h3>
           <p class="small dim">{g.manifest?.about ?? 'Does not load'}</p>
-          <p class="small dim">v{g.version} · {STATUS[g.status]}{g.ownerName ? ' · ' + g.ownerName : ''}{g.manifest?.rating === '12' ? ' · 12+' : ''}</p>
+          <p class="small dim">
+            {g.secs ? about(g.secs) + ' · ' : ''}v{g.version} · {STATUS[g.status]}{g.ownerName ? ' · ' + g.ownerName : ''}{g.manifest?.rating === '12'
+              ? ' · 12+'
+              : ''}
+          </p>
           <div class="row">
             <button onclick={() => (app.panel = { kind: 'game', id: g.id })}>Play</button>{#if !app.me?.kid}<button
                 class="soft"

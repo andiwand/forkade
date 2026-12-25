@@ -218,3 +218,46 @@ describe('matches', () => {
     await admin.wait('matches', (m) => m === admin.got.findLast((x) => x.t === 'matches') && !m.matches.some((x) => x.game === 'one-bullet'));
   });
 });
+
+describe('settings that count at once', () => {
+  const ai = { role: 'dev', budget: 3, model: 'claude-sonnet-5-6', effort: 'high' };
+  test('model, effort and budget', async () => {
+    expect((await user.api('admin/ai', ai)).status).toBe(403);
+    expect((await admin.api('admin/ai', ai)).status).toBe(200);
+    expect((await admin.api('admin')).v.ai).toMatchObject(ai);
+    for (const bad of [{ model: 'gpt' }, { model: 'constructor' }, { effort: 'huge' }, { budget: -1 }, { budget: null }, { role: 'king' }])
+      expect((await admin.api('admin/ai', { ...ai, ...bad })).status, JSON.stringify(bad)).toBe(400);
+  });
+  test('a proxy can only be trusted when there is one', async () => {
+    const r = await admin.api('admin/proxy', { on: true });
+    expect(r.status).toBe(409);
+    expect((await admin.api('admin')).v.proxy).toBe(false);
+    const send = (on: boolean, headers: Record<string, string>) =>
+      fetch(BASE + '/api/admin/proxy', {
+        method: 'POST',
+        headers: { cookie: admin.cookie, 'content-type': 'application/json', ...headers },
+        body: JSON.stringify({ on }),
+      }).then((x) => x.status);
+    const through = { origin: 'https://play.test', 'x-forwarded-for': '10.0.0.9', 'x-forwarded-host': 'play.test', 'x-forwarded-proto': 'https' };
+    // From the machine itself, with the header of a proxy.
+    expect(await send(true, { origin: BASE, 'x-forwarded-for': '10.0.0.9' })).toBe(200);
+    expect(await send(true, through)).toBe(200);
+    // Turning it off from outside would lock the admin out.
+    expect(await send(false, through)).toBe(409);
+    expect(await send(false, { origin: BASE })).toBe(200);
+  });
+  test('only a plain https address for the games', async () => {
+    expect((await admin.api('admin/sync', { url: 'file:///etc' })).status).toBe(400);
+    expect((await user.api('admin/sync', {})).status).toBe(403);
+    expect((await admin.api('admin/sync', { url: '' })).status).toBe(200);
+  });
+  test('games say how long they take', async () => {
+    const until = Date.now() + 50_000;
+    let g: GameInfo | undefined;
+    while (!g?.secs && Date.now() < until) {
+      await pause(300);
+      g = (await admin.games()).find((x) => x.id === 'last-circle');
+    }
+    expect(g!.secs).toBeGreaterThan(20);
+  }, 60_000);
+});

@@ -5,7 +5,9 @@
   interface Data {
     users: { id: string; name: string; role: Role; kid: number; stars: number }[];
     invites: { code: string; role: Role; kid: number; uses: number; expires: number }[];
-    ai: { budget: number; role: Role; spent: number; ready: boolean };
+    ai: { budget: number; role: Role; spent: number; ready: boolean; model: string; effort: string; models: string[] };
+    proxy: boolean;
+    sync: { url: string; at: number; commit: string; notes: string[]; error: string };
   }
   let d = $state<Data | null>(null);
   let role = $state('user');
@@ -23,6 +25,13 @@
     } catch (e) {
       say(e);
     }
+  }
+  const save = (path: string, o: unknown) => api(path, o).then(() => (say('Saved'), load()), say);
+  let looking = $state(false);
+  async function look() {
+    looking = true;
+    await run('admin/sync', { url: d!.sync.url });
+    looking = false;
   }
   const ROLES: Role[] = ['user', 'dev', 'admin'];
   /** A child is a user with less: see the note below. */
@@ -101,7 +110,54 @@
             bind:value={d.ai.budget}
           />
         </div>
-        <div><button class="soft" onclick={() => run('admin/ai', { role: d!.ai.role, budget: d!.ai.budget })}>Save</button></div>
+        <div class="row">
+          <span class="grow">Model</span><select style="width: 210px" bind:value={d.ai.model}>
+            {#each d.ai.models as m (m)}<option>{m}</option>{/each}
+          </select>
+        </div>
+        <div class="row">
+          <span class="grow">Effort</span><select style="width: 110px" bind:value={d.ai.effort}>
+            {#each ['low', 'medium', 'high', 'xhigh', 'max'] as e (e)}<option>{e}</option>{/each}
+          </select>
+        </div>
+        <p class="small dim">More effort is slower and costs more. Model and effort count for new conversations, the rest at once.</p>
+        <div><button class="soft" onclick={() => save('admin/ai', { ...d!.ai })}>Save</button></div>
+      </section>
+      <section class="card col">
+        <h3>The server</h3>
+        <label class="row">
+          <span class="grow">Behind a reverse proxy with HTTPS</span><input
+            type="checkbox"
+            checked={d.proxy}
+            onchange={(e) => {
+              const box = e.currentTarget;
+              void run('admin/proxy', { on: box.checked }).then(() => (box.checked = d!.proxy));
+            }}
+          />
+        </label>
+        <p class="small dim">Turn it on only when every visitor comes through the proxy. Otherwise people can fake their address.</p>
+      </section>
+      <section class="card col">
+        <h3>Games from GitHub</h3>
+        <p class="small dim">
+          Every five minutes the server looks for new versions in the folder games/ of this repository. They must pass the playtest. A game that was changed on
+          this server stays as it is, and children wait until you publish a new version.
+        </p>
+        <div class="row">
+          <input
+            data-bwignore
+            data-1p-ignore
+            data-lpignore="true"
+            bind:value={d.sync.url}
+            placeholder="https://github.com/andiwand/forkade"
+            aria-label="Address of the repository"
+          /><button class="soft" style="white-space: nowrap" onclick={look} disabled={looking}>{looking ? 'Looking …' : 'Look now'}</button>
+        </div>
+        {#if d.sync.error}<p class="error small">{d.sync.error}</p>
+        {:else if d.sync.at}<p class="small dim">
+            Last look at {new Date(d.sync.at).toLocaleTimeString()}, commit {d.sync.commit.slice(0, 7)}{d.sync.notes.length ? '' : '. Nothing new.'}
+          </p>{/if}
+        {#each d.sync.notes as n (n)}<p class="small">{n}</p>{/each}
       </section>
     </div>
   {/if}

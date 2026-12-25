@@ -40,9 +40,9 @@ import {
   type Settings,
   type WorldView,
 } from '../shared/protocol.ts';
-import { cleanLook, isColor, randomLook, type Look } from '../shared/look.ts';
+import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/look.ts';
 import { MODELS, type ModelDef } from '../shared/models.ts';
-import { REALMS, type Realm } from '../shared/realms.ts';
+import { REALMS, STYLES, type Realm, type Style } from '../shared/realms.ts';
 import { cleanManifest, cleanSettings, modelSize } from './manifest.ts';
 import { Nav } from './nav.ts';
 import { Sandbox, ScriptError, place } from './sandbox.ts';
@@ -345,7 +345,7 @@ export class Room {
       hidden: false,
       ghost: false,
       nameHidden: false,
-      look: s.look,
+      look: npc ? s.look : dressed(s.look, this.manifest.costume),
       scale: 1,
       go: null,
       path: null,
@@ -381,8 +381,8 @@ export class Room {
         a.pid = pid;
         a.name = name;
         this.idle(a);
-        a.look = look;
-        this.events.push(['swap', a.id, name, false, look, saved]);
+        a.look = dressed(look, this.manifest.costume);
+        this.events.push(['swap', a.id, name, false, a.look, saved]);
       }
     }
     if (a) {
@@ -417,7 +417,7 @@ export class Room {
   setLook(pid: string, look: Look, name: string) {
     const a = this.players.find((p) => p.pid === pid);
     if (!a) return;
-    a.look = look;
+    a.look = dressed(look, this.manifest.costume);
     a.name = name;
   }
 
@@ -541,10 +541,12 @@ export class Room {
       speed: this.move.speed * a.speed * w * (a.buttons & BTN.crouch ? 0.5 : 1),
       sprint: this.move.sprint * a.speed * w,
       jump: this.move.jump * a.jump,
-      gravity: this.move.gravity,
+      // Who has fallen out of the world stays there, and doesn't take the camera along into the deep.
+      gravity: a.dead && a.c.y < this.killY ? 0 : this.move.gravity,
       grip: this.move.grip,
       frozen: a.frozen || a.stun > 0 || a.dead || this.phase === 'countdown',
       height: HEIGHT,
+      line: this.camera === 'side',
     };
   }
 
@@ -554,6 +556,7 @@ export class Room {
     if (a.emoteT > 0 && (a.emoteT -= dt) <= 0) a.emote = null;
     if (a.sayT > 0 && (a.sayT -= dt) <= 0) a.say = null;
     a.was = a.buttons;
+    if (a.dead && a.c.y < this.killY) a.c.vx = a.c.vy = a.c.vz = 0;
     const p = this.params(a);
     const step = (i: CharInput) => {
       const hit = stepChar(a.c, i, p, this.world);
@@ -636,7 +639,8 @@ export class Room {
       else {
         const far = Math.hypot(t[0] - a.c.x, t[2] - a.c.z);
         a.pathT -= dt;
-        if (far <= g.near && Math.abs(t[1] - a.c.y) < 1.5 && a.useEnt === null) this.arrive(a);
+        if (far <= g.near && Math.abs(t[1] - a.c.y) < (this.camera === 'side' ? 0.6 : 1.5) && a.useEnt === null) this.arrive(a);
+        else if (this.camera === 'side') out = this.sideways(a, t, g.run);
         else {
           if (!a.path || (a.pathT <= 0 && !g.p)) {
             // Not everybody looks for a way in the same tick.
@@ -718,6 +722,17 @@ export class Room {
       a.pitch = Math.atan2(t[1] - a.c.y - EYE, flat);
     }
     return out;
+  }
+
+  /** Seen from the side there is no way to look for: straight there, and a jump for what is higher or over a gap. */
+  private sideways(a: Actor, t: Vec3, run: boolean): CharInput {
+    const dx = t[0] - a.c.x;
+    const up = t[1] - a.c.y;
+    const mx = Math.abs(dx) < 0.12 ? 0 : Math.max(-1, Math.min(1, dx * 2));
+    const gap = !!mx && this.world.floorAt(a.c.x + Math.sign(mx) * 0.6, 0, a.c.y + 0.3, 0.1) !== this.world.floorAt(a.c.x, 0, a.c.y + 0.3, 0.3);
+    const jump = a.c.ground && (up > 0.5 ? Math.abs(dx) < 3 || gap : gap && up > -1);
+    if (mx && !a.attack && !a.lookTo) a.yaw = turnTo(a.yaw, mx < 0 ? Math.PI / 2 : -Math.PI / 2, 0.4);
+    return { mx, mz: 0, jump, sprint: run };
   }
 
   private arrive(a: Actor) {
@@ -1043,7 +1058,7 @@ export class Room {
       if (this.world.solids.has(e.id)) this.world.remove(e.id);
       return;
     }
-    const s = makeSolid(e.id, e.solidKind ?? 'box', e.pos, e.size, e.yaw);
+    const s = makeSolid(e.id, e.solidKind ?? 'box', e.pos, e.size, e.yaw, e.v.solid === 'top');
     if (v) [s.vx, s.vy, s.vz] = v;
     this.world.set(s);
   }
@@ -1475,7 +1490,7 @@ export class Room {
           this.patch(e, k, v);
           break;
         case 'solid':
-          this.patch(e, 'solid', !!v);
+          this.patch(e, 'solid', v === 'top' ? 'top' : !!v);
           body = true;
           break;
         case 'hidden':
@@ -1689,8 +1704,12 @@ export class Room {
       }
     const { move: _, camera, ...rest } = o;
     for (const [k, v] of Object.entries(rest)) {
-      if (!['fog', 'sky', 'sun', 'ambient', 'ground', 'water', 'air', 'exposure', 'rock', 'height', 'zoom', 'music'].includes(k)) {
+      if (!['fog', 'sky', 'sun', 'ambient', 'ground', 'water', 'air', 'exposure', 'rock', 'height', 'zoom', 'music', 'style'].includes(k)) {
         this.error('world', 'unknown property "' + k + '"');
+        continue;
+      }
+      if (k === 'style' && !STYLES.includes(v as Style)) {
+        this.error('world', 'the styles are ' + STYLES.join(', '));
         continue;
       }
       const base = (this.view as Record<string, unknown>)[k] ?? (this.realm as unknown as Record<string, unknown>)[k];

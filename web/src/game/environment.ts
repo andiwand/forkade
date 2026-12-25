@@ -55,13 +55,14 @@ export class Environment {
           dir: { value: new THREE.Vector3() },
           stars: { value: 0 },
           clouds: { value: 0 },
+          aurora: { value: 0 },
           time: { value: 0 },
         },
         vertexShader: `varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }`,
         fragmentShader:
           NOISE +
           `
-          varying vec3 d; uniform vec3 top, bottom, sun, dir; uniform float stars, clouds, time;
+          varying vec3 d; uniform vec3 top, bottom, sun, dir; uniform float stars, clouds, aurora, time;
           void main() {
             vec3 n = normalize(d);
             float h = clamp(n.y, 0., 1.);
@@ -74,6 +75,18 @@ export class Environment {
               float r = hash(floor(q));
               vec2 f = fract(q) - .5;
               c += step(.985, r) * smoothstep(.22, .0, length(f)) * (.5 + .5 * sin(time * 2. + r * 900.)) * smoothstep(.05, .4, n.y) * 1.2;
+            }
+            if (aurora > 0. && n.y > .03) {
+              vec2 q = n.xz / (n.y + .28);
+              float bend = fbm(q * .8 + time * .012) * 3.2;
+              for (int i = 0; i < 2; i++) {
+                float o = float(i) * 1.9;
+                float line = abs(fract((q.y * .42 + q.x * .16 + bend * .34 + o) ) - .5);
+                float ray = .55 + .45 * noise(vec2(q.x * 9. + bend * 4. + o * 7., time * .25));
+                float veil = pow(1. - smoothstep(0., .34, line), 2.) * ray;
+                vec3 tint = mix(vec3(.15, 1., .62), vec3(.55, .32, 1.), smoothstep(.1, .75, n.y + line * .7 + o * .12));
+                c += tint * veil * .36 * smoothstep(.03, .22, n.y) * (1. - .4 * n.y);
+              }
             }
             if (clouds > 0. && n.y > .02) {
               vec2 q = n.xz / (n.y + .18) * 1.3 + time * .006;
@@ -130,7 +143,11 @@ export class Environment {
       }),
     );
     this.water.frustumCulled = false;
-    this.air = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8 }), AIR);
+    this.air = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false }),
+      AIR,
+    );
     this.air.frustumCulled = false;
     const s = this.sun.shadow;
     this.sun.castShadow = true;
@@ -157,6 +174,7 @@ export class Environment {
       water: { ...base.water, ...w.water },
       air: w.air ?? base.air,
       exposure: w.exposure ?? base.exposure,
+      style: w.style ?? base.style,
     };
     this.realm = r;
     this.scene.fog = new THREE.Fog(r.fog.color, r.fog.near, r.fog.far);
@@ -173,6 +191,7 @@ export class Environment {
     u.dir!.value.set(...r.sun.dir);
     u.stars!.value = r.sky.stars ? 1 : 0;
     u.clouds!.value = r.sky.clouds ? 1 : 0;
+    u.aurora!.value = r.sky.aurora ? 1 : 0;
     const q = this.water.material.uniforms;
     q.color!.value.set(r.water.color);
     q.sky!.value.set(r.sky.bottom);

@@ -5,7 +5,20 @@ import { canvas } from './materials.ts';
 export type TextStyle = 'name' | 'label' | 'say';
 
 export class TextSprite {
-  readonly sprite = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false, color: new THREE.Color(1.35, 1.35, 1.35) }));
+  readonly sprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+      color: new THREE.Color(1.35, 1.35, 1.35),
+      // Text takes away from the alpha of the picture. That tells the drawing styles to leave it readable.
+      blending: THREE.CustomBlending,
+      blendSrc: THREE.SrcAlphaFactor,
+      blendDst: THREE.OneMinusSrcAlphaFactor,
+      blendSrcAlpha: THREE.ZeroFactor,
+      blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+    }),
+  );
   private key = '';
   private w = 1;
   private h = 1;

@@ -8,15 +8,16 @@ import { join } from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import type { AiJob, Role, Chapter, Idea, TalkLine } from '../shared/protocol.ts';
-import { rank, type User } from './auth.ts';
+import { isRole, rank, type User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
 import { HttpError } from './http.ts';
 import { manifestOf, playtestOf } from './rooms.ts';
 
 type Message = Anthropic.Beta.Messages.BetaMessageParam;
-const MODEL = process.env.FORKADE_MODEL || 'claude-opus-5-6';
-const EFFORT = (process.env.FORKADE_EFFORT || 'medium') as 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+const DEFAULT_MODEL = 'claude-opus-5-6';
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+export type Effort = (typeof EFFORTS)[number];
 const MAX_TURNS = 40;
 /** Dollars per million tokens: input, output, cache read. Writing the cache costs 1.25 times the input. */
 const PRICES: Record<string, [number, number, number]> = {
@@ -38,6 +39,7 @@ What makes a good game here:
 - It is playable alone against bots. Without a bot() hook the engine fights, collects, uses and wanders for them, which is enough for simple fights and races. Write bot() when the game has a trick of its own.
 - It is small. The kits (rounds, credit, collect, loot, zone, bounds) hold the rules that games share: use them in use: [...] and write only what makes this game different. When a kit is in the way, leave it out and write the rule yourself: the API gives you everything the kits have, and models, sounds, cameras, screen drawing and raw input of your own.
 - It sounds right. Each realm has its music; change it with game.music only when a moment calls for it (energy up in the last seconds, 'boss' for a boss).
+- The realm fits the idea. Each is a world with its own costume (viking, robot, worker, ranger, guest) and drawing style, so choose it for what the players are in this game; costume and game.world({ style }) change it.
 - The place looks good. Use the realm's palette, build a floor plan with a middle, cover and landmarks, add models as decoration, and lights in dark realms. Keep it under about 400 things and 20 changing lights.
 - Settings let the host change what matters (rounds, speed, amounts).
 - Fair: players start in fair places, and rounds always end. If nothing else ends a round, a timer does.
@@ -112,6 +114,9 @@ interface Job extends AiJob {
   /** The draft as it was when a playtest found nothing wrong. */
   good: string;
   messages: Message[];
+  /** Fixed for a whole conversation: what Claude has thought, and the cache, belong to one model. */
+  model: string;
+  effort: Effort;
   abort: AbortController;
   /** Where the talk about the version in the making begins in the log. */
   chapter: number;
@@ -252,8 +257,29 @@ export class Ai {
     job.chapter = job.log.length;
   }
 
-  settings(): { budget: number; role: Role } {
-    return { budget: this.db.config('ai.budget', Number(process.env.FORKADE_AI_BUDGET) || 10), role: this.db.config<Role>('ai.role', 'dev') };
+  /** What an admin has set in the game comes before the environment. All of it counts at once. */
+  settings(): { budget: number; role: Role; model: string; effort: Effort } {
+    const env = process.env;
+    const effort = EFFORTS.find((e) => e === env.FORKADE_EFFORT) ?? 'medium';
+    return {
+      budget: this.db.config('ai.budget', Number(env.FORKADE_AI_BUDGET) || 10),
+      role: this.db.config<Role>('ai.role', 'dev'),
+      model: this.db.config('ai.model', env.FORKADE_MODEL || DEFAULT_MODEL),
+      effort: this.db.config<Effort>('ai.effort', effort),
+    };
+  }
+  configure(o: { budget?: unknown; role?: unknown; model?: unknown; effort?: unknown }) {
+    const budget = Number(o.budget);
+    if (!isRole(o.role) || o.budget === '' || o.budget === null || !(budget >= 0 && budget <= 1000)) throw new HttpError(400, 'A role and a budget');
+    const { model } = this.settings();
+    // Only models with a known price: the budget depends on it. The one from the environment may stay.
+    if (typeof o.model !== 'string' || !(o.model === model || Object.hasOwn(PRICES, o.model))) throw new HttpError(400, 'Which model?');
+    if (!EFFORTS.includes(o.effort as Effort)) throw new HttpError(400, 'Which effort?');
+    for (const [k, v] of Object.entries({ budget, role: o.role, model: o.model, effort: o.effort })) this.db.setConfig('ai.' + k, v);
+    this.onChange();
+  }
+  get models(): string[] {
+    return [...new Set([...Object.keys(PRICES), this.settings().model])];
   }
   spent(): number {
     return this.db.get<{ usd: number | null }>('SELECT sum(usd) usd FROM ai_usage WHERE at > ?', Date.now() - 86_400_000)?.usd ?? 0;
@@ -309,6 +335,8 @@ export class Ai {
       start: rows.length === 1 ? codes[0]! : '',
       good: '',
       messages: [{ role: 'user', content: text }],
+      model: this.settings().model,
+      effort: this.settings().effort,
       abort: new AbortController(),
     };
     this.jobs.set(job.id, job);
@@ -414,18 +442,18 @@ export class Ai {
       if (this.spent() >= this.settings().budget) throw new Error('The budget for today is used up');
       const stream = this.client!.beta.messages.stream(
         {
-          model: MODEL,
+          model: job.model,
           max_tokens: 64_000,
           thinking: { type: 'adaptive' },
-          output_config: { effort: EFFORT },
+          output_config: { effort: job.effort },
           system: this.system,
           tools: TOOLS.map(({ name, description, input_schema }) => ({ name, description, input_schema, eager_input_streaming: true })),
           // The conversation grows only at its end, so each request reads the last one from the cache.
           cache_control: { type: 'ephemeral' },
           messages: job.messages,
           // When a safety filter stops the model by mistake, another one takes over.
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
+          // Haiku has none.
+          ...(job.model.includes('haiku') ? {} : { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const }),
         },
         { signal: job.abort.signal },
       );
@@ -475,11 +503,14 @@ export class Ai {
   }
 
   private bill(job: Job, m: Anthropic.Beta.Messages.BetaMessage) {
-    const [i, o, r] = PRICES[m.model] ?? PRICES[MODEL] ?? PRICES['claude-opus-5-6']!;
+    const [i, o, r] = PRICES[m.model] ?? PRICES[job.model] ?? PRICES[DEFAULT_MODEL]!;
     const u = m.usage;
     const long = u.cache_creation?.ephemeral_1h_input_tokens ?? 0;
     const short = (u.cache_creation_input_tokens ?? 0) - long;
-    const usd = (u.input_tokens * i + short * i * 1.25 + long * i * 2 + (u.cache_read_input_tokens ?? 0) * r + u.output_tokens * o) / 1e6;
+    // Haiku costs five times as much when the request is long.
+    const all = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+    const times = m.model.includes('haiku') && all > 100_000 ? 5 : 1;
+    const usd = (times * (u.input_tokens * i + short * i * 1.25 + long * i * 2 + (u.cache_read_input_tokens ?? 0) * r + u.output_tokens * o)) / 1e6;
     job.costUsd += usd;
     this.db.run('INSERT INTO ai_usage VALUES (?, ?, ?)', Date.now(), job.user, usd);
     this.onChange();

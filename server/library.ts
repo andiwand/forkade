@@ -26,6 +26,8 @@ export interface Version {
   ideas: string[];
   /** Hash of the built-in file it was copied from. */
   builtin: string | null;
+  /** The commit of the repository that it came from while the server ran. */
+  synced: string | null;
 }
 
 export class Library {
@@ -103,6 +105,7 @@ export class Library {
         from: trailer('Forked-From'),
         ideas: trailer('Idea-By'),
         builtin: trailer('Builtin')[0] ?? null,
+        synced: trailer('Synced')[0] ?? null,
       });
       this.versions.set(
         m[1]!,
@@ -129,7 +132,7 @@ export class Library {
   }
 
   /** Saves a new version. The same code again makes none. */
-  save(id: string, code: string, o: { author: string; note: string; from?: string[]; ideas?: string[]; builtin?: string }): Promise<number> {
+  save(id: string, code: string, o: { author: string; note: string; from?: string[]; ideas?: string[]; builtin?: string; synced?: string }): Promise<number> {
     return this.serial(async () => {
       if (!isSlug(id)) throw new Error('Not a name for a game: ' + id);
       const last = this.latest(id);
@@ -144,6 +147,7 @@ export class Library {
         ...(o.from ?? []).map((f) => 'Forked-From: ' + f),
         ...ideas.map((i) => 'Idea-By: ' + i),
         ...(o.builtin ? ['Builtin: ' + o.builtin] : []),
+        ...(o.synced ? ['Synced: ' + o.synced] : []),
       ];
       await this.git('add', '--', id + '/game.js');
       await this.git(
@@ -159,7 +163,7 @@ export class Library {
       );
       await this.git('tag', id + '/v' + n);
       const list = this.versions.get(id) ?? [];
-      list.push({ n, author: who, at: Date.now(), note, from: o.from ?? [], ideas, builtin: o.builtin ?? null });
+      list.push({ n, author: who, at: Date.now(), note, from: o.from ?? [], ideas, builtin: o.builtin ?? null, synced: o.synced ?? null });
       this.versions.set(id, list);
       return n;
     });
@@ -179,17 +183,39 @@ export class Library {
     return s;
   }
 
+  hash(code: string): string {
+    return createHash('sha256').update(code).digest('hex').slice(0, 16);
+  }
+  /** Whether a file from outside is new here. Who has changed a game here keeps it. */
+  compare(id: string, code: string): 'new' | 'known' | 'changed here' {
+    const known = this.history(id);
+    if (known.some((v) => v.builtin === this.hash(code))) return 'known';
+    return known.length && !known.at(-1)!.builtin ? 'changed here' : 'new';
+  }
+
+  /** The versions that are the same as the files that come with Forkade. */
+  shipped(from: string): { id: string; n: number }[] {
+    return this.list().flatMap((id) => {
+      const f = join(from, id + '.js');
+      if (id === 'lobby' || !existsSync(f)) return [];
+      const hash = this.hash(readFileSync(f, 'utf8'));
+      const v = this.history(id).find((h) => h.builtin === hash);
+      return v ? [{ id, n: v.n }] : [];
+    });
+  }
+
   /** Copies the games that come with Forkade. A newer one replaces the old, unless somebody has changed it here. */
   async seed(from: string): Promise<string[]> {
     const added: string[] = [];
     for (const f of readdirSync(from).filter((f) => f.endsWith('.js') && f !== 'lobby.js')) {
       const id = f.slice(0, -3);
       const code = readFileSync(join(from, f), 'utf8');
-      const hash = createHash('sha256').update(code).digest('hex').slice(0, 16);
-      const known = this.history(id);
-      if (known.some((v) => v.builtin === hash)) continue;
-      if (known.length && !known.at(-1)!.builtin) continue;
-      await this.save(id, code, { author: 'Forkade', note: known.length ? 'Update from Forkade' : 'Comes with Forkade', builtin: hash });
+      if (this.compare(id, code) !== 'new') continue;
+      await this.save(id, code, {
+        author: 'Forkade',
+        note: this.latest(id) ? 'Update from Forkade' : 'Comes with Forkade',
+        builtin: this.hash(code),
+      });
       added.push(id);
     }
     return added;

@@ -12,18 +12,19 @@ import { HttpError, asset, body, cookie, json } from './http.ts';
 import { Hub } from './hub.ts';
 import { Library } from './library.ts';
 import { playtestOf } from './rooms.ts';
+import { Sync } from './sync.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 const DATA = resolve(process.env.FORKADE_DATA || join(ROOT, 'data'));
 const PORT = Number(process.env.PORT) || 8090;
 const HOST = process.env.HOST || '127.0.0.1';
-/** Behind a reverse proxy: believe its X-Forwarded-* headers. */
-const PROXY = process.env.FORKADE_TRUST_PROXY === '1';
 const WEB = join(ROOT, 'web/dist');
 const COOKIE = 'forkade';
 
 mkdirSync(DATA, { recursive: true });
 const db = new Db(join(DATA, 'forkade.db'));
+/** Behind a reverse proxy: believe its X-Forwarded-* headers. An admin can change it in the game. */
+let proxy = db.config('proxy', process.env.FORKADE_TRUST_PROXY === '1');
 const auth = new Auth(db);
 const games = new Games(db, new Library(join(DATA, 'games')));
 await games.open(join(ROOT, 'games'));
@@ -35,9 +36,13 @@ games.onChange = () => hub.gamesChanged();
 ai.onChange = () => hub.jobsChanged();
 ai.onIdea = (t) => hub.toast(t);
 ai.onDone = (job) => {
+  void games.measure();
   const m = job.game ? db.get<{ status: string }>('SELECT status FROM games WHERE id = ?', job.game) : undefined;
   if (m && m.status !== 'draft') hub.toast('The computer has finished “' + job.game + '” for ' + job.userName);
 };
+
+const sync = new Sync(db, games, join(DATA, 'sync'));
+sync.onNews = (t) => hub.toast(t);
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const code = (v: unknown) => {
@@ -45,7 +50,7 @@ const code = (v: unknown) => {
   return v;
 };
 const ip = (req: IncomingMessage) =>
-  (PROXY
+  (proxy
     ? String(req.headers['x-forwarded-for'] ?? '')
         .split(',')
         .at(-1)!
@@ -55,10 +60,10 @@ const ip = (req: IncomingMessage) =>
   '';
 
 /** Requests that change something must come from this very site. */
-function sameSite(req: IncomingMessage): boolean {
+function sameSite(req: IncomingMessage, trust = proxy): boolean {
   const origin = req.headers.origin;
   if (!origin) return req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'same-origin';
-  const host = (PROXY && req.headers['x-forwarded-host']) || req.headers.host;
+  const host = (trust && req.headers['x-forwarded-host']) || req.headers.host;
   try {
     return new URL(origin).host === host;
   } catch {
@@ -67,7 +72,7 @@ function sameSite(req: IncomingMessage): boolean {
 }
 
 function signIn(req: IncomingMessage, res: ServerResponse, token: string) {
-  const secure = PROXY && req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  const secure = proxy && req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
   res.setHeader('set-cookie', COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=5184000' + secure);
 }
 
@@ -192,8 +197,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       return {
         users: db.all('SELECT id, name, role, kid, stars, created FROM users ORDER BY created'),
         invites: db.all('SELECT code, role, kid, uses, expires FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
-        ai: { ...ai.settings(), spent: ai.spent(), ready: ai.ready },
+        ai: { ...ai.settings(), models: ai.models, spent: ai.spent(), ready: ai.ready },
+        proxy,
+        sync: sync.state,
       };
+    if (path[1] === 'sync') {
+      if (typeof o.url === 'string') sync.set(text(o.url, 300));
+      await sync.now();
+      return { ok: true };
+    }
     if (path[1] === 'invite') {
       if (!isRole(o.role)) throw new HttpError(400, 'Which role?');
       return { code: auth.invite(u, o.role, o.kid === true, Math.max(1, Math.min(50, Number(o.uses) || 1)), 14) };
@@ -207,11 +219,16 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       return { ok: true };
     }
     if (path[1] === 'ai') {
-      const budget = Number(o.budget);
-      if (!isRole(o.role) || !(budget >= 0 && budget <= 1000)) throw new HttpError(400, 'A role and a budget');
-      db.setConfig('ai.budget', budget);
-      db.setConfig('ai.role', o.role);
-      hub.jobsChanged();
+      ai.configure(o);
+      return { ok: true };
+    }
+    if (path[1] === 'proxy') {
+      const on = o.on === true;
+      // Without a proxy anybody could write these headers, and with a wrong answer nobody could save anything.
+      if (on && !req.headers['x-forwarded-for'])
+        throw new HttpError(409, 'You are not here through a proxy: it sends no X-Forwarded-For. Open the game by its public address.');
+      if (!sameSite(req, on)) throw new HttpError(409, 'This would lock you out, because the proxy changes the name of the host');
+      db.setConfig('proxy', (proxy = on));
       return { ok: true };
     }
   }
@@ -252,10 +269,13 @@ server.listen(PORT, HOST, () => {
   console.log('Forkade is on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT);
   if (auth.setupCode) console.log('The first account becomes the admin. Setup code: ' + auth.setupCode);
   if (!ai.ready) console.log('No Claude key: the computer in the lobby is off. Everything else works.');
+  sync.start(process.env.FORKADE_SYNC);
+  void games.measure();
 });
 
 for (const s of ['SIGINT', 'SIGTERM'] as const)
   process.on(s, () => {
+    sync.stop();
     hub.stop();
     db.close();
     process.exit(0);

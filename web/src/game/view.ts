@@ -5,6 +5,7 @@ import { loadGraphics, saveGraphics, type Graphics } from './graphics.ts';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { StylePass } from './style.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DEFAULT_LOOK } from '../../../shared/look.ts';
 import {
@@ -124,6 +125,7 @@ export class View {
   readonly camera = new THREE.PerspectiveCamera(62, 1, 0.08, 420);
   private composer: EffectComposer;
   private bloom: UnrealBloomPass;
+  private style: StylePass;
   readonly env: Environment;
   private fx: Fx;
   readonly sound = new Sound();
@@ -191,9 +193,12 @@ export class View {
       this.lights.push(l);
       this.scene.add(l);
     }
-    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+    const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) });
+    this.composer = new EffectComposer(r, target);
+    this.style = new StylePass(this.camera);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.5, 0.95);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(this.style);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.setGraphics(this.graphics);
@@ -335,7 +340,7 @@ export class View {
       this.world.remove(e.id);
       return;
     }
-    const s = makeSolid(e.id, kind, v.p ?? [0, 0, 0], v.size ?? [1, 1, 1], v.r ?? 0);
+    const s = makeSolid(e.id, kind, v.p ?? [0, 0, 0], v.size ?? [1, 1, 1], v.r ?? 0, v.solid === 'top');
     const l = e.track.list;
     const a = l.at(-2);
     const b = l.at(-1);
@@ -672,8 +677,10 @@ export class View {
       const wall = this.world.raycast([c.x, o[1], c.z], [side[0] / sl, 0, side[2] / sl], sl + 0.2);
       const free = wall ? Math.max(0, wall.t - 0.2) / sl : 1;
       const s: Vec3 = [c.x + side[0] * free, o[1], c.z + side[2] * free];
-      const hit = this.world.raycast(s, [-d[0], -d[1], -d[2]], CAMERA_BACK + 0.25);
-      const want = hit ? Math.max(0.5, hit.t - 0.25) : CAMERA_BACK;
+      const far = this.wv.height ?? CAMERA_BACK;
+      s[1] += Math.max(0, far - CAMERA_BACK) * 0.42;
+      const hit = this.world.raycast(s, [-d[0], -d[1], -d[2]], far + 0.25);
+      const want = hit ? Math.max(0.5, hit.t - 0.25) : far;
       this.back += (want - this.back) * (want < this.back ? 1 : 1 - Math.exp(-dt * 6));
       cam.position.set(s[0] - d[0] * this.back, s[1] - d[1] * this.back, s[2] - d[2] * this.back);
       cam.rotation.set(pitch, yaw, 0, 'YXZ');
@@ -794,6 +801,7 @@ export class View {
   private glow() {
     this.bloom.strength = this.env.realm.bloom * { off: 0, soft: 0.5, full: 1 }[this.graphics.glow];
     this.bloom.enabled = this.bloom.strength > 0;
+    this.style.set(this.env.realm.style, this.graphics.style === 'on');
   }
 
   private apply() {
@@ -848,6 +856,7 @@ export class View {
     for (const e of this.ents.values()) this.dropEnt(e);
     this.sound.music.stop();
     this.env.dispose();
+    this.style.dispose();
     this.composer.dispose();
     this.renderer.dispose();
   }

@@ -1,7 +1,7 @@
 // The facts about a game that its script gives to defineGame: read once in a sandbox, and checked.
 import type { Manifest, SettingDef, Settings } from '../shared/protocol.ts';
 import { REALMS, isRealm } from '../shared/realms.ts';
-import { isColor, randomLook } from '../shared/look.ts';
+import { isColor, isCostume, randomLook } from '../shared/look.ts';
 import { MODELS } from '../shared/models.ts';
 import { Sandbox, ScriptError } from './sandbox.ts';
 
@@ -30,6 +30,7 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     about: text(raw.about, 400),
     realm: raw.realm,
     camera,
+    costume: isCostume(raw.costume) ? raw.costume : REALMS[raw.realm].costume,
     players: { min, max, fill: int(players.fill, 0, max, Math.min(max, 6)) },
     duration: int(raw.duration, 0, 3600, 180),
     teams: (Array.isArray(raw.teams) ? raw.teams : []).slice(0, 4).map((t: Record<string, unknown>, i) => ({

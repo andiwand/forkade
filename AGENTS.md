@@ -14,6 +14,7 @@ README.md for what it is, PLAN.md for what comes next.
 - `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
   (`hub.ts`), the agent loop (`ai.ts`), HTTP (`main.ts`).
 - `web/` Svelte 5 for the panels, three.js for the world (`web/src/game`).
+- `website/` https://andiwand.github.io/forkade/, plain HTML and CSS. A push to main publishes it.
 - `docs/making-games.md` the guide for people. The tests play the games in it. When the API changes,
   look at its section "What you can rely on" too.
 
@@ -44,5 +45,10 @@ README.md for what it is, PLAN.md for what comes next.
   (`Idea-By` in git). Who can't open a draft gets neither its jobs nor its ideas (`visible` in `hub.ts`).
 - Input steps are counted on across rooms, and carry the id of the character they are meant for. Never
   start the count again: the server ignores old numbers, and the player would stand still.
+- A realm changes how people look, never who they are: face and colours stay (`COSTUMES` in `look.ts`).
+  Drawing styles (`style.ts`) can be turned off, so nothing in a game may depend on them.
+- What an admin can set counts without a restart, and wins over the environment (`Db.config`).
+- Games from the repository (`sync.ts`) pass a playtest first, never replace what was changed on the
+  server, and reach children only after an admin has published them.
 - Never print a session, an invite or the setup code in logs or tests.
 - Plain technical English.

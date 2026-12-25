@@ -508,7 +508,7 @@
     npc(o = {}) {
       const id = nextId++;
       const pos = vec(o.pos ?? [0, 0, 0]);
-      const look = o.look ?? ask('look', [Math.floor(Math.random() * 1e9)]);
+      const look = o.look ?? ask('look', [Math.floor(Math.random() * 1e5)]);
       cmd('N+', id, { pos, look, name: o.name ?? null, turn: num(o.turn) / DEG });
       const a = new Actor({ id, name: o.name ?? null, bot: true, npc: true, look, pos });
       if (o.data) a.data = o.data;
@@ -533,7 +533,7 @@
     music: (o) => cmd('world', { music: typeof o === 'string' ? { style: o } : o }),
     /** A sound of your own out of tones, one after the other or with at. */
     synth: (tones, at, o = {}) => cmd('tell', null, { e: 'synth', tones, p: at ? vec(at) : undefined, v: o.volume }),
-    randomLook: () => ask('look', [Math.floor(Math.random() * 1e9)]),
+    randomLook: () => ask('look', [Math.floor(Math.random() * 1e5)]),
     world: (o) => cmd('world', o),
     banner: (text, o = {}) => cmd('tell', null, { e: 'banner', text: String(text), ...o }),
     feed: (text) => cmd('tell', null, { e: 'feed', text: String(text) }),
@@ -798,10 +798,10 @@
 
   globalThis.__manifest = () => {
     if (!def) throw new Error('the script never called defineGame({ ... })');
-    const { name, about, realm, camera, players, duration, teams, controls, tags, rating } = def;
+    const { name, about, realm, camera, costume, players, duration, teams, controls, tags, rating } = def;
     const settings = Object.assign({}, ...kits.map((k) => k.settings ?? {}), def.settings);
     const hooks = Object.keys(def).filter((k) => typeof def[k] === 'function');
-    return JSON.stringify({ name, about, realm, camera, players, duration, teams, settings, controls, tags, rating, hooks });
+    return JSON.stringify({ name, about, realm, camera, costume, players, duration, teams, settings, controls, tags, rating, hooks });
   };
 
   globalThis.__setup = (json) => {

@@ -196,5 +196,7 @@ class Store {
 
 export const app = new Store();
 export const rank = (r: Role) => ({ user: 0, dev: 1, admin: 2 })[r];
+/** How long a game takes, for people. */
+export const about = (secs: number | null | undefined) => (secs ? 'about ' + Math.max(1, Math.round(secs / 60)) + ' min' : '');
 export const STATUS: Record<string, string> = { draft: 'Draft', review: 'Waits for review', beta: 'Beta', published: 'Published' };
 export const say = (e: unknown) => app.note(e instanceof Error ? e.message : String(e));

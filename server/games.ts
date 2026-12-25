@@ -21,6 +21,7 @@ export class Games {
   private db: Db;
   readonly library: Library;
   private manifests = new Map<string, Manifest | null>();
+  private measuring = false;
   onChange: () => void = () => undefined;
 
   constructor(db: Db, library: Library) {
@@ -40,9 +41,11 @@ export class Games {
       );
     // What comes with Forkade needs nobody's approval.
     for (const id of this.library.list()) {
-      const last = this.library.history(id).findLast((v) => v.builtin);
+      const last = this.library.history(id).findLast((v) => v.builtin && !v.synced);
       if (last) this.db.run('UPDATE games SET approved = max(approved, ?) WHERE id = ?', last.n, id);
     }
+    // The same when it came from the repository first, and with an update of Forkade later.
+    for (const { id, n } of this.library.shipped(builtin)) this.db.run('UPDATE games SET approved = max(approved, ?) WHERE id = ?', n, id);
     await Promise.all(
       this.db
         .all<Row>('SELECT * FROM games WHERE approved > 0')
@@ -60,6 +63,57 @@ export class Games {
     const m = 'manifest' in r ? r.manifest : null;
     this.manifests.set(key, m);
     return m;
+  }
+
+  /** What the newest version says about itself. */
+  manifestNow(id: string): Manifest | null {
+    return this.manifests.get(id + '/v' + this.library.latest(id)) ?? null;
+  }
+
+  /** A version from the repository that this server follows. Children wait until an admin publishes it. */
+  async synced(id: string, code: string, commit: string, report: PlaytestReport): Promise<number> {
+    const known = this.library.latest(id) > 0;
+    const version = await this.library.save(id, code, {
+      author: 'Forkade',
+      note: known ? 'Update from the repository' : 'From the repository',
+      builtin: this.library.hash(code),
+      synced: commit,
+    });
+    this.db.run("INSERT OR IGNORE INTO games (id, status, created) VALUES (?, 'published', ?)", id, Date.now());
+    await this.manifest(id, version);
+    this.took(id, version, report);
+    this.onChange();
+    return version;
+  }
+
+  // --- How long a game takes ---
+
+  private took(id: string, version: number, report: PlaytestReport | null) {
+    if (report?.ended) this.db.run('INSERT OR REPLACE INTO lengths VALUES (?, ?, ?)', id, version, report.seconds);
+  }
+
+  /** Seconds of a match: what the last real ones took, before that what the bots needed, before that the timer. */
+  length(id: string): number | null {
+    const real = this.db
+      .all<{ secs: number }>('SELECT secs FROM results WHERE game = ? AND secs > 20 ORDER BY id DESC LIMIT 15', id)
+      .map((r) => r.secs)
+      .sort((a, b) => a - b);
+    if (real.length >= 3) return real[real.length >> 1]!;
+    const bots = this.db.get<{ secs: number }>('SELECT secs FROM lengths WHERE game = ? ORDER BY version DESC LIMIT 1', id);
+    return bots?.secs ?? (this.manifestNow(id)?.duration || null);
+  }
+
+  /** Lets bots play what nobody has timed yet, one game after the other. */
+  async measure() {
+    if (this.measuring) return;
+    this.measuring = true;
+    for (const id of this.library.list()) {
+      const v = this.library.latest(id);
+      if (!this.manifestNow(id) || this.db.get('SELECT 1 FROM lengths WHERE game = ? AND version = ?', id, v)) continue;
+      this.took(id, v, await playtestOf(await this.library.code(id, v)));
+    }
+    this.measuring = false;
+    this.onChange();
   }
 
   row(id: string): Row | undefined {
@@ -111,6 +165,7 @@ export class Games {
           from: history[0]?.from ?? [],
           manifest,
           plays: g.plays,
+          secs: this.length(g.id),
           likes: likes.get(g.id) ?? 0,
           liked: mine.has(g.id),
           builtin: !!history[0]?.builtin,
@@ -143,6 +198,7 @@ export class Games {
     if (report && !report.ok) return { version: 0, report };
     const version = await this.library.save(id, code, { author: u.name, note, ideas });
     await this.manifest(id, version);
+    this.took(id, version, report);
     this.onChange();
     return { version, report };
   }
@@ -163,6 +219,7 @@ export class Games {
     await this.library.save(id, code, { author: u.name, note: o.note || 'First version', from: o.from, ideas: o.ideas ?? [] });
     this.db.run('INSERT INTO games (id, status, owner, created) VALUES (?, ?, ?, ?)', id, status, u.id, Date.now());
     await this.manifest(id);
+    this.took(id, 1, report);
     this.onChange();
     return { id, report };
   }

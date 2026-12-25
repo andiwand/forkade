@@ -1,12 +1,21 @@
-// A realm is a look and a feel: the sky, the light, the ground, the camera and how one moves.
+// A realm is a world with a look and a feel: the sky, the light, the ground, the music, the camera, how
+// one moves, and what one is there: a viking at sea, a robot on the neon roof.
 // Every game names one, so games of the same realm belong together.
+import type { Costume } from './look.ts';
 import type { CameraMode } from './physics.ts';
+
+/** How the picture is drawn, in web/src/game/style.ts. */
+export const STYLES = ['soft', 'ink', 'paint', 'grid', 'pixel'] as const;
+export type Style = (typeof STYLES)[number];
 
 export interface Realm {
   name: string;
   about: string;
   camera: CameraMode;
-  sky: { top: string; bottom: string; stars?: boolean; clouds?: boolean };
+  /** What the characters wear here. A game can choose another one. */
+  costume: Costume;
+  style: Style;
+  sky: { top: string; bottom: string; stars?: boolean; clouds?: boolean; aurora?: boolean };
   fog: { color: string; near: number; far: number };
   sun: { color: string; intensity: number; dir: [number, number, number] };
   ambient: { sky: string; ground: string; intensity: number };
@@ -31,6 +40,8 @@ export const REALMS = {
     music: 'cosy',
     about: 'The cosy lobby at dusk.',
     camera: 'third',
+    costume: 'own',
+    style: 'soft',
     sky: { top: '#3346b8', bottom: '#ffab78', stars: true, clouds: true },
     fog: { color: '#f0ac98', near: 60, far: 190 },
     sun: { color: '#ffe0b4', intensity: 3.4, dir: [-0.6, 0.5, 0.45] },
@@ -48,6 +59,8 @@ export const REALMS = {
     music: 'waltz',
     about: 'Velvet, silver and terrible behaviour, high above the clouds.',
     camera: 'third',
+    costume: 'guest',
+    style: 'paint',
     sky: { top: '#3d3a6b', bottom: '#ffcf9e', clouds: true },
     fog: { color: '#e8b79a', near: 50, far: 150 },
     sun: { color: '#ffdcae', intensity: 2.6, dir: [0.5, 0.8, 0.35] },
@@ -65,6 +78,8 @@ export const REALMS = {
     music: 'sunny',
     about: 'A bright little town where everybody is busy.',
     camera: 'third',
+    costume: 'own',
+    style: 'soft',
     sky: { top: '#4aa3e8', bottom: '#d6f1ff', clouds: true },
     fog: { color: '#cfeaf7', near: 60, far: 170 },
     sun: { color: '#fff1d0', intensity: 3, dir: [0.45, 0.8, 0.3] },
@@ -82,6 +97,8 @@ export const REALMS = {
     music: 'quirky',
     about: 'White walls, loud colours, wet paint.',
     camera: 'third',
+    costume: 'own',
+    style: 'soft',
     sky: { top: '#bcd9e8', bottom: '#fdf6ec' },
     fog: { color: '#f3ece2', near: 60, far: 160 },
     sun: { color: '#ffffff', intensity: 2.2, dir: [0.3, 0.9, 0.4] },
@@ -99,10 +116,12 @@ export const REALMS = {
     music: 'dark',
     about: 'A dark forest. Stay in the light.',
     camera: 'third',
+    costume: 'ranger',
+    style: 'ink',
     sky: { top: '#050914', bottom: '#16283a', stars: true },
     fog: { color: '#0b1622', near: 6, far: 42 },
     sun: { color: '#7fa6d8', intensity: 0.5, dir: [-0.4, 0.8, -0.3] },
-    ambient: { sky: '#5b80b0', ground: '#1a2a24', intensity: 0.95 },
+    ambient: { sky: '#6a8fc0', ground: '#22352e', intensity: 1.25 },
     ground: { color: '#2c4233', pattern: 'grass', on: true },
     water: DRY,
     bloom: 0.6,
@@ -116,6 +135,8 @@ export const REALMS = {
     music: 'synthwave',
     about: 'A rooftop arena at midnight.',
     camera: 'third',
+    costume: 'robot',
+    style: 'grid',
     sky: { top: '#0a0618', bottom: '#3a1458', stars: true },
     fog: { color: '#1c0d33', near: 35, far: 110 },
     sun: { color: '#d6caff', intensity: 2.4, dir: [0.3, 0.9, -0.4] },
@@ -133,6 +154,8 @@ export const REALMS = {
     music: 'bouncy',
     about: 'Belts, pots and gears, seen from above.',
     camera: 'top',
+    costume: 'worker',
+    style: 'pixel',
     sky: { top: '#f7c59f', bottom: '#fff1dc' },
     fog: { color: '#fbe3c4', near: 80, far: 200 },
     sun: { color: '#fff3dc', intensity: 2.8, dir: [0.35, 0.9, 0.45] },
@@ -150,6 +173,8 @@ export const REALMS = {
     music: 'shanty',
     about: 'Cold spray, big waves and something underneath.',
     camera: 'third',
+    costume: 'viking',
+    style: 'ink',
     sky: { top: '#2c3e50', bottom: '#8fa7b3', clouds: true },
     fog: { color: '#7d949f', near: 25, far: 105 },
     sun: { color: '#dfeaf0', intensity: 1.6, dir: [-0.5, 0.6, 0.3] },

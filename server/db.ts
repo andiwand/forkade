@@ -22,6 +22,7 @@ export class Db {
       CREATE TABLE IF NOT EXISTS saves (game TEXT NOT NULL, user TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (game, user));
       CREATE TABLE IF NOT EXISTS results (
         id INTEGER PRIMARY KEY, game TEXT NOT NULL, version INTEGER NOT NULL, at INTEGER NOT NULL, rows TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS lengths (game TEXT NOT NULL, version INTEGER NOT NULL, secs REAL NOT NULL, PRIMARY KEY (game, version));
       CREATE TABLE IF NOT EXISTS ai_usage (at INTEGER NOT NULL, user TEXT, usd REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS talks (
         game TEXT NOT NULL, version INTEGER NOT NULL, log TEXT NOT NULL, PRIMARY KEY (game, version));
@@ -33,6 +34,7 @@ export class Db {
     this.column('users', 'kid', 'INTEGER NOT NULL DEFAULT 0');
     this.column('invites', 'kid', 'INTEGER NOT NULL DEFAULT 0');
     this.column('games', 'approved', 'INTEGER NOT NULL DEFAULT 0');
+    this.column('results', 'secs', 'REAL NOT NULL DEFAULT 0');
   }
   /** Columns that came later: databases from before get them too. */
   private column(table: string, name: string, type: string) {

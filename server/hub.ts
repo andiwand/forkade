@@ -45,6 +45,7 @@ interface Match {
   max: number;
   members: string[];
   results: MatchResult | null;
+  began: number;
   room: RoomProcess | null;
 }
 
@@ -350,6 +351,7 @@ export class Hub {
       max: man.players.max,
       members: [c.user.id],
       results: null,
+      began: 0,
       room: null,
     };
     this.matches.set(match.id, match);
@@ -402,6 +404,7 @@ export class Hub {
       else if (msg.t === 'failed') this.over(m, { rows: [], reason: 'The game crashed', error: msg.error });
     });
     m.room = room;
+    m.began = Date.now();
     room.send({ t: 'open', code, match: m.id, settings: m.settings, seats, lobby: false });
     this.db.run('UPDATE games SET plays = plays + 1 WHERE id = ?', m.game);
     for (const id of m.members) {
@@ -418,11 +421,12 @@ export class Hub {
     m.results = r;
     if (!r.error && r.rows.length) {
       this.db.run(
-        'INSERT INTO results (game, version, at, rows) VALUES (?, ?, ?, ?)',
+        'INSERT INTO results (game, version, at, rows, secs) VALUES (?, ?, ?, ?, ?)',
         m.game,
         m.version,
         Date.now(),
         JSON.stringify(r.rows.map((x) => ({ user: x.pid, name: x.name, score: x.score, won: x.won }))),
+        (Date.now() - m.began) / 1000,
       );
       for (const row of r.rows)
         if (row.won && row.pid) {

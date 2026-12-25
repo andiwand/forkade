@@ -15,9 +15,18 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Last Light | a dark forest | Keep the fire alive, until somebody doesn't want to share it. |
 | Spaghetti Factory | a toy factory from above | Two teams lay belts from the hoppers to the pot. You can turn the belts of the others. |
 | Longship | a ship at sea | Row, bail and patch together, all the way home. |
+| Thin Ice | a frozen bay, 3D | Roll a snowball until it is huge, let go, and knock the others off the melting ice. |
+| High Tide | a stack of ledges, 2D | The sea rises. Climb, use the heads of the others as steps, and shove. |
 | Last Circle | a meadow | A small battle royale, made almost only of kits. |
 
 Bots fill the empty places, so each of them also works alone.
+
+A realm is a world of its own. Your character goes there as somebody else, with the same face and
+colours: a viking in a comic on the North Sea, a robot in the shining lines of the Neon Yard, a worker in
+the big pixels of the Toy Factory, a guest in a painted Manor.
+
+The lobby has things to do too: an archery range, a hot-air balloon to ride, a football pitch, a
+trampoline that sends you higher with every jump, and a dance floor.
 
 ## Run it
 
@@ -53,9 +62,26 @@ An admin sets who may use it and how many dollars a day it may spend (devs and 1
 | --- | --- |
 | `PORT`, `HOST` | where the server listens (8090 on 127.0.0.1; in Docker 8080 on all addresses) |
 | `FORKADE_DATA` | the folder for accounts and games (`./data`) |
-| `FORKADE_TRUST_PROXY=1` | behind a reverse proxy with HTTPS |
-| `FORKADE_MODEL`, `FORKADE_EFFORT` | the model (`claude-opus-5-6`) and its effort (`medium`) |
-| `FORKADE_AI_BUDGET` | dollars a day, until an admin sets it in the game |
+| `FORKADE_TRUST_PROXY=1` | behind a reverse proxy with HTTPS * |
+| `FORKADE_MODEL`, `FORKADE_EFFORT` | the model (`claude-opus-5-6`) and its effort (`medium`) * |
+| `FORKADE_AI_BUDGET` | dollars a day (10) * |
+| `FORKADE_SYNC` | a repository to take games from, such as `https://github.com/andiwand/forkade` * |
+
+\* Only the value at the start: an admin can change it in the game, without a restart, and what is set
+there wins. The API key is never shown or set in the game.
+
+### New games from GitHub, while the server runs
+
+Set the address of a repository in the admin panel (or `FORKADE_SYNC`; add `#branch` for another branch).
+Every five minutes, or with "Look now", the server fetches it and takes new and changed files from
+`games/`. So you can write games with Claude Code or any editor, push them, and play them a little later.
+
+- Each version must pass the playtest with bots first. If it doesn't, the admin panel says why.
+- A game that somebody has changed on this server stays as it is there.
+- A match that is running goes on with its version. Children wait until an admin publishes the new one.
+- The engine, the lobby and the page only change with an update of the server. A game that needs a newer
+  engine fails its playtest until then.
+- Anybody who can push to that repository decides what is played here, so choose one you trust.
 
 ## People
 
@@ -96,5 +122,5 @@ takes an idea or declines it. A taken idea goes to Claude, and its author is nam
 
 ## Settings
 
-Esc, then *Settings*: glow, shadows, sharpness, smooth edges, camera shake and the volume. They are kept
+Esc, then *Settings*: glow, shadows, sharpness, smooth edges, the drawing styles of the realms, camera shake and the volume. They are kept
 in the browser.

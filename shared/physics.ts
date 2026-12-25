@@ -27,13 +27,15 @@ export interface Solid {
   h: number;
   cos: number;
   sin: number;
+  /** Only its top counts: one jumps up through it and lands on it. */
+  top?: boolean;
   /** Speed of a moving solid, which carries what stands on it. */
   vx?: number;
   vy?: number;
   vz?: number;
 }
 
-export function makeSolid(id: number, kind: 'box' | 'cyl', pos: readonly number[], size: readonly number[], yaw: number): Solid {
+export function makeSolid(id: number, kind: 'box' | 'cyl', pos: readonly number[], size: readonly number[], yaw: number, top = false): Solid {
   return {
     id,
     kind,
@@ -45,6 +47,7 @@ export function makeSolid(id: number, kind: 'box' | 'cyl', pos: readonly number[
     h: size[1]!,
     cos: Math.cos(yaw),
     sin: Math.sin(yaw),
+    top,
   };
 }
 
@@ -213,6 +216,8 @@ export interface CharParams {
   /** No walking or jumping: frozen or stunned. */
   frozen: boolean;
   height: number;
+  /** Seen from the side: one stays at z = 0. */
+  line?: boolean;
 }
 
 export interface CharInput {
@@ -230,7 +235,7 @@ export function newCharState(x: number, y: number, z: number): CharState {
 /** One step of a character. It changes c, and returns how fast it hit the floor, or 0. */
 export function stepChar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt = STEP): number {
   let mx = p.frozen ? 0 : input.mx;
-  let mz = p.frozen ? 0 : input.mz;
+  let mz = p.frozen || p.line ? 0 : input.mz;
   const len = Math.hypot(mx, mz);
   if (len > 1) {
     mx /= len;
@@ -261,11 +266,13 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
     for (const s of near) {
-      if (s.y >= c.y + p.height || s.y + s.h <= c.y + step) continue;
+      if (s.top || s.y >= c.y + p.height || s.y + s.h <= c.y + step) continue;
       moved = pushOut(c, s, RADIUS) || moved;
     }
     if (!moved) break;
   }
+
+  if (p.line) c.z = c.vz = 0;
 
   // Up and down.
   const from = c.y;
@@ -299,7 +306,7 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
     c.air += dt;
     if (c.vy > 0)
       for (const s of near)
-        if (s.y >= from + p.height - 0.05 && s.y < c.y + p.height && overlaps(s, c.x, c.z, RADIUS * 0.75)) {
+        if (!s.top && s.y >= from + p.height - 0.05 && s.y < c.y + p.height && overlaps(s, c.x, c.z, RADIUS * 0.75)) {
           c.y = Math.max(from, s.y - p.height);
           c.vy = 0;
         }

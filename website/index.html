@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Forkade: a party game you can rewrite</title>
+    <meta
+      name="description"
+      content="A party game in the browser for 2 to 8 friends. Walk through a door and you are a viking, a robot or a very rude dinner guest. Every minigame is one file that you can open, change and fork."
+    />
+    <meta name="theme-color" content="#2b2350" />
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <meta property="og:title" content="Forkade: a party game you can rewrite" />
+    <meta property="og:description" content="A party game in the browser for 2 to 8 friends. Every minigame is one file that you can open, change and fork." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://andiwand.github.io/forkade/" />
+    <meta property="og:image" content="https://andiwand.github.io/forkade/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to the content</a>
+    <header class="hero">
+      <img
+        class="view"
+        src="img/hero.jpg"
+        width="1600"
+        height="900"
+        alt="The lobby at dusk: ten doors in a half circle, a lit sign that says Forkade, and a hot-air balloon"
+        fetchpriority="high"
+      />
+      <nav>
+        <a class="brand" href="./"><img src="icon.svg" width="34" height="34" alt="" />Forkade</a>
+        <span class="links"><a href="#worlds">Worlds</a><a href="#make">Make a game</a><a href="https://github.com/andiwand/forkade">Source</a></span>
+      </nav>
+      <div class="say">
+        <h1>Every door is another world.</h1>
+        <p>A party game in the browser for 2 to 8 friends. Don’t like a rule? Open the game and change it.</p>
+        <p class="go">
+          <a class="button" href="#run">Run your own</a
+          ><a class="button quiet" href="https://github.com/andiwand/forkade/blob/main/docs/making-games.md">Read the guide</a>
+        </p>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="wrap" id="worlds">
+        <h2>Same friends, different people.</h2>
+        <p class="lead">You build one character. Each world dresses it for the place and draws it in its own way, but your face and your colours stay.</p>
+        <ul class="doors">
+          <li style="--a: #c44536; --b: #8a5a3c; --at: 24%">
+            <img src="img/longship.jpg" width="1100" height="619" alt="Vikings on a longship in the rain, drawn like a comic" loading="lazy" />
+            <h3>Longship</h3>
+            <p>A crew of vikings in a comic. Row, bail and patch together until you are home.</p>
+          </li>
+          <li style="--a: #00c8e6; --b: #ff2e88; --at: 88%">
+            <img src="img/neon.jpg" width="1100" height="619" alt="A robot with a pistol between glowing outlines of buildings" loading="lazy" />
+            <h3>One Bullet</h3>
+            <p>Robots on a roof made of light. Everybody has one bullet. Pick it up again.</p>
+          </li>
+          <li style="--a: #ffc914; --b: #17bebb">
+            <img src="img/factory.jpg" width="1100" height="619" alt="Two kitchens with conveyor belts from above, in big pixels" loading="lazy" />
+            <h3>Spaghetti Factory</h3>
+            <p>Workers in an old console game. Lay belts, and turn those of the others.</p>
+          </li>
+          <li style="--a: #7b2d3b; --b: #c9a227">
+            <img src="img/manor.jpg" width="1100" height="619" alt="Guests between long tables in a hall, like an oil painting" loading="lazy" />
+            <h3>Bad Manners</h3>
+            <p>Guests in an oil painting. Bow politely, then throw the furniture.</p>
+          </li>
+          <li style="--a: #ffb347; --b: #2c5a43">
+            <img src="img/forest.jpg" width="1100" height="619" alt="People in hoods around a lantern in a dark forest" loading="lazy" />
+            <h3>Last Light</h3>
+            <p>Rangers in a dark forest with one lantern. Somebody doesn’t want to share it.</p>
+          </li>
+          <li style="--a: #e76f51; --b: #2a9d8f">
+            <img src="img/town.jpg" width="1100" height="619" alt="A busy town square with two hunters in top hats" loading="lazy" />
+            <h3>Odd One Out</h3>
+            <p>Act like the townspeople, or the hunter in the top hat finds you.</p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="feature">
+        <img src="img/thin-ice.jpg" width="1500" height="844" alt="Players roll snowballs over ice floes under northern lights" loading="lazy" />
+        <div class="note">
+          <h2>Thin Ice</h2>
+          <p>Roll a snowball until it is bigger than you, then let go. The ice melts, and the biggest balls break it.</p>
+        </div>
+      </section>
+      <section class="feature right">
+        <img src="img/high-tide.jpg" width="1500" height="844" alt="Vikings jump from ledge to ledge above a rising sea at sunset" loading="lazy" />
+        <div class="note">
+          <h2>High Tide</h2>
+          <p>The sea rises, and the only way is up. Your friends’ heads make good steps.</p>
+        </div>
+      </section>
+
+      <section class="wrap two" id="make">
+        <div>
+          <h2>A game is one small file.</h2>
+          <p>This one works. The engine does walking, physics, bots, sound, scores and the network. You write what is different about your game.</p>
+          <p>
+            Open any game in the browser, change it, and play it a minute later. Every save is a version in git, so nothing gets lost and everything can be
+            forked.
+          </p>
+          <p>
+            Or tell the computer in the lobby what you want. Claude writes the game, tries it with bots, and your friends can watch and send ideas. That part
+            needs an API key of your own.
+          </p>
+          <p><a href="https://github.com/andiwand/forkade/blob/main/docs/making-games.md">How to make a game</a></p>
+        </div>
+        <pre tabindex="0"><code>defineGame({
+  <i>name</i>: <b>'Star Rush'</b>,
+  <i>about</i>: <b>'Grab more stars than the others.'</b>,
+  <i>realm</i>: <b>'neon'</b>,
+  <i>rating</i>: <b>'everyone'</b>,
+  <i>players</i>: { max: 8 },
+  <i>duration</i>: 90,
+  <i>use</i>: [
+    collect({ model: <b>'star'</b>, count: 8, area: 12 }),
+    bounds({ radius: 20 }),
+  ],
+  setup(game) {
+    game.scatter(<b>'rock'</b>, 12, { radius: 18, gap: 3 });
+  },
+});</code></pre>
+      </section>
+
+      <section class="wrap two flip">
+        <img class="arch" src="img/range.jpg" width="1100" height="619" alt="The archery range in the lobby, with targets and small balloons" loading="lazy" />
+        <div>
+          <h2>Your place, your people.</h2>
+          <p>Forkade runs on your own server. Friends join with an invite link, and bots fill the empty places, so it also works alone.</p>
+          <p>While you wait for the last one: archery, a balloon ride, football and a trampoline that throws you higher with every jump.</p>
+          <p>
+            Children get their own kind of account. They see only games that an admin has published for everyone, and say ready-made phrases instead of using
+            the chat.
+          </p>
+        </div>
+      </section>
+
+      <section class="run" id="run">
+        <div class="wrap">
+          <h2>Run it tonight.</h2>
+          <p>You need Docker. The log shows a code for the first account, which becomes the admin.</p>
+          <pre tabindex="0"><code>git clone https://github.com/andiwand/forkade
+cd forkade
+docker compose up -d --build
+docker compose logs forkade</code></pre>
+          <p>Then open <code>http://localhost:8080</code> and send your friends an invite link.</p>
+          <p class="go"><a class="button" href="https://github.com/andiwand/forkade">Forkade on GitHub</a></p>
+          <p class="small">Forkade is young, free and open source. It needs a computer with a keyboard and a mouse.</p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

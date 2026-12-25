@@ -1,7 +1,7 @@
 <script lang="ts">
   import { REALMS } from '../../../shared/realms.ts';
   import type { Settings as S } from '../../../shared/protocol.ts';
-  import { app, rank, say, api, STATUS } from '../lib/store.svelte.ts';
+  import { app, rank, say, api, about, STATUS } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
   import Settings from './Settings.svelte';
 
@@ -28,6 +28,7 @@
       <p>{m.about}</p>
       <div class="row wrap small dim">
         <span class="chip">{REALMS[m.realm].name}</span>
+        {#if g.secs}<span class="chip">{about(g.secs)}</span>{/if}
         <span class="chip">{m.players.min}–{m.players.max} players</span>
         <span class="chip">{m.rating === 'everyone' ? 'For everyone' : '12+'}</span>
         {#each m.tags as t (t)}<span class="chip">{t}</span>{/each}

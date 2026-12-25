@@ -71,6 +71,28 @@ const HAT_PARTS: Record<string, Parts> = {
     ...[0, 1, 2, 3, 4].map((i) => ['s', 'A', [Math.cos(i * 1.257) * 0.12, 0.26, Math.sin(i * 1.257) * 0.12], [0.17, 0.08, 0.17]] as Parts[number]),
     ['s', '#ffd23f', [0, 0.28, 0], [0.12, 0.1, 0.12]],
   ],
+  antenna: [
+    ['c', '#6b7688', [0, 0.02, 0], [0.26, 0.08, 0.26], undefined, 'metal'],
+    ['c', '#6b7688', [0, 0.16, 0], [0.035, 0.28, 0.035], undefined, 'metal'],
+    ['s', 'A', [0, 0.33, 0], [0.13, 0.13, 0.13], undefined, 'glow'],
+    ['c', '#6b7688', [-0.31, -0.24, 0], [0.2, 0.08, 0.2], [0, 0, 90], 'metal'],
+    ['c', '#6b7688', [0.31, -0.24, 0], [0.2, 0.08, 0.2], [0, 0, 90], 'metal'],
+    ['c', 'A', [-0.35, -0.24, 0], [0.1, 0.05, 0.1], [0, 0, 90], 'glow'],
+    ['c', 'A', [0.35, -0.24, 0], [0.1, 0.05, 0.1], [0, 0, 90], 'glow'],
+  ],
+  hood: [
+    ['r', 'B', [0, -0.03, 0.05], [0.72, 0.3, 0.6]],
+    ['r', 'B', [0, -0.26, 0.2], [0.7, 0.5, 0.32]],
+    ['r', 'B', [-0.32, -0.24, 0.02], [0.1, 0.46, 0.4]],
+    ['r', 'B', [0.32, -0.24, 0.02], [0.1, 0.46, 0.4]],
+    ['k', 'B', [0, -0.02, 0.38], [0.3, 0.34, 0.3], [115, 0, 0]],
+  ],
+  helmet: [
+    ['s', 'B', [0, 0, 0], [0.66, 0.46, 0.66]],
+    ['c', 'B', [0, -0.02, -0.06], [0.74, 0.045, 0.8]],
+    ['r', 'B', [0, 0.16, 0], [0.12, 0.16, 0.56]],
+    ['c', '#fbf7ef', [0, 0.08, -0.3], [0.17, 0.06, 0.17], [75, 0, 0], 'glow'],
+  ],
   propeller: [
     ['s', 'A', [0, 0, 0], [0.6, 0.34, 0.6]],
     ['c', '#30343f', [0, 0.2, 0], [0.04, 0.12, 0.04]],
@@ -154,6 +176,7 @@ const HAIR_PARTS: Record<string, [Parts, Parts]> = {
 /** These leave the hair as it is. */
 const OVER_HAIR = ['none', 'headphones', 'flower', 'crown'];
 
+const CUFFS: Record<string, string> = { suit: '#fbf7ef', fur: '#d8c7ab', robot: '#6b7688', ranger: '#5a3825' };
 /** What is on the shirt. A is the shirt, B the trousers, c the extra colour. */
 const OUTFIT_PARTS: Record<string, (c: string) => Parts> = {
   plain: () => [['t', 'dark', [0, 0.535, 0], [0.3, 0.05, 0.27]]],
@@ -187,6 +210,35 @@ const OUTFIT_PARTS: Record<string, (c: string) => Parts> = {
     ['t', c, [0, 0.535, 0], [0.31, 0.06, 0.28]],
     ['c', c, [0, 0.31, -0.175], [0.24, 0.03, 0.24], [90, 0, 0]],
     ['c', '#fbf7ef', [0, 0.31, -0.185], [0.16, 0.03, 0.16], [90, 0, 0]],
+  ],
+  // A fur collar, a belt with a buckle, and a hem.
+  fur: (c) => [
+    ...[0, 1, 2, 3, 4, 5, 6, 7].map((i): Parts[number] => ['s', '#d8c7ab', [Math.cos(i * 0.785) * 0.2, 0.51, Math.sin(i * 0.785) * 0.14], [0.2, 0.17, 0.19]]),
+    ['o', '#5a3825', [0, 0.14, 0], [0.53, 0.08, 0.39]],
+    ['c', '#ffd23f', [0, 0.14, -0.2], [0.11, 0.03, 0.11], [90, 0, 0], 'metal'],
+    ['o', 'A', [0, 0.02, 0], [0.54, 0.16, 0.4]],
+    ['o', '#d8c7ab', [0, -0.06, 0], [0.56, 0.06, 0.42]],
+    ['b', c, [0, 0.33, -0.182], [0.05, 0.2, 0.02]],
+  ],
+  // Plates, a panel with lights, and a dial.
+  robot: (c) => [
+    ['r', '#c3ccda', [0, 0.32, -0.15], [0.36, 0.3, 0.1], undefined, 'metal'],
+    ['r', '#262b38', [-0.05, 0.36, -0.2], [0.2, 0.13, 0.03]],
+    ...[-0.11, -0.05, 0.01].map((x, i): Parts[number] => ['s', i === 1 ? '#ffffff' : c, [x, 0.36, -0.218], [0.04, 0.04, 0.02], undefined, 'glow']),
+    ['c', c, [0.12, 0.36, -0.2], [0.09, 0.03, 0.09], [90, 0, 0]],
+    ['b', '#6b7688', [0, 0.235, -0.205], [0.24, 0.02, 0.02]],
+    ['c', '#6b7688', [0, 0.55, 0], [0.26, 0.09, 0.26], undefined, 'metal'],
+    ['o', '#6b7688', [0, 0.1, 0], [0.515, 0.06, 0.375], undefined, 'metal'],
+    ...[-0.27, 0.27].map((x): Parts[number] => ['s', '#c3ccda', [x, 0.45, 0], [0.2, 0.2, 0.22], undefined, 'metal']),
+  ],
+  // A strap across the chest, and a short cloak over the shoulders.
+  ranger: (c) => [
+    ['o', 'dark', [0, 0.48, 0.01], [0.56, 0.16, 0.42]],
+    ['r', 'dark', [0, 0.28, 0.17], [0.52, 0.52, 0.09]],
+    ['b', '#5a3825', [0, 0.3, -0.182], [0.07, 0.52, 0.025], [0, 0, 38]],
+    ['o', '#5a3825', [0, 0.09, 0], [0.515, 0.07, 0.375]],
+    ['r', '#8a5a3c', [0.19, 0.08, -0.17], [0.13, 0.13, 0.09]],
+    ['c', c, [0, 0.47, -0.21], [0.09, 0.03, 0.09], [90, 0, 0], 'metal'],
   ],
   dress: (c) => [
     ['o', 'A', [0, 0.04, 0], [0.6, 0.16, 0.46]],
@@ -457,7 +509,7 @@ export class Character {
       kind,
     );
     this.torso.scale.x = wide;
-    const cuff = !paint && ['suit', 'badge', 'stripes'].includes(look.outfit) ? (look.outfit === 'suit' ? '#fbf7ef' : extra) : top;
+    const cuff = paint ? top : (CUFFS[look.outfit] ?? (['badge', 'stripes'].includes(look.outfit) ? extra : top));
     this.arms.forEach((a, i) =>
       this.fill(
         a,

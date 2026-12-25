@@ -1,0 +1,347 @@
+:root {
+  --night: #1d1738;
+  --plum: #2b2350;
+  --cream: #fff6e9;
+  --soft: #cfc5e6;
+  --sun: #ffd23f;
+  --coral: #ff7a59;
+  --sky: #5fe0ff;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html {
+  scroll-behavior: smooth;
+}
+body {
+  background: var(--night);
+  color: var(--cream);
+  font:
+    500 18px/1.6 'Avenir Next',
+    Nunito,
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+}
+img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+a {
+  color: var(--sky);
+  text-underline-offset: 4px;
+}
+:focus-visible {
+  outline: 3px solid var(--sun);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.08;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+h1 {
+  font-size: clamp(40px, 5.3vw, 78px);
+}
+h2 {
+  font-size: clamp(32px, 4.4vw, 56px);
+}
+h3 {
+  font-size: 24px;
+}
+p {
+  text-wrap: pretty;
+}
+.skip {
+  position: absolute;
+  left: -999px;
+}
+.skip:focus {
+  left: 12px;
+  top: 12px;
+  z-index: 9;
+}
+.wrap {
+  width: min(1180px, 100% - 44px);
+  margin-inline: auto;
+}
+
+/* The lobby, with the words in its sky */
+.hero {
+  position: relative;
+  min-height: min(100svh, 900px);
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+  overflow: hidden;
+}
+.hero .view {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 100%;
+  z-index: -2;
+}
+.hero::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(#2b2350d9, #2b235080 42%, transparent 62%, transparent 82%, var(--night));
+}
+nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 20px clamp(22px, 4vw, 56px);
+}
+nav a {
+  color: var(--cream);
+  text-decoration: none;
+  font-weight: 700;
+}
+nav .links a:hover {
+  text-decoration: underline;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 800;
+}
+.links {
+  display: flex;
+  gap: clamp(14px, 2.4vw, 32px);
+}
+.say {
+  text-align: center;
+  padding: clamp(6px, 2.4vh, 30px) 22px 0;
+  max-width: 1200px;
+  margin-inline: auto;
+}
+.say p {
+  font-size: clamp(18px, 1.7vw, 22px);
+  max-width: 46em;
+  margin: 14px auto 0;
+}
+.go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.say .go {
+  justify-content: center;
+  margin-top: 24px;
+}
+.button {
+  display: inline-block;
+  padding: 13px 26px;
+  border-radius: 16px;
+  background: var(--sun);
+  color: var(--plum);
+  font-weight: 800;
+  text-decoration: none;
+  box-shadow: 0 5px 0 #c9971c;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+.button.quiet {
+  background: var(--cream);
+  box-shadow: 0 5px 0 #b9a9c9;
+}
+.button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 #c9971c;
+}
+.button.quiet:hover {
+  box-shadow: 0 7px 0 #b9a9c9;
+}
+.button:active {
+  transform: translateY(4px);
+  box-shadow: 0 1px 0 #c9971c;
+}
+
+/* Six doors like those in the lobby */
+#worlds {
+  padding: clamp(70px, 10vw, 130px) 0 clamp(60px, 9vw, 120px);
+}
+.lead {
+  color: var(--soft);
+  font-size: 21px;
+  max-width: 36em;
+  margin-top: 16px;
+}
+.doors {
+  list-style: none;
+  padding: 0;
+  margin-top: 56px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+  gap: 56px 34px;
+}
+.doors img {
+  width: 100%;
+  height: 380px;
+  object-fit: cover;
+  object-position: var(--at, 50%) 50%;
+  border: 14px solid var(--a);
+  border-image: none;
+  border-bottom-width: 0;
+  border-radius: 50% 50% 0 0 / 38% 38% 0 0;
+  box-shadow:
+    0 14px 0 -1px var(--b),
+    0 0 60px -14px var(--a);
+  transition: transform 0.25s;
+}
+.doors li:hover img {
+  transform: translateY(-6px);
+}
+.doors h3 {
+  margin-top: 36px;
+}
+.doors p {
+  color: var(--soft);
+  margin-top: 6px;
+}
+
+/* The two big ones */
+.feature {
+  position: relative;
+}
+.feature > img {
+  width: 100%;
+  height: clamp(420px, 56vw, 760px);
+  object-fit: cover;
+}
+.note {
+  position: absolute;
+  left: clamp(22px, 6vw, 96px);
+  bottom: clamp(22px, 5vw, 72px);
+  width: min(420px, 100% - 44px);
+  padding: 26px 30px;
+  border-radius: 24px;
+  background: var(--plum);
+}
+.note p {
+  margin-top: 10px;
+}
+.right .note {
+  left: auto;
+  right: clamp(22px, 6vw, 96px);
+}
+
+.two {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: clamp(34px, 6vw, 84px);
+  align-items: center;
+  padding: clamp(80px, 11vw, 150px) 0;
+}
+.two > * {
+  min-width: 0;
+}
+.two p {
+  margin-top: 18px;
+  color: var(--soft);
+}
+.flip {
+  padding-top: 0;
+}
+.arch {
+  width: 100%;
+  height: 520px;
+  object-fit: cover;
+  object-position: 30% 50%;
+  border-radius: 50% 50% 24px 24px / 34% 34% 24px 24px;
+}
+pre {
+  overflow-x: auto;
+  padding: 28px 30px;
+  border-radius: 24px;
+  background: #120e26;
+  font:
+    500 15.5px/1.75 ui-monospace,
+    'SF Mono',
+    Menlo,
+    Consolas,
+    monospace;
+}
+code {
+  font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+}
+pre i {
+  font-style: normal;
+  color: var(--sky);
+}
+pre b {
+  font-weight: 500;
+  color: var(--sun);
+}
+
+.run {
+  background: var(--coral);
+  color: #2a1230;
+  padding: clamp(70px, 9vw, 120px) 0;
+}
+.run .wrap > * + * {
+  margin-top: 20px;
+}
+.run pre {
+  color: var(--cream);
+  max-width: 640px;
+}
+.run .button {
+  box-shadow: 0 5px 0 #a83f25;
+}
+.small {
+  font-size: 16px;
+}
+
+@media (max-width: 820px) {
+  .two {
+    grid-template-columns: 1fr;
+  }
+  .hero .view {
+    object-position: 53% 100%;
+  }
+  .note,
+  .right .note {
+    position: static;
+    width: auto;
+    border-radius: 0;
+  }
+  .feature > img {
+    height: 60vw;
+    min-height: 300px;
+  }
+  .links a:not(:last-child) {
+    display: none;
+  }
+  .say .button {
+    padding: 11px 16px;
+    font-size: 16px;
+  }
+  .say .go {
+    margin-top: 18px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  * {
+    transition: none !important;
+  }
+}

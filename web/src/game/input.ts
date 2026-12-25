@@ -167,13 +167,14 @@ export class Input {
     const len = Math.hypot(x, z) || 1;
     x /= len;
     z /= len;
+    const up = this.mode === 'side' && z < 0;
     if (this.mode === 'side') z = 0;
     else if (this.needsLock) {
       const c = Math.cos(this.yaw);
       const n = Math.sin(this.yaw);
       [x, z] = [x * c + z * n, -x * n + z * c];
     }
-    const b = this.buttons | this.tapped;
+    const b = this.buttons | this.tapped | (up ? BTN.jump : 0);
     this.tapped = 0;
     const r3 = (v: number) => Math.round(v * 1000) / 1000;
     const out: InputStep = { s, mx: r3(x), mz: r3(z), b, r: r3(this.yaw), p: r3(this.pitch) };

@@ -144,18 +144,25 @@ What it shows:
 
 ### Realms
 
-A realm is the look, the light, the music and how one moves. `game.world({ ... })` changes any of it.
+A realm is a world of its own: the look, the light, the music, how one moves, how the picture is drawn,
+and what the characters are there. `game.world({ ... })` changes any of it. `costume: 'robot'` in
+`defineGame` puts everybody into other clothes, and `costume: 'own'` leaves them as they are. Faces and
+colours always stay, so friends know each other.
 
-| Realm | What it is | Good to know |
-| --- | --- | --- |
-| `arcade` | the lobby's dusk, grass | |
-| `manor` | posh, above the clouds | no ground: build a floor, falling is deadly |
-| `plaza` | a sunny town | one walks slower |
-| `gallery` | a bright studio | |
-| `nightwood` | a dark forest | needs lights |
-| `neon` | a rooftop at night | faster, and glow looks great |
-| `toyfactory` | seen from above | `player.cursor` is the floor under the mouse |
-| `north` | a ship at sea | no ground, water at y = -1.1 |
+The drawing styles are `soft`, `ink` (a comic), `paint` (a painting), `grid` (shining edges) and `pixel`
+(an old console). Take another one with `game.world({ style: 'pixel' })`. Players can turn them off, so no
+rule may depend on them.
+
+| Realm | What it is | Costume, style | Good to know |
+| --- | --- | --- | --- |
+| `arcade` | the lobby's dusk, grass | own, soft | |
+| `manor` | posh, above the clouds | guest, paint | no ground: build a floor, falling is deadly |
+| `plaza` | a sunny town | own, soft | one walks slower |
+| `gallery` | a bright studio | own, soft | |
+| `nightwood` | a dark forest | ranger, ink | needs lights |
+| `neon` | a rooftop at night | robot, grid | faster, and glow looks great |
+| `toyfactory` | seen from above | worker, pixel | `player.cursor` is the floor under the mouse |
+| `north` | a ship at sea | viking, ink | no ground, water at y = -1.1 |
 
 ### Kits
 
@@ -183,7 +190,9 @@ each part is proven.
 - what people see and hear: `hud`, `banner`, `tip`, `feed`, `sound`, `fx`
 - flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all six kits
 - bots: `goTo`, `wander`, `flee`, `useThing`, `lookAt`, `attack`, `fight`
-- the cameras `third` and `top`
+- the cameras `third`, `top` and `side`. From the side everybody stays on one line (z = 0), W jumps too, and
+  bots jump over gaps and up to higher ledges. `solid: 'top'` makes a ledge that one can jump through from
+  below
 
 **Works, but little used.** One game or only a test uses these, so look closely when you do:
 
@@ -194,7 +203,6 @@ each part is proven.
 
 **Not there yet:**
 
-- The camera `side` works, but bots don't stay on the line, and no game has tried it for real.
 - No gamepad, no touch screen, no voice.
 - No things that stay in the world between matches. `player.save` is the only memory.
 - No pictures, sound files or 3D files. Models are made of shapes (`game.model`), sounds of tones.
@@ -235,6 +243,8 @@ children don't see it.
 | [One Bullet](../games/one-bullet.js) | teams and guns |
 | [Last Light](../games/last-light.js) | lights, a monster, a traitor |
 | [Spaghetti Factory](../games/spaghetti-factory.js) | building with the mouse, seen from above |
+| [High Tide](../games/high-tide.js) | `camera: 'side'`, ledges with `solid: 'top'`, bots that climb |
+| [Thin Ice](../games/thin-ice.js) | things that grow, roll and break the floor, northern lights |
 | [Longship](../games/longship.js) | playing together, jobs with `hold` |
 
 ## Versions, forks, and the standard games

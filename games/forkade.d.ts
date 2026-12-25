@@ -127,8 +127,23 @@ interface Look {
   accent: Color;
   hairColor: Color;
   hair: 'none' | 'short' | 'bob' | 'long' | 'ponytail' | 'bun' | 'spiky' | 'curly' | 'mohawk';
-  outfit: 'plain' | 'stripes' | 'overalls' | 'hoodie' | 'suit' | 'badge' | 'dress';
-  hat: 'none' | 'cap' | 'tophat' | 'beanie' | 'cowboy' | 'crown' | 'viking' | 'chef' | 'party' | 'headphones' | 'flower' | 'propeller';
+  outfit: 'plain' | 'stripes' | 'overalls' | 'hoodie' | 'suit' | 'badge' | 'dress' | 'fur' | 'robot' | 'ranger';
+  hat:
+    | 'none'
+    | 'cap'
+    | 'tophat'
+    | 'beanie'
+    | 'cowboy'
+    | 'crown'
+    | 'viking'
+    | 'chef'
+    | 'party'
+    | 'headphones'
+    | 'flower'
+    | 'propeller'
+    | 'antenna'
+    | 'hood'
+    | 'helmet';
   face: 'smile' | 'happy' | 'cool' | 'grumpy' | 'surprised' | 'sleepy' | 'monocle' | 'cat';
   back: 'none' | 'cape' | 'backpack' | 'wings' | 'jetpack' | 'tail';
   shape: 'normal' | 'round' | 'tall' | 'small';
@@ -185,8 +200,9 @@ interface ThingOptions {
   color2?: Color | null;
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: Pattern;
-  /** Characters bump into it and stand on it. Furniture-like models are solid by default, shapes are not. */
-  solid?: boolean;
+  /** Characters bump into it and stand on it. Furniture-like models are solid by default, shapes are not.
+   *  'top': one can jump up through it and stand on it, like a platform in a game seen from the side. */
+  solid?: boolean | 'top';
   /** Lean, in degrees around x, y, z. For the eyes only. */
   tilt?: Pos | null;
   /** Turns per second and bobbing in metres, for the eyes only. */
@@ -473,15 +489,18 @@ interface Game {
   world(o: {
     ground?: { on?: boolean; color?: Color; pattern?: Pattern };
     fog?: { color?: Color; near?: number; far?: number };
-    sky?: { top?: Color; bottom?: Color; stars?: boolean; clouds?: boolean };
+    sky?: { top?: Color; bottom?: Color; stars?: boolean; clouds?: boolean; aurora?: boolean };
     sun?: { color?: Color; intensity?: number };
     ambient?: { sky?: Color; ground?: Color; intensity?: number };
     water?: { on?: boolean; color?: Color; level?: number; waves?: number; flow?: number };
     air?: 'none' | 'dust' | 'fireflies' | 'rain' | 'snow' | 'leaves';
     exposure?: number;
+    /** How the picture is drawn: soft (round and calm), ink (a comic), paint (a painting), grid (shining
+     *  edges on dark), pixel (an old console). Every realm has its own. */
+    style?: 'soft' | 'ink' | 'paint' | 'grid' | 'pixel';
     /** Rocks the picture like a ship, 0 to 1. */
     rock?: number;
-    /** Height of a camera from above, in metres. */
+    /** How far away the camera is, in metres: above, beside or behind the character. */
     height?: number;
     move?: { speed?: number; sprint?: number; jump?: number; gravity?: number; grip?: number };
   }): void;
@@ -544,7 +563,13 @@ interface GameDefinition {
   /** Ready-made rules: use: [rounds({ count: 3, last: true })]. */
   use?: Kit[];
   music?: MusicStyle | { style?: MusicStyle; tempo?: number; energy?: number; key?: number };
+  /** 'side' is flat: everybody stays at z = 0, x goes right, and W jumps too. Bots walk straight to where
+   *  they shall go, and jump over gaps and up to what is higher. */
   camera?: 'third' | 'first' | 'top' | 'side';
+  /** What everybody is in this game: each realm dresses the characters for the place (manor guest,
+   *  nightwood ranger, neon robot, toyfactory worker, north viking), and here you choose another one, or
+   *  'own' for the clothes from the wardrobe. Colours, face and build stay. player.look has the result. */
+  costume?: 'own' | 'viking' | 'winter' | 'robot' | 'ranger' | 'worker' | 'guest';
   /** fill: bots join up to this number. */
   players: { min?: number; max: number; fill?: number };
   /** Seconds; 0 for no timer. */

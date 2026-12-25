@@ -152,6 +152,7 @@
     {:else}
       <h3>Forkade</h3>
       <p class="small dim">{app.online.length} online{app.me ? ' · ★ ' + app.me.stars : ''}</p>
+      {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
       {#each app.online.filter((o) => o.id !== app.me?.id).slice(0, 8) as o (o.id)}<p class="small">{o.name} <span class="dim">{o.where}</span></p>{/each}
       {#if app.match && app.match.state !== 'playing'}<p class="party">
           <b>{app.match.title}</b><br />{app.match.members.map((m) => m.name).join(', ')}<br /><kbd>P</kbd>
@@ -210,7 +211,7 @@
         {#if app.banner.sub}<span>{app.banner.sub}</span>{/if}
       </div>{/key}{/if}
   {#if app.tip}<div class="tip">{app.tip.text}</div>{/if}
-  {#if inMatch && (needsLock || app.hud.crosshair)}{#if needsLock}<div class="cross"></div>{/if}{/if}
+  {#if inMatch ? needsLock : app.hud.crosshair}<div class="cross"></div>{/if}
 
   {#if prompt && !app.panel && (locked || !needsLock)}
     <div class="prompt" class:free={!prompt.at} style:left={prompt.at ? prompt.at.x + 'px' : null} style:top={prompt.at ? prompt.at.y + 'px' : null}>
@@ -228,7 +229,7 @@
       {#each app.hud.slots ?? [] as s (s.key)}<div class:active={s.active}>
           <i style:background={s.color ?? 'transparent'}></i><kbd>{s.key}</kbd><span>{s.label}{s.count !== undefined ? ' ' + s.count : ''}</span>
         </div>{/each}
-      {#if app.ammo !== null}<div class="ammo">{app.ammo}</div>{/if}
+      {#if app.ammo !== null && inMatch}<div class="ammo">{app.ammo}</div>{/if}
     </div>
     {#if app.hud.keys?.length}<p class="keys small">
         {#each app.hud.keys as k (k.key)}<span><kbd>{k.key}</kbd> {k.label}</span>{/each}

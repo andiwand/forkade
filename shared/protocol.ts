@@ -1,6 +1,6 @@
 // The messages between the browser and the server, as JSON over one WebSocket.
 import type { CameraMode, CharParams, Vec3 } from './physics.ts';
-import type { Look } from './look.ts';
+import type { Costume, Look } from './look.ts';
 import type { Realm, RealmId } from './realms.ts';
 
 export type Role = 'user' | 'dev' | 'admin';
@@ -18,7 +18,8 @@ export interface EntView {
   color2?: string;
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: string;
-  solid?: boolean;
+  /** 'top': one can jump up through it. */
+  solid?: boolean | 'top';
   tilt?: Vec3;
   spin?: number;
   bob?: number;
@@ -152,7 +153,7 @@ export type GameEvent =
   | { e: 'synth'; tones: Tone[]; p?: Vec3; v?: number }
   | { e: 'ui'; panel: string; arg?: unknown };
 
-export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 'ground' | 'water' | 'air' | 'exposure'>> & {
+export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 'ground' | 'water' | 'air' | 'exposure' | 'style'>> & {
   rock?: number;
   camera?: CameraMode;
   height?: number;
@@ -189,6 +190,7 @@ export interface Manifest {
   about: string;
   realm: RealmId;
   camera: CameraMode;
+  costume: Costume;
   players: { min: number; max: number; fill: number };
   duration: number;
   teams: { name: string; color: string }[];
@@ -209,6 +211,8 @@ export interface GameInfo {
   from: string[];
   manifest: Manifest | null;
   plays: number;
+  /** About how long a match takes, in seconds. null when nobody knows yet. */
+  secs: number | null;
   likes: number;
   liked: boolean;
   builtin: boolean;

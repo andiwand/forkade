@@ -1,11 +1,27 @@
 // What a character looks like. A look is a small object of names and colours, so it can be stored,
 // checked and drawn in every realm.
 
-export const HATS = ['none', 'cap', 'tophat', 'beanie', 'cowboy', 'crown', 'viking', 'chef', 'party', 'headphones', 'flower', 'propeller'] as const;
+export const HATS = [
+  'none',
+  'cap',
+  'tophat',
+  'beanie',
+  'cowboy',
+  'crown',
+  'viking',
+  'chef',
+  'party',
+  'headphones',
+  'flower',
+  'propeller',
+  'antenna',
+  'hood',
+  'helmet',
+] as const;
 export const FACES = ['smile', 'happy', 'cool', 'grumpy', 'surprised', 'sleepy', 'monocle', 'cat'] as const;
 export const BACKS = ['none', 'cape', 'backpack', 'wings', 'jetpack', 'tail'] as const;
 export const HAIRS = ['none', 'short', 'bob', 'long', 'ponytail', 'bun', 'spiky', 'curly', 'mohawk'] as const;
-export const OUTFITS = ['plain', 'stripes', 'overalls', 'hoodie', 'suit', 'badge', 'dress'] as const;
+export const OUTFITS = ['plain', 'stripes', 'overalls', 'hoodie', 'suit', 'badge', 'dress', 'fur', 'robot', 'ranger'] as const;
 export const SHAPES = ['normal', 'round', 'tall', 'small'] as const;
 
 export interface Look {
@@ -72,13 +88,28 @@ export function randomLook(rnd: () => number = Math.random): Look {
     accent: pick(COLORS),
     hair: rnd() < 0.06 ? 'none' : pick(HAIRS),
     hairColor: pick(rnd() < 0.75 ? HAIR_COLORS.slice(0, 7) : HAIR_COLORS),
-    outfit: pick(OUTFITS),
-    hat: rnd() < 0.55 ? 'none' : pick(HATS),
+    outfit: pick(OUTFITS.slice(0, 7)),
+    hat: rnd() < 0.55 ? 'none' : pick(HATS.slice(0, 12)),
     face: pick(FACES),
     back: rnd() < 0.7 ? 'none' : pick(BACKS),
     shape: pick(SHAPES),
   };
 }
+
+/** What a realm makes of a character: the same person, dressed for the place. Colours, face and build
+ *  stay, so friends still know each other. */
+export const COSTUMES = {
+  own: () => ({}),
+  viking: () => ({ outfit: 'fur', hat: 'viking', back: 'cape' }),
+  winter: () => ({ outfit: 'fur', hat: 'beanie' }),
+  robot: () => ({ outfit: 'robot', hat: 'antenna', hair: 'none', skin: '#c3ccda' }),
+  ranger: () => ({ outfit: 'ranger', hat: 'hood' }),
+  worker: () => ({ outfit: 'overalls', hat: 'helmet' }),
+  guest: (l) => ({ outfit: l.outfit === 'dress' ? 'dress' : 'suit' }),
+} satisfies Record<string, (l: Look) => Partial<Look>>;
+export type Costume = keyof typeof COSTUMES;
+export const isCostume = (v: unknown): v is Costume => typeof v === 'string' && Object.hasOwn(COSTUMES, v);
+export const dressed = (l: Look, c: Costume): Look => ({ ...l, ...(COSTUMES[c] as (l: Look) => Partial<Look>)(l) });
 
 export const BOT_NAMES = [
   'Biscuit',

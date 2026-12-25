@@ -1,0 +1,312 @@
+// High Tide: climb faster than the sea. The heads of the others are steps, too.
+const HALF = 11;
+const TOP = 62;
+const SKIES = [
+  {
+    sky: { top: '#3d4fa8', bottom: '#ff9d6c', stars: true, clouds: true },
+    fog: { color: '#f7a57e', near: 40, far: 170 },
+    sun: { color: '#ffd2a0', intensity: 3 },
+    ambient: { sky: '#ffd9c7', ground: '#8a6aa0', intensity: 1.7 },
+    water: { color: '#2a5b8c' },
+  },
+  {
+    sky: { top: '#0a1030', bottom: '#3c5aa8', stars: true, clouds: false },
+    fog: { color: '#3b539a', near: 40, far: 170 },
+    sun: { color: '#cdd9ff', intensity: 2.6 },
+    ambient: { sky: '#b4c6ff', ground: '#4b4a8a', intensity: 1.8 },
+    water: { color: '#143a6b' },
+  },
+  {
+    sky: { top: '#58b4e6', bottom: '#ffe3ef', stars: false, clouds: true },
+    fog: { color: '#f3dcec', near: 45, far: 180 },
+    sun: { color: '#fff3d8', intensity: 3 },
+    ambient: { sky: '#ffffff', ground: '#b99bc0', intensity: 1.5 },
+    water: { color: '#2f9ab0' },
+  },
+];
+
+defineGame({
+  name: 'High Tide',
+  about:
+    'The sea is rising, and there is only one way: up. Jump from ledge to ledge, bounce off heads, shove, and be the last one who is dry, or the first at the lamp.',
+  realm: 'north',
+  rating: 'everyone',
+  camera: 'side',
+  players: { min: 1, max: 8, fill: 7 },
+  duration: 0,
+  music: { style: 'bouncy' },
+  use: [
+    rounds({ count: 3, last: true, points: 5, sub: ['Up!', 'Heads are steps', "Don't look down"] }),
+    credit({ points: 2, within: 4, text: (by, who) => by + ' left ' + who + ' to the fish', alone: (who) => who + ' got wet' }),
+  ],
+  settings: {
+    speed: { type: 'choice', label: 'The sea rises', default: 'briskly', options: ['gently', 'briskly', 'madly'] },
+  },
+  controls: [
+    { key: 'A D', label: 'Run' },
+    { key: 'Space', label: 'Jump. Land on a head to bounce' },
+    { key: 'Click', label: 'Shove' },
+  ],
+  tags: ['2D', 'climbing', 'last one standing'],
+
+  setup(game) {
+    game.killY = -30;
+    game.world({ ...SKIES[0], air: 'none', height: 17, move: { speed: 6, sprint: 7.6, jump: 12.2, gravity: 27 } });
+    for (const k of [-1, 1]) game.spawn({ shape: 'none', pos: [k * (HALF + 0.6), -4, 0], size: [1, TOP + 30, 4], solid: true });
+    game.spawnPoints = Array.from({ length: 8 }, (_, i) => [-7 + i * 2, 0.1, 0]);
+    game.state = { level: -3, ledges: [] };
+    this.scenery(game);
+    this.build(game, 1);
+  },
+
+  /** Rocks and far islands behind the way up, in layers. */
+  scenery(game) {
+    game.spawn({ shape: 'sphere', pos: [-38, 6, -130], size: [30, 30, 30], color: '#fff0c8', mat: 'glow' });
+    for (let i = 0; i < 9; i++)
+      game.spawn({ model: 'island', pos: [(i - 4) * 26 + rand(-6, 6), -4, -70 - (i % 3) * 14], size: [22, rand(8, 18), 16], solid: false });
+    for (const k of [-1, 1])
+      for (let y = -4; y < TOP + 6; y += 5) {
+        const w = rand(4, 7);
+        game.spawn({
+          shape: 'box',
+          pos: [k * (HALF + 3.4 + rand(0, 1.2)), y, -3 - rand(0, 2)],
+          size: [w, 5.6, 5],
+          tilt: [0, 0, rand(-6, 6)],
+          turn: rand(-14, 14),
+          color: pick(['#5b5f8a', '#666a98', '#52577f']),
+        });
+        if (chance(0.55))
+          game.spawn({
+            model: 'bush',
+            pos: [k * (HALF + 1.6), y + 4.9, -1.5],
+            size: [2.2, 1.2, 1.6],
+            color: pick(['#4fae8b', '#e2718c', '#f0b34f']),
+            solid: false,
+          });
+      }
+    for (let i = 0; i < 16; i++)
+      game.spawn({
+        shape: 'sphere',
+        pos: [rand(-50, 50), rand(12, TOP + 16), rand(-60, -28)],
+        size: [rand(9, 18), rand(1.6, 3), 6],
+        color: '#ffffff',
+        mat: 'ghost',
+      });
+    game.spawn({ shape: 'cyl', pos: [0, TOP - 0.6, -2.4], size: [5, 9, 5], color: '#f5efe6' });
+    game.spawn({ shape: 'cyl', pos: [0, TOP + 2.6, -2.4], size: [5.1, 1.6, 5.1], color: '#e4572e' });
+    game.spawn({ shape: 'cone', pos: [0, TOP + 10.6, -2.4], size: [5.6, 3, 5.6], color: '#e4572e' });
+    game.spawn({
+      shape: 'cyl',
+      pos: [0, TOP + 8.4, -2.4],
+      size: [3.6, 2.2, 3.6],
+      color: '#ffe9a8',
+      mat: 'glow',
+      light: { color: '#ffd98a', power: 60, range: 30 },
+    });
+  },
+
+  ledge(game, x, y, w, kind = 'plain') {
+    const look = {
+      plain: ['#8a5a4a', '#5fbf8c'],
+      loose: ['#9a8f86', '#cfc4b4'],
+      slide: ['#6a5fa8', '#b7a4ff'],
+      spring: ['#8a5a4a', '#5fbf8c'],
+    }[kind];
+    const t = game.spawn({ pos: [x, y - 0.5, 0], size: [w, 0.5, 2.4], color: look[0], solid: 'top', data: { kind, w, x, y, gone: false } });
+    t.data.parts = [game.spawn({ pos: [x, y - 0.12, 0], size: [w + 0.16, 0.16, 2.56], color: look[1] })];
+    if (kind === 'spring') t.data.parts.push(game.spawn({ model: 'mushroom', pos: [x, y, 0], size: [1.3, 0.9, 1.3], color: '#ff5d8f', solid: false }));
+    else if (chance(0.3))
+      t.data.parts.push(
+        game.spawn({
+          model: pick(['flower', 'bush', 'lantern']),
+          pos: [x + rand(-w / 3, w / 3), y, -0.8],
+          solid: false,
+          ...(chance(0.5) ? { size: [0.6, 0.6, 0.6] } : {}),
+        }),
+      );
+    if (kind === 'slide') t.data.phase = rand(0, 6);
+    game.state.ledges.push(t);
+    return t;
+  },
+  drop(t) {
+    for (const p of t.data.parts) p.remove();
+    t.remove();
+  },
+
+  onRound(game, { round }) {
+    if (round > 1) this.build(game, round);
+    game.state.began = game.time;
+    for (const p of game.players) p.data = { shove: 0, head: 0 };
+  },
+
+  /** A new way up for every round. */
+  build(game, round) {
+    const s = game.state;
+    game.world(SKIES[(round - 1) % SKIES.length]);
+    for (const t of s.ledges) this.drop(t);
+    for (const t of game.find('star')) t.remove();
+    s.ledges = [];
+    s.level = -3.2;
+    game.killY = s.level - 0.7;
+    this.ledge(game, 0, 0, HALF * 2, 'plain');
+    let y = 2.1;
+    let last = 0;
+    while (y < TOP - 1.5) {
+      const hard = y / TOP;
+      const n = chance(0.65 - hard * 0.35) ? 2 : 1;
+      const w = rand(4.6, 6) - hard * 1.9;
+      const kinds = ['plain', 'plain', 'plain', 'loose', 'slide', 'spring'];
+      const x = clamp(last + pick([-1, 1]) * rand(3, 6), -HALF + w / 2, HALF - w / 2);
+      this.ledge(game, x, y, w, y > 5 ? pick(kinds) : 'plain');
+      if (n > 1) {
+        const x2 = x > 0 ? x - w - rand(3, 6) : x + w + rand(3, 6);
+        if (Math.abs(x2) < HALF - 1.5) this.ledge(game, x2, y + rand(-0.4, 0.4), w * 0.8, y > 5 ? pick(kinds) : 'plain');
+      }
+      if (chance(0.35))
+        game.spawn({
+          model: 'star',
+          pos: [clamp(x + rand(-5, 5), -9, 9), y + 1.2, 0],
+          size: [0.8, 0.8, 0.8],
+          touch: true,
+          solid: false,
+          spin: 0.4,
+          bob: 0.2,
+          tag: 'star',
+        });
+      last = x;
+      y += rand(1.9, 2.35);
+    }
+    this.ledge(game, 0, TOP, 9, 'plain');
+  },
+
+  onTouch(game, { player, thing }) {
+    if (thing.tag !== 'star' || !player.alive) return;
+    player.score += 1;
+    game.sound('coin', player);
+    game.fx('sparks', thing, { color: '#ffd23f' });
+    thing.remove();
+  },
+
+  onAction(game, { player, action }) {
+    if (action !== 'primary' || !player.alive || game.time < player.data.shove) return;
+    player.data.shove = game.time + 0.7;
+    const k = Math.sign(V.dir(player.turn)[0]) || 1;
+    game.sound('swing', player);
+    for (const o of game.alive) {
+      const dx = (o.pos[0] - player.pos[0]) * k;
+      if (o === player || dx < -0.2 || dx > 1.7 || Math.abs(o.pos[1] - player.pos[1]) > 1.2) continue;
+      game.hook('onHit', { player: o, by: player });
+      o.push([k * 11, 4, 0]);
+      o.stun(0.3);
+      game.sound('punch', o);
+      game.fx('dust', o);
+    }
+  },
+
+  tick(game, dt) {
+    const s = game.state;
+    if (!game.live) return;
+    const age = game.time - s.began;
+    const pace = { gently: 0.7, briskly: 1, madly: 1.45 }[game.settings.speed];
+    // The sea hurries when everybody is far ahead of it.
+    const lead = Math.min(...game.alive.map((p) => p.pos[1])) - s.level;
+    if (age > 4) s.level += dt * pace * Math.min(2.3, 0.8 + age * 0.03) * clamp(lead / 7, 1, 2.2);
+    game.killY = s.level - 0.7;
+    game.world({ water: { level: Math.round(s.level * 20) / 20 } });
+
+    for (const t of s.ledges) {
+      const d = t.data;
+      if (d.kind === 'slide') {
+        const x = clamp(d.x + Math.sin(game.time * 0.9 + d.phase) * 3, -HALF + d.w / 2, HALF - d.w / 2);
+        t.moveTo([x, d.y - 0.5, 0], 1 / 30);
+        for (const p of d.parts) p.moveTo([x, p.pos[1], p.pos[2]], 1 / 30);
+      }
+    }
+    for (const p of game.alive) {
+      const [x, y] = p.pos;
+      const fall = p.vel[1];
+      p.hud({
+        objective: 'Climb! The first at the lamp wins, too.',
+        bars: [
+          { label: 'To the lamp', value: Math.max(0, y), max: TOP, color: '#ffd23f' },
+          { label: 'Above the sea', value: clamp(Math.round((y - s.level) * 2) / 2, 0, 15), max: 15, color: y - s.level < 4 ? '#ff5d5d' : '#4db8ff' },
+        ],
+      });
+      if (y >= TOP - 0.05 && p.onGround) {
+        game.feed(p.name + ' reached the lamp');
+        game.sound('fanfare');
+        return game.endRound({ winners: [p], text: p.name + ' lights the lamp', points: 8 });
+      }
+      if (p.onGround) {
+        const t = s.ledges.find((l) => !l.data.gone && Math.abs(l.data.y - y) < 0.1 && Math.abs(l.pos[0] - x) < l.data.w / 2 + 0.3);
+        if (t?.data.kind === 'loose') this.crumble(game, t);
+        if (t?.data.kind === 'spring' && Math.abs(x - t.pos[0]) < 0.8) {
+          p.push([0, 19, 0]);
+          game.sound('jump', p);
+          game.fx('ring', p, { color: '#ff5d8f' });
+        }
+      }
+      if (fall < -1 && game.time > p.data.head) {
+        const o = game.alive.find((q) => q !== p && Math.abs(q.pos[0] - x) < 0.75 && y - q.pos[1] > 0.9 && y - q.pos[1] < 1.9);
+        if (o) {
+          p.data.head = game.time + 0.35;
+          game.hook('onHit', { player: o, by: p });
+          p.push([0, 15.5, 0]);
+          o.push([0, -7, 0]);
+          o.stun(0.45);
+          game.sound('squish', o);
+          game.fx('ring', o, { color: '#ffd23f' });
+          p.tip('Bounce!');
+        }
+      }
+    }
+  },
+
+  onDeath(game, { player }) {
+    player.hud({ objective: 'Wet. Watch the others climb.' });
+    game.fx('splash', [player.pos[0], game.state.level, 0], { size: 1.8 });
+    game.sound('splash', player);
+  },
+
+  crumble(game, t) {
+    t.data.gone = true;
+    t.shake = 0.4;
+    for (const p of t.data.parts) p.shake = 0.4;
+    game.sound('crack', t);
+    game.after(0.9, () => {
+      if (!t.exists) return;
+      t.solid = false;
+      t.moveTo(V.add(t.pos, [0, -14, 0]), 1.4);
+      for (const p of t.data.parts) p.moveTo(V.add(p.pos, [0, -14, 0]), 1.4);
+      game.after(1.5, () => t.exists && this.drop(t));
+      game.state.ledges = game.state.ledges.filter((l) => l !== t);
+    });
+  },
+
+  bot(game, bot, dt) {
+    if (!game.live) return;
+    const d = bot.data;
+    const [x, y] = bot.pos;
+    const near = game.alive.find((o) => o !== bot && Math.abs(o.pos[1] - y) < 0.8 && Math.abs(o.pos[0] - x) < 1.5);
+    if (near && chance(0.12)) {
+      bot.lookAt(near);
+      bot.press('primary');
+    }
+    if (!bot.onGround && d.goal?.exists) return this.steer(bot, d.goal);
+    d.idle = (d.idle ?? 0) - dt;
+    if (d.idle > 0) return;
+    // Nobody climbs without a pause, and some are braver than others.
+    if (y - game.state.level > (d.calm ??= rand(3, 9)) && chance(0.45)) d.idle = rand(0.4, 1.6);
+    const ways = game.state.ledges.filter((l) => {
+      const up = l.data.y - y;
+      return !l.data.gone && up > 0.8 && up < 2.6 && Math.abs(l.pos[0] - x) < l.data.w / 2 + 6.5;
+    });
+    d.goal = ways.length ? ways.sort((a, b) => Math.abs(a.pos[0] - x) - Math.abs(b.pos[0] - x))[chance(0.2) ? ways.length - 1 : 0] : null;
+    if (d.goal) this.steer(bot, d.goal);
+    else bot.goTo([clamp(-x, -6, 6), y, 0], { run: true });
+  },
+  steer(bot, ledge) {
+    const w = ledge.data.w / 2 - 0.5;
+    bot.goTo([clamp(bot.pos[0], ledge.pos[0] - w, ledge.pos[0] + w), ledge.data.y, 0], { run: true, near: 0.3 });
+  },
+});

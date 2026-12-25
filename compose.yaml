@@ -17,5 +17,8 @@ services:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Dollars a day for it, until an admin sets something else in the game.
       # FORKADE_AI_BUDGET: "10"
+      # Take new and changed games from a repository while the server runs. An admin can also set this in
+      # the game.
+      # FORKADE_SYNC: "https://github.com/andiwand/forkade"
       # Behind a reverse proxy with HTTPS that sets X-Forwarded-For, -Host and -Proto:
       # FORKADE_TRUST_PROXY: "1"
