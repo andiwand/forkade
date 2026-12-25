@@ -1,0 +1,254 @@
+# Make a game
+
+A Forkade game is one JavaScript file that calls `defineGame({ ... })` once. Your file holds the rules.
+The engine does the rest: movement, physics, collisions, the camera, networking, drawing, sounds, bots,
+names, scores, the countdown and the results.
+
+This page shows how to start, how a game is built, and what you can rely on today. The full list of
+names is in [`games/forkade.d.ts`](../games/forkade.d.ts). That file is the contract: what is not in it
+does not exist for a game.
+
+## The smallest game
+
+```js
+defineGame({
+  name: 'Star Rush',
+  about: 'Touch the most stars.',
+  realm: 'plaza',
+  rating: 'everyone',
+  players: { max: 8, fill: 6 },
+  duration: 60,
+  use: [collect({ model: 'star', count: 8, area: 12 }), bounds({ radius: 20 })],
+  setup() {},
+});
+```
+
+It has a world, bots, points, a timer and a winner. `collect` and `bounds` are *kits*: rules that many
+games share.
+
+## Where to write it
+
+**In the browser.** Open a game, press *Code*, change it and save, or fork it. The editor knows the
+whole API and completes it while you type. In the lobby, the computer has *Write code* for a new game.
+Or tell the computer what you want and let Claude write it; that needs a Claude API key on the server.
+
+**In a file.** Put it in `games/` and let bots play it:
+
+```sh
+npm run playtest -- games/my-game.js            # a whole match, in a few seconds
+npm run playtest -- games/my-game.js 4 60 7     # 4 bots, 60 seconds, random seed 7
+```
+
+The report says whether the match ended, who scored, what happened how often, which bots hardly moved,
+and every error with its line. Start the server with `npm run dev` to play it yourself: files in
+`games/` are copied into the library when the server starts.
+
+Saving in the browser runs the same playtest. A game with an error is not saved.
+
+## A game step by step
+
+This is a complete game with a rule of its own.
+
+```js
+defineGame({
+  name: 'Hot Potato',
+  about: 'One of you has the potato. Run into somebody to get rid of it before it goes off.',
+  realm: 'plaza',
+  rating: 'everyone',
+  players: { min: 1, max: 8, fill: 6 },
+  duration: 0, // the rounds end the match, not a timer
+  use: [rounds({ count: 3, last: true, points: 3 }), bounds({ radius: 12 })],
+  settings: {
+    fuse: { type: 'number', label: 'Seconds until it goes off', default: 10, min: 5, max: 30, step: 1 },
+  },
+  controls: [{ key: 'Run into somebody', label: 'Pass the potato' }],
+
+  // Builds the world, once.
+  setup(game) {
+    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(8, i, 8, 0.1));
+    game.scatter(['crate', 'barrel', 'plant'], 10, { radius: 10, inner: 3, gap: 2.5 });
+  },
+
+  // From the rounds kit: everybody is alive and in place again.
+  onRound(game) {
+    game.hud({ objective: 'Stay away from the potato' });
+    this.light(game, pick(game.alive));
+  },
+
+  // Helpers of your own are fine.
+  light(game, player) {
+    game.state.bang = game.time + game.settings.fuse;
+    this.pass(game, player);
+  },
+  pass(game, player) {
+    for (const p of game.players) {
+      p.glow = p === player ? '#ff5d5d' : null;
+      p.speed = p === player ? 1.15 : 1;
+    }
+    game.state.holder = player;
+    game.state.since = game.time;
+    player.tip('You have the potato! Run into somebody.');
+    game.sound('pop', player);
+  },
+
+  onBump(game, { player, other }) {
+    const { holder, since } = game.state;
+    if (game.live && player === holder && other.alive && game.time - since > 0.6) this.pass(game, other);
+  },
+
+  // 30 times a second.
+  tick(game) {
+    const { holder, bang } = game.state;
+    if (!game.live || !holder || game.time < bang) return;
+    game.state.holder = null;
+    game.fx('explosion', holder);
+    game.sound('explosion', holder);
+    game.feed(holder.name + ' kept the potato');
+    holder.kill();
+    game.after(1.5, () => {
+      if (game.live && game.alive.length > 1) this.light(game, pick(game.alive));
+    });
+  },
+
+  // 5 times a second for each bot.
+  bot(game, bot) {
+    const { holder } = game.state;
+    if (bot === holder) bot.goTo(bot.foes()[0] ?? [0, 0, 0], { run: true, near: 0 });
+    else if (holder && bot.distance(holder) < 5) bot.flee(holder, { run: true });
+    else bot.wander({ radius: 9 });
+  },
+});
+```
+
+What it shows:
+
+1. **The facts** come first: name, realm, players, settings. The host changes `settings` before the
+   match, and you read them from `game.settings`.
+2. **`setup`** builds the place. Set `game.spawnPoints` there.
+3. **Hooks** such as `onRound` and `onBump` say what happened. You answer by changing things:
+   `player.speed = 1.15`, `thing.color = '#ff0000'`, `player.kill()`. The engine sends it to everybody.
+4. **`game.state`** and `player.data` are for your own notes.
+5. **`bot`** gives orders, not steps. `goTo`, `flee`, `useThing` and `fight` find their own way.
+   Without this hook the engine plays for the bots: they fight, run to things with `touch`, use things
+   and wander.
+
+## The basics
+
+- Units are metres, seconds and degrees. A position is `[x, y, z]` with y up, and means the middle of
+  the *bottom* of a thing. Turn 0 looks to -z.
+- A character is 1.6 m tall. In most realms it walks 4.6 m/s and jumps about 1.5 m high.
+- Colours are `'#rrggbb'` and nothing else.
+- Set a position as a whole: `thing.pos = [1, 0, 2]`. Changing `thing.pos[0]` does nothing.
+- `onTouch` needs a thing with `touch: true`; `onUse` needs one with `use: 'Text of the prompt'`.
+- There is no `import`, no network, no page and no `setTimeout`. Use `game.after` and `game.every`.
+
+### Realms
+
+A realm is the look, the light, the music and how one moves. `game.world({ ... })` changes any of it.
+
+| Realm | What it is | Good to know |
+| --- | --- | --- |
+| `arcade` | the lobby's dusk, grass | |
+| `manor` | posh, above the clouds | no ground: build a floor, falling is deadly |
+| `plaza` | a sunny town | one walks slower |
+| `gallery` | a bright studio | |
+| `nightwood` | a dark forest | needs lights |
+| `neon` | a rooftop at night | faster, and glow looks great |
+| `toyfactory` | seen from above | `player.cursor` is the floor under the mouse |
+| `north` | a ship at sea | no ground, water at y = -1.1 |
+
+### Kits
+
+| Kit | What it does |
+| --- | --- |
+| `rounds` | rounds with a banner, a pause, points, roles in turn, and the end of the match |
+| `credit` | points and a line of text for who knocked somebody out, also by a shove over the edge |
+| `collect` | things to run over that come back |
+| `loot` | weapons that lie around |
+| `zone` | a circle that shrinks and hurts outside |
+| `bounds` | an invisible fence |
+
+A kit only uses the public API. When one is in your way, leave it out and write the rule yourself, or
+read [`engine/kits.js`](../engine/kits.js) and take what you need. An object with hooks is a kit too.
+
+## What you can rely on
+
+Forkade is young (0.1). There is no promise yet that a name never changes. What we can say is how well
+each part is proven.
+
+**Solid.** Several of the built-in games are made of these, and bots play all of them in the tests:
+
+- things: `spawn`, `block`, `scatter`, models, shapes, labels, lights, `use`, `touch`, `moveTo`, `remove`
+- players: `score`, `hp`, `alive`, `speed`, `scale`, `glow`, `give`, `push`, `stun`, `kill`, `revive`, `teleport`
+- what people see and hear: `hud`, `banner`, `tip`, `feed`, `sound`, `fx`
+- flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all six kits
+- bots: `goTo`, `wander`, `flee`, `useThing`, `lookAt`, `attack`, `fight`
+- the cameras `third` and `top`
+
+**Works, but little used.** One game or only a test uses these, so look closely when you do:
+
+- `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
+- things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`
+- `game.model`, `game.synth`, `game.music`, `game.explode`, `hud.draw`, `player.camera`, the camera `first`
+- `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
+
+**Not there yet:**
+
+- The camera `side` works, but bots don't stay on the line, and no game has tried it for real.
+- No gamepad, no touch screen, no voice.
+- No things that stay in the world between matches. `player.save` is the only memory.
+- No pictures, sound files or 3D files. Models are made of shapes (`game.model`), sounds of tones.
+
+### Limits
+
+| What | Limit |
+| --- | --- |
+| Players | built for 2 to 8, bots included |
+| Things in the world | 2000; stay under about 400, with 20 lights that change |
+| NPCs | 80 |
+| Own models | 60 |
+| Time for one tick of your script | aim below 10 ms; at 400 ms the match is stopped |
+| Memory of the script | 64 MB |
+| Errors | the match goes on after an error in a hook; after 60 it is stopped |
+| `settings` / `controls` / `teams` / `tags` | 16 / 10 / 4 / 6 |
+
+## What makes it good
+
+- One aim that fits in a sentence, and one twist.
+- Short rounds. Nobody should wait long after a mistake.
+- Every action that matters makes a sound or an effect.
+- It is fun alone with bots.
+- Rounds always end. If nothing else ends one, a timer does.
+
+Set the `rating` honestly. `'everyone'` is fine for a child of six. Guns, frights and fights to the
+death are `'12'`, and nothing harder belongs here. Without a rating a game counts as `'12'`, and
+children don't see it.
+
+## Read these
+
+| Game | Look here for |
+| --- | --- |
+| [Last Circle](../games/last-circle.js) | a whole game out of kits |
+| [Bad Manners](../games/bad-manners.js) | shoving, throwing, a floor that falls |
+| [Odd One Out](../games/odd-one-out.js) | `anonymous`, NPCs, roles |
+| [Wet Paint](../games/wet-paint.js) | paint, poses, `aim` |
+| [One Bullet](../games/one-bullet.js) | teams and guns |
+| [Last Light](../games/last-light.js) | lights, a monster, a traitor |
+| [Spaghetti Factory](../games/spaghetti-factory.js) | building with the mouse, seen from above |
+| [Longship](../games/longship.js) | playing together, jobs with `hold` |
+
+## Versions, forks, and the standard games
+
+Every save in the browser is a commit and a tag (`longship/v3`) in the git repository `data/games` of
+your server. It says who made the version, what it was forked from and whose ideas are in it.
+
+The games in `games/` of *this* repository are the standard games. Every server copies them into its
+library when it starts, and takes newer ones with an update. When somebody has changed a standard game
+on a server, that server keeps its own version from then on.
+
+To make a game from your server a standard game, copy it here and open a pull request:
+
+```sh
+cp data/games/my-game/game.js games/my-game.js
+npm run playtest -- games/my-game.js
+```

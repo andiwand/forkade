@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { readManifest } from '../engine/manifest.ts';
+import { randomLook } from '../shared/look.ts';
+import { Room } from '../engine/room.ts';
 import { playtest } from '../engine/playtest.ts';
 import { SolidWorld, makeSolid, newCharState, stepChar } from '../shared/physics.ts';
 
@@ -14,6 +16,18 @@ describe('built-in games', () => {
       expect(r.errors).toEqual([]);
       expect(r.ok).toBe(true);
       expect(r.text).toContain('Ended:');
+    });
+});
+
+describe('the guide', () => {
+  const games = [...readFileSync('docs/making-games.md', 'utf8').matchAll(/```js\n(defineGame[\s\S]*?)```/g)].map((m) => m[1]!);
+  test('has games', () => expect(games.length).toBeGreaterThan(1));
+  for (const code of games)
+    test(/name: '(.+?)'/.exec(code)![1]!, { timeout: 60_000 }, async () => {
+      const r = await playtest(code, { seed: 3 });
+      expect(r.errors).toEqual([]);
+      expect(r.text).toContain('Ended:');
+      expect(r.text).toMatch(/Scores: .* [1-9]/);
     });
 });
 
@@ -97,6 +111,24 @@ describe('freedom', () => {
   });
 });
 
+describe('the less used parts', () => {
+  test('save, sight, floor, explosions, landing and leaving', async () => {
+    const r = await playtest(
+      game(`duration: 8,
+        setup(g) { g.state = { n: {} }; g.spawnPoints = [[0, 0.1, 0], [3, 0.1, 0], [6, 0.1, 0]]; g.block([0, 0, -6], [4, 3, 0.5], '#ffffff');
+          g.spawn({ shape: 'box', pos: [0, 0, 0], size: [1, 1, 1], touch: true }); g.spawn({ model: 'ball', pos: [8, 5, 8], loose: true }); },
+        start(g) { const [a, b] = g.players; a.save({ best: 7 }); b.score = 5; const n = g.state.n;
+          n.saved = a.saved.best === 7; n.wall = !g.canSee([0, 0, -4], [0, 0, -9]); n.open = g.canSee(a, b); n.rank = g.ranking()[0] === b; n.floor = g.floorAt(5, 5) === 0;
+          g.after(1, () => { a.maxHp = a.hp = 100; a.teleport([3, 0.1, 3]); g.after(0.3, () => { g.explode([3.5, 0, 3], { radius: 4, push: 9, damage: 20 }); g.after(0.2, () => (n.hurt = a.hp < 100)); }); });
+          g.after(2, () => a.teleport([0, 0.1, 0])); g.after(2.5, () => a.teleport([3, 0.1, 3])); g.after(3, () => b.teleport([6, 9, 6])); },
+        bot() {}, onTouch(g) { g.state.n.touch = true; }, onLeave(g) { g.state.n.leave = true; }, onLand(g) { g.state.n.land = true; }, onThingLand(g) { g.state.n.thing = true; },
+        onTimeUp(g) { console.log(Object.keys(g.state.n).filter((k) => g.state.n[k]).sort().join(' ')); g.end(); }`),
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.text).toContain('floor hurt land leave open rank saved thing touch wall');
+  });
+});
+
 describe('physics', () => {
   const params = { speed: 4.6, sprint: 7, jump: 8, gravity: 22, grip: 1, frozen: false, height: 1.6 };
   const still = { mx: 0, mz: 0, jump: false, sprint: false };
@@ -121,5 +153,54 @@ describe('physics', () => {
     }
     expect(top).toBeCloseTo(0.4, 1);
     expect(c.z).toBeGreaterThan(-5.5);
+  });
+});
+
+describe('people', () => {
+  const open = async (extra: string) => {
+    const sent: { t: string; scene?: { you: number | null } }[] = [];
+    const look = randomLook(() => 0);
+    const room = await Room.open({
+      code: game(extra),
+      match: null,
+      settings: {},
+      seats: [],
+      lobby: true,
+      send: (_, m) => void sent.push(m as (typeof sent)[0]),
+    } as Parameters<typeof Room.open>[0]);
+    room.connect('p', 'Kim', look);
+    let s = 1;
+    const walk = (n: number, y = sent.findLast((m) => m.t === 'scene')!.scene!.you) => {
+      for (let i = 0; i < n; i++) {
+        room.message('p', { t: 'in', k: 0, y, i: [0, 1].map(() => ({ s: s++, mx: 1, mz: 0, b: 0, r: 0, p: 0 })) });
+        room.tick();
+      }
+    };
+    room.tick();
+    return { room, walk, skip: (to: number) => (s = to) };
+  };
+  test('steps that were meant for the last room do not block the next ones', async () => {
+    const { room, walk, skip } = await open('duration: 0');
+    const at = room.peek()[0]!.x;
+    skip(50_000);
+    walk(3, 1);
+    expect(room.peek()[0]!.x).toBeCloseTo(at, 1);
+    skip(1);
+    walk(20);
+    expect(room.peek()[0]!.x).toBeGreaterThan(at + 1);
+    room.close();
+  });
+  test('who walks does not stay in a gesture', async () => {
+    const { room, walk } = await open('duration: 0');
+    const emote = () => [...(room as unknown as { actors: Map<number, { emote: string | null }> }).actors.values()][0]!.emote;
+    room.message('p', { t: 'emote', n: 'sit' });
+    room.tick();
+    expect(emote()).toBe('sit');
+    walk(12);
+    expect(emote()).toBeNull();
+    room.message('p', { t: 'emote', n: 'wave' });
+    walk(12);
+    expect(emote()).toBe('wave');
+    room.close();
   });
 });

@@ -13,7 +13,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Wet Paint | a gallery | Paint yourself like the wall, and hold still. |
 | One Bullet | a rooftop at night | Two teams, one bullet each. Pick it up again. |
 | Last Light | a dark forest | Keep the fire alive, until somebody doesn't want to share it. |
-| Spaghetti Factory | a toy factory from above | Two teams build belts and pots. The other team has hammers. |
+| Spaghetti Factory | a toy factory from above | Two teams lay belts from the hoppers to the pot. You can turn the belts of the others. |
 | Longship | a ship at sea | Row, bail and patch together, all the way home. |
 | Last Circle | a meadow | A small battle royale, made almost only of kits. |
 
@@ -81,10 +81,20 @@ defineGame({
 });
 ```
 
-That is a whole game, with bots. Kits like `rounds`, `credit`, `collect`, `loot`, `zone` and
-`bounds` hold what games share; the rest of the API is in [games/forkade.d.ts](games/forkade.d.ts),
-and the editor in the browser completes it while you type. `npm run playtest -- games/longship.js`
-lets bots play a file in seconds.
+That is a whole game, with bots. **[Make a game](docs/making-games.md)** goes on from there: a game step
+by step, the realms and kits, and what you can rely on today. Every name of the API is in
+[games/forkade.d.ts](games/forkade.d.ts), and the editor in the browser completes it while you type.
 
-Every save is a commit and a tag (`longship/v3`) in the git repository `data/games`, with who made
-it and what it was forked from.
+## History and ideas
+
+Every save is a commit and a tag (`longship/v3`) in the git repository `data/games`, with who made it
+and what it was forked from. *History* on a game shows its versions, and the conversation with Claude
+that led to each of them.
+
+Everybody but children can watch while Claude works, and suggest something. Who may use the computer
+takes an idea or declines it. A taken idea goes to Claude, and its author is named in the version.
+
+## Settings
+
+Esc, then *Settings*: glow, shadows, sharpness, smooth edges, camera shake and the volume. They are kept
+in the browser.
