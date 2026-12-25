@@ -1,0 +1,32 @@
+# Plan
+
+## Done
+
+- Lobby with doors, a computer, a wardrobe; accounts, invites, roles, accounts for children
+- Eight realms, eight games, bots, 2 to 8 players, teams and coop
+- Kits, own models, sounds, cameras, screen drawing and raw input for games
+- Editor in the browser, forks, versions as git tags, playtests before every save
+- Claude as a game maker: new games, changes, mixes of up to three
+- Sounds and music from synthesizers, chat
+
+## Next
+
+1. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
+   wants them
+2. Play in the 2D camera modes: a side-view game would show `camera: 'side'`
+3. An evening: several games in a row with a score over all of them, and votes for the next one
+4. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
+   store for things too
+5. Show the difference between two versions in the editor, and go back to an old one with one click
+6. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
+7. Gamepads and touch
+
+## Decisions
+
+- **One script per game, on the server.** Cheating is hard, and a game needs no network code.
+- **Own physics, no Rapier.** Boxes, cylinders and capsules are enough, and the same small step runs
+  in the browser for prediction.
+- **Messages API with an own loop**, no hosted agent and no Claude Code: the only tools are reading and
+  writing games and playtesting, and they need this server's sandbox.
+- **Git for games, SQLite for people.** The library can be cloned and pushed with plain git.
+- **Paint is per body part**, not a texture: it is cheap to send and easy to compare for bots.

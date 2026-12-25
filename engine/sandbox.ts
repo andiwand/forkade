@@ -1,0 +1,108 @@
+// The sandbox of a game's script: QuickJS in WebAssembly. A script sees only the prelude's objects.
+// It has no files, no network, no timers, a memory limit and a time limit per call.
+import { readFileSync } from 'node:fs';
+import { getQuickJS, type QuickJSContext, type QuickJSRuntime } from 'quickjs-emscripten';
+
+const PRELUDE = readFileSync(new URL('./prelude.js', import.meta.url), 'utf8');
+const KITS = readFileSync(new URL('./kits.js', import.meta.url), 'utf8');
+
+export class ScriptError extends Error {
+  where: string;
+  constructor(message: string, where = '') {
+    super(message);
+    this.name = 'ScriptError';
+    this.where = where;
+  }
+}
+
+export type Ask = (what: string, args: unknown[]) => unknown;
+
+export class Sandbox {
+  private runtime: QuickJSRuntime;
+  private context: QuickJSContext;
+  private deadline = 0;
+  closed = false;
+
+  private constructor(runtime: QuickJSRuntime, context: QuickJSContext) {
+    this.runtime = runtime;
+    this.context = context;
+  }
+
+  static async open(code: string, ask: Ask): Promise<Sandbox> {
+    const quick = await getQuickJS();
+    const runtime = quick.newRuntime();
+    runtime.setMemoryLimit(64 * 1024 * 1024);
+    runtime.setMaxStackSize(512 * 1024);
+    const context = runtime.newContext();
+    const box = new Sandbox(runtime, context);
+    runtime.setInterruptHandler(() => Date.now() > box.deadline);
+    const f = context.newFunction('__askHost', (what, args) => {
+      const answer = ask(context.getString(what), JSON.parse(context.getString(args)) as unknown[]);
+      return context.newString(JSON.stringify(answer ?? null));
+    });
+    context.setProp(context.global, '__askHost', f);
+    f.dispose();
+    try {
+      box.run('globalThis.__ask = ((h) => (w, a) => JSON.parse(h(w, JSON.stringify(a))))(__askHost); delete globalThis.__askHost;', 'bridge.js', 1000);
+      box.run(PRELUDE, 'prelude.js', 1000);
+      box.run(KITS, 'kits.js', 1000);
+      box.run(code, 'game.js', 1500);
+    } catch (e) {
+      box.close();
+      throw e;
+    }
+    return box;
+  }
+
+  /** Runs source text and drops its value. */
+  private run(source: string, file: string, ms: number): void {
+    this.deadline = Date.now() + ms;
+    const r = this.context.evalCode(source, file, { type: 'global' });
+    if (r.error) throw this.failure(r.error);
+    r.value.dispose();
+  }
+
+  /** Calls one of the prelude's functions with a text, and returns the text it answers. */
+  call(name: '__setup' | '__frame' | '__manifest', arg: string, ms: number): string {
+    this.deadline = Date.now() + ms;
+    const c = this.context;
+    const f = c.getProp(c.global, name);
+    const a = c.newString(arg);
+    const r = c.callFunction(f, c.undefined, a);
+    f.dispose();
+    a.dispose();
+    if (r.error) throw this.failure(r.error);
+    const out = c.getString(r.value);
+    r.value.dispose();
+    return out;
+  }
+
+  private failure(handle: Parameters<QuickJSContext['dump']>[0]): ScriptError {
+    const e = this.context.dump(handle) as { name?: string; message?: string; stack?: string } | string;
+    handle.dispose();
+    if (typeof e === 'string') return new ScriptError(e);
+    const text = e.message === 'interrupted' ? 'The script took too long (an endless loop?)' : (e.name ?? 'Error') + ': ' + (e.message ?? '');
+    return new ScriptError(text, place(e.stack ?? ''));
+  }
+
+  close(): void {
+    if (this.closed) return;
+    this.closed = true;
+    try {
+      this.context.dispose();
+      this.runtime.dispose();
+    } catch {
+      // A handle that is still open keeps the memory until the process ends.
+    }
+  }
+}
+
+/** The lines of a stack that are in the script itself. */
+export function place(stack: string): string {
+  return stack
+    .split('\n')
+    .filter((l) => l.includes('game.js'))
+    .map((l) => l.trim())
+    .slice(0, 4)
+    .join(' ');
+}

@@ -1,0 +1,682 @@
+// The API of a Forkade game: one JavaScript file that calls defineGame({ ... }) once.
+//
+// The script holds the rules only. The engine does the rest: movement, physics, collisions, the
+// camera, networking, prediction, drawing, sounds, names, score list, timer, countdown, results.
+// The script runs on the server in a sandbox, 30 ticks a second. There is no DOM, no network, no
+// import, no setTimeout: use game.after and game.every.
+//
+// Units: metres, seconds, degrees. Positions are [x, y, z] with y up, and mean the middle of the
+// BOTTOM of a thing: y = 0 stands on the ground. turn 0 looks to -z, turn 90 to -x.
+// A character is 1.6 m tall and 0.7 m wide, walks 4.6 m/s, runs 7 m/s, jumps about 1.5 m high and
+// walks up steps of 0.45 m. Models and characters look to -z at turn 0.
+//
+// Keep a game small: first see whether a kit already does it (rounds, credit, collect, loot, zone,
+// bounds; see KITS below). Everything a kit does, a game can also do itself with this API.
+
+type Pos = [number, number, number];
+type Color = string; // "#rrggbb" and nothing else
+type RealmName = 'arcade' | 'manor' | 'plaza' | 'gallery' | 'nightwood' | 'neon' | 'toyfactory' | 'north';
+// arcade: cosy dusk, grass. manor: posh, NO ground (build floors; falling is deadly). plaza: sunny
+// town, slower walk. gallery: bright studio. nightwood: dark forest, needs lights. neon: rooftop at
+// night, glow looks great. toyfactory: seen from above. north: ship at sea, NO ground, water at y=-1.1.
+
+type ModelName =
+  | (string & {}) // or one of your own, from game.model()
+  | 'table'
+  | 'roundtable'
+  | 'chair'
+  | 'bench'
+  | 'sofa'
+  | 'stool'
+  | 'bed'
+  | 'bookshelf'
+  | 'wardrobe'
+  | 'counter'
+  | 'fridge'
+  | 'piano'
+  | 'clock'
+  | 'lamp'
+  | 'chandelier'
+  | 'candelabra'
+  | 'plant'
+  | 'painting'
+  | 'statue'
+  | 'easel'
+  | 'door'
+  | 'portal'
+  | 'computer'
+  | 'cabinet'
+  | 'jukebox'
+  | 'mirror'
+  | 'screen'
+  | 'tree'
+  | 'pine'
+  | 'deadtree'
+  | 'bush'
+  | 'rock'
+  | 'stump'
+  | 'log'
+  | 'mushroom'
+  | 'flower'
+  | 'cactus'
+  | 'fence'
+  | 'stall'
+  | 'fountain'
+  | 'streetlamp'
+  | 'bin'
+  | 'cart'
+  | 'sign'
+  | 'well'
+  | 'house'
+  | 'campfire'
+  | 'island'
+  | 'iceberg'
+  | 'lighthouse'
+  | 'crate'
+  | 'barrel'
+  | 'bucket'
+  | 'paintbucket'
+  | 'bottle'
+  | 'plate'
+  | 'cake'
+  | 'teapot'
+  | 'book'
+  | 'lantern'
+  | 'torch'
+  | 'broom'
+  | 'wateringcan'
+  | 'hammer'
+  | 'key'
+  | 'gem'
+  | 'coin'
+  | 'heart'
+  | 'star'
+  | 'ball'
+  | 'bomb'
+  | 'bullet'
+  | 'trophy'
+  | 'flag'
+  | 'pistol'
+  | 'rifle'
+  | 'shotgun'
+  | 'paintgun'
+  | 'club'
+  | 'axe'
+  | 'sword'
+  | 'belt'
+  | 'machine'
+  | 'pot'
+  | 'hopper'
+  | 'gear'
+  | 'window'
+  | 'noodles'
+  | 'sauce'
+  | 'cheese'
+  | 'spaghetti'
+  | 'ship'
+  | 'mast'
+  | 'oar'
+  | 'leak'
+  | 'tentacle'
+  | 'fire'
+  | 'cannon';
+interface Look {
+  skin: Color;
+  shirt: Color;
+  pants: Color;
+  accent: Color;
+  hairColor: Color;
+  hair: 'none' | 'short' | 'bob' | 'long' | 'ponytail' | 'bun' | 'spiky' | 'curly' | 'mohawk';
+  outfit: 'plain' | 'stripes' | 'overalls' | 'hoodie' | 'suit' | 'badge' | 'dress';
+  hat: 'none' | 'cap' | 'tophat' | 'beanie' | 'cowboy' | 'crown' | 'viking' | 'chef' | 'party' | 'headphones' | 'flower' | 'propeller';
+  face: 'smile' | 'happy' | 'cool' | 'grumpy' | 'surprised' | 'sleepy' | 'monocle' | 'cat';
+  back: 'none' | 'cape' | 'backpack' | 'wings' | 'jetpack' | 'tail';
+  shape: 'normal' | 'round' | 'tall' | 'small';
+}
+type SoundName =
+  | 'pop'
+  | 'ding'
+  | 'coin'
+  | 'error'
+  | 'whoosh'
+  | 'swing'
+  | 'punch'
+  | 'hurt'
+  | 'shot'
+  | 'bigshot'
+  | 'reload'
+  | 'explosion'
+  | 'splash'
+  | 'crack'
+  | 'break'
+  | 'bell'
+  | 'fanfare'
+  | 'lose'
+  | 'tick'
+  | 'jump'
+  | 'step'
+  | 'powerup'
+  | 'horn'
+  | 'roar'
+  | 'thunder'
+  | 'hammer'
+  | 'squish'
+  | 'cough'
+  | 'whistle'
+  | 'click';
+type MusicStyle = 'cosy' | 'waltz' | 'sunny' | 'quirky' | 'dark' | 'synthwave' | 'bouncy' | 'shanty' | 'tense' | 'boss';
+type FxName = 'explosion' | 'sparks' | 'smoke' | 'splash' | 'confetti' | 'dust' | 'paint' | 'tracer' | 'ring' | 'hearts' | 'lightning';
+type EmoteName =
+  'wave' | 'bow' | 'dance' | 'laugh' | 'cry' | 'point' | 'clap' | 'angry' | 'sit' | 'sweep' | 'water' | 'read' | 'hammer' | 'row' | 'bail' | 'browse' | 'pray'; // players can do the first eight with keys
+type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit';
+type Pattern = 'none' | 'checker' | 'tiles' | 'planks' | 'bricks' | 'grass' | 'grid' | 'stripes' | 'dots' | 'carpet';
+
+interface ThingOptions {
+  pos?: Pos;
+  /** Degrees around the upright axis. */
+  turn?: number;
+  /** Width, height, depth. A model has its own normal size when this is left out. */
+  size?: Pos;
+  /** A plain shape, or a model from the list. */
+  shape?: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'none';
+  model?: ModelName | null;
+  color?: Color;
+  /** The second colour of a model. */
+  color2?: Color | null;
+  mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
+  pattern?: Pattern;
+  /** Characters bump into it and stand on it. Furniture-like models are solid by default, shapes are not. */
+  solid?: boolean;
+  /** Lean, in degrees around x, y, z. For the eyes only. */
+  tilt?: Pos | null;
+  /** Turns per second and bobbing in metres, for the eyes only. */
+  spin?: number;
+  bob?: number;
+  light?: { color: Color; power?: number; range?: number } | null;
+  /** Text that floats above it. */
+  label?: string | null;
+  /** Makes it usable with E; the text is the prompt. Then onUse is called. */
+  use?: string | null;
+  /** Seconds to hold E for a use. */
+  hold?: number;
+  /** How near one must be to use it, in metres (2). */
+  reach?: number;
+  /** Can be picked up with E and thrown with a click. It is then also loose. */
+  carry?: boolean;
+  /** Falls, rolls, and can be pushed. */
+  loose?: boolean;
+  /** 0 to 0.95; a ball has 0.8. */
+  bounce?: number;
+  /** Calls onTouch and onLeave when a character goes in and out of its box. */
+  touch?: boolean;
+  /** Only these players see it and can use it. null is everybody. */
+  only?: Player | Player[] | null;
+  hidden?: boolean;
+  /** Trembles, 0 to 1. */
+  shake?: number;
+  /** For game.find(tag). */
+  tag?: string;
+  /** Your own notes; never sent to anybody. */
+  data?: any;
+}
+
+/** Everything in the world that is not a character. Change its properties at any time. */
+interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
+  readonly id: number;
+  /** Set it to jump there; read it for where it is now. Don't change its numbers in place. */
+  pos: Pos;
+  size: Pos;
+  readonly exists: boolean;
+  readonly holder: Player | null;
+  /** Glides there. A solid thing carries who stands on it. */
+  moveTo(pos: Pos, seconds?: number): Thing;
+  /** Adds speed to a loose thing. */
+  push(speed: Pos): Thing;
+  remove(): void;
+  distance(to: Pos | Thing | Player): number;
+}
+
+interface Weapon {
+  kind: 'melee' | 'gun';
+  model?: ModelName | null;
+  damage?: number;
+  range?: number;
+  /** Seconds between two. */
+  cooldown?: number;
+  /** Speed that it gives to who is hit. 9 is a good shove. */
+  push?: number;
+  /** Seconds on the floor. */
+  stun?: number;
+  /** For guns: degrees, shots at once, rounds (-1 is endless), fires while held. */
+  spread?: number;
+  pellets?: number;
+  ammo?: number;
+  auto?: boolean;
+  /** Colour of the shot. */
+  color?: Color;
+  [more: string]: any;
+}
+
+interface Hud {
+  /** What to do now, in one line. */
+  objective?: string | null;
+  lines?: string[];
+  bars?: { label: string; value: number; max: number; color?: Color }[];
+  /** Choices for the keys 1-9: they come as onAction with "1" to "9". */
+  slots?: { key: string; label: string; color?: Color; active?: boolean; count?: number }[];
+  crosshair?: boolean;
+  keys?: { key: string; label: string }[];
+  /** 0 to 1: how black the screen is. */
+  dark?: number;
+  /** Text, boxes and circles anywhere on the screen, up to 40. Units are percent of the screen's height;
+   *  x counts from the middle, y from the top. */
+  draw?: {
+    kind?: 'text' | 'box' | 'circle';
+    x: number;
+    y: number;
+    w?: number;
+    h?: number;
+    size?: number;
+    text?: string;
+    color?: Color;
+    align?: 'left' | 'center' | 'right';
+  }[];
+}
+
+/** A person, a bot in a person's place, or an NPC. */
+interface Player {
+  readonly id: number;
+  readonly name: string;
+  readonly isBot: boolean;
+  readonly isNpc: boolean;
+  /** Your own notes. */
+  data: any;
+  /** What save() kept for this person in earlier matches of this game. */
+  readonly saved: any;
+
+  readonly pos: Pos;
+  readonly vel: Pos;
+  readonly turn: number;
+  readonly pitch: number;
+  readonly onGround: boolean;
+  readonly moving: boolean;
+  readonly running: boolean;
+  readonly crouching: boolean;
+  readonly stunned: boolean;
+  /** Holds E on something. */
+  readonly busy: boolean;
+  readonly holding: Thing | null;
+  readonly weapon: Weapon | null;
+  readonly ammo: number;
+  /** A bot's order to walk is done. */
+  readonly arrived: boolean;
+
+  /** From the roles of the rounds kit: 'player' when there is none. */
+  role: string;
+  /** What the person holds down right now, for controls of your own. x and z are the wanted direction. */
+  readonly input: { x: number; z: number; jump: boolean; sprint: boolean; use: boolean; primary: boolean; secondary: boolean; crouch: boolean };
+
+  team: number;
+  score: number;
+  /** Set maxHp above 0 for a health bar. */
+  hp: number;
+  maxHp: number;
+  readonly alive: boolean;
+  /** Factors: 1 is normal. */
+  speed: number;
+  jump: number;
+  scale: number;
+  frozen: boolean;
+  hidden: boolean;
+  /** Walks through others and can't be hit. */
+  ghost: boolean;
+  nameHidden: boolean;
+  pose: Pose;
+  /** Colours over the normal clothes. */
+  paint: { head?: Color; top?: Color; legs?: Color } | null;
+  look: Look;
+  /** An outline of light in this colour. */
+  glow: Color | null;
+
+  teleport(pos: Pos, turn?: number): void;
+  push(speed: Pos): void;
+  stun(seconds?: number): void;
+  damage(amount: number, by?: Player | null, how?: string): void;
+  heal(amount: number): void;
+  kill(by?: Player | null, how?: string): void;
+  /** Back to life, at a spawn point when no place is given. */
+  revive(pos?: Pos): void;
+  give(weapon: Weapon | 'fists' | 'club' | 'axe' | 'sword' | 'pistol' | 'rifle' | 'shotgun' | 'paintgun' | null): void;
+  setAmmo(n: number): void;
+  pickUp(thing: Thing): void;
+  drop(): void;
+
+  // Only this player sees or hears these.
+  tip(text: string): void;
+  banner(text: string, o?: { sub?: string; color?: Color; secs?: number }): void;
+  hud(hud: Hud): void;
+  sound(name: SoundName, o?: { volume?: number }): void;
+  shake(strength?: number): void;
+  /** A camera for this player alone: another mode, or a fixed place and what it looks at. null is normal. */
+  camera(o: { mode?: 'third' | 'first' | 'top' | 'side'; at?: Pos; to?: Pos | Player; fov?: number } | null): void;
+  // Everybody sees these.
+  say(text: string, seconds?: number): void;
+  emote(name: EmoteName, seconds?: number): void;
+
+  // Orders for bots and NPCs; they find their way themselves. An order holds until the next one,
+  // so giving the same one again is fine.
+  goTo(to: Pos | Thing | Player, o?: { run?: boolean; near?: number }): void;
+  /** Goes to some place around, when the last walk is done. */
+  wander(o?: { around?: Pos | Thing; radius?: number; run?: boolean; force?: boolean }): void;
+  flee(from: Pos | Thing | Player, o?: { run?: boolean }): void;
+  /** Goes to a thing and uses it (also with hold) or picks it up. */
+  useThing(thing: Thing, o?: { run?: boolean }): void;
+  lookAt(to: Pos | Thing | Player): void;
+  /** Aims and strikes or fires whenever it can hit. It doesn't walk: use goTo too. error in degrees, delay in seconds. */
+  attack(target: Player | null, o?: { error?: number; delay?: number }): void;
+  /** Goes for a foe (the nearest one) with the weapon in hand and moves sensibly. Enough for most fights. */
+  fight(foe?: Player, o?: { error?: number; delay?: number }): void;
+  press(button: 'jump' | 'primary' | 'secondary' | 'crouch' | 'use'): void;
+  stop(): void;
+
+  canSee(what: Player | Thing | Pos, range?: number): boolean;
+  /** What the crosshair is on, with its colour. */
+  aim(range?: number): { pos: Pos; dist: number; color: Color; player: Player | null; thing: Thing | null };
+  distance(to: Pos | Thing | Player): number;
+  /** Living players who are not on the same team, the nearest first. */
+  foes(): Player[];
+  nearest<T extends Pos | Thing | Player>(list: T[]): T | null;
+  /** Keeps a few small values for this person until the next match of this game. */
+  save(values: Record<string, any>): void;
+  /** Takes an NPC away. */
+  removeNpc(): void;
+}
+
+interface Game {
+  /** People and the bots in their places. Fixed for the match: who leaves becomes a bot. */
+  players: Player[];
+  /** Players that are alive. */
+  readonly alive: Player[];
+  readonly bots: Player[];
+  readonly npcs: Player[];
+  /** Players and NPCs. */
+  readonly everyone: Player[];
+  readonly things: Thing[];
+  readonly settings: Record<string, any>;
+  /** Your own notes. */
+  state: any;
+  readonly teams: { name: string; color: Color }[];
+  /** Players of a team, by its number from 0. Teams are filled in turn before setup. */
+  team(n: number): Player[];
+  teamScore(n: number): number;
+  /** Where players start and revive. Set it in setup. */
+  spawnPoints: Pos[];
+  /** Below this height a character has fallen (-12). */
+  killY: number;
+  /** No names, no scores by character, no way to tell players from NPCs. */
+  anonymous: boolean;
+
+  readonly time: number;
+  /** Seconds left, or null. At 0 onTimeUp is called, or the best score wins. */
+  timeLeft: number | null;
+  setTimer(seconds: number | null): void;
+  readonly playing: boolean;
+  readonly ended: boolean;
+
+  spawn(o: ThingOptions): Thing;
+  /** A solid box. */
+  block(pos: Pos, size: Pos, color: Color, o?: ThingOptions): Thing;
+  /** Four walls around [width, depth]. Sides: n is -z, s is +z, e is +x, w is -x. */
+  room(o: {
+    at?: Pos;
+    size: [number, number];
+    height?: number;
+    thick?: number;
+    /** One colour, or four for n, e, s, w. */
+    color?: Color | Color[];
+    pattern?: Pattern;
+    floor?: Color;
+    floorPattern?: Pattern;
+    openings?: { side: 'n' | 'e' | 's' | 'w'; at?: number; width?: number; height?: number }[];
+  }): Thing[];
+  /** Models at random places in a circle, not nearer than gap to each other and to avoid. */
+  scatter(
+    model: ModelName | ModelName[],
+    count: number,
+    o?: { at?: Pos; radius?: number; inner?: number; gap?: number; avoid?: (Pos | Thing)[] } & Omit<ThingOptions, 'pos'>,
+  ): Thing[];
+  npc(o?: { pos?: Pos; turn?: number; name?: string; look?: Partial<Look>; data?: any }): Player;
+  randomLook(): any;
+  /** Makes a model of your own out of simple parts; then use its name like any other. Do it in setup.
+   *  at is the middle of a part, y = 0 the floor. The colours 'A' and 'B' are color and color2 of the thing. */
+  model(
+    name: string,
+    o: {
+      parts: {
+        shape?: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'rock';
+        color?: Color | 'A' | 'B';
+        at: Pos;
+        size: Pos;
+        turn?: Pos;
+        mat?: 'glow' | 'metal' | 'glass';
+      }[];
+      size?: Pos;
+      solid?: 'box' | 'cyl' | null;
+    },
+  ): void;
+  find(tag: string): Thing[];
+
+  /** Changes the realm's look or feel. Only what you name. */
+  world(o: {
+    ground?: { on?: boolean; color?: Color; pattern?: Pattern };
+    fog?: { color?: Color; near?: number; far?: number };
+    sky?: { top?: Color; bottom?: Color; stars?: boolean; clouds?: boolean };
+    sun?: { color?: Color; intensity?: number };
+    ambient?: { sky?: Color; ground?: Color; intensity?: number };
+    water?: { on?: boolean; color?: Color; level?: number; waves?: number; flow?: number };
+    air?: 'none' | 'dust' | 'fireflies' | 'rain' | 'snow' | 'leaves';
+    exposure?: number;
+    /** Rocks the picture like a ship, 0 to 1. */
+    rock?: number;
+    /** Height of a camera from above, in metres. */
+    height?: number;
+    move?: { speed?: number; sprint?: number; jump?: number; gravity?: number; grip?: number };
+  }): void;
+
+  banner(text: string, o?: { sub?: string; color?: Color; secs?: number }): void;
+  /** One line in the corner. */
+  feed(text: string): void;
+  hud(hud: Hud): void;
+  sound(name: SoundName, at?: Pos | Thing | Player | null, o?: { volume?: number }): void;
+  /** A sound of your own: tones one after the other, or each with its own start (at). from and to are Hertz. */
+  synth(
+    tones: { from: number; to?: number; secs?: number; at?: number; volume?: number; type?: 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise' }[],
+    at?: Pos | Thing | Player | null,
+    o?: { volume?: number },
+  ): void;
+  /** Changes the music: a style, or its tempo (beats per minute), energy (0-1) and key (semitones). null is
+   *  silence. Every realm has its own style, so do this only for a moment that needs it. */
+  music(o: MusicStyle | { style?: MusicStyle; tempo?: number; energy?: number; key?: number } | null): void;
+  fx(name: FxName, at: Pos | Thing | Player, o?: { color?: Color; size?: number; to?: Pos }): void;
+  shake(strength?: number): void;
+  explode(at: Pos | Thing | Player, o?: { radius?: number; push?: number; damage?: number; by?: Player; color?: Color }): void;
+
+  /** Both return a function that cancels. */
+  after(seconds: number, f: () => void): () => void;
+  every(seconds: number, f: () => void): () => void;
+
+  canSee(a: Pos | Thing | Player, b: Pos | Thing | Player): boolean;
+  raycast(from: Pos, dir: Pos, range?: number): { pos: Pos; dist: number; thing: Thing | null; player: Player | null } | null;
+  /** Height of the highest floor at a point, or null over a hole. */
+  floorAt(x: number, z: number): number | null;
+  /** Players, best score first. */
+  ranking(): Player[];
+  /** Calls a hook of the kits and of this game, also one of your own making. */
+  hook(name: string, e?: any): any;
+
+  // With the rounds kit:
+  readonly round: number;
+  /** false between rounds. */
+  readonly live: boolean;
+  readonly roundWins: number[];
+  endRound(o?: { winners?: Player[]; team?: number; points?: number; text?: string; sub?: string; color?: Color }): void;
+  // With the zone kit:
+  readonly zone: { at: Pos; radius: number };
+  inZone(p: Pos | Player): boolean;
+  // With the credit kit:
+  lastHitter(p: Player): Player | null;
+
+  /** Ends the match. Without winners the best score (or team) wins. */
+  end(o?: { winners?: Player | Player[]; team?: number; reason?: string }): void;
+}
+
+interface GameDefinition {
+  name: string;
+  /** One or two sentences: the aim and the twist. */
+  about: string;
+  realm: RealmName;
+  /** 'everyone': fine for a child of six. '12': guns, frights or fighting to the death, still a cartoon.
+   *  Nothing harder than that belongs here. Without a rating it counts as '12'. */
+  rating?: 'everyone' | '12';
+  /** Ready-made rules: use: [rounds({ count: 3, last: true })]. */
+  use?: Kit[];
+  music?: MusicStyle | { style?: MusicStyle; tempo?: number; energy?: number; key?: number };
+  camera?: 'third' | 'first' | 'top' | 'side';
+  /** fill: bots join up to this number. */
+  players: { min?: number; max: number; fill?: number };
+  /** Seconds; 0 for no timer. */
+  duration?: number;
+  teams?: { name: string; color?: Color }[];
+  /** Seconds until the dead come back by themselves; leave it out for no revival. */
+  respawn?: number;
+  /** What the host can change. Read game.settings.<key>. */
+  settings?: Record<
+    string,
+    { type: 'number' | 'boolean' | 'choice'; label: string; default: any; min?: number; max?: number; step?: number; options?: string[] }
+  >;
+  /** Shown before the start. WASD, mouse, Space, Shift and E are known; name what is special. */
+  controls?: { key: string; label: string }[];
+  tags?: string[];
+
+  /** Builds the world. The players are there and get their places afterwards. */
+  setup(game: Game): void;
+  /** After the countdown. */
+  start?(game: Game): void;
+  /** 30 times a second. Keep it small. */
+  tick?(game: Game, dt: number): void;
+  /** 5 times a second for every living bot: give it orders. Without this hook the engine plays for them:
+   *  they fight, run to things with touch, use things and wander. Write it when the game has a trick. */
+  bot?(game: Game, bot: Player, dt: number): void;
+  spawnPoint?(game: Game, player: Player): Pos | null;
+
+  onUse?(game: Game, e: { player: Player; thing: Thing }): void;
+  onTouch?(game: Game, e: { player: Player; thing: Thing }): void;
+  onLeave?(game: Game, e: { player: Player; thing: Thing }): void;
+  onPickup?(game: Game, e: { player: Player; thing: Thing }): void;
+  onDrop?(game: Game, e: { player: Player; thing: Thing; thrown: boolean }): void;
+  /** Return false to stop the normal shove. */
+  onThrowHit?(game: Game, e: { player: Player; by: Player | null; thing: Thing; speed: number; dir: Pos }): boolean | void;
+  onThingLand?(game: Game, e: { thing: Thing; speed: number }): void;
+  /** player ran into other. */
+  onBump?(game: Game, e: { player: Player; other: Player; force: number }): void;
+  /** A weapon hit. Return false to stop its damage, push and stun. */
+  onHit?(game: Game, e: { player: Player; by: Player; weapon: Weapon; damage: number; dist: number; dir: Pos }): boolean | void;
+  onHitThing?(game: Game, e: { player: Player; thing: Thing; pos: Pos }): void;
+  /** Every shot, with where it ended. */
+  onShot?(game: Game, e: { player: Player; pos: Pos; target: Player | null; thing: Thing | null }): void;
+  onDeath?(game: Game, e: { player: Player; by: Player | null; how: string }): void;
+  onRevive?(game: Game, e: { player: Player }): void;
+  /** Below killY. Without this hook a player dies. */
+  onFall?(game: Game, e: { player: Player }): void;
+  /** A hard landing; speed 13 is a fall of about 4 m. */
+  onLand?(game: Game, e: { player: Player; speed: number }): void;
+  /** "primary" (left click), "secondary" (right click), "ability" (Q), "reload" (R), "1" to "9". */
+  onAction?(game: Game, e: { player: Player; action: string }): void;
+  onEmote?(game: Game, e: { player: Player; emote: EmoteName }): void;
+  /** An NPC has done its order. */
+  onArrive?(game: Game, e: { npc: Player }): void;
+  onTimeUp?(game: Game): void;
+  // With the rounds kit: everybody is alive and in place again. Hand out weapons and tasks here.
+  onRound?(game: Game, e: { round: number }): void;
+  onRoundEnd?(game: Game, e: { round: number; winners: Player[] }): void;
+  /** With the collect and loot kits. Without it, collect gives points. false leaves the thing there. */
+  onCollect?(game: Game, e: { player: Player; thing: Thing }): boolean | void;
+  /** Own fields and helpers are fine: this.helper(game). */
+  [more: string]: any;
+}
+
+// --- KITS ---
+// Rules that many games share, for use: [...]. A kit is an object with hooks like a game, so
+// { onTouch(game, e) { ... } } is one too. Kits come before the game in each hook.
+interface Kit {
+  settings?: Record<string, any>;
+  [hook: string]: any;
+}
+
+/** Rounds: revives everybody, says which round it is, pauses, counts, ends the match. Adds the settings
+ *  "rounds" (or "wins") and "seconds" by itself. Calls onRound and onRoundEnd. */
+declare function rounds(o?: {
+  count?: number;
+  /** Instead of count: the first team with so many won rounds wins. For games with teams. */
+  wins?: number;
+  /** Ends the round when one player or one team is left. Otherwise call game.endRound(). */
+  last?: boolean;
+  seconds?: number;
+  /** Points for each winner of a round. */
+  points?: number;
+  pause?: number;
+  /** Who is something special, in turn: { hunter: 1 } or { hunter: (n) => (n > 6 ? 2 : 1) }. Read p.role. */
+  roles?: Record<string, number | ((players: number) => number)>;
+  sub?: string | string[];
+  banner?: false;
+  reason?: string;
+}): Kit;
+/** Points and a line of text for who knocked somebody out, also by a shove off the edge. */
+declare function credit(o?: { points?: number; within?: number; text?: (by: string, who: string) => string; alone?: (who: string) => string }): Kit;
+/** An invisible fence: a circle or a rectangle [width, depth]. */
+declare function bounds(o: { radius?: number; size?: [number, number]; at?: Pos }): Kit;
+/** Things to run over for points; they come back. area: a radius, [width, depth] or a function. */
+declare function collect(o?: {
+  model?: ModelName;
+  count?: number;
+  every?: number;
+  area?: number | [number, number] | (() => Pos);
+  value?: number;
+  sound?: SoundName;
+  tag?: string;
+  thing?: ThingOptions;
+  data?: any;
+}): Kit;
+/** Weapons that lie around, by name or your own. */
+declare function loot(o?: { weapons?: (string | Weapon)[]; count?: number; every?: number; area?: number | [number, number] | (() => Pos); tag?: string }): Kit;
+/** A circle that shrinks in some seconds, and hurts outside. It begins again with each round. */
+declare function zone(o?: { from?: number; to?: number; seconds?: number; damage?: number; at?: Pos; color?: Color }): Kit;
+
+declare function defineGame(definition: GameDefinition & ThisType<GameDefinition>): void;
+
+/** Random numbers: rand(5) is 0-5, rand(2, 5) is 2-5, randInt(1, 6) is a die. */
+declare function rand(a?: number, b?: number): number;
+declare function randInt(from: number, to: number): number;
+declare function chance(p: number): boolean;
+declare function pick<T>(list: T[]): T;
+declare function shuffle<T>(list: T[]): T[];
+declare function clamp(v: number, min: number, max: number): number;
+declare function lerp(a: number, b: number, t: number): number;
+declare const V: {
+  add(a: Pos, b: Pos): Pos;
+  sub(a: Pos, b: Pos): Pos;
+  scale(a: Pos, k: number): Pos;
+  len(a: Pos): number;
+  norm(a: Pos): Pos;
+  lerp(a: Pos, b: Pos, t: number): Pos;
+  dist(a: Pos | Thing | Player, b: Pos | Thing | Player): number;
+  /** Distance without the height. */
+  flat(a: Pos | Thing | Player, b: Pos | Thing | Player): number;
+  /** The turn that looks from a to b. */
+  turn(a: Pos | Thing | Player, b: Pos | Thing | Player): number;
+  dir(turn: number): Pos;
+  /** Point i of n on a circle. */
+  circle(radius: number, i: number, n: number, y?: number): Pos;
+};
+declare const WEAPONS: Record<string, Weapon>;
+declare const console: { log(...a: any[]): void; warn(...a: any[]): void; error(...a: any[]): void };

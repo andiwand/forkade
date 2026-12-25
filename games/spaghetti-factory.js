@@ -1,0 +1,336 @@
+// Spaghetti Factory: two teams build belts from three hoppers to a pot, and from the pot to the
+// window. Belts are easy to turn, also those of the others.
+const C = 1.3; // size of a cell
+const COLS = 15;
+const DIRS = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+]; // east, south, west, north
+const KINDS = ['noodles', 'sauce', 'cheese'];
+const key = (x, z) => x + ',' + z;
+const at = (x, z, y = 0) => [(x - 7) * C, y, (z - 8) * C];
+
+defineGame({
+  name: 'Spaghetti Factory',
+  about:
+    'Build conveyor belts from the three hoppers to your pot, and from the pot to the window. The first team with enough plates wins. You can’t break the belts of the others, but nobody says you can’t turn them around.',
+  realm: 'toyfactory',
+  rating: 'everyone',
+  players: { min: 1, max: 8, fill: 6 },
+  duration: 270,
+  teams: [
+    { name: 'Al Dente', color: '#e4572e' },
+    { name: 'Al Forno', color: '#17bebb' },
+  ],
+  settings: {
+    plates: { type: 'number', label: 'Plates to win', default: 25, min: 3, max: 50, step: 1 },
+    speed: { type: 'number', label: 'Speed of the belts', default: 1.8, min: 0.8, max: 4, step: 0.2 },
+    sabotage: { type: 'boolean', label: 'Others can turn your belts', default: true },
+  },
+  controls: [
+    { key: 'Click', label: 'Lay a belt in front of you, the way you look' },
+    { key: 'Right click', label: 'Take a belt away' },
+    { key: 'Q', label: 'Shove' },
+  ],
+  tags: ['building', 'teams', 'top-down'],
+
+  setup(game) {
+    const s = (game.state = { belts: new Map(), fixed: new Map(), items: new Set(), pots: [], plates: [0, 0], emit: 1 });
+    game.world({ height: 17 });
+    const w = COLS * C;
+    for (const t of [0, 1]) {
+      const z = t ? 12.5 : 3.5;
+      game.spawn({ pos: at(7, z, 0.01), size: [w, 0.04, 8 * C], color: t ? '#cfe9e6' : '#f7ddd0', pattern: 'checker' });
+      // A mirror image for the second team.
+      const row = (r) => (t ? 16 - r : r);
+      KINDS.forEach((kind, i) => {
+        const r = row([1, 3, 6][i]);
+        s.fixed.set(key(0, r), { type: 'hopper', kind, team: t, x: 0, z: r });
+        game.spawn({ model: 'hopper', pos: at(0, r), turn: 0, color: ['#ffc914', '#e4572e', '#ffe9a3'][i], size: [1.1, 1.6, 1.1] });
+        game.spawn({ model: kind, pos: at(0, r, 1.65), spin: 0.15, size: [0.7, 0.45, 0.7] });
+      });
+      const pot = { type: 'pot', team: t, has: { noodles: 0, sauce: 0, cheese: 0 }, cooking: 0, ready: 0, x: 8, z: t ? 12 : 3 };
+      s.pots.push(pot);
+      for (const x of [8, 9]) for (const r of [3, 4]) s.fixed.set(key(x, row(r)), pot);
+      pot.thing = game.spawn({ model: 'pot', pos: at(8.5, t ? 12.5 : 3.5), size: [2.4, 1.6, 2.4], color: game.teams[t].color });
+      const wz = row(3);
+      s.fixed.set(key(14, wz), { type: 'window', team: t });
+      game.spawn({ model: 'window', pos: at(14, wz), color: game.teams[t].color, label: 'Plates', size: [1.25, 2, 1.25] });
+    }
+    // Walls, with two gaps in the one between the teams.
+    const wall = (x, z, sx, sz, h = 1) => game.block(at(x, z), [sx, h, sz], '#b5835a', { pattern: 'bricks' });
+    wall(7, -1.2, w + 3, 0.5);
+    wall(7, 17.2, w + 3, 0.5);
+    wall(-1.2, 8, 0.5, 18.6 * C);
+    wall(15.2, 8, 0.5, 18.6 * C);
+    wall(7, 8, 6 * C, 0.4, 0.8);
+    wall(1, 8, 3 * C, 0.4, 0.8);
+    wall(13, 8, 3 * C, 0.4, 0.8);
+    for (const [x, z] of [
+      [-1.9, -2],
+      [16, -2],
+      [-1.9, 18],
+      [16, 18],
+    ])
+      game.spawn({ model: 'gear', pos: at(x, z, 0.4), size: [2, 2, 0.4], tilt: [70, 0, 0], spin: 0.1, color: '#8d99ae' });
+    this.plan = [0, 1].map((t) => {
+      const cells = [];
+      const add = (x, r, d) => cells.push({ x, z: t ? 16 - r : r, d: t && d % 2 ? (d + 2) % 4 : d });
+      for (let x = 1; x < 8; x++) add(x, 1, 0);
+      add(8, 1, 1);
+      add(8, 2, 1);
+      for (let x = 1; x < 8; x++) add(x, 3, 0);
+      for (let x = 1; x < 8; x++) add(x, 6, 0);
+      add(8, 6, 3);
+      add(8, 5, 3);
+      for (let x = 10; x < 14; x++) add(x, 3, 0);
+      return cells;
+    });
+    for (const p of game.players) p.data = { cursor: null, shove: 0 };
+    this.board(game);
+  },
+
+  spawnPoint(game, p) {
+    const i = game.team(p.team).indexOf(p);
+    return at(3 + i * 2.5, p.team ? 14.5 : 2, 0.1);
+  },
+
+  board(game) {
+    const s = game.state;
+    game.hud({
+      objective: 'Hoppers → pot → window. First to ' + game.settings.plates + ' plates.',
+      bars: game.teams.map((t, i) => ({ label: t.name + ' ' + s.plates[i], value: s.plates[i], max: game.settings.plates, color: t.color })),
+      keys: [
+        { key: 'Click', label: 'Belt' },
+        { key: 'Right click', label: 'Remove' },
+      ],
+    });
+  },
+
+  /** The cell in front of somebody, and the direction they look to. */
+  target(p) {
+    const f = V.dir(p.turn);
+    const x = Math.round((p.pos[0] + f[0] * 1.15) / C + 7);
+    const z = Math.round((p.pos[2] + f[2] * 1.15) / C + 8);
+    const d = Math.abs(f[0]) > Math.abs(f[2]) ? (f[0] > 0 ? 0 : 2) : f[2] > 0 ? 1 : 3;
+    return { x, z, d };
+  },
+
+  half: (z) => (z >= 0 && z <= 7 ? 0 : z >= 9 && z <= 16 ? 1 : -1),
+
+  /** Lays or turns a belt. Returns whether something changed. */
+  build(game, p, x, z, d) {
+    const s = game.state;
+    const side = this.half(z);
+    const k = key(x, z);
+    if (x < 0 || x >= COLS || side < 0 || s.fixed.has(k)) return false;
+    const old = s.belts.get(k);
+    if (side !== p.team && (!old || !game.settings.sabotage)) {
+      if (!old) p.tip('That is their floor. You can only turn their belts.');
+      return false;
+    }
+    if (old) {
+      if (old.d === d) return false;
+      old.d = d;
+      old.thing.turn = -90 * d;
+      old.by = side === p.team ? p : old.by;
+      if (side !== p.team) game.sound('click', old.thing);
+    } else
+      s.belts.set(k, {
+        x,
+        z,
+        d,
+        team: side,
+        by: p,
+        item: null,
+        thing: game.spawn({ model: 'belt', pos: at(x, z, 0.03), size: [C, 0.2, C], turn: -90 * d, color: game.teams[side].color }),
+      });
+    game.sound('pop', at(x, z), { volume: 0.5 });
+    return true;
+  },
+
+  onAction(game, { player, action }) {
+    const c = this.target(player);
+    if (action === 'primary') this.build(game, player, c.x, c.z, c.d);
+    if (action === 'secondary') {
+      const b = game.state.belts.get(key(c.x, c.z));
+      if (b && b.team === player.team) this.scrap(game, b);
+    }
+    if (action === 'ability' && game.time > player.data.shove) {
+      player.data.shove = game.time + 2;
+      const o = game.players.find((q) => q.team !== player.team && player.distance(q) < 2);
+      game.sound('swing', player);
+      if (o) {
+        const d = V.norm(V.sub(o.pos, player.pos));
+        o.push([d[0] * 10, 3, d[2] * 10]);
+        o.stun(1);
+        game.sound('punch', o);
+      }
+    }
+  },
+
+  scrap(game, b) {
+    if (b.item) this.drop(game, b.item);
+    b.thing.remove();
+    game.state.belts.delete(key(b.x, b.z));
+    game.sound('click', at(b.x, b.z));
+  },
+
+  drop(game, item) {
+    if (item.belt) item.belt.item = null;
+    item.thing.remove();
+    game.state.items.delete(item);
+  },
+
+  /** Puts a new item on a belt when there is room. */
+  feed(game, kind, x, z, from) {
+    const b = game.state.belts.get(key(x, z));
+    if (!b || b.item) return false;
+    const item = { kind, belt: b, t: 0, thing: game.spawn({ model: kind, pos: V.add(from, [0, 0.24, 0]) }) };
+    b.item = item;
+    game.state.items.add(item);
+    item.thing.moveTo(at(x, z, 0.24), 0.5 / game.settings.speed);
+    return true;
+  },
+
+  tick(game, dt) {
+    const s = game.state;
+    s.emit -= dt;
+    if (s.emit <= 0) {
+      s.emit = 2.2;
+      for (const f of s.fixed.values()) if (f.type === 'hopper') this.feed(game, f.kind, f.x + 1, f.z, at(f.x + 0.5, f.z));
+    }
+    for (const pot of s.pots) this.cook(game, pot, dt);
+    const speed = game.settings.speed;
+    for (const item of [...s.items]) {
+      const b = item.belt;
+      item.t += dt * speed;
+      if (item.t < 0.5) continue;
+      const [dx, dz] = DIRS[b.d];
+      const nx = b.x + dx;
+      const nz = b.z + dz;
+      const next = s.belts.get(key(nx, nz));
+      const fixed = s.fixed.get(key(nx, nz));
+      if (next && !next.item && (next.d + 2) % 4 !== b.d) {
+        b.item = null;
+        next.item = item;
+        item.belt = next;
+        item.t = -0.5;
+        item.thing.moveTo(at(nx, nz, 0.24), 1 / speed);
+      } else if (fixed && fixed.type === 'pot' && item.kind !== 'spaghetti') {
+        // Too much of one thing just boils away.
+        fixed.has[item.kind] = Math.min(4, fixed.has[item.kind] + 1);
+        this.drop(game, item);
+      } else if (fixed && fixed.type === 'window') {
+        this.drop(game, item);
+        if (item.kind === 'spaghetti') this.plate(game, fixed.team, b);
+        else {
+          game.sound('error', at(nx, nz));
+          game.fx('smoke', at(nx, nz, 1), { size: 0.6 });
+        }
+      }
+    }
+    for (const p of game.players) {
+      if (p.isBot) continue;
+      const c = this.target(p);
+      const ok = c.x >= 0 && c.x < COLS && this.half(c.z) >= 0 && !s.fixed.has(key(c.x, c.z));
+      if (!p.data.cursor)
+        p.data.cursor = game.spawn({ model: 'belt', pos: at(c.x, c.z), size: [C * 0.96, 0.3, C * 0.96], color: '#ffffff', mat: 'ghost', only: p });
+      const now = ok + key(c.x, c.z) + c.d;
+      if (now !== p.data.seen) {
+        p.data.seen = now;
+        p.data.cursor.hidden = !ok;
+        p.data.cursor.pos = at(c.x, c.z, 0.05);
+        p.data.cursor.turn = -90 * c.d;
+      }
+    }
+  },
+
+  cook(game, pot, dt) {
+    if (pot.cooking > 0) {
+      pot.cooking -= dt;
+      if (pot.cooking <= 0) {
+        pot.ready++;
+        pot.thing.shake = 0;
+        game.sound('ding', pot.thing);
+        game.fx('smoke', V.add(pot.thing.pos, [0, 1.8, 0]), { size: 1, color: '#ffffff' });
+      }
+    } else if (pot.ready < 3 && KINDS.every((k) => pot.has[k] > 0)) {
+      for (const k of KINDS) pot.has[k]--;
+      pot.cooking = 1.4;
+      pot.thing.shake = 0.12;
+    }
+    const label =
+      pot.cooking > 0
+        ? 'Cooking …'
+        : pot.ready
+          ? 'Ready: ' + pot.ready
+          : KINDS.filter((k) => !pot.has[k]).length
+            ? 'Needs ' + KINDS.filter((k) => !pot.has[k]).join(', ')
+            : '';
+    if (label !== pot.label) pot.thing.label = pot.label = label;
+    if (!pot.ready) return;
+    // Out on any belt next to the pot that leads away from it.
+    for (let i = 0; i < 2; i++)
+      for (const [x, z] of [
+        [10, pot.z + i],
+        [7, pot.z + i],
+        [8 + i, pot.z - 1],
+        [8 + i, pot.z + 2],
+      ]) {
+        const b = game.state.belts.get(key(x, z));
+        if (!b || b.item) continue;
+        const [dx, dz] = DIRS[b.d];
+        if (game.state.fixed.get(key(x + dx, z + dz)) === pot) continue;
+        if (this.feed(game, 'spaghetti', x, z, at(x, z))) {
+          pot.ready--;
+          return;
+        }
+      }
+  },
+
+  plate(game, team, belt) {
+    const s = game.state;
+    s.plates[team]++;
+    const who = belt.by && belt.by.team === team ? belt.by : game.team(team)[0];
+    if (who) who.score += 1;
+    game.sound('coin', belt.thing);
+    game.fx('hearts', V.add(belt.thing.pos, [0, 1.5, 0]));
+    this.board(game);
+    if (s.plates[team] >= game.settings.plates) game.end({ team, reason: s.plates.join(' : ') + ' plates' });
+  },
+
+  onTimeUp(game) {
+    const [a, b] = game.state.plates;
+    if (a === b) game.end({ winners: [], reason: 'Both kitchens made ' + a });
+    else game.end({ team: a > b ? 0 : 1, reason: a + ' : ' + b + ' plates' });
+  },
+
+  bot(game, p) {
+    const s = game.state;
+    const d = p.data;
+    if (game.time < (d.wait ?? 0)) return;
+    if (d.job) {
+      const j = d.job;
+      if (V.flat(p, at(j.x, j.z)) < 1.6) {
+        this.build(game, p, j.x, j.z, j.d);
+        d.job = null;
+        d.wait = game.time + rand(1.3, 2.8);
+      } else if (game.time > d.until) d.job = null;
+      return;
+    }
+    const taken = game.team(p.team).map((o) => o !== p && o.data.job && key(o.data.job.x, o.data.job.z));
+    const todo = this.plan[p.team].filter((c) => s.belts.get(key(c.x, c.z))?.d !== c.d && !taken.includes(key(c.x, c.z)));
+    if (todo.length) d.job = todo.sort((a, b) => V.flat(p, at(a.x, a.z)) - V.flat(p, at(b.x, b.z)))[0];
+    else if (game.settings.sabotage && chance(0.02)) {
+      const b = pick([...s.belts.values()].filter((x) => x.team !== p.team));
+      if (b) d.job = { x: b.x, z: b.z, d: randInt(0, 3) };
+    } else p.wander({ around: at(7, p.team ? 12.5 : 3.5), radius: 5 });
+    if (d.job) {
+      d.until = game.time + 9;
+      p.goTo(at(d.job.x, d.job.z), { near: 1, run: chance(0.5) });
+    }
+  },
+});

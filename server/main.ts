@@ -1,0 +1,253 @@
+// Forkade's server: accounts, games, the LLM, and one WebSocket per player.
+import { mkdirSync } from 'node:fs';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { join, resolve } from 'node:path';
+import { WebSocketServer } from 'ws';
+import type { Role } from '../shared/protocol.ts';
+import { Ai } from './ai.ts';
+import { Auth, isRole, rank, type User } from './auth.ts';
+import { Db } from './db.ts';
+import { Games } from './games.ts';
+import { HttpError, asset, body, cookie, json } from './http.ts';
+import { Hub } from './hub.ts';
+import { Library } from './library.ts';
+import { playtestOf } from './rooms.ts';
+
+const ROOT = join(import.meta.dirname, '..');
+const DATA = resolve(process.env.FORKADE_DATA || join(ROOT, 'data'));
+const PORT = Number(process.env.PORT) || 8090;
+const HOST = process.env.HOST || '127.0.0.1';
+/** Behind a reverse proxy: believe its X-Forwarded-* headers. */
+const PROXY = process.env.FORKADE_TRUST_PROXY === '1';
+const WEB = join(ROOT, 'web/dist');
+const COOKIE = 'forkade';
+
+mkdirSync(DATA, { recursive: true });
+const db = new Db(join(DATA, 'forkade.db'));
+const auth = new Auth(db);
+const games = new Games(db, new Library(join(DATA, 'games')));
+await games.open(join(ROOT, 'games'));
+const ai = new Ai(db, games);
+const hub = new Hub(db, auth, games, join(ROOT, 'games/lobby.js'));
+hub.aiReady = ai.ready;
+hub.jobs = () => ai.list();
+games.onChange = () => hub.gamesChanged();
+ai.onChange = () => hub.jobsChanged();
+ai.onDone = (job) => {
+  const m = job.game ? db.get<{ status: string }>('SELECT status FROM games WHERE id = ?', job.game) : undefined;
+  if (m && m.status !== 'draft') hub.toast('The computer has finished “' + job.game + '” for ' + job.userName);
+};
+
+const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+const code = (v: unknown) => {
+  if (typeof v !== 'string' || v.length < 10 || v.length > 300_000) throw new HttpError(400, 'That is not a script');
+  return v;
+};
+const ip = (req: IncomingMessage) =>
+  (PROXY
+    ? String(req.headers['x-forwarded-for'] ?? '')
+        .split(',')
+        .at(-1)!
+        .trim()
+    : '') ||
+  req.socket.remoteAddress ||
+  '';
+
+/** Requests that change something must come from this very site. */
+function sameSite(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  if (!origin) return req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'same-origin';
+  const host = (PROXY && req.headers['x-forwarded-host']) || req.headers.host;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+function signIn(req: IncomingMessage, res: ServerResponse, token: string) {
+  const secure = PROXY && req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+  res.setHeader('set-cookie', COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=5184000' + secure);
+}
+
+/** One playtest at a time for each person. */
+const testing = new Set<string>();
+async function exclusive<T>(u: User, f: () => Promise<T>): Promise<T> {
+  if (testing.has(u.id)) throw new HttpError(429, 'A test is still running');
+  testing.add(u.id);
+  try {
+    return await f();
+  } finally {
+    testing.delete(u.id);
+  }
+}
+
+async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<unknown> {
+  const path = url.pathname.slice(5).split('/');
+  const post = req.method === 'POST';
+  if (!post && req.method !== 'GET') throw new HttpError(405, 'GET or POST');
+  if (post && (!sameSite(req) || !req.headers['content-type']?.startsWith('application/json'))) throw new HttpError(403, 'Not from here');
+  const o = post ? await body(req) : {};
+  const route = (post ? 'POST ' : 'GET ') + path[0];
+  const token = cookie(req, COOKIE);
+  const u = auth.bySession(token);
+
+  if (route === 'GET session') return u ? { me: auth.me(u) } : { me: null, setup: auth.setupCode !== null };
+  if (route === 'POST login') {
+    signIn(req, res, await auth.login(text(o.name, 40), String(o.password ?? '').slice(0, 200), ip(req)));
+    return { ok: true };
+  }
+  if (route === 'POST register') {
+    signIn(req, res, await auth.register(text(o.code, 40), text(o.name, 40), String(o.password ?? ''), ip(req)));
+    return { ok: true };
+  }
+  if (!u) throw new HttpError(401, 'Please sign in');
+  const need = (r: Role) => {
+    if (rank(u.role) < rank(r)) throw new HttpError(403, 'Only for ' + r + 's');
+  };
+
+  if (route === 'POST logout') {
+    auth.close(token);
+    res.setHeader('set-cookie', COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+    hub.drop(u.id);
+    return { ok: true };
+  }
+  if (route === 'POST look') {
+    auth.setLook(u.id, o.look);
+    hub.userChanged(u.id);
+    return { ok: true };
+  }
+  // From here on it is about code and the computer. Children may only like a game.
+  if (u.kid && !(route === 'POST games' && path[2] === 'like')) throw new HttpError(403, 'Ask a grown-up for this');
+  if (route === 'POST playtest') return exclusive(u, () => playtestOf(code(o.code)));
+
+  if (route === 'POST new') return exclusive(u, () => games.create(u, code(o.code), { from: [], note: text(o.note, 200) }));
+
+  if (path[0] === 'games' && path[1]) {
+    const g = games.need(u, path[1]);
+    const lib = games.library;
+    const what = path[2];
+    if (!post && what === 'code') {
+      const v = Number(url.searchParams.get('v')) || lib.latest(g.id);
+      return {
+        id: g.id,
+        version: v,
+        code: await lib.code(g.id, v).catch(() => {
+          throw new HttpError(404, 'There is no such version');
+        }),
+        history: lib
+          .history(g.id)
+          .map(({ builtin: _, ...h }) => h)
+          .reverse(),
+        edit: games.edits(u, g),
+        status: g.status,
+      };
+    }
+    if (post && what === 'code') {
+      if (!games.edits(u, g)) throw new HttpError(403, 'Make a fork to change this game');
+      if (Number(o.base) !== lib.latest(g.id))
+        throw new HttpError(409, 'Somebody saved version ' + lib.latest(g.id) + ' in the meantime. Copy your text, reload, and merge.');
+      return exclusive(u, () => games.save(u, g.id, code(o.code), text(o.note, 200)));
+    }
+    if (post && what === 'fork') {
+      const v = Number(o.version) || lib.latest(g.id);
+      return exclusive(u, () => games.create(u, code(o.code), { from: [g.id + '/v' + v], note: text(o.note, 200) }));
+    }
+    if (post && what === 'status') {
+      games.setStatus(u, g.id, o.status);
+      return { ok: true };
+    }
+    if (post && what === 'like') {
+      games.like(u, g.id);
+      return { ok: true };
+    }
+  }
+
+  if (route === 'POST ai') {
+    const prompt = text(o.prompt, 4000);
+    if (path[1] && path[2] === 'stop') {
+      ai.stop(u, path[1]);
+      return { ok: true };
+    }
+    if (prompt.length < 3) throw new HttpError(400, 'What should it be?');
+    if (path[1]) {
+      ai.more(u, path[1], prompt);
+      return { id: path[1] };
+    }
+    const ids = Array.isArray(o.games) ? o.games.map(String) : [];
+    return { id: await ai.start(u, prompt, ids, o.change === true) };
+  }
+
+  if (path[0] === 'admin') {
+    need('admin');
+    if (route === 'GET admin')
+      return {
+        users: db.all('SELECT id, name, role, kid, stars, created FROM users ORDER BY created'),
+        invites: db.all('SELECT code, role, kid, uses, expires FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
+        ai: { ...ai.settings(), spent: ai.spent(), ready: ai.ready },
+      };
+    if (path[1] === 'invite') {
+      if (!isRole(o.role)) throw new HttpError(400, 'Which role?');
+      return { code: auth.invite(u, o.role, o.kid === true, Math.max(1, Math.min(50, Number(o.uses) || 1)), 14) };
+    }
+    if (path[1] === 'uninvite') return { ok: db.run('DELETE FROM invites WHERE code = ?', text(o.code, 40)) > 0 };
+    if (path[1] === 'role') {
+      if (!isRole(o.role)) throw new HttpError(400, 'Which role?');
+      if (o.id === u.id) throw new HttpError(400, 'Somebody else has to change your role');
+      auth.setRole(text(o.id, 40), o.role, o.kid === true);
+      hub.userChanged(text(o.id, 40));
+      return { ok: true };
+    }
+    if (path[1] === 'ai') {
+      const budget = Number(o.budget);
+      if (!isRole(o.role) || !(budget >= 0 && budget <= 1000)) throw new HttpError(400, 'A role and a budget');
+      db.setConfig('ai.budget', budget);
+      db.setConfig('ai.role', o.role);
+      return { ok: true };
+    }
+  }
+  throw new HttpError(404, 'Not found');
+}
+
+const server = createServer(async (req, res) => {
+  res.setHeader('x-content-type-options', 'nosniff');
+  res.setHeader('referrer-policy', 'same-origin');
+  res.setHeader(
+    'content-security-policy',
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  );
+  try {
+    const url = new URL(req.url ?? '/', 'http://x');
+    if (url.pathname === '/healthz') json(res, 200, { ok: true });
+    else if (url.pathname.startsWith('/api/')) json(res, 200, await api(req, res, url));
+    else await asset(res, WEB, url.pathname);
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status === 500) console.error(e);
+    if (!res.headersSent) json(res, status, { error: e instanceof HttpError ? e.message : 'Something went wrong' });
+    else res.end();
+  }
+});
+
+const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+server.on('upgrade', (req, socket, head) => {
+  const u = auth.bySession(cookie(req, COOKIE));
+  if (req.url !== '/ws' || !u || !sameSite(req)) {
+    socket.end('HTTP/1.1 ' + (u ? '403 Forbidden' : '401 Unauthorized') + '\r\nConnection: close\r\n\r\n');
+    return;
+  }
+  sockets.handleUpgrade(req, socket, head, (ws) => hub.connect(ws, u));
+});
+
+server.listen(PORT, HOST, () => {
+  console.log('Forkade is on http://' + (HOST === '0.0.0.0' ? 'localhost' : HOST) + ':' + PORT);
+  if (auth.setupCode) console.log('The first account becomes the admin. Setup code: ' + auth.setupCode);
+  if (!ai.ready) console.log('No Claude key: the computer in the lobby is off. Everything else works.');
+});
+
+for (const s of ['SIGINT', 'SIGTERM'] as const)
+  process.on(s, () => {
+    hub.stop();
+    db.close();
+    process.exit(0);
+  });

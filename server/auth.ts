@@ -1,0 +1,144 @@
+// Accounts by invite: a name, a password (scrypt) and a session in a cookie.
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
+import type { Me, Role } from '../shared/protocol.ts';
+import { cleanLook, randomLook, type Look } from '../shared/look.ts';
+import type { Db } from './db.ts';
+import { HttpError } from './http.ts';
+
+const derive = promisify(scrypt) as (p: string, s: Buffer, n: number) => Promise<Buffer>;
+const DAY = 86_400_000;
+const SESSION = 60 * DAY;
+const hash = (t: string) => createHash('sha256').update(t).digest('hex');
+
+export interface User {
+  id: string;
+  name: string;
+  password: string;
+  role: Role;
+  look: string;
+  stars: number;
+  kid: number;
+}
+
+export const rank = (r: Role) => ({ user: 0, dev: 1, admin: 2 })[r];
+export const isRole = (v: unknown): v is Role => v === 'user' || v === 'dev' || v === 'admin';
+
+export class Auth {
+  private db: Db;
+  private tries = new Map<string, { n: number; until: number }>();
+  /** Makes the first admin. It is only in the log of the server. */
+  setupCode: string | null = null;
+
+  constructor(db: Db) {
+    this.db = db;
+    if (!db.get('SELECT 1 FROM users LIMIT 1')) this.setupCode = randomBytes(5).toString('hex');
+    db.run('DELETE FROM sessions WHERE expires < ?', Date.now());
+  }
+
+  user(id: string): User | undefined {
+    return this.db.get<User>('SELECT * FROM users WHERE id = ?', id);
+  }
+
+  me(u: User): Me {
+    return { id: u.id, name: u.name, role: u.role, look: cleanLook(JSON.parse(u.look)), stars: u.stars, kid: !!u.kid };
+  }
+
+  bySession(token: string | undefined): User | undefined {
+    if (!token) return undefined;
+    return this.db.get<User>('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user WHERE s.token = ? AND s.expires > ?', hash(token), Date.now());
+  }
+
+  private open(user: string): string {
+    const token = randomBytes(24).toString('base64url');
+    this.db.run('INSERT INTO sessions VALUES (?, ?, ?)', hash(token), user, Date.now() + SESSION);
+    return token;
+  }
+
+  close(token: string | undefined) {
+    if (token) this.db.run('DELETE FROM sessions WHERE token = ?', hash(token));
+  }
+
+  /** Slows down guessing: ten wrong tries for a name or an address, then a pause. */
+  private guard(key: string) {
+    const t = this.tries.get(key);
+    if (t && t.n >= 10 && t.until > Date.now()) throw new HttpError(429, 'Too many tries. Wait a few minutes.');
+    if (t && t.until <= Date.now()) this.tries.delete(key);
+  }
+  private miss(key: string) {
+    const t = this.tries.get(key) ?? { n: 0, until: 0 };
+    this.tries.set(key, { n: t.n + 1, until: Date.now() + 5 * 60_000 });
+  }
+
+  async login(name: string, password: string, ip: string): Promise<string> {
+    const keys = ['n:' + name.toLowerCase(), 'i:' + ip];
+    keys.forEach((k) => this.guard(k));
+    const u = this.db.get<User>('SELECT * FROM users WHERE name = ?', name);
+    // The same work with an unknown name, so the time says nothing.
+    const [salt, want] = (u?.password ?? '00:' + '00'.repeat(64)).split(':');
+    const got = await derive(password, Buffer.from(salt!, 'hex'), 64);
+    if (!u || !timingSafeEqual(got, Buffer.from(want!, 'hex'))) {
+      keys.forEach((k) => this.miss(k));
+      throw new HttpError(403, 'Wrong name or password');
+    }
+    return this.open(u.id);
+  }
+
+  async register(code: string, name: string, password: string, ip: string): Promise<string> {
+    this.guard('i:' + ip);
+    if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,19}$/u.test(name)) throw new HttpError(400, 'A name has 2 to 20 letters or digits');
+    if (password.length < 8 || password.length > 200) throw new HttpError(400, 'The password needs at least 8 characters');
+    const first = this.setupCode !== null && code === this.setupCode;
+    const invite = first
+      ? null
+      : this.db.get<{ role: Role; uses: number; kid: number }>('SELECT * FROM invites WHERE code = ? AND uses > 0 AND expires > ?', code, Date.now());
+    if (!first && !invite) {
+      this.miss('i:' + ip);
+      throw new HttpError(403, 'This invite is not valid (any more)');
+    }
+    const salt = randomBytes(16);
+    const stored = salt.toString('hex') + ':' + (await derive(password, salt, 64)).toString('hex');
+    if (this.db.get('SELECT 1 FROM users WHERE name = ?', name)) throw new HttpError(409, 'This name is taken');
+    // Checked again after the wait above: two people may use the last invite at once.
+    if (first ? this.setupCode === null : !this.db.run('UPDATE invites SET uses = uses - 1 WHERE code = ? AND uses > 0', code))
+      throw new HttpError(403, 'This invite is not valid (any more)');
+    const id = randomUUID();
+    this.db.run(
+      'INSERT INTO users (id, name, password, role, look, created, kid) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      id,
+      name,
+      stored,
+      first ? 'admin' : invite!.role,
+      JSON.stringify(randomLook()),
+      Date.now(),
+      invite?.kid ?? 0,
+    );
+    if (first) this.setupCode = null;
+    return this.open(id);
+  }
+
+  invite(by: User, role: Role, kid: boolean, uses: number, days: number): string {
+    const code = randomBytes(6).toString('base64url');
+    this.db.run(
+      'INSERT INTO invites (code, role, uses, expires, by_user, kid) VALUES (?, ?, ?, ?, ?, ?)',
+      code,
+      kid ? 'user' : role,
+      uses,
+      Date.now() + days * DAY,
+      by.id,
+      kid ? 1 : 0,
+    );
+    return code;
+  }
+
+  /** A child is always a user: no code, no computer, nothing to decide. */
+  setRole(id: string, role: Role, kid: boolean) {
+    this.db.run('UPDATE users SET role = ?, kid = ? WHERE id = ?', kid ? 'user' : role, kid ? 1 : 0, id);
+  }
+
+  setLook(id: string, look: unknown): Look {
+    const l = cleanLook(look);
+    this.db.run('UPDATE users SET look = ? WHERE id = ?', JSON.stringify(l), id);
+    return l;
+  }
+}

@@ -1,0 +1,189 @@
+// The games, as a git repository in the data folder: one folder per game with its game.js.
+//
+//   <data>/games/bad-manners/game.js     the newest version
+//   tag bad-manners/v3                   version 3
+//
+// Each saved version is a commit by the person who made it, and a tag. Where a game comes from is in
+// the trailers of the commit ("Forked-From: bad-manners/v3"). So one can clone the repository, look at
+// the history or push it somewhere with plain git. Who may play a game is in the database.
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+
+const exec = promisify(execFile);
+const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/;
+export const isSlug = (v: unknown): v is string => typeof v === 'string' && SLUG.test(v);
+
+export interface Version {
+  n: number;
+  author: string;
+  at: number;
+  note: string;
+  from: string[];
+  /** Hash of the built-in file it was copied from. */
+  builtin: string | null;
+}
+
+export class Library {
+  readonly dir: string;
+  private versions = new Map<string, Version[]>();
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(dir: string) {
+    this.dir = dir;
+  }
+
+  private async git(...args: string[]): Promise<string> {
+    const { stdout } = await exec(
+      'git',
+      ['-C', this.dir, '-c', 'core.hooksPath=/dev/null', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false', '-c', 'core.autocrlf=false', ...args],
+      {
+        maxBuffer: 32 * 1024 * 1024,
+        env: {
+          PATH: process.env.PATH,
+          HOME: this.dir,
+          GIT_CONFIG_NOSYSTEM: '1',
+          GIT_TERMINAL_PROMPT: '0',
+          GIT_COMMITTER_NAME: 'Forkade',
+          GIT_COMMITTER_EMAIL: 'forkade@localhost',
+        },
+      },
+    );
+    return stdout;
+  }
+
+  /** One change at a time. */
+  private serial<T>(f: () => Promise<T>): Promise<T> {
+    const p = this.queue.then(f, f);
+    this.queue = p.catch(() => undefined);
+    return p;
+  }
+
+  async open() {
+    mkdirSync(this.dir, { recursive: true });
+    if (!existsSync(join(this.dir, '.git'))) {
+      await this.git('init', '-q', '-b', 'main');
+      writeFileSync(join(this.dir, 'README.md'), '# Games of this Forkade\n\nOne folder per game. Every version is a tag, such as `bad-manners/v3`.\n');
+      await this.git('add', 'README.md');
+      await this.git('commit', '-q', '-m', 'Start the library', '--author', 'Forkade <forkade@localhost>');
+    }
+    await this.reload();
+    // What was changed with git from outside (a pull, a commit) becomes a version too.
+    for (const e of readdirSync(this.dir, { withFileTypes: true })) {
+      if (!e.isDirectory() || !isSlug(e.name) || !existsSync(join(this.dir, e.name, 'game.js'))) continue;
+      const code = readFileSync(join(this.dir, e.name, 'game.js'), 'utf8');
+      const last = this.latest(e.name);
+      if (last && (await this.code(e.name, last)) === code) continue;
+      await this.save(e.name, code, { author: 'git', note: 'Changed outside of Forkade' });
+    }
+  }
+
+  private async reload() {
+    this.versions.clear();
+    const text = await this.git(
+      'for-each-ref',
+      'refs/tags',
+      '--format=%(refname:short)%1f%(authorname)%(*authorname)%1f%(authordate:unix)%(*authordate:unix)%1f%(contents)%1e',
+    );
+    for (const rec of text.split('\x1e')) {
+      const [ref, author, at, message] = rec.replace(/^\n/, '').split('\x1f');
+      const m = /^([a-z0-9-]+)\/v(\d+)$/.exec(ref ?? '');
+      if (!m) continue;
+      const trailer = (k: string) => [...(message ?? '').matchAll(new RegExp('^' + k + ': (.+)$', 'gm'))].map((x) => x[1]!);
+      const list = this.versions.get(m[1]!) ?? [];
+      list.push({
+        n: Number(m[2]),
+        author: author ?? '',
+        at: Number(at) * 1000,
+        note: (message ?? '').split('\n')[0]!.replace(/^[a-z0-9-]+: /, ''),
+        from: trailer('Forked-From'),
+        builtin: trailer('Builtin')[0] ?? null,
+      });
+      this.versions.set(
+        m[1]!,
+        list.sort((a, b) => a.n - b.n),
+      );
+    }
+  }
+
+  list(): string[] {
+    return [...this.versions.keys()].sort();
+  }
+  history(id: string): Version[] {
+    return this.versions.get(id) ?? [];
+  }
+  latest(id: string): number {
+    return this.history(id).at(-1)?.n ?? 0;
+  }
+
+  /** The code of a version, the newest when none is named. */
+  async code(id: string, version?: number): Promise<string> {
+    const n = version ?? this.latest(id);
+    if (!isSlug(id) || !this.history(id).some((v) => v.n === n)) throw new Error('There is no ' + id + '/v' + n);
+    return this.git('show', 'refs/tags/' + id + '/v' + n + ':' + id + '/game.js');
+  }
+
+  /** Saves a new version. The same code again makes none. */
+  save(id: string, code: string, o: { author: string; note: string; from?: string[]; builtin?: string }): Promise<number> {
+    return this.serial(async () => {
+      if (!isSlug(id)) throw new Error('Not a name for a game: ' + id);
+      const last = this.latest(id);
+      if (last && (await this.code(id, last)) === code) return last;
+      const n = last + 1;
+      mkdirSync(join(this.dir, id), { recursive: true });
+      writeFileSync(join(this.dir, id, 'game.js'), code);
+      const who = o.author.replace(/[<>\n\r\0]/g, '').trim() || 'somebody';
+      const note = o.note.replace(/\s+/g, ' ').trim().slice(0, 200) || (last ? 'Change' : 'First version');
+      const trailers = [...(o.from ?? []).map((f) => 'Forked-From: ' + f), ...(o.builtin ? ['Builtin: ' + o.builtin] : [])];
+      await this.git('add', '--', id + '/game.js');
+      await this.git(
+        'commit',
+        '-q',
+        '--allow-empty',
+        '--author',
+        who + ' <' + createHash('sha256').update(who).digest('hex').slice(0, 12) + '@forkade.local>',
+        '-m',
+        id + ': ' + note + (trailers.length ? '\n\n' + trailers.join('\n') : ''),
+        '--',
+        id + '/game.js',
+      );
+      await this.git('tag', id + '/v' + n);
+      const list = this.versions.get(id) ?? [];
+      list.push({ n, author: who, at: Date.now(), note, from: o.from ?? [], builtin: o.builtin ?? null });
+      this.versions.set(id, list);
+      return n;
+    });
+  }
+
+  /** A free name for a new game. */
+  slug(title: string): string {
+    const base =
+      title
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 40) || 'game';
+    let s = base;
+    for (let i = 2; this.versions.has(s) || s === 'lobby'; i++) s = base + '-' + i;
+    return s;
+  }
+
+  /** Copies the games that come with Forkade. A newer one replaces the old, unless somebody has changed it here. */
+  async seed(from: string): Promise<string[]> {
+    const added: string[] = [];
+    for (const f of readdirSync(from).filter((f) => f.endsWith('.js') && f !== 'lobby.js')) {
+      const id = f.slice(0, -3);
+      const code = readFileSync(join(from, f), 'utf8');
+      const hash = createHash('sha256').update(code).digest('hex').slice(0, 16);
+      const known = this.history(id);
+      if (known.some((v) => v.builtin === hash)) continue;
+      if (known.length && !known.at(-1)!.builtin) continue;
+      await this.save(id, code, { author: 'Forkade', note: known.length ? 'Update from Forkade' : 'Comes with Forkade', builtin: hash });
+      added.push(id);
+    }
+    return added;
+  }
+}

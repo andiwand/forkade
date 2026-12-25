@@ -1,0 +1,825 @@
+// The picture of a room: it keeps what the server has told, moves everything smoothly between two
+// messages, runs the player's own steps ahead of the server, and draws.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { DEFAULT_LOOK } from '../../../shared/look.ts';
+import {
+  CAMERA_BACK,
+  EYE,
+  STEP,
+  SolidWorld,
+  TICK,
+  TICK_HZ,
+  aimRay,
+  lookDir,
+  makeSolid,
+  newCharState,
+  stepChar,
+  type CameraMode,
+  type CharParams,
+  type CharState,
+  type Vec3,
+} from '../../../shared/physics.ts';
+import {
+  BTN,
+  type ActorView,
+  type CameraShot,
+  type EntView,
+  type GameEvent,
+  type InputStep,
+  type MeState,
+  type SceneInfo,
+  type ServerMsg,
+  type WorldView,
+} from '../../../shared/protocol.ts';
+import { Character, forgetCharacters, heldAt } from './character.ts';
+import { Environment } from './environment.ts';
+import { Fx } from './fx.ts';
+import type { Input } from './input.ts';
+import { material } from './materials.ts';
+import { box, forgetModels, model, modelDef, normalSize, ownModels, round } from './models.ts';
+import { Sound } from './sound.ts';
+import { TextSprite } from './text.ts';
+
+/** How far behind the server the others are shown, in ticks. Two messages are then always there. */
+const BEHIND = 3;
+const LIGHTS = 8;
+
+interface Sample {
+  k: number;
+  p: Vec3;
+  r: number;
+}
+class Track {
+  list: Sample[] = [];
+  push(k: number, p: Vec3 | undefined, r: number | undefined) {
+    const last = this.list.at(-1);
+    // Nothing came for a while because nothing moved: it starts moving now, not back then.
+    if (last && k - last.k > 1) this.list.push({ ...last, k: k - 1 });
+    this.list.push({ k, p: p ?? last?.p ?? [0, 0, 0], r: r ?? last?.r ?? 0 });
+    if (this.list.length > 24) this.list.splice(0, this.list.length - 16);
+  }
+  at(k: number, out: { p: Vec3; r: number }) {
+    const l = this.list;
+    let i = l.length - 1;
+    while (i > 0 && l[i]!.k > k) i--;
+    const a = l[i]!;
+    const b = l[i + 1];
+    const t = b ? Math.max(0, Math.min(1, (k - a.k) / (b.k - a.k))) : 0;
+    if (!b || t === 0 || Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]) > 3.5) {
+      out.p = t > 0.5 ? b!.p : a.p;
+      out.r = a.r;
+      return;
+    }
+    out.p = [a.p[0] + (b.p[0] - a.p[0]) * t, a.p[1] + (b.p[1] - a.p[1]) * t, a.p[2] + (b.p[2] - a.p[2]) * t];
+    out.r = a.r + angle(b.r - a.r) * t;
+  }
+}
+const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+
+interface Actor {
+  id: string;
+  v: ActorView;
+  track: Track;
+  ch: Character;
+  p: Vec3;
+  speed: number;
+  vy: number;
+  yaw: number;
+  tag: TextSprite | null;
+  bubble: TextSprite | null;
+  said: { text: string; until: number } | null;
+  turnUntil: number;
+}
+interface Ent {
+  id: number;
+  v: EntView;
+  track: Track;
+  g: THREE.Group;
+  body: THREE.Group;
+  meshes: THREE.Mesh[];
+  /** Geometry that belongs to this thing alone. */
+  own: THREE.BufferGeometry[];
+  size: Vec3;
+  tag: TextSprite | null;
+  p: Vec3;
+  r: number;
+  phase: number;
+}
+
+export interface ViewEvents {
+  onEvent(e: GameEvent): void;
+  onPrompt(p: { text: string; using: number; at: { x: number; y: number } | null } | null): void;
+  onStats(s: { fps: number; ping: number; calls: number }): void;
+}
+
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  private scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(62, 1, 0.08, 420);
+  private composer: EffectComposer;
+  private bloom: UnrealBloomPass;
+  readonly env: Environment;
+  private fx: Fx;
+  readonly sound = new Sound();
+  private lights: THREE.PointLight[] = [];
+  private actors = new Map<string, Actor>();
+  private ents = new Map<number, Ent>();
+  private world = new SolidWorld();
+  info: SceneInfo | null = null;
+  private wv: WorldView = {};
+  private mode: CameraMode = 'third';
+
+  private offset = Infinity;
+  private k = 0;
+  private renderK = 0;
+
+  private char: CharState = newCharState(0, 0, 0);
+  private prev: CharState = newCharState(0, 0, 0);
+  private slip = new THREE.Vector3();
+  private params: CharParams | null = null;
+  private pending: InputStep[] = [];
+  private outbox: InputStep[] = [];
+  private seq = 0;
+  private acc = 0;
+  me: MeState | null = null;
+  private deadSince = 0;
+  /** A camera that the game has set for this player. */
+  private shot: CameraShot | null = null;
+  private tuneSeed = 7;
+  private watching: string | null = null;
+
+  private focus = new THREE.Vector3();
+  private back = CAMERA_BACK;
+  private shaking = 0;
+  private last = 0;
+  private frame = 0;
+  private scale = 1;
+  private slow = 0;
+  private fps = 60;
+  private size = { w: 0, h: 0 };
+  private anonymous = false;
+  ping = 0;
+  /** Set by the page: draws nothing while a big panel covers everything. */
+  paused = false;
+
+  private input: Input;
+  private send: (m: { t: 'in'; i: InputStep[]; k: number }) => void;
+  private on: ViewEvents;
+
+  constructor(canvas: HTMLCanvasElement, input: Input, send: (m: { t: 'in'; i: InputStep[]; k: number }) => void, on: ViewEvents) {
+    this.input = input;
+    this.send = send;
+    this.on = on;
+    this.renderer = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance', antialias: false });
+    const r = this.renderer;
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.toneMapping = THREE.NeutralToneMapping;
+    r.info.autoReset = false;
+    this.env = new Environment(r, this.scene);
+    this.fx = new Fx(this.scene);
+    for (let i = 0; i < LIGHTS; i++) {
+      const l = new THREE.PointLight('#fff', 0, 10, 1.6);
+      this.lights.push(l);
+      this.scene.add(l);
+    }
+    this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.5, 0.95);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(this.bloom);
+    this.composer.addPass(new OutputPass());
+    this.frame = requestAnimationFrame(this.loop);
+  }
+
+  // --- From the server ---
+
+  message(m: ServerMsg) {
+    if (m.t === 'scene') this.open(m.scene);
+    else if (m.t === 's') this.snapshot(m);
+  }
+
+  private open(s: SceneInfo) {
+    for (const a of this.actors.values()) this.dropActor(a);
+    for (const e of this.ents.values()) this.dropEnt(e);
+    this.actors.clear();
+    this.ents.clear();
+    this.world.clear();
+    this.fx.clear();
+    forgetModels();
+    forgetCharacters();
+    this.info = s;
+    this.wv = {};
+    this.mode = s.camera;
+    this.input.mode = s.camera;
+    this.offset = Infinity;
+    this.k = 0;
+    this.pending = [];
+    this.outbox = [];
+    this.seq = 0;
+    this.params = null;
+    this.me = null;
+    this.watching = null;
+    this.deadSince = 0;
+    this.shaking = 0;
+    this.shot = null;
+    this.tuneSeed = 7 + Math.floor(Math.random() * 1000);
+    this.anonymous = false;
+    this.realm();
+  }
+
+  private realm() {
+    if (!this.info) return;
+    this.env.set(this.info.realm, this.wv);
+    const r = this.env.realm;
+    this.world.ground = r.ground.on ? 0 : null;
+    this.renderer.toneMappingExposure = r.exposure;
+    this.bloom.enabled = r.bloom > 0;
+    this.bloom.strength = r.bloom;
+    this.sound.ambience(r.air);
+    ownModels(this.wv.models ?? {});
+    this.sound.music.play(this.wv.music === null ? null : { style: r.music, ...this.wv.music }, this.tuneSeed);
+    if (this.wv.camera) {
+      this.mode = this.wv.camera;
+      this.input.mode = this.mode;
+    }
+  }
+
+  private snapshot(m: Extract<ServerMsg, { t: 's' }>) {
+    const now = performance.now() / 1000;
+    this.k = m.k;
+    const o = now - m.k * TICK;
+    // The fastest message shows the clock of the server best; the estimate follows slowly.
+    this.offset = this.offset === Infinity || Math.abs(o - this.offset) > 1 ? o : o < this.offset ? o : this.offset + (o - this.offset) * 0.01;
+    if (m.w) {
+      this.wv = { ...this.wv, ...m.w };
+      this.realm();
+    }
+    for (const [id, v] of Object.entries(m.a ?? {})) {
+      let a = this.actors.get(id);
+      if (!v) {
+        if (a) this.dropActor(a);
+        this.actors.delete(id);
+        continue;
+      }
+      if (!a) {
+        a = {
+          id,
+          v: {},
+          track: new Track(),
+          ch: new Character(),
+          p: v.p ?? [0, 0, 0],
+          speed: 0,
+          vy: 0,
+          yaw: v.r ?? 0,
+          tag: null,
+          bubble: null,
+          said: null,
+          turnUntil: 0,
+        };
+        const x = a;
+        a.ch.step = () => this.sound.play('step', x.p, this.isMe(x) ? 0.6 : 0.9);
+        this.scene.add(a.ch.root);
+        this.actors.set(id, a);
+        if (v.name === null && this.info?.you !== null && v.look) this.anonymous ||= this.isMe(a);
+      }
+      Object.assign(a.v, v);
+      if (v.p || v.r !== undefined) a.track.push(m.k, v.p, v.r);
+      if (v.look || v.paint !== undefined || v.weapon !== undefined || v.glow !== undefined)
+        a.ch.dress(a.v.look ?? DEFAULT_LOOK, a.v.paint, a.v.weapon, a.v.glow);
+    }
+    for (const [key, v] of Object.entries(m.e ?? {})) {
+      const id = Number(key);
+      let e = this.ents.get(id);
+      if (!v) {
+        if (e) this.dropEnt(e);
+        this.ents.delete(id);
+        this.world.remove(id);
+        continue;
+      }
+      if (!e) {
+        const g = new THREE.Group();
+        const body = new THREE.Group();
+        g.add(body);
+        this.scene.add(g);
+        e = { id, v: {}, track: new Track(), g, body, meshes: [], own: [], size: [1, 1, 1], tag: null, p: [0, 0, 0], r: 0, phase: (id * 2.399) % 6.28 };
+        this.ents.set(id, e);
+      }
+      const old = { ...e.v };
+      Object.assign(e.v, v);
+      if (v.p || v.r !== undefined) e.track.push(m.k, v.p, v.r);
+      if (v.shape !== undefined || v.model !== undefined || v.size || v.color || v.color2 !== undefined || v.mat || v.pattern) this.shape(e, old);
+      if (v.p || v.r !== undefined || v.size || v.solid !== undefined || v.hidden !== undefined || v.by !== undefined || v.loose !== undefined) this.solid(e);
+    }
+    if (m.me) this.correct(m.me);
+    for (const ev of m.ev ?? []) this.event(ev);
+  }
+
+  private isMe(a: Actor): boolean {
+    return String(this.info?.you) === a.id;
+  }
+
+  private solid(e: Ent) {
+    const v = e.v;
+    const def = v.model ? modelDef(v.model) : null;
+    const kind = def ? (def.solid ?? 'box') : v.shape === 'box' || v.shape === 'none' ? 'box' : 'cyl';
+    if (!v.solid || v.loose || v.hidden || (v.by ?? null) !== null) {
+      this.world.remove(e.id);
+      return;
+    }
+    const s = makeSolid(e.id, kind, v.p ?? [0, 0, 0], v.size ?? [1, 1, 1], v.r ?? 0);
+    const l = e.track.list;
+    const a = l.at(-2);
+    const b = l.at(-1);
+    // A solid that glides carries whoever stands on it.
+    if (a && b && b.k - a.k === 1) {
+      const d = [0, 1, 2].map((i) => (b.p[i]! - a.p[i]!) * TICK_HZ);
+      if (Math.hypot(...d) < 15) [s.vx, s.vy, s.vz] = d as Vec3;
+    }
+    this.world.set(s);
+  }
+
+  private shape(e: Ent, old: EntView) {
+    const v = e.v;
+    const size = v.size ?? [1, 1, 1];
+    const only =
+      e.meshes.length &&
+      v.model === old.model &&
+      v.shape === old.shape &&
+      v.color === old.color &&
+      v.color2 === old.color2 &&
+      v.mat === old.mat &&
+      v.pattern === old.pattern;
+    if (only) {
+      // Only the size: stretching is cheaper than building.
+      const n = v.model ? normalSize(v.model) : e.size;
+      for (const m of e.meshes) m.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+      return;
+    }
+    e.body.clear();
+    e.own.forEach((g) => g.dispose());
+    e.own = [];
+    e.meshes = [];
+    e.size = [...size];
+    if (v.model) {
+      const n = normalSize(v.model);
+      for (const p of model(v.model, v.color === '#cccccc' ? undefined : v.color, v.color2 ?? undefined)) {
+        const m = new THREE.Mesh(p.geometry, material(v.mat === 'ghost' ? 'ghost' : p.kind));
+        m.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+        m.castShadow = p.kind !== 'glow' && p.kind !== 'glass';
+        m.receiveShadow = p.kind !== 'glow';
+        e.meshes.push(m);
+      }
+    } else if (v.shape !== 'none') {
+      const mat = v.mat ?? 'matte';
+      const g =
+        v.shape === 'box' || !v.shape ? box(size, v.color ?? '#cccccc', mat === 'matte' || mat === 'metal') : round(v.shape, size, v.color ?? '#cccccc');
+      e.own.push(g);
+      const m = new THREE.Mesh(g, material(mat, v.pattern ?? 'none'));
+      m.castShadow = (mat === 'matte' || mat === 'metal') && size[1] > 0.07;
+      m.receiveShadow = mat !== 'glow' && mat !== 'ghost';
+      e.meshes.push(m);
+    }
+    if (e.meshes.length) e.body.add(...e.meshes);
+  }
+
+  private dropEnt(e: Ent) {
+    e.g.removeFromParent();
+    e.own.forEach((g) => g.dispose());
+    e.tag?.dispose();
+  }
+  private dropActor(a: Actor) {
+    a.ch.dispose();
+    a.tag?.dispose();
+    a.bubble?.dispose();
+  }
+
+  private event(e: GameEvent) {
+    if (e.e === 'sound') this.sound.play(e.n, e.p, e.v);
+    else if (e.e === 'fx') {
+      const near = Math.hypot(e.p[0] - this.focus.x, e.p[2] - this.focus.z) < 90;
+      if (near) this.fx.play(e.n, e.p, e.color, e.size, e.to);
+      if (e.n === 'lightning') this.shaking = Math.max(this.shaking, 0.25);
+    } else if (e.e === 'shake') this.shaking = Math.max(this.shaking, e.v);
+    else if (e.e === 'swing') {
+      const a = this.actors.get(String(e.a));
+      if (a) {
+        a.ch.swing = 1;
+        a.turnUntil = performance.now() + 500;
+      }
+    } else if (e.e === 'turn') this.input.yaw = e.r;
+    else if (e.e === 'synth') this.sound.synth(e.tones, e.p, e.v);
+    else if (e.e === 'camera') {
+      this.shot = e.cam;
+      this.mode = e.cam?.mode ?? this.wv.camera ?? this.info!.camera;
+      this.input.mode = this.mode;
+    } else this.on.onEvent(e);
+  }
+
+  /** Someone said something in the chat: a bubble, unless the game hides who is who. */
+  said(name: string, text: string) {
+    for (const a of this.actors.values())
+      if (a.v.name === name) a.said = { text: text.length > 90 ? text.slice(0, 88) + '…' : text, until: performance.now() + 2500 + text.length * 60 };
+  }
+
+  // --- The own character ---
+
+  private correct(m: MeState) {
+    this.me = m;
+    const first = !this.params;
+    this.params = m.params;
+    const before = { ...this.char };
+    const [x, y, z, vx, vy, vz, ground, air] = m.s;
+    this.char = { x, y, z, vx, vy, vz, ground: !!ground, air };
+    this.pending = this.pending.filter((i) => i.s > m.ack);
+    for (const i of this.pending) this.step(i);
+    const d = new THREE.Vector3(before.x - this.char.x, before.y - this.char.y, before.z - this.char.z);
+    if (first || d.length() > 2.5) {
+      this.prev = { ...this.char };
+      this.slip.set(0, 0, 0);
+      if (first) this.input.yaw = this.actors.get(String(this.info?.you))?.v.r ?? 0;
+    } else {
+      // The picture slides to the corrected place instead of jumping.
+      this.slip.add(d);
+      this.prev.x -= d.x;
+      this.prev.y -= d.y;
+      this.prev.z -= d.z;
+    }
+  }
+
+  private step(i: InputStep) {
+    if (this.params) stepChar(this.char, { mx: i.mx, mz: i.mz, jump: !!(i.b & BTN.jump), sprint: !!(i.b & BTN.sprint) }, this.params, this.world);
+  }
+
+  // --- Every frame ---
+
+  private loop = (t: number) => {
+    this.frame = requestAnimationFrame(this.loop);
+    const now = t / 1000;
+    const real = now - this.last;
+    const dt = Math.min(0.1, Math.max(0.0001, real));
+    this.last = now;
+    if (!this.info) return;
+    this.quality(real);
+    this.renderK = (performance.now() / 1000 - this.offset) * TICK_HZ - BEHIND;
+    const own = this.actors.get(String(this.info.you));
+    this.acc = Math.min(0.2, this.acc + dt);
+    while (this.acc >= STEP) {
+      this.acc -= STEP;
+      if (!own || !this.params) continue;
+      const i = this.input.step(++this.seq);
+      this.prev = { ...this.char };
+      this.step(i);
+      this.pending.push(i);
+      this.outbox.push(i);
+      if (this.pending.length > 120) this.pending.shift();
+    }
+    if (this.outbox.length >= 2) {
+      this.send({ t: 'in', i: this.outbox, k: Math.max(0, Math.round(this.renderK)) });
+      this.outbox = [];
+    }
+    this.slip.multiplyScalar(Math.exp(-dt * 12));
+    this.moveActors(dt, own);
+    this.moveEnts(now);
+    this.look(dt, now, own);
+    this.lamps(dt, now);
+    this.fx.update(dt);
+    this.prompt();
+    if (this.paused) return;
+    this.renderer.info.reset();
+    this.composer.render(dt);
+  };
+
+  private moveActors(dt: number, own: Actor | undefined) {
+    const at = { p: [0, 0, 0] as Vec3, r: 0 };
+    const now = performance.now();
+    for (const a of this.actors.values()) {
+      const old = a.p;
+      const me = a === own && this.params;
+      if (me) {
+        const k = this.acc / STEP;
+        const c = this.char;
+        const b = this.prev;
+        at.p = [b.x + (c.x - b.x) * k + this.slip.x, b.y + (c.y - b.y) * k + this.slip.y, b.z + (c.z - b.z) * k + this.slip.z];
+        at.r = this.input.yaw;
+      } else a.track.at(this.renderK, at);
+      a.p = [...at.p];
+      const dx = at.p[0] - old[0];
+      const dz = at.p[2] - old[2];
+      const far = Math.hypot(dx, dz) > 2;
+      const v = far ? 0 : Math.hypot(dx, dz) / dt;
+      a.speed += (v - a.speed) * (1 - Math.exp(-dt * 18));
+      a.vy += ((far ? 0 : (at.p[1] - old[1]) / dt) - a.vy) * (1 - Math.exp(-dt * 18));
+      // Characters look where they walk, or where they aim when that matters. Players and NPCs
+      // follow the same rule, so nobody can be told by it.
+      const aims = !!a.v.weapon || this.mode === 'first' || !!a.v.emote || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
+      const want = aims ? at.r : a.speed > 0.7 && v > 0.3 ? Math.atan2(-dx, -dz) : a.yaw;
+      a.yaw += angle(want - a.yaw) * (1 - Math.exp(-dt * (aims ? 22 : 12)));
+      const root = a.ch.root;
+      root.position.set(...at.p);
+      root.rotation.y = a.yaw;
+      root.scale.setScalar(a.v.scale ?? 1);
+      const hidden = !!a.v.hidden || (this.mode === 'first' && a === own && !this.watching);
+      root.visible = !hidden;
+      const d = this.camera.position.distanceTo(root.position);
+      let holds = false;
+      for (const e of this.ents.values()) if (e.v.by === Number(a.id)) holds = true;
+      a.ch.animate(dt, a.v, a.speed, a.vy, holds, me ? this.input.pitch : (a.v.pitch ?? 0));
+      // Names over the heads of the others.
+      const high = 1.95 * (a.v.scale ?? 1);
+      const name = a === own || hidden ? null : a.v.name;
+      if (name && d < 45) {
+        if (!a.tag) this.scene.add((a.tag = new TextSprite()).sprite);
+        a.tag.set(
+          name,
+          'name',
+          a.v.teamColor ?? '#ffffff',
+          a.v.hp !== null && a.v.hp !== undefined && a.v.maxHp ? Math.round((a.v.hp / a.v.maxHp) * 20) / 20 : null,
+        );
+        a.tag.sprite.visible = true;
+        a.tag.sprite.position.set(at.p[0], at.p[1] + high, at.p[2]);
+        a.tag.fit(d, 0.8);
+      } else if (a.tag) a.tag.sprite.visible = false;
+      if (a.said && a.said.until < now) a.said = null;
+      const say = hidden ? null : (a.v.say ?? a.said?.text);
+      if (say && d < 40) {
+        if (!a.bubble) this.scene.add((a.bubble = new TextSprite()).sprite);
+        a.bubble.set(say, 'say');
+        a.bubble.sprite.visible = true;
+        a.bubble.sprite.position.set(at.p[0], at.p[1] + high + (name ? 0.35 * Math.max(0.75, d / 9) : 0.05), at.p[2]);
+        a.bubble.fit(d, 0.9);
+      } else if (a.bubble) a.bubble.sprite.visible = false;
+    }
+  }
+
+  private moveEnts(now: number) {
+    const at = { p: [0, 0, 0] as Vec3, r: 0 };
+    for (const e of this.ents.values()) {
+      const v = e.v;
+      e.g.visible = !v.hidden;
+      if (v.hidden) {
+        if (e.tag) e.tag.sprite.visible = false;
+        continue;
+      }
+      const size = v.size ?? e.size;
+      const holder = v.by !== null && v.by !== undefined ? this.actors.get(String(v.by)) : null;
+      let k = 1;
+      if (holder) {
+        const h = heldAt(size);
+        const y = holder.yaw;
+        at.p = [holder.p[0] + Math.sin(y) * h.z, holder.p[1] + h.y, holder.p[2] + Math.cos(y) * h.z];
+        at.r = y;
+        k = h.k;
+        e.g.visible = holder.ch.root.visible || this.mode === 'first';
+      } else e.track.at(this.renderK, at);
+      // Rolling balls turn.
+      if (v.model === 'ball' && !holder) {
+        const dx = at.p[0] - e.p[0];
+        const dz = at.p[2] - e.p[2];
+        const d = Math.hypot(dx, dz);
+        if (d > 0.0005 && d < 2) {
+          const q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(dz / d, 0, -dx / d), d / (size[0] / 2));
+          e.body.position.set(0, size[1] / 2, 0);
+          e.body.quaternion.premultiply(q);
+          for (const m of e.meshes) m.position.y = -size[1] / 2;
+        }
+      } else if (v.tilt || v.spin || v.shake) {
+        const s = v.shake ? Math.sin(now * 55 + e.phase) * 0.06 * v.shake : 0;
+        const t = v.tilt ?? [0, 0, 0];
+        e.body.rotation.set(t[0] + s, (v.spin ? (now * v.spin * 6.283) % 6.283 : 0) + t[1], t[2] + s * 0.7);
+      }
+      e.p = [...at.p];
+      e.r = at.r;
+      e.g.position.set(at.p[0], at.p[1] + (v.bob ? (Math.sin(now * 2.4 + e.phase) + 1) * v.bob * 0.5 : 0), at.p[2]);
+      e.g.rotation.y = at.r;
+      e.g.scale.setScalar(k);
+      if (v.label) {
+        if (!e.tag) this.scene.add((e.tag = new TextSprite()).sprite);
+        const d = this.camera.position.distanceTo(e.g.position);
+        e.tag.sprite.visible = d < 55;
+        e.tag.set(v.label, 'label', '#fff6e0');
+        e.tag.sprite.position.set(at.p[0], at.p[1] + size[1] * k + 0.12, at.p[2]);
+        e.tag.fit(d);
+      } else if (e.tag) {
+        e.tag.dispose();
+        e.tag = null;
+      }
+    }
+  }
+
+  /** The actor that the camera follows: oneself, or somebody else after death. */
+  private followed(own: Actor | undefined, now: number): Actor | undefined {
+    const dead = !own || !!((own.v.f ?? 1) & 4) || !!own.v.hidden;
+    if (!dead) {
+      this.deadSince = 0;
+      this.watching = null;
+      return own;
+    }
+    if (!this.deadSince) this.deadSince = now;
+    if (own && now - this.deadSince < 2.2) return own;
+    const others = [...this.actors.values()].filter((a) => !((a.v.f ?? 1) & 4) && !a.v.hidden && a !== own && (this.anonymous || a.v.name));
+    if (!others.length) return own;
+    const i = others.findIndex((a) => a.id === this.watching);
+    if (i < 0 || this.input.clicked()) this.watching = others[(i + 1) % others.length]!.id;
+    return this.actors.get(this.watching!) ?? own;
+  }
+
+  private look(dt: number, now: number, own: Actor | undefined) {
+    const f = this.followed(own, now);
+    const cam = this.camera;
+    const p: Vec3 = f ? f.p : [0, 1, 0];
+    const jump = Math.hypot(p[0] - this.focus.x, p[2] - this.focus.z) > 6;
+    const k = f === own && !jump ? 1 : jump ? 1 : 1 - Math.exp(-dt * 10);
+    this.focus.x += (p[0] - this.focus.x) * k;
+    this.focus.z += (p[2] - this.focus.z) * k;
+    // Steps and small bumps should not shake the picture.
+    this.focus.y += (p[1] - this.focus.y) * (jump ? 1 : 1 - Math.exp(-dt * 16));
+    const c = { x: this.focus.x, y: this.focus.y, z: this.focus.z };
+    const { yaw, pitch } = this.input;
+    let wide = 24;
+    let fov = 62;
+    if (this.mode === 'top') {
+      const h = this.wv.height ?? 15;
+      cam.position.set(c.x, c.y + h, c.z + h * 0.52);
+      cam.lookAt(c.x, c.y + 0.6, c.z - h * 0.03);
+      wide = Math.max(22, h * 1.7);
+      fov = 46;
+    } else if (this.mode === 'side') {
+      const h = this.wv.height ?? 11;
+      cam.position.set(c.x, c.y + 2.6, c.z + h);
+      cam.lookAt(c.x, c.y + 1.5, c.z);
+      fov = 50;
+    } else if (this.mode === 'first' && f === own) {
+      cam.position.set(c.x, c.y + EYE + 0.1, c.z);
+      cam.rotation.set(pitch, yaw, 0, 'YXZ');
+      fov = 74;
+    } else {
+      const { o, d } = aimRay(c, yaw, pitch, 'third');
+      // The shoulder point may be inside a wall next to the character.
+      const side: Vec3 = [o[0] - c.x, 0, o[2] - c.z];
+      const sl = Math.hypot(side[0], side[2]);
+      const wall = this.world.raycast([c.x, o[1], c.z], [side[0] / sl, 0, side[2] / sl], sl + 0.2);
+      const free = wall ? Math.max(0, wall.t - 0.2) / sl : 1;
+      const s: Vec3 = [c.x + side[0] * free, o[1], c.z + side[2] * free];
+      const hit = this.world.raycast(s, [-d[0], -d[1], -d[2]], CAMERA_BACK + 0.25);
+      const want = hit ? Math.max(0.5, hit.t - 0.25) : CAMERA_BACK;
+      this.back += (want - this.back) * (want < this.back ? 1 : 1 - Math.exp(-dt * 6));
+      cam.position.set(s[0] - d[0] * this.back, s[1] - d[1] * this.back, s[2] - d[2] * this.back);
+      cam.rotation.set(pitch, yaw, 0, 'YXZ');
+      if (own && f === own) own.ch.root.visible &&= this.back > 0.9;
+      if (own && this.input.buttons & BTN.sprint && own.speed > 5.5) fov = 67;
+    }
+    if (this.shot?.at) {
+      cam.position.set(...this.shot.at);
+      cam.lookAt(...(this.shot.to ?? [c.x, c.y + 1, c.z]));
+    }
+    if (this.shot?.fov) fov = Math.max(15, Math.min(110, this.shot.fov));
+    if (Math.abs(cam.fov - fov) > 0.05) {
+      cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 7));
+      cam.updateProjectionMatrix();
+    }
+    const rock = this.wv.rock ?? 0;
+    if (rock) {
+      cam.rotateZ(Math.sin(now * 0.8) * 0.055 * rock);
+      cam.rotateX(Math.sin(now * 0.6 + 1) * 0.03 * rock);
+    }
+    if (this.shaking > 0.01) {
+      const s = Math.min(1, this.shaking) * 0.05;
+      cam.rotateX(Math.sin(now * 71) * s);
+      cam.rotateY(Math.sin(now * 57 + 2) * s);
+      this.shaking *= Math.exp(-dt * 5);
+    }
+    cam.updateMatrixWorld();
+    this.sound.ear = { p: [c.x, c.y + 1, c.z], yaw: this.mode === 'top' || this.mode === 'side' ? 0 : yaw };
+    this.input.aimFrom(cam, [c.x, c.y + 0.95, c.z]);
+    this.env.update(dt, this.focus, cam, wide);
+  }
+
+  /** The eight brightest lamps near the camera become real lights. */
+  private lamps(dt: number, now: number) {
+    const near: { e: Ent; w: number }[] = [];
+    for (const e of this.ents.values()) {
+      const l = e.v.light;
+      if (!l || e.v.hidden || l.power <= 0) continue;
+      const d = Math.hypot(e.p[0] - this.focus.x, e.p[2] - this.focus.z);
+      near.push({ e, w: (l.power + 4) / (1 + Math.max(0, d - l.range * 0.6) ** 2 * 0.05) });
+    }
+    near.sort((a, b) => b.w - a.w);
+    const want = new Map(near.slice(0, LIGHTS).map((n) => [n.e.id, n.e]));
+    const k = 1 - Math.exp(-dt * 9);
+    for (const l of this.lights) {
+      const e = want.get(l.userData.id as number);
+      if (e) {
+        want.delete(e.id);
+        const v = e.v.light!;
+        const s = e.v.size ?? e.size;
+        l.position.set(e.p[0], e.p[1] + Math.min(s[1] * 0.85, 3), e.p[2]);
+        l.color.set(v.color);
+        l.distance = v.range * 1.5;
+        const flicker = 1 + Math.sin(now * 11 + e.phase) * 0.05 + Math.sin(now * 17.3 + e.phase * 3) * 0.04;
+        l.intensity += (v.power * 1.6 * flicker - l.intensity) * k;
+        continue;
+      }
+      l.intensity -= l.intensity * k;
+      if (l.intensity < 0.05) {
+        l.intensity = 0;
+        l.userData.id = -1;
+      }
+    }
+    for (const e of want.values()) {
+      const l = this.lights.find((x) => (x.userData.id ?? -1) === -1);
+      if (l) l.userData.id = e.id;
+    }
+  }
+
+  private shown = '';
+  private prompt() {
+    const e = this.me?.near ? this.ents.get(this.me.near) : null;
+    if (!e || this.watching) {
+      if (this.shown) this.on.onPrompt(null);
+      this.shown = '';
+      return;
+    }
+    const v = new THREE.Vector3(e.p[0], e.p[1] + Math.min(1.5, (e.v.size ?? e.size)[1] * 0.6), e.p[2]).project(this.camera);
+    const text = e.v.use ?? (e.v.carry ? 'Pick up' : 'Use');
+    const x = Math.round((v.x * 0.5 + 0.5) * this.size.w);
+    const y = Math.round((-v.y * 0.5 + 0.5) * this.size.h);
+    const key = text + x + ',' + y + this.me!.using;
+    if (key === this.shown) return;
+    this.shown = key;
+    this.on.onPrompt({
+      text,
+      using: this.me!.using,
+      at: v.z < 1 ? { x: Math.max(80, Math.min(this.size.w - 80, x)), y: Math.max(90, Math.min(this.size.h - 150, y)) } : null,
+    });
+  }
+
+  // --- Size and quality ---
+
+  resize(w: number, h: number) {
+    this.size = { w, h };
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+    this.apply();
+  }
+
+  private apply() {
+    const ratio = Math.min(2, devicePixelRatio) * this.scale;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(this.size.w, this.size.h, false);
+    this.composer.setPixelRatio(ratio);
+    this.composer.setSize(this.size.w, this.size.h);
+  }
+
+  private counted = 0;
+  private since = 0;
+  /** Fewer pixels when frames take too long, more again when there is time. */
+  private quality(real: number) {
+    this.counted++;
+    this.since += real;
+    if (this.since < 1) return;
+    this.fps = Math.round(this.counted / this.since);
+    this.counted = this.since = 0;
+    this.on.onStats({ fps: this.fps, ping: this.ping, calls: this.renderer.info.render.calls });
+    if (document.hidden) return;
+    if (this.fps < 48 && this.scale > 0.45) {
+      if (++this.slow >= 2) {
+        this.scale = Math.max(0.45, this.scale - 0.12);
+        this.slow = -4;
+        this.apply();
+      }
+    } else if (this.slow > 0) this.slow = 0;
+  }
+
+  /** For tests and for the curious. */
+  stats() {
+    const r = this.renderer.info;
+    return {
+      fps: this.fps,
+      scale: this.scale,
+      calls: r.render.calls,
+      triangles: r.render.triangles,
+      geometries: r.memory.geometries,
+      textures: r.memory.textures,
+      things: this.ents.size,
+      actors: this.actors.size,
+      tick: this.k,
+      slip: this.slip.length(),
+      pos: [this.char.x, this.char.y, this.char.z],
+    };
+  }
+
+  dispose() {
+    cancelAnimationFrame(this.frame);
+    for (const a of this.actors.values()) this.dropActor(a);
+    for (const e of this.ents.values()) this.dropEnt(e);
+    this.sound.music.stop();
+    this.env.dispose();
+    this.composer.dispose();
+    this.renderer.dispose();
+  }
+}
+export { lookDir };

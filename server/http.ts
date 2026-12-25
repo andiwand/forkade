@@ -1,0 +1,82 @@
+// The little HTTP that the server needs: JSON answers, cookies and the files of the web app.
+import { createReadStream } from 'node:fs';
+import { stat } from 'node:fs/promises';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import { extname, join, normalize, sep } from 'node:path';
+
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.json': 'application/json',
+  '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
+  '.wasm': 'application/wasm',
+  '.ico': 'image/x-icon',
+};
+
+export function cookie(req: IncomingMessage, name: string): string | undefined {
+  for (const part of (req.headers.cookie ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return undefined;
+}
+
+export async function body(req: IncomingMessage, max = 600_000): Promise<Record<string, unknown>> {
+  const parts: Buffer[] = [];
+  let size = 0;
+  for await (const p of req) {
+    size += (p as Buffer).length;
+    if (size > max) throw new HttpError(413, 'Too much');
+    parts.push(p as Buffer);
+  }
+  if (!size) return {};
+  try {
+    const v = JSON.parse(Buffer.concat(parts).toString('utf8')) as unknown;
+    if (typeof v === 'object' && v && !Array.isArray(v)) return v as Record<string, unknown>;
+  } catch {
+    // below
+  }
+  throw new HttpError(400, 'Expected a JSON object');
+}
+
+export function json(res: ServerResponse, status: number, v: unknown) {
+  const text = JSON.stringify(v);
+  res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(text) });
+  res.end(text);
+}
+
+/** A file of the web app; every unknown path is the app itself. */
+export async function asset(res: ServerResponse, root: string, path: string) {
+  let p: string;
+  try {
+    p = normalize(join(root, decodeURIComponent(path)));
+  } catch {
+    throw new HttpError(400, 'Bad path');
+  }
+  if (p !== root && !p.startsWith(root + sep)) throw new HttpError(404, 'Not found');
+  let s = await stat(p).catch(() => null);
+  if (!s?.isFile()) {
+    if (extname(p)) throw new HttpError(404, 'Not found');
+    p = join(root, 'index.html');
+    s = await stat(p).catch(() => null);
+    if (!s) throw new HttpError(503, 'The web app is not built. Run: npm run build');
+  }
+  res.writeHead(200, {
+    'content-type': TYPES[extname(p)] ?? 'application/octet-stream',
+    'content-length': s.size,
+    'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
+  });
+  createReadStream(p).pipe(res);
+}

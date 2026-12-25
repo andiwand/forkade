@@ -1,0 +1,403 @@
+// Longship: one ship, one crew, and always one job more than there are hands.
+const SIDE = 2.5;
+const FRONT = -7.2;
+const BACK = 7.2;
+
+defineGame({
+  name: 'Longship',
+  about:
+    'Bring the ship home together. Row, bail, mend leaks, stamp out fires, steer around the ice and chop at whatever comes out of the sea. There are never enough hands. Maybe one of you does not even want to arrive.',
+  realm: 'north',
+  rating: 'everyone',
+  players: { min: 1, max: 8, fill: 5 },
+  duration: 0,
+  settings: {
+    distance: { type: 'number', label: 'Way home in metres', default: 900, min: 200, max: 2000, step: 50 },
+    trouble: { type: 'choice', label: 'The sea is', default: 'rough', options: ['calm', 'rough', 'furious'] },
+    saboteur: { type: 'boolean', label: 'One of you is a saboteur', default: false },
+  },
+  controls: [
+    { key: 'Hold E', label: 'Row, bail, mend, stamp, steer' },
+    { key: 'Click', label: 'Swing the axe at tentacles' },
+    { key: 'Q', label: 'Drill a hole (saboteur only)' },
+  ],
+  tags: ['co-op', 'survival'],
+
+  setup(game) {
+    game.killY = -2.2;
+    game.world({ rock: 0.35 });
+    game.spawn({ model: 'ship', pos: [0, -1.7, 0], size: [6.6, 3.2, 20], color: '#8a5a3c', color2: '#c44536' });
+    game.spawn({ shape: 'none', pos: [0, -0.4, 0], size: [5.6, 0.4, 16.4], solid: true });
+    for (const k of [-1, 1]) {
+      game.spawn({ shape: 'none', pos: [k * 2.95, 0, 0], size: [0.3, 0.75, 16.4], solid: true });
+      game.spawn({ shape: 'none', pos: [0, 0, k * 8.1], size: [5.6, 0.75, 0.3], solid: true });
+    }
+    game.spawn({ model: 'mast', pos: [0, 0, -0.5], color: '#e8dcc4', color2: '#c44536' });
+    game.block([0, 0, -0.5], [0.4, 5, 0.4], '#6b4630');
+    for (const [x, z] of [
+      [0, 3],
+      [1, 3.4],
+      [-0.9, -3.6],
+    ])
+      game.spawn({ model: pick(['barrel', 'crate']), pos: [x, 0, z], size: [0.7, 0.8, 0.7] });
+    const s = (game.state = { gone: 0, speed: 1.5, water: 0, trouble: 8, ice: 30, iceHit: 0, sinking: false, level: 0 });
+    s.hard = { calm: 0.65, rough: 1, furious: 1.5 }[game.settings.trouble];
+    s.oars = [];
+    for (const z of [-4.6, 1.6])
+      for (const k of [-1, 1]) {
+        s.oars.push(
+          game.spawn({
+            shape: 'ring',
+            pos: [k * 1.7, 0.03, z],
+            size: [0.9, 0.06, 0.9],
+            color: '#d9a441',
+            use: 'Row',
+            hold: 2.2,
+            reach: 1.4,
+            data: { job: 'row', emote: 'row', face: [k * 9, 1, z] },
+          }),
+        );
+        game.spawn({ model: 'oar', pos: [k * 3.6, 0.35, z], turn: k > 0 ? 180 : 0, tag: 'oar', data: { k } });
+      }
+    s.bails = [-1, 1].map((k) =>
+      game.spawn({
+        model: 'bucket',
+        pos: [k * 1.9, 0, 5.4],
+        size: [0.6, 0.6, 0.6],
+        use: 'Bail water',
+        hold: 1.7,
+        color: '#5c7a89',
+        data: { job: 'bail', emote: 'bail', face: [k * 9, 1, 5.4] },
+      }),
+    );
+    s.rudder = game.spawn({
+      model: 'sign',
+      pos: [0, 0, 7.3],
+      size: [1, 1.3, 0.2],
+      solid: true,
+      use: 'Hold the rudder',
+      hold: 2,
+      color: '#6b4630',
+      data: { job: 'steer', emote: 'point', face: [0, 1, -20] },
+    });
+    game.spawnPoints = [
+      [0, 0.1, -5.5],
+      [-1.4, 0.1, -3],
+      [1.4, 0.1, -3],
+      [-1.2, 0.1, 0.4],
+      [1.2, 0.1, 0.4],
+      [-1.4, 0.1, 4.4],
+      [1.4, 0.1, 4.4],
+      [0, 0.1, 5.8],
+    ];
+    for (let i = 0; i < 5; i++) this.scenery(game, rand(-90, 70));
+  },
+
+  /** Islands and ice go by, and so the ship seems to move. */
+  scenery(game, z = -110) {
+    const t = game.spawn({ model: pick(['island', 'iceberg', 'iceberg']), pos: [pick([-1, 1]) * rand(24, 60), -1.6, z], turn: rand(360), tag: 'scenery' });
+    const k = rand(0.7, 1.5);
+    t.size = V.scale(t.size, k);
+    return t;
+  },
+
+  start(game) {
+    const s = game.state;
+    for (const p of game.players) {
+      p.data = { job: null };
+      p.give({ ...WEAPONS.axe, push: 0, stun: 0, damage: 1 });
+    }
+    if (game.settings.saboteur && game.players.length > 2) {
+      s.traitor = pick(game.players);
+      s.traitor.data.drill = 15;
+      s.traitor.banner('You are the saboteur', { sub: 'Sink the ship. Q drills a hole.', color: '#ff5d5d', secs: 5 });
+    }
+    game.banner('Row home!', { sub: game.settings.distance + ' m to the harbour' });
+    game.sound('horn');
+  },
+
+  leak(game, at) {
+    if (game.find('leak').length >= 9) return null;
+    const pos = at ?? [rand(-1.9, 1.9), 0, rand(FRONT + 1, BACK - 1.5)];
+    game.sound('crack', pos);
+    game.fx('splash', pos, { size: 0.8 });
+    return game.spawn({
+      model: 'leak',
+      pos: [clamp(pos[0], -2.1, 2.1), 0, clamp(pos[2], FRONT, BACK - 1)],
+      tag: 'leak',
+      use: 'Mend the leak',
+      hold: 2.4,
+      data: { job: 'mend', emote: 'hammer' },
+    });
+  },
+
+  fire(game) {
+    const pos = [rand(-1.9, 1.9), 0, rand(FRONT, BACK - 2)];
+    game.fx('lightning', pos);
+    game.sound('thunder');
+    game.shake(0.5);
+    const f = game.spawn({
+      model: 'fire',
+      pos,
+      tag: 'fire',
+      use: 'Stamp it out',
+      hold: 1.6,
+      light: { color: '#ff8a3c', power: 16, range: 9 },
+      data: { job: 'stamp', emote: 'angry' },
+    });
+    // A fire that nobody cares about eats a hole into the deck.
+    game.after(14, () => {
+      if (!f.exists) return;
+      f.remove();
+      this.leak(game, f.pos);
+      this.leak(game);
+    });
+  },
+
+  monster(game) {
+    const k = pick([-1, 1]);
+    const z = rand(FRONT + 1, BACK - 3);
+    const t = game.spawn({
+      model: 'tentacle',
+      pos: [k * 3.7, -5, z],
+      turn: k > 0 ? 90 : -90,
+      color: '#6d3b6e',
+      solid: false,
+      tag: 'tentacle',
+      data: { hp: 4, k, slam: game.time + 5, z },
+    });
+    t.moveTo([k * 3.5, -1.4, z], 1.2);
+    game.sound('roar', t);
+    game.fx('splash', [k * 3.6, -0.8, z], { size: 2.5 });
+    game.banner('Something is alongside!', { sub: 'Chop it', color: '#c77dff', secs: 2 });
+  },
+
+  tick(game, dt) {
+    const s = game.state;
+    if (s.sinking) return;
+    s.speed = Math.max(0.8, s.speed - s.speed * 0.16 * dt);
+    const drag = 1 - s.water / 200;
+    s.gone += s.speed * drag * dt;
+    const leaks = game.find('leak').length;
+    s.water = clamp(s.water + (leaks * 0.95 * s.hard + 0.12) * dt, 0, 100);
+
+    s.trouble -= dt;
+    if (s.trouble <= 0) {
+      const way = s.gone / game.settings.distance;
+      s.trouble = (rand(6, 10) * (1.15 - way * 0.4)) / s.hard / (0.6 + game.players.length * 0.09);
+      const r = rand(1);
+      if (r < 0.45) this.leak(game);
+      else if (r < 0.7) this.fire(game);
+      else if (game.find('tentacle').length < 2) this.monster(game);
+    }
+
+    // Ice ahead: somebody has to hold the rudder in time.
+    s.ice -= dt;
+    if (s.ice <= 0 && !s.berg) {
+      s.berg = game.spawn({ model: 'iceberg', pos: [0, -1.8, -75], size: [9, 7, 8] });
+      s.berg.moveTo([0, -1.8, -16], 9);
+      s.iceHit = game.time + 9;
+      s.steered = false;
+      game.banner('Ice ahead!', { sub: 'To the rudder!', color: '#bfe9ff', secs: 3 });
+      game.sound('bell');
+    }
+    if (s.berg && game.time > s.iceHit) {
+      const b = s.berg;
+      s.berg = null;
+      s.ice = rand(26, 42) / s.hard;
+      if (s.steered) {
+        b.moveTo([pick([-1, 1]) * 16, -1.8, 60], 11);
+        game.after(11, () => b.remove());
+      } else {
+        game.fx('explosion', [0, 0, -9], { size: 4, color: '#dff4ff' });
+        game.sound('explosion');
+        game.shake(1);
+        b.remove();
+        for (let i = 0; i < 3; i++) this.leak(game, [rand(-2, 2), 0, FRONT + rand(0, 3)]);
+        for (const p of game.alive) p.push([0, 4, 7]);
+        s.speed *= 0.3;
+      }
+    }
+
+    for (const t of game.find('tentacle')) {
+      if (game.time < t.data.slam) continue;
+      t.data.slam = game.time + 5.5;
+      t.tilt = [0, 0, 0];
+      const x = t.data.k * 1.6;
+      t.tilt = [62, 0, 0];
+      game.after(0.5, () => t.exists && (t.tilt = null));
+      game.after(0.25, () => {
+        if (!t.exists) return;
+        game.sound('punch', [x, 0, t.data.z]);
+        game.shake(0.5);
+        this.leak(game, [x, 0, t.data.z]);
+        for (const p of game.alive)
+          if (V.flat(p, [x, 0, t.data.z]) < 2) {
+            p.push([-t.data.k * 7, 4, 0]);
+            p.stun(0.8);
+          }
+      });
+    }
+
+    for (const t of game.find('scenery')) {
+      const z = t.pos[2] + s.speed * 1.7 * dt;
+      if (z > 95) {
+        t.remove();
+        this.scenery(game);
+      } else t.pos = [t.pos[0], t.pos[1], z];
+    }
+
+    for (const p of game.alive) {
+      if (!p.busy || game.time < (p.data.anim ?? 0)) continue;
+      const w = this.jobs(game).find((t) => p.distance(t) < 2);
+      if (!w) continue;
+      p.data.anim = game.time + 0.9;
+      p.emote(w.data.emote, 1);
+    }
+
+    const level = Math.round(s.water / 5);
+    if (level !== s.level) {
+      s.level = level;
+      game.world({ water: { level: -1.1 + s.water * 0.0085, waves: 0.8 + s.hard * 0.2 } });
+    }
+    const left = Math.max(0, Math.ceil(game.settings.distance - s.gone));
+    const line = left + '|' + Math.round(s.water) + '|' + leaks;
+    if (line !== s.line && Math.floor(game.time * 4) !== s.beat) {
+      s.beat = Math.floor(game.time * 4);
+      s.line = line;
+      game.hud({
+        objective: 'Bring the ship home',
+        bars: [
+          { label: left + ' m to go', value: s.gone, max: game.settings.distance, color: '#d9a441' },
+          { label: 'Water in the ship', value: s.water, max: 100, color: s.water > 60 ? '#ff5d5d' : '#5fb7e5' },
+          { label: 'Speed', value: s.speed, max: 9, color: '#9be37a' },
+        ],
+        keys: s.berg && !s.steered ? [{ key: '!', label: 'Hold the rudder at the stern' }] : [],
+      });
+    }
+    if (left < 130 && !s.light) {
+      s.light = game.spawn({ model: 'lighthouse', pos: [17, -1.6, -110], light: { color: '#ffe9a8', power: 40, range: 40 } });
+      s.light.moveTo([17, -1.6, -14], (110 / Math.max(2, s.speed)) * 1.1);
+      game.banner('Land!', { sub: 'Nearly home', color: '#ffe9a8' });
+    }
+    if (left <= 0) {
+      s.sinking = true;
+      const crew = game.players.filter((p) => p !== s.traitor);
+      game.end({ winners: crew, reason: s.traitor ? 'Home, although ' + s.traitor.name + ' did not want to be' : 'Home at last' });
+    } else if (s.water >= 100) {
+      s.sinking = true;
+      game.world({ water: { level: 0.7 }, rock: 0.9 });
+      game.sound('splash');
+      game.end({ winners: s.traitor ? [s.traitor] : [], reason: 'The ship went down ' + left + ' m from home' });
+    }
+  },
+
+  onUse(game, { player, thing }) {
+    const s = game.state;
+    const job = thing.data.job;
+    player.score += 1;
+    if (job === 'row') {
+      s.speed = Math.min(9, s.speed + 1.5);
+      game.sound('splash', player, { volume: 0.4 });
+      for (const o of game.find('oar'))
+        if (Math.abs(o.pos[2] - thing.pos[2]) < 0.5 && o.data.k === Math.sign(thing.pos[0])) {
+          o.tilt = [0, 25, 0];
+          game.after(0.4, () => (o.tilt = [0, -20, 0]));
+          game.after(0.9, () => (o.tilt = null));
+        }
+    } else if (job === 'bail') {
+      s.water = Math.max(0, s.water - 7);
+      game.sound('splash', player);
+      game.fx('splash', [Math.sign(player.pos[0]) * 3.6, 0.3, player.pos[2]], { size: 0.8 });
+    } else if (job === 'mend' || job === 'stamp') {
+      thing.remove();
+      game.sound(job === 'mend' ? 'hammer' : 'pop', player);
+      game.fx(job === 'mend' ? 'dust' : 'smoke', thing.pos);
+      player.score += 1;
+    } else if (job === 'steer') {
+      if (s.berg && !s.steered) {
+        s.steered = true;
+        s.berg.moveTo([14, -1.8, -16], Math.max(1, s.iceHit - game.time));
+        game.banner(player.name + ' steers around the ice', { color: '#9be37a', secs: 2 });
+        player.score += 3;
+      } else player.tip('Steady as she goes');
+    }
+  },
+
+  onAction(game, { player, action }) {
+    if (action === 'primary') this.chop(game, player);
+    if (action === 'ability' && player === game.state.traitor) {
+      if (game.time < player.data.drill) return player.tip('The drill is hot: ' + Math.ceil(player.data.drill - game.time) + ' s');
+      player.data.drill = game.time + 22;
+      this.leak(game, player.pos);
+      player.score += 2;
+    }
+  },
+
+  chop(game, p) {
+    if (game.time < (p.data.chop ?? 0)) return;
+    p.data.chop = game.time + 0.7;
+    const t = game.find('tentacle').find((x) => V.flat(x, p) < 3 && Math.abs(x.data.z - p.pos[2]) < 1.8);
+    if (!t) return;
+    t.data.hp--;
+    game.sound('squish', p);
+    game.fx('paint', [t.data.k * 2.9, 1, t.data.z], { color: '#6d3b6e' });
+    t.shake = 0.5;
+    game.after(0.3, () => t.exists && (t.shake = 0));
+    if (t.data.hp > 0) return;
+    p.score += 4;
+    game.feed(p.name + ' drove it off (+4)');
+    game.sound('roar', p);
+    t.data.slam = Infinity;
+    t.tag = 'dying';
+    t.moveTo([t.data.k * 4, -7, t.data.z], 1.2);
+    game.after(1.3, () => t.remove());
+  },
+
+  // Nobody hurts the crew.
+  onHit: () => false,
+
+  onFall(game, { player }) {
+    game.fx('splash', player, { size: 1.5 });
+    game.sound('splash', player);
+    player.revive([rand(-1, 1), 0.1, 6]);
+    player.stun(1.6);
+    player.say('Brrr!');
+  },
+
+  jobs(game) {
+    const s = game.state;
+    return [...game.find('fire'), ...game.find('leak'), ...(s.berg && !s.steered ? [s.rudder] : []), ...s.bails, ...s.oars];
+  },
+
+  bot(game, p) {
+    const s = game.state;
+    if (s.traitor === p && game.time > p.data.drill && chance(0.03)) return this.onAction(game, { player: p, action: 'ability' });
+    const others = game.players.filter((o) => o !== p).map((o) => (o.isBot ? o.data.job : null));
+    const beast = game.find('tentacle').find((t) => !others.includes(t) || p.data.job === t);
+    if (beast) {
+      p.data.job = beast;
+      const to = [beast.data.k * 1.7, 0, beast.data.z];
+      p.goTo(to, { run: true, near: 0.6 });
+      p.lookAt(V.add(beast.pos, [0, 2, 0]));
+      if (V.flat(p, to) < 1.4) {
+        p.press('primary');
+        this.chop(game, p);
+      }
+      return;
+    }
+    const old = p.data.job;
+    if (old && old.exists && p.busy) return;
+    const worth = (t) => {
+      const j = t.data.job;
+      const base = j === 'steer' ? 60 : j === 'stamp' ? 40 : j === 'mend' ? 34 : j === 'bail' ? s.water * 0.9 : 22 - s.speed;
+      return base - p.distance(t) * 1.4;
+    };
+    const best = this.jobs(game)
+      .filter((t) => !others.includes(t))
+      .sort((a, b) => worth(b) - worth(a))[0];
+    if (!best) return p.wander({ around: [0, 0, 0], radius: 3 });
+    p.data.job = best;
+    p.useThing(best, { run: true });
+  },
+});

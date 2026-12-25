@@ -1,0 +1,192 @@
+// Everything the page knows from the server, and the connection to it.
+import type { AiJob, ClientMsg, GameEvent, GameInfo, Hud, MatchInfo, Me, Role, SceneInfo, ScoreRow, ServerMsg } from '../../../shared/protocol.ts';
+
+export async function api<T = { ok: boolean }>(path: string, data?: unknown): Promise<T> {
+  const r = await fetch(
+    '/api/' + path,
+    data === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) },
+  );
+  const v = (await r.json().catch(() => ({ error: 'The server does not answer' }))) as T & { error?: string };
+  if (!r.ok) throw new Error(v.error ?? 'Something went wrong');
+  return v;
+}
+
+export type Panel =
+  | { kind: 'menu' }
+  | { kind: 'game'; id: string }
+  | { kind: 'party' }
+  | { kind: 'computer'; tab?: 'games' | 'make' }
+  | { kind: 'code'; id: string | null }
+  | { kind: 'wardrobe' }
+  | { kind: 'admin' }
+  | { kind: 'emotes' }
+  | { kind: 'phrases' };
+
+export interface ChatLine {
+  from: string;
+  text: string;
+  at: number;
+  /** When it came in here, for fading out. */
+  seen: number;
+}
+
+class Store {
+  me = $state<Me | null>(null);
+  setup = $state(false);
+  loaded = $state(false);
+  connected = $state(false);
+  replaced = $state(false);
+  ai = $state(false);
+  games = $state.raw<GameInfo[]>([]);
+  matches = $state.raw<MatchInfo[]>([]);
+  mine = $state<string | null>(null);
+  online = $state.raw<{ id: string; name: string; role: Role; where: string }[]>([]);
+  jobs = $state.raw<AiJob[]>([]);
+  scene = $state.raw<SceneInfo | null>(null);
+  hud = $state.raw<Hud>({});
+  top = $state.raw<{ time: number | null; scores: ScoreRow[] | null; you: number | null; phase: string }>({
+    time: null,
+    scores: null,
+    you: null,
+    phase: 'play',
+  });
+  ammo = $state<number | null>(null);
+  chat = $state.raw<ChatLine[]>([]);
+  feed = $state.raw<{ id: number; text: string; match?: string }[]>([]);
+  banner = $state.raw<{ id: number; text: string; sub?: string; color?: string } | null>(null);
+  tip = $state.raw<{ id: number; text: string } | null>(null);
+  panel = $state.raw<Panel | null>(null);
+  typing = $state(false);
+  match = $derived(this.matches.find((m) => m.id === this.mine) ?? null);
+  /** The view takes the messages about the world. */
+  onWorld: (m: ServerMsg) => void = () => undefined;
+  onChat: (from: string, text: string) => void = () => undefined;
+  onPing: (ms: number) => void = () => undefined;
+  private ws: WebSocket | null = null;
+  private n = 0;
+  private waited = 0;
+
+  async load() {
+    const s = await api<{ me: Me | null; setup?: boolean }>('session');
+    this.me = s.me;
+    this.setup = !!s.setup;
+    this.loaded = true;
+  }
+
+  connect() {
+    if (this.ws) return;
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    this.ws = ws;
+    ws.onopen = () => {
+      this.connected = true;
+      this.waited = 0;
+    };
+    ws.onmessage = (e) => this.message(JSON.parse(e.data as string) as ServerMsg);
+    ws.onclose = (e) => {
+      this.ws = null;
+      this.connected = false;
+      if (e.code === 4001) this.replaced = true;
+      else if (this.me) {
+        this.waited = Math.min(8000, this.waited * 1.7 + 400);
+        // The session may have ended in the meantime.
+        setTimeout(
+          () =>
+            void this.load().then(
+              () => this.me && this.connect(),
+              () => this.connect(),
+            ),
+          this.waited,
+        );
+      }
+    };
+  }
+
+  send(m: ClientMsg) {
+    if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m));
+  }
+
+  note(text: string, match?: string) {
+    const id = ++this.n;
+    this.feed = [...this.feed.slice(-5), { id, text, ...(match ? { match } : {}) }];
+    setTimeout(() => (this.feed = this.feed.filter((f) => f.id !== id)), match ? 14_000 : 6000);
+  }
+
+  event(e: GameEvent) {
+    const id = ++this.n;
+    if (e.e === 'banner') {
+      this.banner = { id, text: e.text, ...(e.sub ? { sub: e.sub } : {}), ...(e.color ? { color: e.color } : {}) };
+      setTimeout(() => this.banner?.id === id && (this.banner = null), (e.secs ?? 3) * 1000);
+    } else if (e.e === 'feed') this.note(e.text);
+    else if (e.e === 'tip') {
+      this.tip = { id, text: e.text };
+      setTimeout(() => this.tip?.id === id && (this.tip = null), 3000 + e.text.length * 45);
+    } else if (e.e === 'ui') {
+      if (e.panel === 'game') this.panel = { kind: 'game', id: String(e.arg) };
+      else if (e.panel === 'computer' || e.panel === 'wardrobe') this.panel = { kind: e.panel };
+    }
+  }
+
+  private message(m: ServerMsg) {
+    switch (m.t) {
+      case 'hello':
+        this.me = m.me;
+        this.ai = m.ai;
+        break;
+      case 'me':
+        this.me = m.me;
+        break;
+      case 'games':
+        this.games = m.games;
+        break;
+      case 'matches': {
+        const before = this.match;
+        this.matches = m.matches;
+        this.mine = m.mine;
+        const now = this.match;
+        if (now?.state === 'results' && before?.state === 'playing') this.panel = { kind: 'party' };
+        if (!now && this.panel?.kind === 'party') this.panel = null;
+        break;
+      }
+      case 'online':
+        this.online = m.users;
+        break;
+      case 'ai':
+        this.jobs = m.jobs;
+        break;
+      case 'toast':
+        this.note(m.text, m.match);
+        break;
+      case 'chats':
+        this.chat = m.list.map((l) => ({ ...l, seen: 0 }));
+        break;
+      case 'chat':
+        this.chat = [...this.chat.slice(-99), { from: m.from, text: m.text, at: m.at, seen: Date.now() }];
+        this.onChat(m.from, m.text);
+        break;
+      case 'pong':
+        this.onPing(performance.now() - m.n);
+        break;
+      case 'scene':
+        this.scene = m.scene;
+        this.hud = {};
+        this.top = { time: null, scores: null, you: null, phase: 'play' };
+        this.ammo = null;
+        this.banner = this.tip = null;
+        // A match begins: whatever was open is in the way.
+        if (m.scene.match) this.panel = null;
+        this.onWorld(m);
+        break;
+      case 's':
+        if (m.hud) this.hud = m.hud;
+        if (m.top) this.top = m.top;
+        if (m.me) this.ammo = m.me.ammo;
+        this.onWorld(m);
+        break;
+    }
+  }
+}
+
+export const app = new Store();
+export const rank = (r: Role) => ({ user: 0, dev: 1, admin: 2 })[r];
+export const STATUS: Record<string, string> = { draft: 'Draft', review: 'Waits for review', beta: 'Beta', published: 'Published' };
+export const say = (e: unknown) => app.note(e instanceof Error ? e.message : String(e));

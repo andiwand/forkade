@@ -1,0 +1,42 @@
+# Forkade: notes for agents
+
+A browser party game. Minigames are single JavaScript files that run in a sandbox on the server. See
+README.md for what it is, PLAN.md for what comes next.
+
+## Layout
+
+- `games/` the built-in games, the lobby, and `forkade.d.ts`: the API of a game. That file is the
+  contract. People, the editor and Claude read it, so a change of the API starts there.
+- `engine/` runs a game: `sandbox.ts` (QuickJS), `prelude.js` (the objects a script sees),
+  `kits.js` (rules that games share), `room.ts` (physics, players, snapshots), `playtest.ts` (bots at
+  full speed), `room-process.ts` (the child process of a match).
+- `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.
+- `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
+  (`hub.ts`), the agent loop (`ai.ts`), HTTP (`main.ts`).
+- `web/` Svelte 5 for the panels, three.js for the world (`web/src/game`).
+
+## Commands
+
+`npm run check` (types), `npm test`, `npm run build`, `npm run playtest -- games/<name>.js`,
+`npm run format`. Run check and test before you call something done; playtest a game you changed.
+
+## Rules
+
+- **Games stay small.** What two games need belongs in a kit or the engine. But kits use only the
+  public API, and a game can always do the same by itself: nothing is possible only for a kit.
+- **The server decides.** A browser sends keys and gets what this player may see. Anonymous games must
+  not leak who is a player: no names, teams, or ids in the snapshots.
+- **A script is hostile.** It runs in QuickJS inside a child process with `--permission`, no
+  environment and little memory. Everything that comes out of it is checked in `room.ts` and
+  `manifest.ts` before it goes to a browser or the database. Text is shown as text, never as HTML.
+- **Children.** What a child may see is decided on the server, in `games.forKids` and `hub.ts`: only
+  the version that an admin published, only rating `everyone`, only phrases. A new route is closed for
+  children unless it is let through in `main.ts`. New message types need the same thought.
+- Movement (`stepChar`) runs in the browser and on the server and must give the same result in both.
+- Node runs the TypeScript as it is: only syntax that can be erased, and imports end in `.ts`.
+- Models look to -z at turn 0. Units are metres, seconds and degrees in games, radians inside.
+- No asset files: models are built from shapes, sounds and music are synthesized.
+- The database gets new columns through `Db.column`, so older data keeps working.
+- The conversation with Claude is only ever appended to. Editing it breaks thinking and the cache.
+- Never print a session, an invite or the setup code in logs or tests.
+- Plain technical English.

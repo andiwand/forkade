@@ -1,0 +1,1898 @@
+// A room runs one match (or the lobby): characters, physics, weapons, bots' legs and what each
+// player may see. The rules come from the game's script in the sandbox. The room knows nothing
+// about sockets or processes: messages go out through `send`, and somebody calls `tick`.
+import type { OwnModel } from '../shared/protocol.ts';
+import {
+  EYE,
+  HEIGHT,
+  RADIUS,
+  SolidWorld,
+  TICK,
+  aimRay,
+  lookDir,
+  makeSolid,
+  newCharState,
+  rayCylinder,
+  raySolid,
+  stepChar,
+  stepProp,
+  type CameraMode,
+  type CharInput,
+  type CharParams,
+  type CharState,
+  type PropState,
+  type Vec3,
+} from '../shared/physics.ts';
+import {
+  BTN,
+  type ActorView,
+  type ClientMsg,
+  type EntView,
+  type GameEvent,
+  type Hud,
+  type InputStep,
+  type Manifest,
+  type MatchResult,
+  type SceneInfo,
+  type ScoreRow,
+  type ServerMsg,
+  type Settings,
+  type WorldView,
+} from '../shared/protocol.ts';
+import { cleanLook, isColor, randomLook, type Look } from '../shared/look.ts';
+import { MODELS, type ModelDef } from '../shared/models.ts';
+import { REALMS, type Realm } from '../shared/realms.ts';
+import { cleanManifest, cleanSettings, modelSize } from './manifest.ts';
+import { Nav } from './nav.ts';
+import { Sandbox, ScriptError, place } from './sandbox.ts';
+
+const MAX_THINGS = 2000;
+const MAX_NPCS = 80;
+const REWIND = 12;
+const r2 = (v: number) => Math.round(v * 100) / 100;
+const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const finite = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-1e5, Math.min(1e5, v)) : d);
+const vec = (v: unknown): Vec3 => {
+  const a = Array.isArray(v) ? v : [];
+  return [finite(a[0]), finite(a[1]), finite(a[2])];
+};
+
+export interface Seat {
+  pid: string | null;
+  name: string;
+  look: Look;
+  saved?: Record<string, unknown>;
+}
+
+export interface Weapon {
+  kind: 'melee' | 'gun';
+  model: string | null;
+  damage: number;
+  range: number;
+  cooldown: number;
+  spread: number;
+  pellets: number;
+  push: number;
+  stun: number;
+  auto: boolean;
+  [k: string]: unknown;
+}
+
+interface Go {
+  a?: number;
+  e?: number;
+  p?: Vec3;
+  run: boolean;
+  near: number;
+}
+
+interface Actor {
+  id: number;
+  /** The number others see. It doesn't tell players from NPCs. */
+  pub: number;
+  pid: string | null;
+  name: string;
+  npc: boolean;
+  c: CharState;
+  yaw: number;
+  pitch: number;
+  buttons: number;
+  was: number;
+  inputs: InputStep[];
+  ack: number;
+  budget: number;
+  silent: number;
+  viewTick: number;
+  stun: number;
+  dead: boolean;
+  hold: Ent | null;
+  weapon: Weapon | null;
+  ammo: number;
+  cool: number;
+  using: Ent | null;
+  used: number;
+  usedUp: boolean;
+  emote: string | null;
+  emoteT: number;
+  say: string | null;
+  sayT: number;
+  fell: boolean;
+  view: Record<string, unknown>;
+  sent: Map<string, string>;
+  history: Vec3[];
+  // What the script has set.
+  team: number;
+  score: number;
+  hp: number;
+  maxHp: number;
+  speed: number;
+  jump: number;
+  frozen: boolean;
+  /** Where the keys want to go. */
+  wish: [number, number];
+  hidden: boolean;
+  ghost: boolean;
+  nameHidden: boolean;
+  look: Look;
+  scale: number;
+  // Orders of a bot.
+  go: Go | null;
+  path: Vec3[] | null;
+  pathT: number;
+  stuckT: number;
+  lastD: number;
+  side: number;
+  lookTo: Vec3 | null;
+  useEnt: number | null;
+  attack: { a: number; error: number; delay: number; seen: number; off: number } | null;
+  press: number;
+}
+
+interface Ent {
+  id: number;
+  v: EntView;
+  size: Vec3;
+  pos: Vec3;
+  yaw: number;
+  solidKind: 'box' | 'cyl' | null;
+  only: Set<number> | null;
+  reach: number;
+  touch: boolean;
+  inside: Set<number>;
+  loose: PropState | null;
+  bounce: number;
+  holder: Actor | null;
+  thrower: Actor | null;
+  thrownT: number;
+  glide: { from: Vec3; to: Vec3; t: number; secs: number } | null;
+  dirty: Record<string, unknown> | null;
+  moved: boolean;
+}
+
+interface Viewer {
+  pid: string;
+  actor: Actor | null;
+  things: Set<number>;
+  actors: Set<number>;
+  fresh: boolean;
+  events: GameEvent[];
+  hud: string;
+  me: string;
+}
+
+export interface RoomOptions {
+  code: string;
+  match: string | null;
+  settings?: unknown;
+  seats: Seat[];
+  seed?: number;
+  /** The lobby has no countdown and no end, and everybody who comes gets a new character. */
+  lobby?: boolean;
+  games?: unknown;
+  send: (pid: string, msg: ServerMsg) => void;
+  onEnd?: (r: MatchResult) => void;
+  onSave?: (pid: string, data: Record<string, unknown>) => void;
+  onLog?: (kind: 'log' | 'error', text: string) => void;
+}
+
+export class Room {
+  manifest!: Manifest;
+  settings: Settings = {};
+  phase: 'countdown' | 'play' | 'over' = 'countdown';
+  time = 0;
+  ticks = 0;
+  errors = 0;
+  finished = false;
+  /** Milliseconds that the script has used, for the report of a playtest. */
+  scriptMs = 0;
+  worstMs = 0;
+  /** Counts of what happened, for the report of a playtest. */
+  counts: Record<string, number> = {};
+  private o: RoomOptions;
+  private box!: Sandbox;
+  private realm!: Realm;
+  private world = new SolidWorld();
+  private nav = new Nav(this.world);
+  private navVersion = -1;
+  private navT = 0;
+  private actors = new Map<number, Actor>();
+  private players: Actor[] = [];
+  private ents = new Map<number, Ent>();
+  private viewers = new Map<string, Viewer>();
+  private events: unknown[][] = [];
+  private bumps = new Map<string, number>();
+  private view: WorldView = {};
+  private ownModels = new Map<string, ModelDef>();
+  private viewDirty = false;
+  private move!: Realm['move'];
+  private camera: CameraMode = 'third';
+  private hudAll: Hud = {};
+  private hudOne = new Map<number, Hud>();
+  private timeLeft: number | null = null;
+  private anonymous = false;
+  private killY = -12;
+  private phaseT = 0;
+  private startPending = false;
+  private result: MatchResult | null = null;
+  private topSent = '';
+  private nextSeat = 1;
+  private pubs = new Set<number>();
+  /** Public numbers by id, also of characters that have left. */
+  private pubOf = new Map<number, number>();
+  private topNext = '';
+
+  private constructor(o: RoomOptions) {
+    this.o = o;
+  }
+
+  static async open(o: RoomOptions): Promise<Room> {
+    const room = new Room(o);
+    await room.setup();
+    return room;
+  }
+
+  private async setup() {
+    this.box = await Sandbox.open(this.o.code, (w, a) => this.ask(w, a));
+    this.manifest = cleanManifest(JSON.parse(this.box.call('__manifest', '', 500)) as Record<string, unknown>);
+    this.settings = cleanSettings(this.manifest, this.o.settings);
+    this.realm = REALMS[this.manifest.realm];
+    this.move = { ...this.realm.move };
+    this.camera = this.manifest.camera;
+    this.world.ground = this.realm.ground.on ? 0 : null;
+    this.timeLeft = this.manifest.duration || null;
+    for (const s of this.o.seats) this.players.push(this.makeActor(this.nextSeat++, s));
+    if (this.manifest.teams.length) this.players.forEach((p, i) => (p.team = i % this.manifest.teams.length));
+    if (this.o.lobby) this.phase = 'play';
+    const out = this.box.call(
+      '__setup',
+      JSON.stringify({
+        seed: this.o.seed ?? Math.floor(Math.random() * 2 ** 31),
+        settings: this.settings,
+        teams: this.manifest.teams,
+        duration: this.timeLeft,
+        games: this.o.games ?? [],
+        roster: this.players.map((p) => this.row(p, this.o.seats[this.players.indexOf(p)]?.saved)),
+      }),
+      4000,
+    );
+    this.apply(JSON.parse(out) as unknown[][]);
+    if (this.o.lobby) this.startPending = true;
+  }
+
+  close() {
+    this.box?.close();
+  }
+
+  private row(p: Actor, saved?: Record<string, unknown>) {
+    return { id: p.id, name: p.name, bot: p.pid === null, look: p.look, team: p.team, saved: saved ?? {} };
+  }
+
+  private makeActor(id: number, s: { pid: string | null; name: string; look: Look }, npc = false): Actor {
+    let pub: number;
+    do pub = 1 + Math.floor(Math.random() * 999999);
+    while (this.pubs.has(pub));
+    this.pubs.add(pub);
+    this.pubOf.set(id, pub);
+    const a: Actor = {
+      id,
+      pub,
+      pid: s.pid,
+      name: s.name,
+      npc,
+      c: newCharState(0, 0, 0),
+      yaw: 0,
+      pitch: 0,
+      buttons: 0,
+      was: 0,
+      inputs: [],
+      ack: 0,
+      budget: 4,
+      silent: 99,
+      viewTick: 0,
+      stun: 0,
+      dead: false,
+      hold: null,
+      weapon: null,
+      ammo: 0,
+      cool: 0,
+      using: null,
+      used: 0,
+      usedUp: false,
+      emote: null,
+      emoteT: 0,
+      say: null,
+      sayT: 0,
+      fell: false,
+      view: {},
+      sent: new Map(),
+      history: [],
+      team: -1,
+      score: 0,
+      hp: 100,
+      maxHp: 0,
+      speed: 1,
+      jump: 1,
+      frozen: false,
+      wish: [0, 0],
+      hidden: false,
+      ghost: false,
+      nameHidden: false,
+      look: s.look,
+      scale: 1,
+      go: null,
+      path: null,
+      pathT: 0,
+      stuckT: 0,
+      lastD: 0,
+      side: 0,
+      lookTo: null,
+      useEnt: null,
+      attack: null,
+      press: 0,
+    };
+    this.actors.set(id, a);
+    return a;
+  }
+
+  // --- People ---
+
+  get people(): number {
+    return this.players.filter((p) => p.pid).length;
+  }
+
+  /** Lets somebody in: into the place of a bot, or as a spectator. In the lobby always as a new character. */
+  connect(pid: string, name: string, look: Look, saved: Record<string, unknown> = {}, watch = false) {
+    let a = this.players.find((p) => p.pid === pid) ?? null;
+    if (!a && this.o.lobby) {
+      a = this.makeActor(this.nextSeat++, { pid, name, look });
+      this.players.push(a);
+      this.events.push(['join', this.row(a, saved)]);
+    } else if (!a && !watch && this.phase !== 'over') {
+      a = this.players.find((p) => !p.pid && !p.dead) ?? this.players.find((p) => !p.pid) ?? null;
+      if (a) {
+        a.pid = pid;
+        a.name = name;
+        this.idle(a);
+        a.look = look;
+        this.events.push(['swap', a.id, name, false, look, saved]);
+      }
+    }
+    if (a) {
+      a.inputs = [];
+      a.ack = 0;
+      a.silent = 99;
+    }
+    this.viewers.set(pid, { pid, actor: a, things: new Set(), actors: new Set(), fresh: true, events: [], hud: '', me: '' });
+    this.o.send(pid, { t: 'scene', scene: this.scene(a) });
+  }
+
+  /** A player who goes leaves the character to a bot, except in the lobby. */
+  disconnect(pid: string) {
+    const v = this.viewers.get(pid);
+    this.viewers.delete(pid);
+    const a = v?.actor ?? this.players.find((p) => p.pid === pid);
+    if (!a) return;
+    if (this.o.lobby) {
+      if (a.hold) this.letGo(a);
+      this.events.push(['part', a.id]);
+      this.players = this.players.filter((p) => p !== a);
+      this.actors.delete(a.id);
+      this.pubs.delete(a.pub);
+    } else {
+      a.pid = null;
+      a.name += ' (bot)';
+      a.inputs = [];
+      this.events.push(['swap', a.id, a.name, true, null, null]);
+    }
+  }
+
+  setLook(pid: string, look: Look, name: string) {
+    const a = this.players.find((p) => p.pid === pid);
+    if (!a) return;
+    a.look = look;
+    a.name = name;
+  }
+
+  /** Data for the script from outside, such as the list of games for the lobby. */
+  tell(what: string, value: unknown) {
+    this.events.push(['data', what, value]);
+  }
+
+  private scene(a: Actor | null): SceneInfo {
+    return {
+      match: this.o.match,
+      game: this.manifest.name,
+      title: this.manifest.name,
+      about: this.manifest.about,
+      controls: this.manifest.controls,
+      realm: this.manifest.realm,
+      camera: this.camera,
+      you: a?.pub ?? null,
+      teams: this.manifest.teams,
+    };
+  }
+
+  message(pid: string, m: ClientMsg) {
+    const a = this.viewers.get(pid)?.actor;
+    if (!a) return;
+    if (m.t === 'in') {
+      if (!Array.isArray(m.i)) return;
+      a.silent = 0;
+      a.viewTick = finite(m.k);
+      for (const i of m.i.slice(0, 20)) {
+        if (typeof i !== 'object' || !i || finite(i.s) <= (a.inputs.at(-1)?.s ?? a.ack)) continue;
+        a.inputs.push({
+          s: finite(i.s),
+          mx: finite(i.mx),
+          mz: finite(i.mz),
+          b: finite(i.b) & 63,
+          r: finite(i.r),
+          p: Math.max(-1.55, Math.min(1.55, finite(i.p))),
+        });
+      }
+      if (a.inputs.length > 30) a.inputs.splice(0, a.inputs.length - 12);
+    } else if (m.t === 'act') {
+      if (!a.dead && this.phase === 'play') this.events.push(['action', a.id, String(m.n).slice(0, 20)]);
+    } else if (m.t === 'emote') {
+      if (a.dead || a.stun > 0) return;
+      a.emote = String(m.n).slice(0, 16);
+      a.emoteT = 2.2;
+      this.count('emote');
+      this.events.push(['emote', a.id, a.emote]);
+    }
+  }
+
+  private count(k: string) {
+    this.counts[k] = (this.counts[k] ?? 0) + 1;
+  }
+
+  /** For playtests: where the players are, how the score stands and how much there is. */
+  peek(): { name: string; x: number; z: number }[] {
+    return this.players.map((p) => ({ name: p.name, x: p.c.x, z: p.c.z }));
+  }
+  scores(): ScoreRow[] {
+    return this.rows();
+  }
+  get things(): number {
+    return this.ents.size;
+  }
+
+  // --- One tick ---
+
+  tick() {
+    if (this.finished) return;
+    const dt = TICK;
+    this.ticks++;
+    this.phaseT += dt;
+    if (this.phase === 'countdown' && this.phaseT >= 3.6) {
+      this.phase = 'play';
+      this.phaseT = 0;
+      this.startPending = true;
+      this.all({ e: 'sound', n: 'whistle' });
+    }
+    if (this.phase === 'play') this.time += dt;
+
+    this.navT += dt;
+    if (this.world.version !== this.navVersion && this.navT > 0.8) {
+      this.nav.reset();
+      this.navVersion = this.world.version;
+      this.navT = 0;
+    }
+
+    this.glides(dt);
+    for (const a of this.actors.values()) this.moveActor(a, dt);
+    this.separate();
+    for (const a of this.actors.values()) this.act(a, dt);
+    this.props(dt);
+    this.touches();
+    for (const a of this.actors.values()) {
+      a.history.push([a.c.x, a.c.y, a.c.z]);
+      if (a.history.length > REWIND) a.history.shift();
+      if (a.c.y < this.killY) {
+        if (!a.fell) this.events.push(['fell', a.id]);
+        a.fell = true;
+      } else a.fell = false;
+    }
+    this.script(dt);
+    this.snapshots();
+    if (this.phase === 'over' && this.phaseT > 4.5) this.finish();
+  }
+
+  private finish() {
+    if (this.finished) return;
+    this.finished = true;
+    this.close();
+    this.o.onEnd?.(this.result ?? { rows: this.rows().map((r) => ({ ...r, won: false })), reason: '' });
+  }
+
+  private params(a: Actor): CharParams {
+    const w = a.hold && !this.model(a.hold.v.model)?.group.startsWith('item') ? 0.8 : 1;
+    return {
+      speed: this.move.speed * a.speed * w * (a.buttons & BTN.crouch ? 0.5 : 1),
+      sprint: this.move.sprint * a.speed * w,
+      jump: this.move.jump * a.jump,
+      gravity: this.move.gravity,
+      grip: this.move.grip,
+      frozen: a.frozen || a.stun > 0 || a.dead || this.phase === 'countdown',
+      height: HEIGHT,
+    };
+  }
+
+  private moveActor(a: Actor, dt: number) {
+    a.stun = Math.max(0, a.stun - dt);
+    a.cool = Math.max(0, a.cool - dt);
+    if (a.emoteT > 0 && (a.emoteT -= dt) <= 0) a.emote = null;
+    if (a.sayT > 0 && (a.sayT -= dt) <= 0) a.say = null;
+    a.was = a.buttons;
+    const p = this.params(a);
+    const step = (i: CharInput) => {
+      const hit = stepChar(a.c, i, p, this.world);
+      if (hit > 9) this.events.push(['land', a.id, r2(hit)]);
+    };
+    if (a.pid) {
+      a.silent += dt;
+      a.budget = Math.min(16, a.budget + 2);
+      let n = a.inputs.length > 8 ? 4 : a.inputs.length > 4 ? 3 : 2;
+      let pressed = 0;
+      while (n-- > 0 && a.inputs.length && a.budget > 0) {
+        const i = a.inputs.shift()!;
+        a.budget--;
+        a.ack = i.s;
+        a.yaw = i.r;
+        a.pitch = i.p;
+        a.buttons = i.b;
+        a.wish = [i.mx, i.mz];
+        pressed |= i.b;
+        step({ mx: i.mx, mz: i.mz, jump: !!(i.b & BTN.jump), sprint: !!(i.b & BTN.sprint) });
+      }
+      a.buttons = pressed || a.buttons;
+      if (a.silent > 0.5) {
+        a.buttons = 0;
+        for (let i = 0; i < 2; i++) step({ mx: 0, mz: 0, jump: false, sprint: false });
+      }
+    } else {
+      const i = this.think(a, dt);
+      step(i);
+      step({ ...i, jump: false });
+    }
+    if (p.frozen) a.buttons &= ~(BTN.use | BTN.primary | BTN.secondary);
+  }
+
+  /** What a bot or an NPC presses, from its orders. */
+  private think(a: Actor, dt: number): CharInput {
+    const none = { mx: 0, mz: 0, jump: false, sprint: false };
+    a.buttons = a.press;
+    a.press = 0;
+    if (a.dead || this.phase === 'countdown') return none;
+    let out: CharInput = none;
+    if (a.useEnt !== null) {
+      const e = this.ents.get(a.useEnt);
+      if (!e || e.holder) {
+        a.useEnt = null;
+        a.go = null;
+        this.events.push(['arrived', a.id]);
+      } else if (this.canUse(a, e, 0.2)) {
+        a.go = null;
+        a.path = null;
+        a.yaw = turnTo(a.yaw, Math.atan2(a.c.x - e.pos[0], a.c.z - e.pos[2]), dt * 10);
+        a.buttons |= BTN.use;
+        if (a.usedUp) {
+          a.usedUp = false;
+          a.useEnt = null;
+          a.buttons &= ~BTN.use;
+          this.events.push(['arrived', a.id]);
+        }
+        return none;
+      } else if (!a.go) a.go = { e: e.id, run: false, near: 0.4 };
+    }
+    if (a.go) {
+      const g = a.go;
+      const t: Vec3 | null = g.p ?? (g.a !== undefined ? this.where(g.a) : g.e !== undefined ? (this.ents.get(g.e)?.pos ?? null) : null);
+      if (!t) this.arrive(a);
+      else {
+        const far = Math.hypot(t[0] - a.c.x, t[2] - a.c.z);
+        a.pathT -= dt;
+        if (far <= g.near && Math.abs(t[1] - a.c.y) < 1.5 && a.useEnt === null) this.arrive(a);
+        else {
+          if (!a.path || (a.pathT <= 0 && !g.p)) {
+            // Not everybody looks for a way in the same tick.
+            a.path = this.nav.path([a.c.x, a.c.y, a.c.z], t, g.near) ?? [t];
+            a.pathT = 0.6 + Math.random() * 0.4;
+            a.lastD = Infinity;
+            a.stuckT = 0;
+          }
+          while (a.path.length && Math.hypot(a.path[0]![0] - a.c.x, a.path[0]![2] - a.c.z) < 0.3) {
+            a.path.shift();
+            a.lastD = Infinity;
+          }
+          const next = a.path[0];
+          if (!next) {
+            a.path = null;
+            // As near as one can get.
+            if (g.p || far < g.near + 1) {
+              if (a.useEnt !== null) {
+                a.useEnt = null;
+              }
+              this.arrive(a);
+            }
+          } else {
+            const dx = next[0] - a.c.x;
+            const dz = next[2] - a.c.z;
+            const d = Math.hypot(dx, dz) || 1;
+            let mx = dx / d;
+            let mz = dz / d;
+            a.stuckT += dt;
+            let jump = false;
+            if (d < a.lastD - 0.25) {
+              a.lastD = d;
+              a.stuckT = 0;
+            } else if (a.stuckT > 0.8) {
+              jump = true;
+              a.side = Math.random() < 0.5 ? 1 : -1;
+              if (a.stuckT > 1.6) {
+                a.path = null;
+                a.pathT = 0;
+              }
+            }
+            if (a.stuckT > 0.8) {
+              const s = a.side * 0.8;
+              [mx, mz] = [mx - mz * s, mz + mx * s];
+            }
+            const slow = g.run ? 1 : Math.min(1, 0.4 + d);
+            out = { mx: mx * slow, mz: mz * slow, jump, sprint: g.run };
+            if (!a.attack && !a.lookTo) {
+              a.yaw = turnTo(a.yaw, Math.atan2(-mx, -mz), dt * 9);
+              a.pitch = 0;
+            }
+          }
+        }
+      }
+    }
+    if (out.sprint) a.buttons |= BTN.sprint;
+    if (a.attack && !a.dead) {
+      const t = this.actors.get(a.attack.a);
+      const w = a.weapon;
+      if (!t || t.dead || t.hidden || !w) a.attack = null;
+      else {
+        const to: Vec3 = [t.c.x, t.c.y + 0.9, t.c.z];
+        const eye: Vec3 = [a.c.x, a.c.y + EYE, a.c.z];
+        const flat = Math.hypot(to[0] - eye[0], to[2] - eye[2]);
+        const sees = flat < w.range + 0.5 && this.clear(eye, to);
+        a.attack.seen = sees ? a.attack.seen + dt : 0;
+        if (Math.random() < dt * 2.5) a.attack.off = ((Math.random() - 0.5) * 2 * a.attack.error) / 57.3;
+        if (sees || flat < 8) {
+          a.yaw = turnTo(a.yaw, Math.atan2(eye[0] - to[0], eye[2] - to[2]) + a.attack.off, dt * 10);
+          a.pitch = Math.atan2(to[1] - eye[1], flat) + a.attack.off * 0.4;
+        }
+        if (a.attack.seen > a.attack.delay && a.cool <= 0 && a.ammo !== 0) a.buttons |= BTN.primary;
+        if (w.kind === 'melee' && flat > w.range) a.buttons &= ~BTN.primary;
+      }
+    } else if (a.lookTo) {
+      const t = a.lookTo;
+      const flat = Math.hypot(t[0] - a.c.x, t[2] - a.c.z);
+      a.yaw = turnTo(a.yaw, Math.atan2(a.c.x - t[0], a.c.z - t[2]), dt * 8);
+      a.pitch = Math.atan2(t[1] - a.c.y - EYE, flat);
+    }
+    return out;
+  }
+
+  private arrive(a: Actor) {
+    a.go = null;
+    a.path = null;
+    this.events.push(['arrived', a.id]);
+  }
+
+  private where(id: number): Vec3 | null {
+    const t = this.actors.get(id);
+    return t ? [t.c.x, t.c.y, t.c.z] : null;
+  }
+
+  private idle(a: Actor) {
+    a.go = a.path = a.lookTo = a.useEnt = a.attack = null;
+    a.press = 0;
+    a.inputs = [];
+  }
+
+  /** Characters don't stand in each other. Fast contact is a bump. */
+  private separate() {
+    const list = [...this.actors.values()].filter((a) => !a.dead && !a.ghost);
+    for (let i = 0; i < list.length; i++)
+      for (let j = i + 1; j < list.length; j++) {
+        const a = list[i]!;
+        const b = list[j]!;
+        const dx = b.c.x - a.c.x;
+        const dz = b.c.z - a.c.z;
+        const min = RADIUS * 2;
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * 0.9) continue;
+        const d = Math.sqrt(d2) || 0.01;
+        const nx = d2 ? dx / d : 1;
+        const nz = d2 ? dz / d : 0;
+        const k = (min - d) * 0.25;
+        a.c.x -= nx * k;
+        a.c.z -= nz * k;
+        b.c.x += nx * k;
+        b.c.z += nz * k;
+        const va = a.c.vx * nx + a.c.vz * nz;
+        const vb = -(b.c.vx * nx + b.c.vz * nz);
+        const force = va + vb;
+        if (force < 2.5) continue;
+        const key = a.id + ':' + b.id;
+        if ((this.bumps.get(key) ?? -9) > this.ticks - 24) continue;
+        this.bumps.set(key, this.ticks);
+        this.count('bump');
+        // The one who ran into the other comes first.
+        this.events.push(va >= vb ? ['bump', a.id, b.id, r2(force)] : ['bump', b.id, a.id, r2(force)]);
+      }
+  }
+
+  private canUse(a: Actor, e: Ent, less = 0): boolean {
+    if (!e.v.use && !e.v.carry) return false;
+    if (e.holder || e.v.hidden || (e.only && !e.only.has(a.id))) return false;
+    const dy = e.pos[1] - a.c.y;
+    if (dy > 2.2 || dy < -1.6) return false;
+    // From the side of the thing, not from its middle.
+    const dx = a.c.x - e.pos[0];
+    const dz = a.c.z - e.pos[2];
+    const cos = Math.cos(e.yaw);
+    const sin = Math.sin(e.yaw);
+    const lx = Math.max(0, Math.abs(dx * cos - dz * sin) - e.size[0] / 2);
+    const lz = Math.max(0, Math.abs(dx * sin + dz * cos) - e.size[2] / 2);
+    return Math.hypot(lx, lz) <= e.reach - 0.6 - less;
+  }
+
+  private findUse(a: Actor): Ent | null {
+    let best: Ent | null = null;
+    let bestD = Infinity;
+    const f = lookDir(a.yaw, 0);
+    for (const e of this.ents.values()) {
+      if (!e.v.use && !e.v.carry) continue;
+      if (!this.canUse(a, e) || (a.hold && e.v.carry && !e.v.use)) continue;
+      const dx = e.pos[0] - a.c.x;
+      const dz = e.pos[2] - a.c.z;
+      const d = Math.hypot(dx, dz);
+      const s = d - ((dx * f[0] + dz * f[2]) / (d || 1)) * 0.8;
+      if (s < bestD) {
+        bestD = s;
+        best = e;
+      }
+    }
+    return best;
+  }
+
+  private act(a: Actor, dt: number) {
+    const down = a.buttons & ~a.was;
+    const live = !a.dead && a.stun <= 0 && !a.frozen && this.phase === 'play';
+    // Use: at once, or by holding the key.
+    if (!live || !(a.buttons & BTN.use)) {
+      a.using = null;
+      a.used = 0;
+    } else {
+      if (down & BTN.use) {
+        const e = a.useEnt !== null ? (this.ents.get(a.useEnt) ?? null) : this.findUse(a);
+        if (e) {
+          a.using = e;
+          a.used = 0;
+        } else if (a.hold) this.letGo(a);
+      }
+      const e = a.using;
+      if (e) {
+        if (!this.ents.has(e.id) || !this.canUse(a, e)) {
+          a.using = null;
+          a.used = 0;
+        } else if ((a.used += dt) >= (e.v.hold ?? 0)) {
+          a.using = null;
+          a.used = 0;
+          a.usedUp = true;
+          this.count('use');
+          if (e.v.use) this.events.push(['use', a.id, e.id]);
+          else this.take(a, e, true);
+        }
+      }
+    }
+    if (!live) return;
+    if (down & BTN.secondary) this.events.push(['action', a.id, 'secondary']);
+    if (down & BTN.primary) {
+      this.events.push(['action', a.id, 'primary']);
+      if (a.hold) {
+        const d = lookDir(a.yaw, Math.max(-0.4, Math.min(1.2, a.pitch + 0.22)));
+        this.letGo(a, [d[0] * 13 + a.c.vx * 0.5, d[1] * 13 + 1, d[2] * 13 + a.c.vz * 0.5]);
+        a.cool = 0.4;
+        return;
+      }
+    }
+    const w = a.weapon;
+    if (w && !a.hold && a.cool <= 0 && (down & BTN.primary || (w.auto && a.buttons & BTN.primary))) this.fire(a, w);
+  }
+
+  private take(a: Actor, e: Ent, tell: boolean) {
+    if (a.hold) this.letGo(a);
+    a.hold = e;
+    e.holder = a;
+    e.glide = null;
+    if (e.v.solid) this.world.remove(e.id);
+    this.patch(e, 'by', a.pub);
+    if (tell) this.events.push(['pickup', a.id, e.id]);
+    this.at('pop', [a.c.x, a.c.y, a.c.z], 0.5);
+  }
+
+  private letGo(a: Actor, v?: Vec3, tell = true) {
+    const e = a.hold;
+    if (!e) return;
+    a.hold = null;
+    e.holder = null;
+    const f = lookDir(a.yaw, 0);
+    const y = a.c.y + (v ? 1.2 : 0.5);
+    // In front, but not in a wall.
+    const o: Vec3 = [a.c.x, y, a.c.z];
+    const free = this.world.raycast(o, f, 0.8, (id) => id === e.id);
+    const d = free ? Math.max(0, free.t - 0.3) : 0.55;
+    this.place(e, [a.c.x + f[0] * d, y, a.c.z + f[2] * d]);
+    this.patch(e, 'by', null);
+    const l = e.loose;
+    if (l) {
+      l.vx = v ? v[0] : a.c.vx;
+      l.vy = v ? v[1] : 0;
+      l.vz = v ? v[2] : a.c.vz;
+      l.rest = false;
+    }
+    if (v) {
+      e.thrower = a;
+      e.thrownT = this.ticks;
+      this.count('throw');
+      this.at('whoosh', o, 0.6);
+      this.all({ e: 'swing', a: a.pub });
+    }
+    if (tell) this.events.push(['drop', a.id, e.id, !!v]);
+  }
+
+  private fire(a: Actor, w: Weapon) {
+    if (w.kind === 'gun' && a.ammo === 0) {
+      if (a.buttons & ~a.was & BTN.primary) this.at('click', [a.c.x, a.c.y + 1, a.c.z], 0.6);
+      return;
+    }
+    a.cool = w.cooldown;
+    this.count(w.kind === 'gun' ? 'shot' : 'swing');
+    this.all({ e: 'swing', a: a.pub });
+    // Others stand where the shooter saw them.
+    const back = a.pid ? Math.max(0, Math.min(REWIND - 1, this.ticks - a.viewTick)) : 0;
+    const spot = (t: Actor): Vec3 => t.history.at(-1 - back) ?? [t.c.x, t.c.y, t.c.z];
+    if (w.kind === 'melee') {
+      const f = lookDir(a.yaw, 0);
+      this.at('swing', [a.c.x, a.c.y + 1, a.c.z], 0.6);
+      let hit = false;
+      for (const t of this.actors.values()) {
+        if (t === a || t.dead || t.ghost) continue;
+        const p = spot(t);
+        const dx = p[0] - a.c.x;
+        const dz = p[2] - a.c.z;
+        const d = Math.hypot(dx, dz);
+        if (d > w.range || Math.abs(p[1] - a.c.y) > 1.5 || (d > 0.5 && (dx * f[0] + dz * f[2]) / d < 0.45)) continue;
+        if (!this.clear([a.c.x, a.c.y + 1, a.c.z], [p[0], p[1] + 1, p[2]])) continue;
+        hit = true;
+        this.count('hit');
+        this.events.push(['hit', t.id, a.id, w, d ? [dx / d, 0, dz / d] : f, r2(d)]);
+      }
+      for (const e of this.ents.values()) {
+        if (!e.v.solid && !e.loose) continue;
+        if (e.holder) continue;
+        const dx = e.pos[0] - a.c.x;
+        const dz = e.pos[2] - a.c.z;
+        const d = Math.hypot(dx, dz);
+        const reach = w.range + Math.max(e.size[0], e.size[2]) / 2;
+        if (d > reach || d > 6 || (d > 0.4 && (dx * f[0] + dz * f[2]) / d < 0.6) || Math.abs(e.pos[1] - a.c.y) > 2) continue;
+        if (e.loose) this.kick(e, [f[0] * 8, 4, f[2] * 8], a);
+        this.events.push(['hitThing', a.id, e.id, [r2(e.pos[0]), r2(a.c.y + 1), r2(e.pos[2])]]);
+      }
+      if (hit) this.at('punch', [a.c.x + f[0], a.c.y + 1, a.c.z + f[2]], 1);
+      return;
+    }
+    if (a.ammo > 0) a.ammo--;
+    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? this.camera : 'first');
+    const eye: Vec3 = [a.c.x, a.c.y + (this.camera === 'top' ? 0.95 : EYE), a.c.z];
+    if (!this.clear(eye, ray.o)) ray = { o: eye, d: ray.d };
+    const muzzle: Vec3 = [a.c.x - Math.sin(a.yaw) * 0.5 + Math.cos(a.yaw) * 0.25, a.c.y + 1.05, a.c.z - Math.cos(a.yaw) * 0.5 - Math.sin(a.yaw) * 0.25];
+    this.at(w.damage > 60 ? 'bigshot' : 'shot', muzzle, 1);
+    for (let n = 0; n < w.pellets; n++) {
+      const s = w.spread / 57.3;
+      const d = lookDir(a.yaw + gauss() * s, (this.camera === 'top' ? 0 : a.pitch) + gauss() * s);
+      const h = this.trace(ray.o, d, w.range, a, spot);
+      const end: Vec3 = [ray.o[0] + d[0] * h.t, ray.o[1] + d[1] * h.t, ray.o[2] + d[2] * h.t];
+      const pos = end.map(r2);
+      this.all({ e: 'fx', n: 'tracer', p: muzzle.map(r2) as Vec3, to: pos as Vec3, color: isColor(w.color) ? w.color : '#ffe9a8' });
+      if (h.a) {
+        this.count('hit');
+        this.events.push(['hit', h.a.id, a.id, w, [r3(d[0]), r3(d[1]), r3(d[2])], r2(h.t)]);
+      } else if (h.e) {
+        const e = this.ents.get(h.e);
+        if (e?.loose) this.kick(e, [d[0] * 6, 3, d[2] * 6], a);
+        this.events.push(['hitThing', a.id, h.e, pos]);
+      }
+      if (n === 0) this.events.push(['shot', a.id, pos, h.a?.id ?? null, h.e || null]);
+    }
+  }
+
+  private trace(o: Vec3, d: Vec3, max: number, self: Actor | null, spot?: (t: Actor) => Vec3) {
+    const s = this.world.raycast(o, d, max);
+    let t = s?.t ?? max;
+    let a: Actor | null = null;
+    let e = s?.id ?? 0;
+    const miss = !s;
+    for (const x of this.actors.values()) {
+      if (x === self || x.dead || x.ghost || x.hidden) continue;
+      const p = spot ? spot(x) : ([x.c.x, x.c.y, x.c.z] as Vec3);
+      const h = rayCylinder(o, d, p[0], p[1], p[2], RADIUS + 0.05, (x.buttons & BTN.crouch ? 1.2 : HEIGHT + 0.05) * x.scale);
+      if (h !== null && h < t) {
+        t = h;
+        a = x;
+        e = 0;
+      }
+    }
+    // Things without a body can still be aimed at.
+    for (const x of this.ents.values()) {
+      if (x.v.solid || x.holder || x.v.hidden || x.v.shape === 'none' || (x.only && self && !x.only.has(self.id))) continue;
+      if (x.touch && !x.v.model && x.v.mat === 'ghost') continue;
+      const h = raySolid(makeSolid(x.id, x.v.shape === 'box' || x.v.model ? 'box' : 'cyl', x.pos, x.size, x.yaw), o, d);
+      if (h !== null && h < t) {
+        t = h;
+        a = null;
+        e = x.id;
+      }
+    }
+    return { t, a, e, miss: miss && !a && !e };
+  }
+
+  private clear(a: Vec3, b: Vec3): boolean {
+    const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const l = Math.hypot(...d);
+    if (l < 0.01) return true;
+    return !this.world.raycast(a, [d[0] / l, d[1] / l, d[2] / l], l - 0.02);
+  }
+
+  // --- Things ---
+
+  private kick(e: Ent, v: Vec3, by: Actor | null) {
+    const l = e.loose;
+    if (!l || e.holder) return;
+    l.vx += v[0];
+    l.vy += v[1];
+    l.vz += v[2];
+    l.rest = false;
+    if (by) {
+      e.thrower = by;
+      e.thrownT = this.ticks;
+    }
+  }
+
+  private glides(dt: number) {
+    for (const e of this.ents.values()) {
+      const g = e.glide;
+      if (!g) continue;
+      g.t = Math.min(g.secs, g.t + dt);
+      const k = g.t / g.secs;
+      const p: Vec3 = [0, 1, 2].map((i) => g.from[i]! + (g.to[i]! - g.from[i]!) * k) as Vec3;
+      const v: Vec3 = [0, 1, 2].map((i) => (p[i]! - e.pos[i]!) / dt) as Vec3;
+      this.place(e, p, v);
+      if (k >= 1) {
+        e.glide = null;
+        this.place(e, p);
+      }
+    }
+  }
+
+  private place(e: Ent, p: Vec3, v?: Vec3) {
+    e.pos = p;
+    e.moved = true;
+    this.patch(e, 'p', p.map(r2));
+    if (e.loose) {
+      e.loose.x = p[0];
+      e.loose.y = p[1];
+      e.loose.z = p[2];
+      e.loose.rest = false;
+    }
+    this.body(e, v);
+  }
+
+  /** Puts the body of a solid thing where the thing is. */
+  private body(e: Ent, v?: Vec3) {
+    if (!e.v.solid || e.holder || e.loose || e.v.hidden) {
+      if (this.world.solids.has(e.id)) this.world.remove(e.id);
+      return;
+    }
+    const s = makeSolid(e.id, e.solidKind ?? 'box', e.pos, e.size, e.yaw);
+    if (v) [s.vx, s.vy, s.vz] = v;
+    this.world.set(s);
+  }
+
+  private patch(e: Ent, k: string, v: unknown) {
+    (e.v as Record<string, unknown>)[k] = v;
+    (e.dirty ??= {})[k] = v;
+  }
+
+  private props(dt: number) {
+    for (const e of this.ents.values()) {
+      const l = e.loose;
+      if (!l) continue;
+      if (e.holder) {
+        const c = e.holder.c;
+        e.pos = [c.x, c.y + 0.9, c.z];
+        e.moved = true;
+        continue;
+      }
+      // Walking into a loose thing pushes it.
+      for (const a of this.actors.values()) {
+        if (a.dead || a.ghost) continue;
+        const dx = l.x - a.c.x;
+        const dz = l.z - a.c.z;
+        const min = l.r + RADIUS;
+        if (dx * dx + dz * dz > min * min || l.y > a.c.y + HEIGHT || l.y + l.h < a.c.y) continue;
+        const v = Math.hypot(l.vx, l.vy, l.vz);
+        const own = e.thrower === a && this.ticks - e.thrownT < 12;
+        if (v > 5.5 && !own) {
+          const flat = Math.hypot(l.vx, l.vz) || 1;
+          this.count('throwHit');
+          this.events.push(['propHit', e.id, a.id, e.thrower?.id ?? null, r2(v), [r3(l.vx / flat), 0, r3(l.vz / flat)]]);
+          this.at('punch', [l.x, l.y, l.z], 0.8);
+          l.vx *= -0.25;
+          l.vz *= -0.25;
+          l.vy = 2;
+        } else if (!own) {
+          const d = Math.hypot(dx, dz) || 1;
+          const speed = Math.hypot(a.c.vx, a.c.vz);
+          if (speed > 0.5) {
+            l.vx = (dx / d) * speed * 1.25;
+            l.vz = (dz / d) * speed * 1.25;
+            if (l.bounce > 0.5) {
+              l.vy = Math.max(l.vy, speed * 0.4);
+              e.thrower = a;
+              e.thrownT = this.ticks;
+            }
+            l.rest = false;
+          }
+        }
+      }
+      if (l.rest) {
+        // The floor below may have gone.
+        if ((this.ticks + e.id) % 6 === 0) {
+          const f = this.world.floorAt(l.x, l.z, l.y + 0.05, l.r * 0.6);
+          if (f === null || f < l.y - 0.02) l.rest = false;
+        }
+        continue;
+      }
+      const hit = stepProp(l, this.world, this.move.gravity, dt);
+      if (hit > 4) this.events.push(['propLand', e.id, r2(hit)]);
+      e.pos = [l.x, l.y, l.z];
+      e.moved = true;
+      this.patch(e, 'p', e.pos.map(r2));
+      if (l.y < this.killY - 10) l.rest = true;
+    }
+  }
+
+  private touches() {
+    for (const e of this.ents.values()) {
+      if (!e.touch) continue;
+      const cos = Math.cos(e.yaw);
+      const sin = Math.sin(e.yaw);
+      for (const a of this.actors.values()) {
+        const dx = a.c.x - e.pos[0];
+        const dz = a.c.z - e.pos[2];
+        let inside = !a.dead && !e.v.hidden && !e.holder && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT > e.pos[1];
+        if (inside)
+          inside =
+            e.solidKind === 'cyl' || e.v.shape === 'cyl' || e.v.shape === 'sphere' || e.v.shape === 'ring'
+              ? Math.hypot(dx, dz) < e.size[0] / 2 + RADIUS
+              : Math.abs(dx * cos - dz * sin) < e.size[0] / 2 + RADIUS && Math.abs(dx * sin + dz * cos) < e.size[2] / 2 + RADIUS;
+        if (inside !== e.inside.has(a.id)) {
+          if (inside) e.inside.add(a.id);
+          else e.inside.delete(a.id);
+          this.events.push([inside ? 'touch' : 'leave', a.id, e.id]);
+        }
+      }
+    }
+  }
+
+  // --- The script ---
+
+  private script(dt: number) {
+    const a: unknown[] = [];
+    for (const x of this.actors.values())
+      a.push([
+        x.id,
+        r2(x.c.x),
+        r2(x.c.y),
+        r2(x.c.z),
+        r2(x.c.vx),
+        r2(x.c.vy),
+        r2(x.c.vz),
+        r3(x.yaw),
+        r3(x.pitch),
+        this.flags(x),
+        x.ammo,
+        x.buttons,
+        r2(x.wish[0]),
+        r2(x.wish[1]),
+      ]);
+    const e: unknown[] = [];
+    for (const x of this.ents.values())
+      if (x.moved) {
+        x.moved = false;
+        e.push([x.id, r2(x.pos[0]), r2(x.pos[1]), r2(x.pos[2])]);
+      }
+    const ev = this.events;
+    this.events = [];
+    const run = this.phase === 'play';
+    const start = this.startPending;
+    this.startPending = false;
+    const t0 = performance.now();
+    let out: string;
+    try {
+      out = this.box.call('__frame', JSON.stringify({ dt, a, e, ev, run, start }), 400);
+    } catch (err) {
+      this.fail(err instanceof ScriptError ? err.message : String(err), err instanceof ScriptError ? err.where : '');
+      return;
+    }
+    const ms = performance.now() - t0;
+    this.scriptMs += ms;
+    this.worstMs = Math.max(this.worstMs, ms);
+    this.apply(JSON.parse(out) as unknown[][]);
+  }
+
+  /** A script that can't go on ends the match. */
+  private fail(message: string, where: string) {
+    this.o.onLog?.('error', message + (where ? ' at ' + where : ''));
+    if (this.finished) return;
+    this.result = { rows: this.rows().map((r) => ({ ...r, won: false })), reason: 'The game crashed', error: message + (where ? '\n' + where : '') };
+    this.finish();
+  }
+
+  private flags(a: Actor): number {
+    return (
+      (a.c.ground ? 1 : 0) |
+      (a.stun > 0 ? 2 : 0) |
+      (a.dead ? 4 : 0) |
+      (a.buttons & BTN.crouch ? 8 : 0) |
+      (a.buttons & BTN.sprint && Math.hypot(a.c.vx, a.c.vz) > 1 ? 16 : 0) |
+      (a.using ? 32 : 0)
+    );
+  }
+
+  private ask(what: string, args: unknown[]): unknown {
+    switch (what) {
+      case 'size':
+        return modelSize(String(args[1]));
+      case 'look': {
+        let s = finite(args[0]) + 1;
+        return randomLook(() => {
+          s = Math.sin(s * 12.9898 + 4.1) * 43758.5453;
+          return (s = s - Math.floor(s));
+        });
+      }
+      case 'floor':
+        return this.world.floorAt(finite(args[0]), finite(args[1]), 100);
+      case 'line': {
+        const a = vec(args[0]);
+        const b = vec(args[1]);
+        return this.clear([a[0], a[1] + 1, a[2]], [b[0], b[1] + 1, b[2]]);
+      }
+      case 'see': {
+        const a = this.actors.get(finite(args[0]));
+        const o = (args[1] ?? {}) as { a?: number; p?: unknown };
+        const t = o.a !== undefined ? this.where(finite(o.a)) : vec(o.p);
+        if (!a || !t || (o.a !== undefined && this.actors.get(o.a)?.hidden)) return false;
+        if (Math.hypot(t[0] - a.c.x, t[2] - a.c.z) > finite(args[2], 60)) return false;
+        return this.clear([a.c.x, a.c.y + EYE, a.c.z], [t[0], t[1] + 1, t[2]]);
+      }
+      case 'ray':
+      case 'aim': {
+        let o: Vec3;
+        let d: Vec3;
+        let self: Actor | null = null;
+        const range = Math.min(200, finite(args[what === 'aim' ? 1 : 2], 40));
+        if (what === 'aim') {
+          self = this.actors.get(finite(args[0])) ?? null;
+          if (!self) return { pos: [0, 0, 0], dist: 0, color: '#ffffff' };
+          ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? this.camera : 'first'));
+        } else [o, d] = [vec(args[0]), vec(args[1])];
+        const h = this.trace(o, d, range, self);
+        if (what === 'ray' && h.miss) return null;
+        const e = this.ents.get(h.e);
+        const color = h.a ? h.a.look.shirt : (e?.v.color ?? (h.miss ? this.realm.sky.bottom : (this.view.ground?.color ?? this.realm.ground.color)));
+        return { pos: [0, 1, 2].map((i) => r2(o[i]! + d[i]! * h.t)), dist: r2(h.t), a: h.a?.id ?? null, e: h.e || null, color };
+      }
+    }
+    return null;
+  }
+
+  private error(hook: string, text: string, stack = '') {
+    this.errors++;
+    this.o.onLog?.('error', hook + ': ' + text + (stack ? ' at ' + place(stack) : ''));
+    if (this.errors === 60) this.fail('Too many errors. The last: ' + text, place(stack));
+  }
+
+  private apply(cmds: unknown[][]) {
+    let tells = 0;
+    for (const c of cmds) {
+      switch (c[0]) {
+        case 'E+':
+          this.spawn(finite(c[1]), c[2] as Record<string, unknown>);
+          break;
+        case 'E=': {
+          const e = this.ents.get(finite(c[1]));
+          if (e) this.change(e, c[2] as Record<string, unknown>);
+          break;
+        }
+        case 'E-': {
+          const e = this.ents.get(finite(c[1]));
+          if (!e) break;
+          if (e.holder) e.holder.hold = null;
+          this.ents.delete(e.id);
+          this.world.remove(e.id);
+          break;
+        }
+        case 'glide': {
+          const e = this.ents.get(finite(c[1]));
+          if (e) e.glide = { from: [...e.pos], to: vec(c[2]), t: 0, secs: Math.max(TICK, finite(c[3], 1)) };
+          break;
+        }
+        case 'push': {
+          const e = this.ents.get(finite(c[1]));
+          if (e) this.kick(e, vec(c[2]), null);
+          break;
+        }
+        case 'N+': {
+          if ([...this.actors.values()].filter((a) => a.npc).length >= MAX_NPCS) {
+            this.error('npc', 'at most ' + MAX_NPCS + ' NPCs');
+            break;
+          }
+          const o = c[2] as Record<string, unknown>;
+          const a = this.makeActor(finite(c[1]), { pid: null, name: typeof o.name === 'string' ? o.name.slice(0, 24) : '', look: cleanLook(o.look) }, true);
+          const p = vec(o.pos);
+          a.c = newCharState(...p);
+          a.yaw = finite(o.turn);
+          break;
+        }
+        case 'N-': {
+          const a = this.actors.get(finite(c[1]));
+          if (!a?.npc) break;
+          if (a.hold) this.letGo(a, undefined, false);
+          this.actors.delete(a.id);
+          this.pubs.delete(a.pub);
+          break;
+        }
+        case 'A=': {
+          const a = this.actors.get(finite(c[1]));
+          if (a) this.changeActor(a, c[2] as Record<string, unknown>);
+          break;
+        }
+        case 'A!': {
+          const a = this.actors.get(finite(c[1]));
+          if (a) this.order(a, String(c[2]), c[3], c[4]);
+          break;
+        }
+        case 'model':
+          this.addModel(String(c[1]), c[2] as Record<string, unknown>);
+          break;
+        case 'world':
+          this.changeWorld(c[1] as Record<string, unknown>);
+          break;
+        case 'hud': {
+          const h = cleanHud(c[2]);
+          if (c[1] === null) this.hudAll = h;
+          else this.hudOne.set(finite(c[1]), h);
+          break;
+        }
+        case 'tell': {
+          if (tells++ > 150) break;
+          const ev = c[2] as GameEvent;
+          if (c[1] === null) this.all(ev);
+          else {
+            const a = this.actors.get(finite(c[1]));
+            for (const v of this.viewers.values()) if (v.actor === a) v.events.push(ev);
+          }
+          break;
+        }
+        case 'top':
+          this.timeLeft = typeof c[1] === 'number' ? c[1] : null;
+          this.anonymous = !!c[2];
+          this.killY = finite(c[3], -12);
+          break;
+        case 'save': {
+          const a = this.actors.get(finite(c[1]));
+          const text = JSON.stringify(c[2] ?? {});
+          if (a?.pid && text.length <= 8192) this.o.onSave?.(a.pid, c[2] as Record<string, unknown>);
+          break;
+        }
+        case 'end':
+          this.end(c[1] as number[], String(c[2]).slice(0, 200));
+          break;
+        case 'log':
+          this.o.onLog?.('log', String(c[1]));
+          break;
+        case 'err':
+          this.error(String(c[1]), String(c[2]), String(c[3]));
+          break;
+      }
+      if (this.finished) return;
+    }
+  }
+
+  private end(winners: number[], reason: string) {
+    if (this.phase === 'over' || this.o.lobby) return;
+    this.phase = 'over';
+    this.phaseT = 0;
+    this.anonymous = false;
+    const rows = this.players.map((p) => ({ ...this.scoreRow(p), won: winners.includes(p.id) }));
+    rows.sort((a, b) => Number(b.won) - Number(a.won) || b.score - a.score);
+    this.result = { rows, reason };
+    const names = rows.filter((r) => r.won).map((r) => r.name);
+    const team = this.manifest.teams.length && names.length ? this.manifest.teams[rows.find((r) => r.won)!.team] : null;
+    this.all({
+      e: 'banner',
+      text: team
+        ? team.name + ' wins!'
+        : names.length === 0
+          ? 'Nobody wins'
+          : names.length > 3
+            ? names.length + ' winners!'
+            : names.join(' & ') + (names.length > 1 ? ' win!' : ' wins!'),
+      sub: reason,
+      secs: 5,
+      color: team?.color ?? '#ffd23f',
+    });
+    this.all({ e: 'sound', n: names.length ? 'fanfare' : 'lose' });
+    for (const id of winners) {
+      const a = this.actors.get(id);
+      if (!a) continue;
+      if (!a.dead) {
+        a.emote = 'dance';
+        a.emoteT = 9;
+      }
+      this.all({ e: 'fx', n: 'confetti', p: [r2(a.c.x), r2(a.c.y + 2), r2(a.c.z)] });
+    }
+  }
+
+  private spawn(id: number, o: Record<string, unknown>) {
+    if (this.ents.size >= MAX_THINGS) {
+      if (this.ents.size === MAX_THINGS) this.error('spawn', 'at most ' + MAX_THINGS + ' things');
+      return;
+    }
+    const model = typeof o.model === 'string' ? o.model : null;
+    const def = this.model(model);
+    if (model && !def) {
+      this.error('spawn', 'unknown model "' + model + '"');
+      delete o.model;
+    }
+    const e: Ent = {
+      id,
+      v: { p: [0, 0, 0], r: 0, size: [1, 1, 1], shape: 'box', color: '#cccccc' },
+      size: def ? [...def.size] : [1, 1, 1],
+      pos: [0, 0, 0],
+      yaw: 0,
+      solidKind: def ? (def.solid ?? null) : 'box',
+      only: null,
+      reach: 2,
+      touch: false,
+      inside: new Set(),
+      loose: null,
+      bounce: 0.25,
+      holder: null,
+      thrower: null,
+      thrownT: 0,
+      glide: null,
+      dirty: null,
+      moved: true,
+    };
+    if (def) e.v.size = [...def.size];
+    this.ents.set(id, e);
+    // A model that has a body is solid unless the script says otherwise, or it is there to be carried.
+    if (def?.solid && o.solid === undefined && !o.loose && !o.carry) o.solid = true;
+    this.change(e, o);
+  }
+
+  private change(e: Ent, o: Record<string, unknown>) {
+    let body = false;
+    for (const [k, v] of Object.entries(o)) {
+      switch (k) {
+        case 'pos':
+          e.glide = null;
+          this.place(e, vec(v));
+          break;
+        case 'turn':
+          e.yaw = finite(v);
+          this.patch(e, 'r', r3(e.yaw));
+          body = true;
+          break;
+        case 'size':
+          if (v === null) break;
+          e.size = vec(v).map((x) => Math.max(0.02, Math.min(400, Math.abs(x)))) as Vec3;
+          this.patch(e, 'size', e.size.map(r3));
+          body = true;
+          break;
+        case 'shape': {
+          const s = ['box', 'cyl', 'sphere', 'cone', 'ring', 'none'].includes(v as string) ? (v as string) : 'box';
+          if (s !== v) this.error('spawn', 'unknown shape "' + String(v) + '"');
+          this.patch(e, 'shape', s);
+          e.solidKind = s === 'box' || s === 'none' ? 'box' : 'cyl';
+          body = true;
+          break;
+        }
+        case 'model':
+          this.patch(e, 'model', typeof v === 'string' && this.model(v) ? v : null);
+          break;
+        case 'color':
+        case 'color2':
+          if (v === null) break;
+          if (!isColor(v)) {
+            this.error('color', 'colours look like "#ff8800", not ' + JSON.stringify(v));
+            break;
+          }
+          this.patch(e, k, v);
+          break;
+        case 'solid':
+          this.patch(e, 'solid', !!v);
+          body = true;
+          break;
+        case 'hidden':
+          this.patch(e, 'hidden', !!v);
+          body = true;
+          break;
+        case 'loose':
+          e.loose = v ? { x: e.pos[0], y: e.pos[1], z: e.pos[2], vx: 0, vy: 0, vz: 0, r: 0.2, h: 0.4, bounce: e.bounce, rest: false } : null;
+          this.patch(e, 'loose', !!v);
+          body = true;
+          break;
+        case 'bounce':
+          e.bounce = Math.max(0, Math.min(0.95, finite(v, 0.25)));
+          if (e.loose) e.loose.bounce = e.bounce;
+          break;
+        case 'touch':
+          e.touch = !!v;
+          break;
+        case 'only':
+          e.only = Array.isArray(v) ? new Set(v.map((x) => finite(x))) : null;
+          break;
+        case 'reach':
+          e.reach = Math.max(0.8, Math.min(8, finite(v, 2)));
+          break;
+        case 'use':
+        case 'label':
+          this.patch(e, k, typeof v === 'string' ? v.slice(0, 60) : null);
+          break;
+        case 'light': {
+          const l = v as { color?: unknown; power?: unknown; range?: unknown } | null;
+          this.patch(
+            e,
+            'light',
+            l ? { color: isColor(l.color) ? l.color : '#ffffff', power: Math.min(60, finite(l.power, 6)), range: Math.min(60, finite(l.range, 8)) } : null,
+          );
+          break;
+        }
+        case 'tilt':
+          this.patch(e, 'tilt', v ? vec(v).map((x) => r3(x / 57.29578)) : [0, 0, 0]);
+          break;
+        case 'spin':
+        case 'bob':
+        case 'hold':
+        case 'shake':
+          this.patch(e, k, finite(v));
+          break;
+        case 'mat':
+          this.patch(e, 'mat', ['matte', 'glow', 'glass', 'metal', 'ghost'].includes(v as string) ? v : 'matte');
+          break;
+        case 'pattern':
+          this.patch(e, 'pattern', typeof v === 'string' ? v.slice(0, 16) : 'none');
+          break;
+        case 'carry':
+          this.patch(e, 'carry', !!v);
+          break;
+      }
+    }
+    if (e.loose) {
+      e.loose.r = Math.min(0.6, Math.max(0.1, Math.min(e.size[0], e.size[2]) / 2));
+      e.loose.h = e.size[1];
+    }
+    if (body) this.body(e);
+  }
+
+  private changeActor(a: Actor, o: Record<string, unknown>) {
+    for (const [k, v] of Object.entries(o)) {
+      if (k === 'team' || k === 'score') a[k] = Math.round(finite(v) * 10) / 10;
+      else if (k === 'hp' || k === 'maxHp') a[k] = finite(v);
+      else if (k === 'speed' || k === 'jump') a[k] = Math.max(0, Math.min(5, finite(v, 1)));
+      else if (k === 'scale') a.scale = Math.max(0.3, Math.min(3, finite(v, 1)));
+      else if (k === 'frozen' || k === 'hidden' || k === 'nameHidden' || k === 'ghost') a[k] = !!v;
+      else if (k === 'look') a.look = cleanLook(v, a.look);
+      else if (k === 'paint') {
+        const p = (v ?? null) as Record<string, unknown> | null;
+        a.view.paint = p && Object.fromEntries(['head', 'top', 'legs'].filter((x) => isColor(p[x])).map((x) => [x, p[x]]));
+      } else if (k === 'pose') a.view.pose = typeof v === 'string' ? v.slice(0, 16) : 'stand';
+      else if (k === 'glow') a.view.glow = isColor(v) ? v : null;
+    }
+  }
+
+  private order(a: Actor, what: string, x: unknown, y: unknown) {
+    switch (what) {
+      case 'teleport': {
+        const p = vec(x);
+        a.c = newCharState(...p);
+        a.history = [];
+        a.path = null;
+        if (typeof y === 'number') {
+          a.yaw = y;
+          for (const v of this.viewers.values()) if (v.actor === a) v.events.push({ e: 'turn', r: r3(y) });
+        }
+        break;
+      }
+      case 'push': {
+        const v = vec(x);
+        a.c.vx += v[0];
+        a.c.vy = Math.max(a.c.vy, 0) + v[1];
+        a.c.vz += v[2];
+        if (v[1] > 0) {
+          a.c.ground = false;
+          a.c.air = 1;
+        }
+        break;
+      }
+      case 'stun':
+        a.stun = Math.max(a.stun, Math.min(10, finite(x, 1)));
+        break;
+      case 'die':
+        a.dead = true;
+        this.count('death');
+        if (a.hold) this.letGo(a);
+        this.idle(a);
+        break;
+      case 'revive':
+        a.dead = false;
+        a.stun = 0;
+        break;
+      case 'weapon':
+        a.weapon = cleanWeapon(x);
+        a.ammo = a.weapon ? finite((x as Record<string, unknown>).ammo, -1) : 0;
+        a.cool = 0.2;
+        break;
+      case 'ammo':
+        a.ammo = finite(x);
+        break;
+      case 'hold':
+        if (typeof x === 'number') {
+          const e = this.ents.get(x);
+          if (e) this.take(a, e, false);
+        } else this.letGo(a, undefined, false);
+        break;
+      case 'say':
+        a.say = String(x).slice(0, 120);
+        a.sayT = finite(y, 2.5);
+        break;
+      case 'emote':
+        a.emote = typeof x === 'string' ? x.slice(0, 16) : null;
+        a.emoteT = finite(y, 2);
+        break;
+      case 'go': {
+        const g = x as Record<string, unknown>;
+        const same = a.go && a.go.a === g.a && a.go.e === g.e && !g.p;
+        a.useEnt = null;
+        a.lookTo = null;
+        a.go = { run: !!g.run, near: Math.max(0.3, finite(g.near, 0.5)) };
+        if (g.p) a.go.p = vec(g.p);
+        if (typeof g.a === 'number') a.go.a = g.a;
+        if (typeof g.e === 'number') a.go.e = g.e;
+        if (!same) a.path = null;
+        break;
+      }
+      case 'useThing':
+        if (a.useEnt === finite(x)) break;
+        a.useEnt = finite(x);
+        a.usedUp = false;
+        a.lookTo = null;
+        a.path = null;
+        a.go = { e: a.useEnt, run: !!y, near: 0.4 };
+        break;
+      case 'stop':
+        a.go = a.path = a.useEnt = a.attack = null;
+        break;
+      case 'look':
+        a.lookTo = vec(x);
+        break;
+      case 'attack': {
+        const t = x as { a: number; error: number; delay: number } | null;
+        if (!t) a.attack = null;
+        else if (a.attack?.a === t.a) Object.assign(a.attack, { error: finite(t.error, 4), delay: finite(t.delay, 0.3) });
+        else a.attack = { a: finite(t.a), error: finite(t.error, 4), delay: finite(t.delay, 0.3), seen: 0, off: 0 };
+        break;
+      }
+      case 'press':
+        a.press |= BTN[x as keyof typeof BTN] ?? 0;
+        break;
+    }
+  }
+
+  private model(name: string | null | undefined): ModelDef | null {
+    return name ? (Object.hasOwn(MODELS, name) ? MODELS[name]! : (this.ownModels.get(name) ?? null)) : null;
+  }
+
+  /** A model that a script has made out of simple parts. The browsers get it with the world. */
+  private addModel(name: string, o: Record<string, unknown>) {
+    if (!name || name.length > 40 || Object.hasOwn(MODELS, name)) return this.error('model', 'the name "' + name.slice(0, 40) + '" is taken or too long');
+    if (this.ownModels.size >= 60) return this.error('model', 'at most 60 models');
+    const abs = (v: unknown) => vec(v).map((x) => Math.max(0.01, Math.min(60, Math.abs(x)))) as Vec3;
+    const parts = (o.parts as Record<string, unknown>[]).slice(0, 80).map((p): OwnModel['parts'][number] => ({
+      shape: ['box', 'cyl', 'sphere', 'cone', 'ring', 'rock'].includes(p.shape as string) ? (p.shape as 'box') : 'box',
+      ...(isColor(p.color) || p.color === 'A' || p.color === 'B' ? { color: p.color as string } : {}),
+      at: vec(p.at).map(r3) as Vec3,
+      size: abs(p.size).map(r3) as Vec3,
+      ...(p.turn ? { turn: vec(p.turn) } : {}),
+      ...(['glow', 'metal', 'glass'].includes(p.mat as string) ? { mat: p.mat as 'glow' } : {}),
+    }));
+    const solid = o.solid === 'cyl' ? 'cyl' : o.solid ? 'box' : null;
+    const size = abs(o.size);
+    this.ownModels.set(name, { size, group: 'own', ...(solid ? { solid } : {}) });
+    this.view.models = { ...this.view.models, [name]: { size, solid, parts } };
+    this.viewDirty = true;
+  }
+
+  private changeWorld(o: Record<string, unknown>) {
+    if (!o || typeof o !== 'object') return;
+    const g = o.ground as { on?: boolean } | undefined;
+    if (g && typeof g.on === 'boolean') this.world.ground = g.on ? 0 : null;
+    if (o.move && typeof o.move === 'object')
+      for (const k of ['speed', 'sprint', 'jump', 'gravity', 'grip'] as const) {
+        const v = (o.move as Record<string, unknown>)[k];
+        if (typeof v === 'number') this.move[k] = Math.max(0.01, Math.min(60, v));
+      }
+    const { move: _, camera, ...rest } = o;
+    for (const [k, v] of Object.entries(rest)) {
+      if (!['fog', 'sky', 'sun', 'ambient', 'ground', 'water', 'air', 'exposure', 'rock', 'height', 'zoom', 'music'].includes(k)) {
+        this.error('world', 'unknown property "' + k + '"');
+        continue;
+      }
+      const base = (this.view as Record<string, unknown>)[k] ?? (this.realm as unknown as Record<string, unknown>)[k];
+      (this.view as Record<string, unknown>)[k] = v && typeof v === 'object' && base && typeof base === 'object' ? { ...base, ...v } : v;
+    }
+    if (typeof camera === 'string') this.view.camera = this.camera = camera as CameraMode;
+    this.viewDirty = true;
+  }
+
+  // --- What the players see ---
+
+  private all(ev: GameEvent) {
+    for (const v of this.viewers.values()) if (v.events.length < 300) v.events.push(ev);
+  }
+
+  private at(n: string, p: Vec3, v: number) {
+    this.all({ e: 'sound', n, p: p.map(r2) as Vec3, v });
+  }
+
+  private scoreRow(p: Actor): ScoreRow {
+    return { id: p.pub, name: p.name, score: p.score, team: p.team, bot: !p.pid, alive: !p.dead, pid: p.pid };
+  }
+
+  private rows(): ScoreRow[] {
+    return this.players.map((p) => this.scoreRow(p)).sort((a, b) => b.score - a.score);
+  }
+
+  private actorView(a: Actor): Record<string, unknown> {
+    const secret = this.anonymous;
+    return {
+      p: [r2(a.c.x), r2(a.c.y), r2(a.c.z)],
+      r: r2(a.yaw),
+      pitch: r2(a.pitch),
+      name: a.nameHidden || secret ? null : a.name || null,
+      look: a.look,
+      team: a.team,
+      teamColor: this.manifest.teams[a.team]?.color ?? null,
+      f: this.flags(a) & (secret ? ~32 : ~0),
+      hp: a.maxHp > 0 && !secret ? Math.round(a.hp) : null,
+      maxHp: secret ? 0 : a.maxHp,
+      emote: a.emote,
+      pose: 'stand',
+      paint: null,
+      weapon: a.weapon?.model ?? null,
+      hidden: a.hidden,
+      say: a.say,
+      scale: a.scale,
+      glow: null,
+      ...a.view,
+    };
+  }
+
+  private snapshots() {
+    if (!this.viewers.size) {
+      for (const e of this.ents.values()) e.dirty = null;
+      return;
+    }
+    const full = new Map<number, string>();
+    const patch = new Map<number, string>();
+    for (const a of this.actors.values()) {
+      const parts: string[] = [];
+      const all: string[] = [];
+      for (const [k, v] of Object.entries(this.actorView(a))) {
+        const s = JSON.stringify(v ?? null);
+        const part = '"' + k + '":' + s;
+        all.push(part);
+        if (a.sent.get(k) !== s) {
+          a.sent.set(k, s);
+          parts.push(part);
+        }
+      }
+      full.set(a.id, '"' + a.pub + '":{' + all.join(',') + '}');
+      if (parts.length) patch.set(a.id, '"' + a.pub + '":{' + parts.join(',') + '}');
+    }
+    const entFull = new Map<number, string>();
+    const entPatch = new Map<number, string>();
+    for (const e of this.ents.values())
+      if (e.dirty) {
+        entPatch.set(e.id, '"' + e.id + '":' + JSON.stringify(e.dirty));
+        e.dirty = null;
+      }
+    const fullOf = (e: Ent) => {
+      let s = entFull.get(e.id);
+      if (!s) entFull.set(e.id, (s = '"' + e.id + '":' + JSON.stringify(e.v)));
+      return s;
+    };
+    const rows = this.o.lobby ? null : this.rows().map((r) => (this.anonymous ? { ...r, id: 0, alive: true } : r));
+    const count = this.phase === 'countdown' ? Math.ceil(3.6 - this.phaseT) : null;
+    const time = this.timeLeft === null ? null : Math.ceil(this.timeLeft);
+
+    for (const v of this.viewers.values()) {
+      const me = v.actor;
+      const a: string[] = [];
+      for (const x of this.actors.values()) {
+        if (!v.actors.has(x.id)) {
+          v.actors.add(x.id);
+          a.push(full.get(x.id)!);
+        } else if (patch.has(x.id)) a.push(patch.get(x.id)!);
+      }
+      for (const id of v.actors)
+        if (!this.actors.has(id)) {
+          v.actors.delete(id);
+          a.push('"' + this.pubOf.get(id) + '":null');
+        }
+      const e: string[] = [];
+      for (const x of this.ents.values()) {
+        const sees = !x.only || (me !== null && x.only.has(me.id));
+        if (sees && !v.things.has(x.id)) {
+          v.things.add(x.id);
+          e.push(fullOf(x));
+        } else if (!sees && v.things.has(x.id)) {
+          v.things.delete(x.id);
+          e.push('"' + x.id + '":null');
+        } else if (sees && entPatch.has(x.id)) e.push(entPatch.get(x.id)!);
+      }
+      for (const id of v.things)
+        if (!this.ents.has(id)) {
+          v.things.delete(id);
+          e.push('"' + id + '":null');
+        }
+      let out = '{"t":"s","k":' + this.ticks;
+      if (a.length) out += ',"a":{' + a.join(',') + '}';
+      if (e.length) out += ',"e":{' + e.join(',') + '}';
+      if (me) {
+        const c = me.c;
+        const using = me.using?.v.hold ? Math.min(1, me.used / me.using.v.hold) : 0;
+        const s = JSON.stringify({
+          ack: me.ack,
+          s: [r3(c.x), r3(c.y), r3(c.z), r3(c.vx), r3(c.vy), r3(c.vz), c.ground ? 1 : 0, r3(c.air)],
+          params: this.params(me),
+          ammo: me.weapon?.kind === 'gun' && me.ammo >= 0 ? me.ammo : null,
+          using: r2(using),
+          near: me.using?.id ?? (me.dead || me.frozen || this.phase !== 'play' ? null : (this.findUse(me)?.id ?? null)),
+        });
+        if (s !== v.me) {
+          v.me = s;
+          out += ',"me":' + s;
+        }
+      }
+      if (v.events.length) out += ',"ev":' + JSON.stringify(v.events);
+      v.events = [];
+      if (this.viewDirty || (v.fresh && Object.keys(this.view).length)) out += ',"w":' + JSON.stringify(this.view);
+      const hud = JSON.stringify({ ...this.hudAll, ...(me ? this.hudOne.get(me.id) : {}) });
+      if (hud !== v.hud) {
+        v.hud = hud;
+        out += ',"hud":' + hud;
+      }
+      const top = JSON.stringify({ time: this.phase === 'countdown' ? count : time, scores: rows, you: me?.pub ?? null, phase: this.phase });
+      if (v.fresh || this.topSent !== top || this.ticks % 60 === 0) out += ',"top":' + top;
+      this.topNext = top;
+      v.fresh = false;
+      this.o.send(v.pid, new Raw(out + '}') as unknown as ServerMsg);
+    }
+    this.topSent = this.topNext;
+    this.viewDirty = false;
+  }
+}
+
+/** A message that is already JSON. */
+export class Raw {
+  json: string;
+  constructor(json: string) {
+    this.json = json;
+  }
+}
+
+function turnTo(from: number, to: number, max: number): number {
+  let d = (to - from) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return from + Math.max(-max, Math.min(max, d));
+}
+
+const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.2;
+
+function cleanWeapon(v: unknown): Weapon | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  return {
+    ...o,
+    kind: o.kind === 'gun' ? 'gun' : 'melee',
+    model: typeof o.model === 'string' ? o.model.slice(0, 40) : null,
+    damage: finite(o.damage),
+    range: Math.max(0.5, Math.min(200, finite(o.range, 2))),
+    cooldown: Math.max(0.05, finite(o.cooldown, 0.5)),
+    spread: Math.max(0, finite(o.spread)),
+    pellets: Math.max(1, Math.min(16, Math.round(finite(o.pellets, 1)))),
+    push: finite(o.push),
+    stun: finite(o.stun),
+    auto: !!o.auto,
+  };
+}
+
+function cleanHud(v: unknown): Hud {
+  if (!v || typeof v !== 'object') return {};
+  const o = v as Hud;
+  const h: Hud = {};
+  if (typeof o.objective === 'string') h.objective = o.objective.slice(0, 200);
+  if (Array.isArray(o.lines)) h.lines = o.lines.slice(0, 12).map((l) => String(l).slice(0, 100));
+  if (Array.isArray(o.bars))
+    h.bars = o.bars.slice(0, 6).map((b) => ({
+      label: String(b?.label ?? '').slice(0, 30),
+      value: finite(b?.value),
+      max: finite(b?.max, 100) || 1,
+      color: isColor(b?.color) ? b.color : '#63c74d',
+    }));
+  if (Array.isArray(o.slots))
+    h.slots = o.slots.slice(0, 9).map((s) => ({
+      key: String(s?.key ?? '').slice(0, 4),
+      label: String(s?.label ?? '').slice(0, 20),
+      active: !!s?.active,
+      ...(isColor(s?.color) ? { color: s.color } : {}),
+      ...(typeof s?.count === 'number' ? { count: s.count } : {}),
+    }));
+  if (Array.isArray(o.keys)) h.keys = o.keys.slice(0, 8).map((k) => ({ key: String(k?.key ?? '').slice(0, 12), label: String(k?.label ?? '').slice(0, 40) }));
+  if (o.crosshair) h.crosshair = true;
+  if (Array.isArray(o.draw))
+    h.draw = o.draw.slice(0, 40).map((d) => ({
+      kind: d?.kind === 'box' || d?.kind === 'circle' ? d.kind : 'text',
+      x: r2(finite(d?.x)),
+      y: r2(finite(d?.y)),
+      ...(typeof d?.w === 'number' ? { w: r2(d.w) } : {}),
+      ...(typeof d?.h === 'number' ? { h: r2(d.h) } : {}),
+      ...(typeof d?.size === 'number' ? { size: r2(d.size) } : {}),
+      ...(d?.text !== undefined ? { text: String(d.text).slice(0, 200) } : {}),
+      ...(isColor(d?.color) ? { color: d.color } : {}),
+      ...(d?.align === 'left' || d?.align === 'right' ? { align: d.align } : {}),
+    }));
+  if (typeof o.dark === 'number') h.dark = Math.max(0, Math.min(1, o.dark));
+  return h;
+}

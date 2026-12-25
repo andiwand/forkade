@@ -1,0 +1,433 @@
+// The movement and collision code that the server and the browser share. The browser runs the same
+// steps for its own character, so walking feels immediate, and the server stays in charge.
+//
+// Every position is the middle of the bottom of a thing: y = 0 stands on the ground.
+
+export type Vec3 = [number, number, number];
+
+/** Steps of a character per second. The world itself ticks at TICK_HZ. */
+export const STEP_HZ = 60;
+export const TICK_HZ = 30;
+export const STEP = 1 / STEP_HZ;
+export const TICK = 1 / TICK_HZ;
+export const STEP_UP = 0.45;
+export const RADIUS = 0.35;
+export const HEIGHT = 1.6;
+export const EYE = 1.35;
+
+export interface Solid {
+  id: number;
+  kind: 'box' | 'cyl';
+  x: number;
+  y: number;
+  z: number;
+  /** Half width and half depth; a cylinder has its radius in hx. */
+  hx: number;
+  hz: number;
+  h: number;
+  cos: number;
+  sin: number;
+  /** Speed of a moving solid, which carries what stands on it. */
+  vx?: number;
+  vy?: number;
+  vz?: number;
+}
+
+export function makeSolid(id: number, kind: 'box' | 'cyl', pos: readonly number[], size: readonly number[], yaw: number): Solid {
+  return {
+    id,
+    kind,
+    x: pos[0]!,
+    y: pos[1]!,
+    z: pos[2]!,
+    hx: size[0]! / 2,
+    hz: size[2]! / 2,
+    h: size[1]!,
+    cos: Math.cos(yaw),
+    sin: Math.sin(yaw),
+  };
+}
+
+const CELL = 4;
+const key = (cx: number, cz: number) => (cx + 2048) * 4096 + (cz + 2048);
+
+/** The solids, in a grid so that a step looks only at what is near. */
+export class SolidWorld {
+  solids = new Map<number, Solid>();
+  private cells = new Map<number, Set<Solid>>();
+  private where = new Map<number, number[]>();
+  /** Height of the endless ground, or null for none. */
+  ground: number | null = 0;
+  /** Changes with every change of the solids. */
+  version = 0;
+
+  set(s: Solid) {
+    this.remove(s.id);
+    this.solids.set(s.id, s);
+    const ex = s.kind === 'cyl' ? s.hx : Math.abs(s.hx * s.cos) + Math.abs(s.hz * s.sin);
+    const ez = s.kind === 'cyl' ? s.hx : Math.abs(s.hx * s.sin) + Math.abs(s.hz * s.cos);
+    const keys: number[] = [];
+    for (let cx = Math.floor((s.x - ex) / CELL); cx <= Math.floor((s.x + ex) / CELL); cx++)
+      for (let cz = Math.floor((s.z - ez) / CELL); cz <= Math.floor((s.z + ez) / CELL); cz++) {
+        const k = key(cx, cz);
+        let set = this.cells.get(k);
+        if (!set) this.cells.set(k, (set = new Set()));
+        set.add(s);
+        keys.push(k);
+      }
+    this.where.set(s.id, keys);
+    this.version++;
+  }
+
+  remove(id: number) {
+    const s = this.solids.get(id);
+    if (!s) return;
+    for (const k of this.where.get(id) ?? []) this.cells.get(k)?.delete(s);
+    this.where.delete(id);
+    this.solids.delete(id);
+    this.version++;
+  }
+
+  clear() {
+    this.solids.clear();
+    this.cells.clear();
+    this.where.clear();
+    this.version++;
+  }
+
+  near(x: number, z: number, r: number): Solid[] {
+    const x0 = Math.floor((x - r) / CELL);
+    const x1 = Math.floor((x + r) / CELL);
+    const z0 = Math.floor((z - r) / CELL);
+    const z1 = Math.floor((z + r) / CELL);
+    if (x0 === x1 && z0 === z1) return [...(this.cells.get(key(x0, z0)) ?? [])];
+    const out = new Set<Solid>();
+    for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) for (const s of this.cells.get(key(cx, cz)) ?? []) out.add(s);
+    return [...out];
+  }
+
+  /** Height of the highest top under a point that is not above maxY, or null. */
+  floorAt(x: number, z: number, maxY: number, r = 0): number | null {
+    let best = this.ground !== null && this.ground <= maxY ? this.ground : null;
+    for (const s of this.near(x, z, r)) {
+      const top = s.y + s.h;
+      if (top <= maxY && (best === null || top > best) && overlaps(s, x, z, r)) best = top;
+    }
+    return best;
+  }
+
+  /** First solid on a ray (dir has length 1). */
+  raycast(o: Vec3, d: Vec3, max: number, skip?: (id: number) => boolean): { id: number; t: number } | null {
+    let best: { id: number; t: number } | null = null;
+    if (this.ground !== null && d[1] < 0) {
+      const t = (this.ground - o[1]) / d[1];
+      if (t >= 0 && t <= max) best = { id: 0, t };
+    }
+    // Walk along the ray by cells; the solids of each cell once.
+    const seen = new Set<Solid>();
+    const flat = Math.hypot(d[0], d[2]);
+    const steps = Math.max(1, Math.ceil((max * flat) / (CELL / 2)));
+    for (let i = 0; i <= steps; i++) {
+      const t0 = (max * i) / steps;
+      if (best && t0 - CELL > best.t) break;
+      for (const s of this.near(o[0] + d[0] * t0, o[2] + d[2] * t0, 0.5)) {
+        if (seen.has(s)) continue;
+        seen.add(s);
+        if (skip?.(s.id)) continue;
+        const t = raySolid(s, o, d);
+        if (t !== null && t <= max && (!best || t < best.t)) best = { id: s.id, t };
+      }
+    }
+    return best;
+  }
+}
+
+function overlaps(s: Solid, x: number, z: number, r: number): boolean {
+  const dx = x - s.x;
+  const dz = z - s.z;
+  if (s.kind === 'cyl') return dx * dx + dz * dz < (s.hx + r) ** 2;
+  const lx = Math.abs(dx * s.cos - dz * s.sin);
+  const lz = Math.abs(dx * s.sin + dz * s.cos);
+  const ox = Math.max(0, lx - s.hx);
+  const oz = Math.max(0, lz - s.hz);
+  return r === 0 ? ox === 0 && oz === 0 : ox * ox + oz * oz < r * r;
+}
+
+export function raySolid(s: Solid, o: Vec3, d: Vec3): number | null {
+  const px = o[0] - s.x;
+  const pz = o[2] - s.z;
+  const oy = o[1] - s.y;
+  let t0 = 0;
+  let t1 = Infinity;
+  const slab = (p: number, v: number, lo: number, hi: number) => {
+    if (Math.abs(v) < 1e-9) return p >= lo && p <= hi;
+    let a = (lo - p) / v;
+    let b = (hi - p) / v;
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a);
+    t1 = Math.min(t1, b);
+    return t0 <= t1;
+  };
+  if (!slab(oy, d[1], 0, s.h)) return null;
+  if (s.kind === 'box') {
+    if (!slab(px * s.cos - pz * s.sin, d[0] * s.cos - d[2] * s.sin, -s.hx, s.hx)) return null;
+    if (!slab(px * s.sin + pz * s.cos, d[0] * s.sin + d[2] * s.cos, -s.hz, s.hz)) return null;
+    return t0;
+  }
+  const a = d[0] * d[0] + d[2] * d[2];
+  const c = px * px + pz * pz - s.hx * s.hx;
+  if (a < 1e-9) return c <= 0 ? t0 : null;
+  const b = px * d[0] + pz * d[2];
+  const disc = b * b - a * c;
+  if (disc < 0) return null;
+  const q = Math.sqrt(disc);
+  t0 = Math.max(t0, (-b - q) / a);
+  t1 = Math.min(t1, (-b + q) / a);
+  return t0 <= t1 ? t0 : null;
+}
+
+/** A ray against an upright cylinder at pos, such as a character. */
+export function rayCylinder(o: Vec3, d: Vec3, x: number, y: number, z: number, r: number, h: number): number | null {
+  return raySolid({ id: 0, kind: 'cyl', x, y, z, hx: r, hz: r, h, cos: 1, sin: 0 }, o, d);
+}
+
+export interface CharState {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  ground: boolean;
+  /** Seconds since the feet were on something, for a late jump. */
+  air: number;
+}
+
+export interface CharParams {
+  speed: number;
+  sprint: number;
+  jump: number;
+  gravity: number;
+  /** 1 is normal ground, 0.1 is ice. */
+  grip: number;
+  /** No walking or jumping: frozen or stunned. */
+  frozen: boolean;
+  height: number;
+}
+
+export interface CharInput {
+  /** Wanted direction in the world, at most 1 long. */
+  mx: number;
+  mz: number;
+  jump: boolean;
+  sprint: boolean;
+}
+
+export function newCharState(x: number, y: number, z: number): CharState {
+  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: false, air: 1 };
+}
+
+/** One step of a character. It changes c, and returns how fast it hit the floor, or 0. */
+export function stepChar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt = STEP): number {
+  let mx = p.frozen ? 0 : input.mx;
+  let mz = p.frozen ? 0 : input.mz;
+  const len = Math.hypot(mx, mz);
+  if (len > 1) {
+    mx /= len;
+    mz /= len;
+  }
+  const speed = input.sprint ? p.sprint : p.speed;
+  const wx = mx * speed;
+  const wz = mz * speed;
+  // A character that was pushed faster than it can run slides on for a moment.
+  const pushed = Math.hypot(c.vx, c.vz) > Math.max(speed, 1) * 1.15;
+  const rate = (c.ground ? (pushed ? 4 : 14) * p.grip : pushed ? 0.8 : 5) * dt;
+  const k = 1 - Math.exp(-rate);
+  c.vx += (wx - c.vx) * k;
+  c.vz += (wz - c.vz) * k;
+
+  if (input.jump && !p.frozen && c.air < 0.12 && c.vy <= 0.01) {
+    c.vy = p.jump;
+    c.air = 1;
+    c.ground = false;
+  }
+  c.vy = Math.max(-40, c.vy - p.gravity * dt);
+
+  const wasGround = c.ground;
+  const near = world.near(c.x, c.z, RADIUS + 1.2);
+  c.x += c.vx * dt;
+  c.z += c.vz * dt;
+  const step = wasGround ? STEP_UP : 0.12;
+  for (let pass = 0; pass < 3; pass++) {
+    let moved = false;
+    for (const s of near) {
+      if (s.y >= c.y + p.height || s.y + s.h <= c.y + step) continue;
+      moved = pushOut(c, s, RADIUS) || moved;
+    }
+    if (!moved) break;
+  }
+
+  // Up and down.
+  const from = c.y;
+  c.y += c.vy * dt;
+  let landed = 0;
+  let floor = -Infinity;
+  let on: Solid | null = null;
+  if (world.ground !== null) floor = world.ground;
+  for (const s of near) {
+    const top = s.y + s.h;
+    if (top > floor && top <= from + step + 0.001 && overlaps(s, c.x, c.z, RADIUS * 0.75)) {
+      floor = top;
+      on = s;
+    }
+  }
+  // Walking down a step keeps the feet on the floor.
+  const stick = wasGround && c.vy <= 0 ? STEP_UP : 0;
+  if (c.vy <= 0 && c.y <= floor + stick) {
+    if (!wasGround) landed = -c.vy;
+    c.y = floor;
+    c.vy = 0;
+    c.ground = true;
+    c.air = 0;
+    if (on && (on.vx || on.vy || on.vz)) {
+      c.x += (on.vx ?? 0) * dt;
+      c.z += (on.vz ?? 0) * dt;
+      c.y += Math.max(0, on.vy ?? 0) * dt;
+    }
+  } else {
+    c.ground = false;
+    c.air += dt;
+    if (c.vy > 0)
+      for (const s of near)
+        if (s.y >= from + p.height - 0.05 && s.y < c.y + p.height && overlaps(s, c.x, c.z, RADIUS * 0.75)) {
+          c.y = Math.max(from, s.y - p.height);
+          c.vy = 0;
+        }
+  }
+  return landed;
+}
+
+/** Moves a circle out of a solid, and takes away the speed into it. */
+function pushOut(c: { x: number; z: number; vx: number; vz: number }, s: Solid, r: number, bounce = 0): boolean {
+  const dx = c.x - s.x;
+  const dz = c.z - s.z;
+  let nx: number;
+  let nz: number;
+  let depth: number;
+  if (s.kind === 'cyl') {
+    const d = Math.hypot(dx, dz);
+    depth = s.hx + r - d;
+    if (depth <= 0) return false;
+    nx = d > 1e-6 ? dx / d : 1;
+    nz = d > 1e-6 ? dz / d : 0;
+  } else {
+    const lx = dx * s.cos - dz * s.sin;
+    const lz = dx * s.sin + dz * s.cos;
+    const qx = Math.max(-s.hx, Math.min(s.hx, lx));
+    const qz = Math.max(-s.hz, Math.min(s.hz, lz));
+    let ax = lx - qx;
+    let az = lz - qz;
+    const d = Math.hypot(ax, az);
+    if (d >= r) return false;
+    if (d > 1e-6) {
+      ax /= d;
+      az /= d;
+      depth = r - d;
+    } else {
+      // The middle is inside: out through the nearest side.
+      const px = s.hx - Math.abs(lx);
+      const pz = s.hz - Math.abs(lz);
+      if (px < pz) {
+        ax = lx < 0 ? -1 : 1;
+        az = 0;
+        depth = px + r;
+      } else {
+        ax = 0;
+        az = lz < 0 ? -1 : 1;
+        depth = pz + r;
+      }
+    }
+    nx = ax * s.cos + az * s.sin;
+    nz = -ax * s.sin + az * s.cos;
+  }
+  c.x += nx * depth;
+  c.z += nz * depth;
+  const into = c.vx * nx + c.vz * nz;
+  if (into < 0) {
+    c.vx -= into * nx * (1 + bounce);
+    c.vz -= into * nz * (1 + bounce);
+  }
+  return true;
+}
+
+export interface PropState {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  r: number;
+  h: number;
+  bounce: number;
+  rest: boolean;
+}
+
+/** One step of a loose thing (a thrown chair, a ball). Returns the speed of a hit, or 0. */
+export function stepProp(p: PropState, world: SolidWorld, gravity: number, dt: number): number {
+  const parts = Math.min(6, Math.max(1, Math.ceil((Math.hypot(p.vx, p.vy, p.vz) * dt) / 0.3)));
+  const d = dt / parts;
+  let hit = 0;
+  for (let i = 0; i < parts; i++) {
+    p.vy -= gravity * d;
+    p.x += p.vx * d;
+    p.z += p.vz * d;
+    const near = world.near(p.x, p.z, p.r + 0.5);
+    for (const s of near) {
+      if (s.y >= p.y + p.h || s.y + s.h <= p.y + 0.1) continue;
+      const before = Math.hypot(p.vx, p.vz);
+      if (pushOut(p, s, p.r, p.bounce)) hit = Math.max(hit, before);
+    }
+    const from = p.y;
+    p.y += p.vy * d;
+    let floor = world.ground ?? -Infinity;
+    for (const s of near) {
+      const top = s.y + s.h;
+      if (top > floor && top <= from + 0.12 && overlaps(s, p.x, p.z, p.r * 0.6)) floor = top;
+    }
+    if (p.y <= floor && p.vy <= 0) {
+      p.y = floor;
+      hit = Math.max(hit, -p.vy);
+      p.vy = -p.vy * p.bounce;
+      if (p.vy < 1) p.vy = 0;
+      const keep = Math.exp(-(p.bounce > 0.5 ? 0.9 : 5) * d);
+      p.vx *= keep;
+      p.vz *= keep;
+    }
+  }
+  p.rest = Math.hypot(p.vx, p.vz) < 0.08 && p.vy === 0 && world.floorAt(p.x, p.z, p.y + 0.05, p.r * 0.6) !== null;
+  if (p.rest) p.vx = p.vz = 0;
+  return hit;
+}
+
+export type CameraMode = 'third' | 'first' | 'top' | 'side';
+
+export function lookDir(yaw: number, pitch: number): Vec3 {
+  const c = Math.cos(pitch);
+  return [-Math.sin(yaw) * c, Math.sin(pitch), -Math.cos(yaw) * c];
+}
+
+/** Where the third-person camera stands without walls: behind the right shoulder. */
+export const CAMERA_BACK = 4.2;
+export const CAMERA_SIDE = 0.55;
+export const CAMERA_UP = 1.75;
+
+/** The ray through the crosshair, starting beside the character and not at the camera. */
+export function aimRay(c: { x: number; y: number; z: number }, yaw: number, pitch: number, mode: CameraMode): { o: Vec3; d: Vec3 } {
+  const d = lookDir(yaw, mode === 'top' || mode === 'side' ? 0 : pitch);
+  if (mode !== 'third') return { o: [c.x, c.y + (mode === 'first' ? EYE + 0.1 : 0.95), c.z], d };
+  return {
+    o: [c.x + Math.cos(yaw) * CAMERA_SIDE, c.y + CAMERA_UP, c.z - Math.sin(yaw) * CAMERA_SIDE],
+    d,
+  };
+}

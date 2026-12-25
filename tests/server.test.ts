@@ -1,0 +1,220 @@
+// The whole server as a process of its own, with a new data folder: accounts, children, matches, code.
+import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { WebSocket } from 'ws';
+import type { ClientMsg, GameInfo, Me, ServerMsg } from '../shared/protocol.ts';
+
+const PORT = 8300 + Math.floor(Math.random() * 600);
+const BASE = 'http://127.0.0.1:' + PORT;
+const data = mkdtempSync(join(tmpdir(), 'forkade-'));
+let server: ChildProcess;
+let setup = '';
+
+class Player {
+  cookie = '';
+  ws!: WebSocket;
+  got: ServerMsg[] = [];
+  me!: Me;
+  async api(path: string, o?: unknown, origin = BASE): Promise<{ status: number; v: any }> {
+    const r = await fetch(BASE + '/api/' + path, {
+      headers: { cookie: this.cookie, origin, 'content-type': 'application/json' },
+      ...(o === undefined ? {} : { method: 'POST', body: JSON.stringify(o) }),
+    });
+    const set = r.headers.get('set-cookie');
+    if (set) this.cookie = set.split(';')[0]!;
+    return { status: r.status, v: await r.json() };
+  }
+  static async join(name: string, code: string): Promise<Player> {
+    const p = new Player();
+    const r = await p.api('register', { name, code, password: 'only for this test' });
+    if (r.status !== 200) throw new Error(r.v.error);
+    await p.connect();
+    return p;
+  }
+  async connect() {
+    this.got = [];
+    this.ws = new WebSocket(BASE.replace('http', 'ws') + '/ws', { headers: { cookie: this.cookie, origin: BASE } });
+    this.ws.on('message', (d) => this.got.push(JSON.parse(String(d)) as ServerMsg));
+    this.me = (await this.wait('hello')).me;
+  }
+  send(m: ClientMsg) {
+    this.ws.send(JSON.stringify(m));
+  }
+  /** The newest message of a kind that fits, or the next one. */
+  async wait<T extends ServerMsg['t']>(
+    t: T,
+    fits: (m: Extract<ServerMsg, { t: T }>) => boolean = () => true,
+    ms = 8000,
+  ): Promise<Extract<ServerMsg, { t: T }>> {
+    const end = Date.now() + ms;
+    for (;;) {
+      const m = this.got.findLast((x) => x.t === t && fits(x as never));
+      if (m) return m as never;
+      if (Date.now() > end) throw new Error('no ' + t);
+      await new Promise((r) => setTimeout(r, 20));
+    }
+  }
+  games = async (): Promise<GameInfo[]> => (await this.wait('games')).games;
+}
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+let admin: Player;
+let user: Player;
+let kid: Player;
+
+beforeAll(async () => {
+  server = spawn('node', ['server/main.ts'], {
+    env: { PATH: process.env.PATH, HOME: data, PORT: String(PORT), FORKADE_DATA: data },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  await new Promise<void>((done, fail) => {
+    let out = '';
+    server.stdout!.on('data', (d) => {
+      out += String(d);
+      setup = /Setup code: (\w+)/.exec(out)?.[1] ?? '';
+      if (setup && out.includes('No Claude key')) done();
+    });
+    server.on('exit', () => fail(new Error('the server stopped')));
+  });
+  admin = await Player.join('Ada', setup);
+  const link = async (role: string, k = false) => (await admin.api('admin/invite', { role, kid: k, uses: 1 })).v.code as string;
+  user = await Player.join('Uwe', await link('user'));
+  kid = await Player.join('Kim', await link('admin', true));
+}, 60_000);
+afterAll(() => {
+  for (const p of [admin, user, kid]) p?.ws?.terminate();
+  server.kill();
+  rmSync(data, { recursive: true, force: true });
+});
+
+describe('accounts', () => {
+  test('the setup code works once, and so does an invite', async () => {
+    await expect(Player.join('Eve', setup)).rejects.toThrow('not valid');
+  });
+  test('nobody gets in without a session', async () => {
+    const p = new Player();
+    expect((await p.api('games/longship/code')).status).toBe(401);
+    expect((await p.api('login', { name: 'Ada', password: 'wrong one' })).status).toBe(403);
+  });
+  test('other sites can not post', async () => {
+    expect((await admin.api('look', { look: {} }, 'https://evil.example')).status).toBe(403);
+  });
+  test('users are no admins', async () => {
+    expect((await user.api('admin')).status).toBe(403);
+    expect((await user.api('admin/role', { id: user.me.id, role: 'admin' })).status).toBe(403);
+  });
+});
+
+describe('games', () => {
+  const code = "defineGame({ name: 'Mine', about: 'x', realm: 'plaza', rating: 'everyone', duration: 5, use: [collect({ count: 4, area: 6 })] });";
+  test('a fork is a draft with a history in git', { timeout: 30_000 }, async () => {
+    const r = await user.api('games/longship/fork', { code, version: 1, note: 'smaller' });
+    expect(r.v.id).toBe('mine');
+    const g = (await user.wait('games', (m) => m.games.some((x) => x.id === 'mine'))).games.find((x) => x.id === 'mine')!;
+    expect([g.status, g.from, g.version]).toEqual(['draft', ['longship/v1'], 1]);
+    const saved = await user.api('games/mine/code', { code: code + '\n// two', base: 1, note: 'again' });
+    expect(saved.v.version).toBe(2);
+    expect((await user.api('games/mine/code', { code: code + '\n// late', base: 1 })).status).toBe(409);
+    const tags = execFileSync('git', ['-C', join(data, 'games'), 'tag', '-l', 'mine/*'], { encoding: 'utf8' });
+    expect(tags.trim().split(/\s+/)).toEqual(['mine/v1', 'mine/v2']);
+  });
+  test('broken code is not saved', async () => {
+    const r = await user.api('new', { code: "defineGame({ name: 'Bad', about: 'x', realm: 'plaza', duration: 5, setup() { oops(); } });" });
+    expect(r.v.id).toBe('');
+    expect(r.v.report.ok).toBe(false);
+  });
+  test('a user can not change or publish what is not theirs', async () => {
+    expect((await user.api('games/longship/code', { code, base: 1 })).status).toBe(403);
+    expect((await user.api('games/mine/status', { status: 'published' })).status).toBe(403);
+  });
+});
+
+describe('children', () => {
+  test('are users, whatever the invite said', () => {
+    expect(kid.me).toMatchObject({ kid: true, role: 'user' });
+  });
+  test('see only published games for everyone', async () => {
+    const list = await kid.games();
+    expect(list.length).toBeGreaterThan(3);
+    expect(list.every((g) => g.manifest?.rating === 'everyone' && g.status === 'published')).toBe(true);
+    expect(list.some((g) => g.id === 'one-bullet')).toBe(false);
+  });
+  test('get no code and no computer', async () => {
+    for (const [path, o] of [
+      ['games/longship/code'],
+      ['new', { code: 'x'.repeat(20) }],
+      ['playtest', { code: 'x'.repeat(20) }],
+      ['ai', { prompt: 'a game' }],
+      ['games/longship/fork', { code: 'x'.repeat(20) }],
+    ] as [string, unknown?][])
+      expect([path, (await kid.api(path, o)).status]).toEqual([path, 403]);
+    expect((await kid.api('games/longship/like', {})).status).toBe(200);
+  });
+  test('neither send nor receive open chat, but phrases go around', async () => {
+    kid.send({ t: 'chat', text: 'my address is' });
+    user.send({ t: 'chat', text: 'open words' });
+    kid.send({ t: 'phrase', n: 0 });
+    expect((await admin.wait('chat', (m) => m.from === 'Uwe')).text).toBe('open words');
+    expect((await admin.wait('chat', (m) => m.from === 'Kim')).text).toBe('Hi!');
+    await pause(100);
+    expect(admin.got.some((m) => m.t === 'chat' && m.text.includes('address'))).toBe(false);
+    expect(JSON.stringify(kid.got)).not.toContain('open words');
+    kid.ws.terminate();
+    await kid.connect();
+    expect((await kid.wait('chats')).list.map((l) => l.text)).toEqual(['Hi!']);
+  });
+  test('can not get into a match that is not for them', async () => {
+    user.send({ t: 'match.create', game: 'one-bullet', settings: {}, bots: 4 });
+    const id = (await user.wait('matches', (m) => !!m.mine)).mine!;
+    await pause(150);
+    expect(JSON.stringify(kid.got)).not.toContain('One Bullet wants');
+    expect(kid.got.some((m) => m.t === 'toast')).toBe(false);
+    kid.send({ t: 'match.join', id });
+    expect((await kid.wait('toast')).text).toBe('This match is over');
+    kid.send({ t: 'match.create', game: 'one-bullet', settings: {}, bots: 4 });
+    await kid.wait('toast', (m) => m.text === 'There is no such game');
+    user.send({ t: 'match.leave' });
+  });
+  test('get a new version only after an admin has published it', { timeout: 30_000 }, async () => {
+    await admin.api('games/mine/status', { status: 'published' });
+    expect((await kid.wait('games', (m) => m.games.some((g) => g.id === 'mine'))).games.find((g) => g.id === 'mine')!.version).toBe(2);
+    const { code } = (await user.api('games/mine/code')).v;
+    await user.api('games/mine/code', { code: code + '\n// three', base: 2 });
+    await user.wait('games', (m) => m.games.some((g) => g.id === 'mine' && g.version === 3));
+    await pause(100);
+    expect((await kid.games()).find((g) => g.id === 'mine')!.version).toBe(2);
+    await admin.api('games/mine/status', { status: 'published' });
+    await kid.wait('games', (m) => m.games.some((g) => g.id === 'mine' && g.version === 3));
+  });
+});
+
+describe('matches', () => {
+  test('two people play, one leaves and comes back, and there is a result', { timeout: 40_000 }, async () => {
+    kid.send({ t: 'match.create', game: 'mine', settings: {}, bots: 3 });
+    const id = (await kid.wait('matches', (m) => !!m.mine)).mine!;
+    user.send({ t: 'match.join', id });
+    await kid.wait('matches', (m) => m.matches.some((x) => x.id === id && x.members.length === 2));
+    kid.send({ t: 'match.start' });
+    expect((await user.wait('scene', (m) => m.scene.match === id)).scene.title).toBe('Mine');
+    await kid.wait('scene', (m) => m.scene.match === id);
+    user.ws.terminate();
+    await user.connect();
+    await user.wait('scene', (m) => m.scene.match === id);
+    const done = await kid.wait('matches', (m) => m.matches.some((x) => x.id === id && x.state === 'results'), 25_000);
+    const r = done.matches.find((x) => x.id === id)!.results!;
+    expect(r.error).toBeUndefined();
+    expect(r.rows.map((x) => x.name)).toEqual(expect.arrayContaining(['Kim', 'Uwe']));
+    expect(r.rows).toHaveLength(3);
+  });
+  test('who becomes a child leaves the wrong match', async () => {
+    user.send({ t: 'match.create', game: 'one-bullet', settings: {}, bots: 4 });
+    await user.wait('matches', (m) => m.matches.some((x) => x.game === 'one-bullet' && x.id === m.mine));
+    const closed = new Promise<number>((r) => user.ws.on('close', r));
+    await admin.api('admin/role', { id: user.me.id, role: 'user', kid: true });
+    expect(await closed).toBe(4004);
+    await admin.wait('matches', (m) => m === admin.got.findLast((x) => x.t === 'matches') && !m.matches.some((x) => x.game === 'one-bullet'));
+  });
+});

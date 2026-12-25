@@ -1,0 +1,187 @@
+// Which games there are, who may see and change them, and what they say about themselves.
+import type { GameInfo, GameStatus, Manifest, Role } from '../shared/protocol.ts';
+import { REALMS } from '../shared/realms.ts';
+import { rank, type User } from './auth.ts';
+import type { Db } from './db.ts';
+import { HttpError } from './http.ts';
+import { isSlug, type Library } from './library.ts';
+import { manifestOf, playtestOf } from './rooms.ts';
+import type { PlaytestReport } from '../engine/playtest.ts';
+
+interface Row {
+  id: string;
+  status: GameStatus;
+  owner: string | null;
+  plays: number;
+  /** The version that an admin has published, or 0. */
+  approved: number;
+}
+
+export class Games {
+  private db: Db;
+  readonly library: Library;
+  private manifests = new Map<string, Manifest | null>();
+  onChange: () => void = () => undefined;
+
+  constructor(db: Db, library: Library) {
+    this.db = db;
+    this.library = library;
+  }
+
+  async open(builtin: string) {
+    await this.library.open();
+    await this.library.seed(builtin);
+    for (const id of this.library.list())
+      this.db.run(
+        'INSERT OR IGNORE INTO games (id, status, created) VALUES (?, ?, ?)',
+        id,
+        this.library.history(id)[0]!.builtin ? 'published' : 'draft',
+        Date.now(),
+      );
+    // What comes with Forkade needs nobody's approval.
+    for (const id of this.library.list()) {
+      const last = this.library.history(id).findLast((v) => v.builtin);
+      if (last) this.db.run('UPDATE games SET approved = max(approved, ?) WHERE id = ?', last.n, id);
+    }
+    await Promise.all(
+      this.db
+        .all<Row>('SELECT * FROM games WHERE approved > 0')
+        .filter((g) => this.library.latest(g.id))
+        .map((g) => this.manifest(g.id, g.approved)),
+    );
+    await Promise.all(this.library.list().map((id) => this.manifest(id)));
+  }
+
+  async manifest(id: string, version = this.library.latest(id)): Promise<Manifest | null> {
+    const key = id + '/v' + version;
+    const known = this.manifests.get(key);
+    if (known !== undefined) return known;
+    const r = await manifestOf(await this.library.code(id, version));
+    const m = 'manifest' in r ? r.manifest : null;
+    this.manifests.set(key, m);
+    return m;
+  }
+
+  row(id: string): Row | undefined {
+    return this.db.get<Row>('SELECT * FROM games WHERE id = ?', id);
+  }
+
+  /** What children may play: this version was published by an admin, and it is for everyone. */
+  forKids(id: string, version: number): boolean {
+    const g = this.row(id);
+    return g?.status === 'published' && g.approved === version && this.manifests.get(id + '/v' + version)?.rating === 'everyone';
+  }
+  /** The version that somebody gets. */
+  version(u: User, g: Row): number {
+    return u.kid ? g.approved : this.library.latest(g.id);
+  }
+
+  sees(u: User, g: Row): boolean {
+    if (u.kid) return this.forKids(g.id, g.approved);
+    return g.status === 'published' || g.status === 'beta' || g.owner === u.id || rank(u.role) >= 1;
+  }
+  edits(u: User, g: Row): boolean {
+    return !u.kid && (g.owner === u.id || rank(u.role) >= 1);
+  }
+
+  /** A game that this person may see, or an error. */
+  need(u: User, id: unknown): Row {
+    const g = isSlug(id) ? this.row(id) : undefined;
+    if (!g || !this.sees(u, g) || !this.library.latest(g.id)) throw new HttpError(404, 'There is no such game');
+    return g;
+  }
+
+  list(u: User): GameInfo[] {
+    const likes = new Map(this.db.all<{ game: string; n: number }>('SELECT game, count(*) n FROM likes GROUP BY game').map((r) => [r.game, r.n]));
+    const mine = new Set(this.db.all<{ game: string }>('SELECT game FROM likes WHERE user = ?', u.id).map((r) => r.game));
+    return this.db
+      .all<Row & { ownerName: string | null }>('SELECT g.*, u.name ownerName FROM games g LEFT JOIN users u ON u.id = g.owner ORDER BY g.created, g.id')
+      .filter((g) => this.sees(u, g) && this.library.latest(g.id))
+      .map((g) => {
+        const version = this.version(u, g);
+        const history = this.library.history(g.id);
+        const manifest = this.manifests.get(g.id + '/v' + version) ?? null;
+        return {
+          id: g.id,
+          title: manifest?.name ?? g.id,
+          status: g.status,
+          owner: g.owner,
+          ownerName: g.ownerName,
+          version,
+          from: history[0]?.from ?? [],
+          manifest,
+          plays: g.plays,
+          likes: likes.get(g.id) ?? 0,
+          liked: mine.has(g.id),
+          builtin: !!history[0]?.builtin,
+          approved: g.approved,
+        };
+      });
+  }
+
+  /** The doors of the lobby: what everybody may play. */
+  doors() {
+    const rows = this.db.all<Row>("SELECT * FROM games WHERE status IN ('published', 'beta') ORDER BY status DESC, created, id");
+    return rows.flatMap((g) => {
+      const m = this.manifests.get(g.id + '/v' + this.library.latest(g.id));
+      if (!m) return [];
+      const p = REALMS[m.realm].palette;
+      return [{ id: g.id, title: m.name, status: g.status, color: p[0], color2: p[1], realm: m.realm }];
+    });
+  }
+
+  /** Checks a script with bots, then keeps it as a new version. */
+  async save(
+    u: { name: string; id: string },
+    id: string,
+    code: string,
+    note: string,
+    tested = false,
+  ): Promise<{ version: number; report: PlaytestReport | null }> {
+    const report = tested ? null : await playtestOf(code);
+    if (report && !report.ok) return { version: 0, report };
+    const version = await this.library.save(id, code, { author: u.name, note });
+    await this.manifest(id, version);
+    this.onChange();
+    return { version, report };
+  }
+
+  /** A new game out of code, with the games that it comes from. */
+  async create(u: User, code: string, o: { from: string[]; note: string; tested?: boolean }): Promise<{ id: string; report: PlaytestReport | null }> {
+    const report = o.tested ? null : await playtestOf(code);
+    if (report && !report.ok) return { id: '', report };
+    const m = await manifestOf(code);
+    if ('error' in m) throw new HttpError(400, m.error);
+    const id = this.library.slug(m.manifest.name);
+    // Who can review games doesn't have to wait for a review.
+    const status: GameStatus = rank(u.role) >= 1 ? 'beta' : 'draft';
+    await this.library.save(id, code, { author: u.name, note: o.note || 'First version', from: o.from });
+    this.db.run('INSERT INTO games (id, status, owner, created) VALUES (?, ?, ?, ?)', id, status, u.id, Date.now());
+    await this.manifest(id);
+    this.onChange();
+    return { id, report };
+  }
+
+  setStatus(u: User, id: string, to: unknown) {
+    const g = this.need(u, id);
+    const steps: Record<string, [GameStatus[], Role, boolean]> = {
+      // to: from, least role, or the owner
+      review: [['draft'], 'dev', true],
+      draft: [['review', 'beta', 'published'], 'dev', true],
+      beta: [['draft', 'review', 'published'], 'dev', false],
+      // Again when there is a newer version: children wait for it.
+      published: [['draft', 'review', 'beta', 'published'], 'admin', false],
+    };
+    const s = typeof to === 'string' && Object.hasOwn(steps, to) ? steps[to] : undefined;
+    if (!s || !s[0].includes(g.status)) throw new HttpError(400, 'Not possible from ' + g.status);
+    if (rank(u.role) < rank(s[1]) && !(s[2] && g.owner === u.id)) throw new HttpError(403, 'Only for ' + s[1] + 's');
+    this.db.run('UPDATE games SET status = ?, approved = ? WHERE id = ?', to as string, to === 'published' ? this.library.latest(id) : g.approved, id);
+    this.onChange();
+  }
+
+  like(u: User, id: string) {
+    this.need(u, id);
+    if (!this.db.run('DELETE FROM likes WHERE game = ? AND user = ?', id, u.id)) this.db.run('INSERT INTO likes VALUES (?, ?)', id, u.id);
+    this.onChange();
+  }
+}

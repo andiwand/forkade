@@ -1,0 +1,188 @@
+// Keys and mouse, turned into the steps that the server understands.
+import * as THREE from 'three';
+import type { CameraMode, Vec3 } from '../../../shared/physics.ts';
+import { BTN, type InputStep } from '../../../shared/protocol.ts';
+
+const MOVE: Record<string, [number, number]> = {
+  KeyW: [0, -1],
+  ArrowUp: [0, -1],
+  KeyS: [0, 1],
+  ArrowDown: [0, 1],
+  KeyA: [-1, 0],
+  ArrowLeft: [-1, 0],
+  KeyD: [1, 0],
+  ArrowRight: [1, 0],
+};
+const HOLD: Record<string, number> = {
+  Space: BTN.jump,
+  ShiftLeft: BTN.sprint,
+  ShiftRight: BTN.sprint,
+  KeyE: BTN.use,
+  KeyC: BTN.crouch,
+  ControlLeft: BTN.crouch,
+};
+export const EMOTE_KEYS: Record<string, string> = { KeyF: 'bow', KeyG: 'wave', KeyH: 'laugh', KeyJ: 'dance' };
+
+export class Input {
+  yaw = 0;
+  pitch = -0.12;
+  mode: CameraMode = 'third';
+  /** A panel or a text field has the keys. */
+  blocked = false;
+  speed = Number(localStorage.getItem('forkade.mouse') ?? 1);
+  onKey: (code: string) => boolean = () => false;
+  onAct: (n: string) => void = () => undefined;
+  onEmote: (n: string) => void = () => undefined;
+  onLock: (locked: boolean) => void = () => undefined;
+  private down = new Set<string>();
+  private mouse = 0;
+  /** Presses that were shorter than a step still count once. */
+  private tapped = 0;
+  private clicks = false;
+  private cursor = { x: 0, y: 0 };
+  private el: HTMLElement;
+  private off = new AbortController();
+
+  constructor(el: HTMLElement) {
+    this.el = el;
+    const o = { signal: this.off.signal };
+    addEventListener('keydown', (e) => this.key(e), o);
+    addEventListener('keyup', (e) => this.down.delete(e.code), o);
+    addEventListener('blur', () => this.release(), o);
+    el.addEventListener(
+      'mousedown',
+      (e) => {
+        if (this.blocked) return;
+        e.preventDefault();
+        if (this.needsLock && !this.locked) {
+          this.lock();
+          return;
+        }
+        const b = e.button === 0 ? BTN.primary : e.button === 2 ? BTN.secondary : 0;
+        this.mouse |= b;
+        this.tapped |= b;
+        if (e.button === 0) this.clicks = true;
+      },
+      o,
+    );
+    addEventListener('mouseup', (e) => (this.mouse &= ~(e.button === 0 ? BTN.primary : e.button === 2 ? BTN.secondary : 0)), o);
+    el.addEventListener('contextmenu', (e) => e.preventDefault(), o);
+    addEventListener(
+      'mousemove',
+      (e) => {
+        if (this.locked) {
+          const k = 0.0022 * this.speed;
+          this.yaw -= e.movementX * k;
+          this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch - e.movementY * k));
+        } else {
+          const r = el.getBoundingClientRect();
+          this.cursor = { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2 };
+        }
+      },
+      o,
+    );
+    document.addEventListener(
+      'pointerlockchange',
+      () => {
+        if (!this.locked) this.release();
+        this.onLock(this.locked);
+      },
+      o,
+    );
+  }
+
+  get needsLock(): boolean {
+    return this.mode === 'third' || this.mode === 'first';
+  }
+  get locked(): boolean {
+    return document.pointerLockElement === this.el;
+  }
+  lock() {
+    // The browser refuses for a second after Esc; the next click works.
+    void Promise.resolve(this.el.requestPointerLock()).catch(() => undefined);
+  }
+  unlock() {
+    if (this.locked) document.exitPointerLock();
+  }
+
+  release() {
+    this.down.clear();
+    this.mouse = this.tapped = 0;
+  }
+
+  private key(e: KeyboardEvent) {
+    const t = e.target as HTMLElement;
+    if (t.closest?.('input, textarea, select, .monaco-editor')) return;
+    if (!e.repeat && this.onKey(e.code)) {
+      e.preventDefault();
+      return;
+    }
+    if (this.blocked || e.metaKey || e.altKey) return;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
+    if (e.repeat) return;
+    this.down.add(e.code);
+    this.tapped |= HOLD[e.code] ?? 0;
+    if (e.code === 'KeyQ') this.onAct('ability');
+    if (e.code === 'KeyR') this.onAct('reload');
+    if (/^Digit[1-9]$/.test(e.code)) this.onAct(e.code.slice(5));
+    const m = EMOTE_KEYS[e.code];
+    if (m) this.onEmote(m);
+  }
+
+  get buttons(): number {
+    let b = this.mouse;
+    for (const k of this.down) b |= HOLD[k] ?? 0;
+    return b;
+  }
+
+  clicked(): boolean {
+    const c = this.clicks;
+    this.clicks = false;
+    return c;
+  }
+
+  step(s: number): InputStep {
+    let x = 0;
+    let z = 0;
+    for (const k of this.down) {
+      const m = MOVE[k];
+      if (m) {
+        x += m[0];
+        z += m[1];
+      }
+    }
+    x = Math.sign(x);
+    z = Math.sign(z);
+    const len = Math.hypot(x, z) || 1;
+    x /= len;
+    z /= len;
+    if (this.mode === 'side') z = 0;
+    else if (this.needsLock) {
+      const c = Math.cos(this.yaw);
+      const n = Math.sin(this.yaw);
+      [x, z] = [x * c + z * n, -x * n + z * c];
+    }
+    const b = this.buttons | this.tapped;
+    this.tapped = 0;
+    const r3 = (v: number) => Math.round(v * 1000) / 1000;
+    return { s, mx: r3(x), mz: r3(z), b, r: r3(this.yaw), p: r3(this.pitch) };
+  }
+
+  private ray = new THREE.Raycaster();
+  /** From above and from the side one aims with the cursor. */
+  aimFrom(cam: THREE.Camera, at: Vec3) {
+    if (this.needsLock || this.blocked) return;
+    this.ray.setFromCamera(new THREE.Vector2(this.cursor.x, this.cursor.y), cam);
+    const p = new THREE.Vector3();
+    const plane = this.mode === 'top' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -at[1]) : new THREE.Plane(new THREE.Vector3(0, 0, 1), -at[2]);
+    if (!this.ray.ray.intersectPlane(plane, p)) return;
+    if (this.mode === 'side') this.yaw = p.x < at[0] ? Math.PI / 2 : -Math.PI / 2;
+    else if (Math.hypot(p.x - at[0], p.z - at[2]) > 0.2) this.yaw = Math.atan2(at[0] - p.x, at[2] - p.z);
+    this.pitch = 0;
+  }
+
+  dispose() {
+    this.off.abort();
+    this.unlock();
+  }
+}

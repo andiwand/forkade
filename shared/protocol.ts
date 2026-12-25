@@ -1,0 +1,325 @@
+// The messages between the browser and the server, as JSON over one WebSocket.
+import type { CameraMode, CharParams, Vec3 } from './physics.ts';
+import type { Look } from './look.ts';
+import type { Realm, RealmId } from './realms.ts';
+
+export type Role = 'user' | 'dev' | 'admin';
+export type GameStatus = 'draft' | 'review' | 'beta' | 'published';
+
+/** What the browser needs to draw a thing. Only what changed is sent after the first time. */
+export interface EntView {
+  p?: Vec3;
+  /** Turn around the upright axis, in radians. */
+  r?: number;
+  size?: Vec3;
+  shape?: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'none';
+  model?: string | null;
+  color?: string;
+  color2?: string;
+  mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
+  pattern?: string;
+  solid?: boolean;
+  tilt?: Vec3;
+  spin?: number;
+  bob?: number;
+  light?: { color: string; power: number; range: number } | null;
+  label?: string | null;
+  /** The prompt of a thing one can use, and how long to hold the key. */
+  use?: string | null;
+  hold?: number;
+  carry?: boolean;
+  /** The character that holds it. */
+  by?: number | null;
+  loose?: boolean;
+  shake?: number;
+  hidden?: boolean;
+  v?: Vec3;
+}
+
+export interface ActorView {
+  p?: Vec3;
+  r?: number;
+  pitch?: number;
+  name?: string | null;
+  look?: Look;
+  team?: number;
+  teamColor?: string | null;
+  /** Bits: 1 on the ground, 2 stunned, 4 dead, 8 crouched, 16 sprinting, 32 busy (holds use). */
+  f?: number;
+  hp?: number | null;
+  maxHp?: number;
+  emote?: string | null;
+  pose?: string;
+  paint?: Paint | null;
+  weapon?: string | null;
+  hidden?: boolean;
+  say?: string | null;
+  scale?: number;
+  glow?: string | null;
+}
+
+export interface Paint {
+  head?: string;
+  top?: string;
+  legs?: string;
+}
+
+export interface Hud {
+  objective?: string | null;
+  lines?: string[];
+  bars?: { label: string; value: number; max: number; color?: string }[];
+  slots?: { key: string; label: string; color?: string; active?: boolean; count?: number }[];
+  crosshair?: boolean;
+  keys?: { key: string; label: string }[];
+  dark?: number;
+  /** Text, boxes and circles anywhere: x, y, w, h and size in percent of the height, x from the middle. */
+  draw?: {
+    kind?: 'text' | 'box' | 'circle';
+    x: number;
+    y: number;
+    w?: number;
+    h?: number;
+    size?: number;
+    text?: string;
+    color?: string;
+    align?: 'left' | 'center' | 'right';
+  }[];
+}
+
+export interface ScoreRow {
+  id: number;
+  name: string;
+  score: number;
+  team: number;
+  bot: boolean;
+  alive: boolean;
+  pid: string | null;
+}
+
+export interface MeState {
+  /** The last input that the server has used. */
+  ack: number;
+  s: [number, number, number, number, number, number, number, number];
+  params: CharParams;
+  ammo: number | null;
+  /** How far the held "use" is, 0 to 1. */
+  using: number;
+  /** The thing that "use" would take now. */
+  near: number | null;
+}
+
+/** One tone of a sound that a game has made up. */
+export interface Tone {
+  /** Hertz at the start and the end. */
+  from: number;
+  to?: number;
+  secs?: number;
+  at?: number;
+  volume?: number;
+  type?: 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
+}
+export interface CameraShot {
+  mode?: CameraMode;
+  at?: Vec3;
+  to?: Vec3;
+  fov?: number;
+}
+export interface OwnModel {
+  size: Vec3;
+  solid: 'box' | 'cyl' | null;
+  parts: { shape: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'rock'; color?: string; at: Vec3; size: Vec3; turn?: Vec3; mat?: 'glow' | 'metal' | 'glass' }[];
+}
+export interface MusicWish {
+  style?: string;
+  /** Beats per minute. */
+  tempo?: number;
+  /** 0 is only a hint of it, 1 is everything. */
+  energy?: number;
+  /** Semitones up or down. */
+  key?: number;
+}
+
+export type GameEvent =
+  | { e: 'sound'; n: string; p?: Vec3; v?: number }
+  | { e: 'fx'; n: string; p: Vec3; color?: string; to?: Vec3; size?: number }
+  | { e: 'banner'; text: string; sub?: string; color?: string; secs?: number }
+  | { e: 'feed'; text: string }
+  | { e: 'tip'; text: string }
+  | { e: 'shake'; v: number }
+  | { e: 'swing'; a: number }
+  | { e: 'turn'; r: number }
+  | { e: 'camera'; cam: CameraShot | null }
+  | { e: 'synth'; tones: Tone[]; p?: Vec3; v?: number }
+  | { e: 'ui'; panel: string; arg?: unknown };
+
+export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 'ground' | 'water' | 'air' | 'exposure'>> & {
+  rock?: number;
+  camera?: CameraMode;
+  height?: number;
+  zoom?: number;
+  music?: MusicWish | null;
+  models?: Record<string, OwnModel>;
+};
+
+export interface SceneInfo {
+  match: string | null;
+  game: string;
+  title: string;
+  about: string;
+  controls: { key: string; label: string }[];
+  realm: RealmId;
+  camera: CameraMode;
+  you: number | null;
+  teams: { name: string; color: string }[];
+}
+
+export interface SettingDef {
+  type: 'number' | 'boolean' | 'choice';
+  label: string;
+  default: number | boolean | string;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: string[];
+}
+export type Settings = Record<string, number | boolean | string>;
+
+export interface Manifest {
+  name: string;
+  about: string;
+  realm: RealmId;
+  camera: CameraMode;
+  players: { min: number; max: number; fill: number };
+  duration: number;
+  teams: { name: string; color: string }[];
+  settings: Record<string, SettingDef>;
+  controls: { key: string; label: string }[];
+  tags: string[];
+  /** Who it is made for. Games that don't say count as "12". */
+  rating: 'everyone' | '12';
+}
+
+export interface GameInfo {
+  id: string;
+  title: string;
+  status: GameStatus;
+  owner: string | null;
+  ownerName: string | null;
+  version: number;
+  from: string[];
+  manifest: Manifest | null;
+  plays: number;
+  likes: number;
+  liked: boolean;
+  builtin: boolean;
+  /** The version that an admin has published. Children play this one. */
+  approved: number;
+}
+
+export interface MatchInfo {
+  id: string;
+  game: string;
+  version: number;
+  title: string;
+  host: string;
+  state: 'gathering' | 'playing' | 'results';
+  settings: Settings;
+  bots: number;
+  members: { id: string; name: string }[];
+  results: MatchResult | null;
+}
+
+export interface MatchResult {
+  rows: (ScoreRow & { won: boolean })[];
+  reason: string;
+  error?: string;
+}
+
+export interface AiJob {
+  id: string;
+  user: string;
+  userName: string;
+  game: string | null;
+  state: 'working' | 'done' | 'failed';
+  prompt: string;
+  log: { kind: 'say' | 'do' | 'error' | 'you'; text: string }[];
+  costUsd: number;
+}
+
+export interface Me {
+  id: string;
+  name: string;
+  role: Role;
+  look: Look;
+  stars: number;
+  /** The account of a child: only games for everyone, and phrases instead of a chat. */
+  kid: boolean;
+}
+
+/** What children can say. */
+export const PHRASES = [
+  'Hi!',
+  'Yes!',
+  'No!',
+  'Thank you!',
+  'Good game!',
+  'Well done!',
+  'Help me!',
+  'Follow me!',
+  'Wait for me!',
+  'Over here!',
+  'Watch out!',
+  'Sorry!',
+  'One more round?',
+  'That was funny!',
+  'I have to go. Bye!',
+] as const;
+
+export interface InputStep {
+  s: number;
+  mx: number;
+  mz: number;
+  /** Bits: 1 jump, 2 sprint, 4 use, 8 primary, 16 secondary, 32 crouch. */
+  b: number;
+  r: number;
+  p: number;
+}
+export const BTN = { jump: 1, sprint: 2, use: 4, primary: 8, secondary: 16, crouch: 32 } as const;
+
+export type ClientMsg =
+  | { t: 'in'; i: InputStep[]; k: number }
+  | { t: 'act'; n: string }
+  | { t: 'emote'; n: string }
+  | { t: 'chat'; text: string }
+  | { t: 'phrase'; n: number }
+  | { t: 'match.create'; game: string; settings: Settings; bots: number; version?: number }
+  | { t: 'match.set'; settings?: Settings; bots?: number }
+  | { t: 'match.join'; id: string }
+  | { t: 'match.leave' }
+  | { t: 'match.start' }
+  | { t: 'match.lobby' }
+  | { t: 'ping'; n: number };
+
+export type ServerMsg =
+  | { t: 'hello'; me: Me; ai: boolean }
+  | { t: 'me'; me: Me }
+  | { t: 'scene'; scene: SceneInfo }
+  | {
+      t: 's';
+      k: number;
+      a?: Record<string, ActorView | null>;
+      e?: Record<string, EntView | null>;
+      me?: MeState;
+      ev?: GameEvent[];
+      w?: WorldView;
+      hud?: Hud;
+      top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: string };
+    }
+  | { t: 'games'; games: GameInfo[] }
+  | { t: 'matches'; matches: MatchInfo[]; mine: string | null }
+  | { t: 'online'; users: { id: string; name: string; role: Role; where: string }[] }
+  | { t: 'chat'; from: string; text: string; at: number }
+  | { t: 'chats'; list: { from: string; text: string; at: number }[] }
+  | { t: 'toast'; text: string; match?: string }
+  | { t: 'ai'; jobs: AiJob[] }
+  | { t: 'pong'; n: number };

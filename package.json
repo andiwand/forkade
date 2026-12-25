@@ -1,0 +1,47 @@
+{
+  "name": "forkade",
+  "private": true,
+  "version": "0.1.0",
+  "license": "MIT",
+  "type": "module",
+  "description": "A browser party game whose minigames are small scripts you can play, fork and remix",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server/main.ts",
+    "dev": "node --watch-path=server --watch-path=engine --watch-path=shared --watch-path=games server/main.ts",
+    "dev:web": "vite web",
+    "build": "vite build web",
+    "check": "tsc && svelte-check --tsconfig web/tsconfig.json --threshold error",
+    "test": "vitest run",
+    "playtest": "node engine/playtest-cli.ts",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0",
+    "quickjs-emscripten": "^0.32.0",
+    "ws": "^8.23.3",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@sveltejs/ts-content-mapper": "^0.2.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.3",
+    "@types/node": "^24.19.5",
+    "@types/three": "^0.187.0",
+    "@types/ws": "^8.18.2",
+    "monaco-editor": "^0.58.0",
+    "playwright-core": "^1.66.1",
+    "prettier": "^3.10.3",
+    "prettier-plugin-svelte": "^4.2.0",
+    "svelte": "^5.61.1",
+    "svelte-check": "^4.8.1",
+    "three": "^0.187.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  },
+  "overrides": {
+    "dompurify": "^3.5.1"
+  }
+}

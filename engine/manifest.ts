@@ -1,0 +1,88 @@
+// The facts about a game that its script gives to defineGame: read once in a sandbox, and checked.
+import type { Manifest, SettingDef, Settings } from '../shared/protocol.ts';
+import { REALMS, isRealm } from '../shared/realms.ts';
+import { isColor, randomLook } from '../shared/look.ts';
+import { MODELS } from '../shared/models.ts';
+import { Sandbox, ScriptError } from './sandbox.ts';
+
+const text = (v: unknown, max: number, d = '') => (typeof v === 'string' ? v.trim().slice(0, max) : d);
+const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v))) : d);
+const TEAM_COLORS = ['#ff5d5d', '#3f8cff', '#63c74d', '#ffd23f'];
+
+export function cleanManifest(raw: Record<string, unknown>): Manifest {
+  const name = text(raw.name, 40);
+  if (!name) throw new ScriptError('defineGame needs a name');
+  if (!isRealm(raw.realm)) throw new ScriptError(`unknown realm "${String(raw.realm)}"; there are: ${Object.keys(REALMS).join(', ')}`);
+  const players = (raw.players ?? {}) as Record<string, unknown>;
+  const max = int(players.max, 1, 32, 8);
+  const min = int(players.min, 1, max, 1);
+  const settings: Record<string, SettingDef> = {};
+  for (const [k, v] of Object.entries((raw.settings ?? {}) as Record<string, SettingDef>).slice(0, 16)) {
+    if (!v || !['number', 'boolean', 'choice'].includes(v.type) || v.default === undefined)
+      throw new ScriptError(`setting "${k}" needs a type (number, boolean or choice) and a default`);
+    if (v.type === 'choice' && !(Array.isArray(v.options) && v.options.includes(String(v.default))))
+      throw new ScriptError(`setting "${k}" needs options that contain its default`);
+    settings[k.slice(0, 30)] = { ...v, label: text(v.label, 60, k) };
+  }
+  const camera = ['third', 'first', 'top', 'side'].includes(raw.camera as string) ? (raw.camera as Manifest['camera']) : REALMS[raw.realm].camera;
+  return {
+    name,
+    about: text(raw.about, 400),
+    realm: raw.realm,
+    camera,
+    players: { min, max, fill: int(players.fill, 0, max, Math.min(max, 6)) },
+    duration: int(raw.duration, 0, 3600, 180),
+    teams: (Array.isArray(raw.teams) ? raw.teams : []).slice(0, 4).map((t: Record<string, unknown>, i) => ({
+      name: text(t?.name, 24, 'Team ' + (i + 1)),
+      color: isColor(t?.color) ? (t.color as string) : TEAM_COLORS[i]!,
+    })),
+    settings,
+    controls: (Array.isArray(raw.controls) ? raw.controls : [])
+      .slice(0, 10)
+      .map((c: Record<string, unknown>) => ({ key: text(c?.key, 16), label: text(c?.label, 60) }))
+      .filter((c) => c.key && c.label),
+    rating: raw.rating === 'everyone' ? 'everyone' : '12',
+    tags: (Array.isArray(raw.tags) ? raw.tags : [])
+      .slice(0, 6)
+      .map((t) => text(t, 20))
+      .filter(Boolean),
+  };
+}
+
+/** The settings of a match: what was chosen where it is valid, and the defaults. */
+export function cleanSettings(m: Manifest, chosen: unknown): Settings {
+  const o = (typeof chosen === 'object' && chosen ? chosen : {}) as Record<string, unknown>;
+  const out: Settings = {};
+  for (const [k, d] of Object.entries(m.settings)) {
+    const v = o[k];
+    out[k] = d.default;
+    if (d.type === 'number' && typeof v === 'number' && Number.isFinite(v)) out[k] = Math.max(d.min ?? -1e6, Math.min(d.max ?? 1e6, v));
+    if (d.type === 'boolean' && typeof v === 'boolean') out[k] = v;
+    if (d.type === 'choice' && typeof v === 'string' && d.options!.includes(v)) out[k] = v;
+  }
+  return out;
+}
+
+export function askWithoutWorld(what: string, args: unknown[]): unknown {
+  if (what === 'size') return modelSize(String(args[1]));
+  if (what === 'look') return randomLook();
+  return null;
+}
+
+export function modelSize(name: string): [number, number, number] {
+  const d = Object.hasOwn(MODELS, name) ? MODELS[name] : undefined;
+  if (d) return d.size;
+  const like = Object.keys(MODELS).filter((k) => k.includes(name.slice(0, 3).toLowerCase()));
+  throw new Error(`unknown model "${name}"` + (like.length ? `; similar: ${like.join(', ')}` : ''));
+}
+
+/** Loads a script and reads its manifest. Throws a ScriptError when it doesn't load. */
+export async function readManifest(code: string): Promise<{ manifest: Manifest; hooks: string[] }> {
+  const box = await Sandbox.open(code, askWithoutWorld);
+  try {
+    const raw = JSON.parse(box.call('__manifest', '', 500)) as Record<string, unknown>;
+    return { manifest: cleanManifest(raw), hooks: raw.hooks as string[] };
+  } finally {
+    box.close();
+  }
+}

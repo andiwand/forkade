@@ -1,0 +1,97 @@
+// A process of its own for one match, the lobby or one playtest. The server starts it without its
+// environment (no keys), and with Node's permission model: it can only read the code.
+import type { MatchResult, ServerMsg } from '../shared/protocol.ts';
+import type { ClientMsg } from '../shared/protocol.ts';
+import type { Look } from '../shared/look.ts';
+import { TICK } from '../shared/physics.ts';
+import { playtest, type PlaytestReport } from './playtest.ts';
+import { readManifest } from './manifest.ts';
+import { Raw, Room, type Seat } from './room.ts';
+
+export type ToRoom =
+  | { t: 'open'; code: string; match: string | null; settings: unknown; seats: Seat[]; lobby: boolean; games?: unknown }
+  | { t: 'connect'; pid: string; name: string; look: Look; saved: Record<string, unknown> }
+  | { t: 'disconnect'; pid: string }
+  | { t: 'look'; pid: string; look: Look; name: string }
+  | { t: 'msg'; pid: string; m: ClientMsg }
+  | { t: 'tell'; what: string; value: unknown }
+  | { t: 'playtest'; code: string; options: Parameters<typeof playtest>[1] }
+  | { t: 'manifest'; code: string };
+
+export type FromRoom =
+  | { t: 'ready' }
+  | { t: 'opened' }
+  | { t: 'failed'; error: string }
+  | { t: 'send'; pid: string; json: string }
+  | { t: 'end'; result: MatchResult }
+  | { t: 'save'; pid: string; data: Record<string, unknown> }
+  | { t: 'log'; kind: 'log' | 'error'; text: string }
+  | { t: 'report'; report: PlaytestReport }
+  | { t: 'manifest'; manifest?: unknown; error?: string };
+
+const post = (m: FromRoom) => void process.send?.(m);
+let room: Room | null = null;
+const early: ToRoom[] = [];
+
+function run() {
+  let next = performance.now();
+  const loop = () => {
+    if (!room || room.finished) return;
+    const now = performance.now();
+    // After a long pause it goes on from now and doesn't hurry after.
+    if (now - next > 250) next = now;
+    while (next <= now && !room.finished) {
+      room.tick();
+      next += TICK * 1000;
+    }
+    setTimeout(loop, Math.max(0, next - performance.now()));
+  };
+  loop();
+}
+
+function handle(m: ToRoom) {
+  if (!room) {
+    early.push(m);
+    return;
+  }
+  if (m.t === 'connect') room.connect(m.pid, m.name, m.look, m.saved);
+  else if (m.t === 'disconnect') room.disconnect(m.pid);
+  else if (m.t === 'look') room.setLook(m.pid, m.look, m.name);
+  else if (m.t === 'msg') room.message(m.pid, m.m);
+  else if (m.t === 'tell') room.tell(m.what, m.value);
+}
+
+process.on('message', async (m: ToRoom) => {
+  if (m.t === 'playtest') {
+    post({ t: 'report', report: await playtest(m.code, m.options) });
+  } else if (m.t === 'manifest') {
+    try {
+      post({ t: 'manifest', manifest: (await readManifest(m.code)).manifest });
+    } catch (e) {
+      post({ t: 'manifest', error: String((e as Error).message) });
+    }
+  } else if (m.t === 'open') {
+    try {
+      room = await Room.open({
+        code: m.code,
+        match: m.match,
+        settings: m.settings,
+        seats: m.seats,
+        lobby: m.lobby,
+        games: m.games,
+        send: (pid, msg: ServerMsg) => post({ t: 'send', pid, json: msg instanceof Raw ? msg.json : JSON.stringify(msg) }),
+        onEnd: (result) => post({ t: 'end', result }),
+        onSave: (pid, data) => post({ t: 'save', pid, data }),
+        onLog: (kind, text) => post({ t: 'log', kind, text }),
+      });
+      post({ t: 'opened' });
+      for (const e of early.splice(0)) handle(e);
+      run();
+    } catch (e) {
+      const where = (e as { where?: string }).where;
+      post({ t: 'failed', error: (e as Error).message + (where ? '\n' + where : '') });
+    }
+  } else handle(m);
+});
+process.on('disconnect', () => process.exit(0));
+post({ t: 'ready' });

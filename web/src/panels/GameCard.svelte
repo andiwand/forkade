@@ -1,0 +1,93 @@
+<script lang="ts">
+  import { REALMS } from '../../../shared/realms.ts';
+  import type { Settings as S } from '../../../shared/protocol.ts';
+  import { app, rank, say, api, STATUS } from '../lib/store.svelte.ts';
+  import Panel from './Panel.svelte';
+  import Settings from './Settings.svelte';
+
+  let { id }: { id: string } = $props();
+  const g = $derived(app.games.find((x) => x.id === id));
+  const m = $derived(g?.manifest ?? null);
+  let settings = $state.raw<S>({});
+  let bots = $state<number | null>(null);
+  const fill = $derived(bots ?? m?.players.fill ?? 0);
+  const open = $derived(app.matches.filter((x) => x.game === id && x.id !== app.mine));
+  const canEdit = $derived(!!g && !!app.me && (app.me.role === 'admin' || g.owner === app.me.id || (app.me.role === 'dev' && g.status !== 'draft')));
+
+  function create(start: boolean) {
+    app.send({ t: 'match.create', game: id, settings, bots: fill });
+    if (start) app.send({ t: 'match.start' });
+    app.panel = start ? null : { kind: 'party' };
+  }
+  const status = (s: string) => api('games/' + id + '/status', { status: s }).catch(say);
+</script>
+
+<Panel title={g?.title ?? (app.me?.kid ? 'This one is not for you yet' : 'This game is gone')}>
+  {#if g && m}
+    <div class="col">
+      <p>{m.about}</p>
+      <div class="row wrap small dim">
+        <span class="chip">{REALMS[m.realm].name}</span>
+        <span class="chip">{m.players.min}–{m.players.max} players</span>
+        <span class="chip">{m.rating === 'everyone' ? 'For everyone' : '12+'}</span>
+        {#each m.tags as t (t)}<span class="chip">{t}</span>{/each}
+        <span class="chip">v{g.version} · {STATUS[g.status]}</span>
+        {#if g.ownerName}<span class="chip">by {g.ownerName}</span>{/if}
+        {#if g.from.length}<span class="chip">from {g.from.join(' + ')}</span>{/if}
+        <span class="chip">{g.plays} plays</span>
+      </div>
+      {#each open as x (x.id)}
+        <div class="card row">
+          <span class="grow">{x.members.map((p) => p.name).join(', ')} {x.state === 'playing' ? 'are playing' : 'wait for players'}</span><button
+            onclick={() => {
+              app.send({ t: 'match.join', id: x.id });
+              app.panel = x.state === 'playing' ? null : { kind: 'party' };
+            }}
+          >
+            Join
+          </button>
+        </div>
+      {/each}
+      <div class="card">
+        <Settings
+          manifest={m}
+          {settings}
+          bots={fill}
+          onset={(s, b) => {
+            settings = s;
+            bots = b;
+          }}
+        />
+      </div>
+      <div class="row wrap">
+        <button onclick={() => create(true)}>Play now</button>
+        <button class="soft" onclick={() => create(false)}>Wait for friends</button>
+        <span class="grow"></span>
+        <button class="plain" onclick={() => api('games/' + id + '/like', {}).catch(say)} aria-pressed={g.liked}>{g.liked ? '♥' : '♡'} {g.likes}</button>
+        {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'code', id })}>Code</button>{/if}
+      </div>
+      {#if m.controls.length}<p class="small dim">
+          {#each m.controls as c (c.key)}<kbd>{c.key}</kbd> {c.label} &nbsp;
+          {/each}
+        </p>{/if}
+      {#if canEdit && app.me}
+        <div class="row wrap small">
+          {#if g.status === 'draft'}<span class="dim grow">Only you and the devs see a draft.</span><button class="soft" onclick={() => status('review')}>
+              Ask for a review
+            </button>{/if}
+          {#if rank(app.me.role) >= 1 && g.status !== 'beta' && g.status !== 'published'}<button class="soft" onclick={() => status('beta')}>
+              Make it a beta
+            </button>{/if}
+          {#if app.me.role === 'admin' && g.status !== 'published'}<button class="soft" onclick={() => status('published')}>Publish</button>{/if}
+          {#if app.me.role === 'admin' && g.status === 'published' && g.approved < g.version}<span class="dim grow">
+              Children still get v{g.approved}.
+            </span><button class="soft" onclick={() => status('published')}>Publish v{g.version}</button>{/if}
+          {#if app.me.role === 'admin' && g.status === 'published'}<button class="plain" onclick={() => status('beta')}>Back to beta</button>{/if}
+        </div>
+      {/if}
+    </div>
+  {:else if g}
+    <p class="error">This version does not load. Look at its code.</p>
+    <button class="soft" onclick={() => (app.panel = { kind: 'code', id })}>Code</button>
+  {/if}
+</Panel>

@@ -1,0 +1,102 @@
+// Plays a game with bots only, as fast as it goes, and says what happened. The LLM and the editor
+// use it before a version goes live.
+import { TICK_HZ } from '../shared/physics.ts';
+import type { MatchResult } from '../shared/protocol.ts';
+import { BOT_NAMES, randomLook } from '../shared/look.ts';
+import { readManifest } from './manifest.ts';
+import { Raw, Room } from './room.ts';
+import { ScriptError } from './sandbox.ts';
+
+export interface PlaytestReport {
+  ok: boolean;
+  /** What a person or the LLM reads. */
+  text: string;
+  errors: string[];
+  seconds: number;
+  ended: boolean;
+}
+
+export async function playtest(
+  code: string,
+  o: { seconds?: number; players?: number; settings?: unknown; seed?: number; realMs?: number } = {},
+): Promise<PlaytestReport> {
+  const errors = new Map<string, number>();
+  const logs: string[] = [];
+  const fail = (e: unknown): PlaytestReport => {
+    const text = e instanceof ScriptError ? e.message + (e.where ? '\n  ' + e.where : '') : String(e);
+    return { ok: false, text: 'The script does not load:\n' + text, errors: [text], seconds: 0, ended: false };
+  };
+  let room: Room | null = null;
+  try {
+    const { manifest, hooks } = await readManifest(code);
+    const n = Math.max(manifest.players.min, Math.min(manifest.players.max, o.players ?? Math.max(4, manifest.players.fill)));
+    let result: MatchResult | null = null;
+    let bytes = 0;
+    let first = 0;
+    room = await Room.open({
+      code,
+      match: 'test',
+      settings: o.settings,
+      seed: o.seed ?? 1,
+      seats: Array.from({ length: n }, (_, i) => ({ pid: null, name: BOT_NAMES[i % BOT_NAMES.length]!, look: randomLook() })),
+      send: (_pid, m) => {
+        const size = m instanceof Raw ? m.json.length : 0;
+        if (!first) first = size;
+        bytes += size;
+      },
+      onEnd: (r) => (result = r),
+      onLog: (kind, t) => {
+        if (kind === 'error') errors.set(t, (errors.get(t) ?? 0) + 1);
+        else if (logs.length < 40) logs.push(t);
+      },
+    });
+    room.connect('watcher', 'watcher', randomLook(), {}, true);
+    const seconds = o.seconds ?? (manifest.duration ? Math.min(600, manifest.duration + 15) : 420);
+    const until = performance.now() + (o.realMs ?? 40_000);
+    const paths = new Map<string, { x: number; z: number; d: number }>();
+    let t = 0;
+    while (!result && t < seconds * TICK_HZ && performance.now() < until) {
+      room.tick();
+      t++;
+      if (t % 10 === 0)
+        for (const p of room.peek()) {
+          const old = paths.get(p.name) ?? { x: p.x, z: p.z, d: 0 };
+          const d = Math.hypot(p.x - old.x, p.z - old.z);
+          paths.set(p.name, { x: p.x, z: p.z, d: old.d + (d < 6 ? d : 0) });
+        }
+    }
+    const end = result as MatchResult | null;
+    const crashed = end?.error;
+    const list = [...errors].map(([k, v]) => (v > 1 ? v + 'x ' : '') + k);
+    const still = [...paths].filter(([, p]) => p.d < 3).map(([k]) => k);
+    const rows = end?.rows ?? room.scores();
+    const lines = [
+      `${manifest.name}: ${n} bots, ${Math.round(t / TICK_HZ)} s of play, realm ${manifest.realm}, camera ${manifest.camera}`,
+      end
+        ? `Ended: ${end.reason || '(no reason given)'}. Winners: ${
+            rows
+              .filter((r) => 'won' in r && r.won)
+              .map((r) => r.name)
+              .join(', ') || 'nobody'
+          }`
+        : 'The match was still running when the test stopped.',
+      'Scores: ' + rows.map((r) => `${r.name} ${r.score}${r.alive ? '' : ' (dead)'}`).join(', '),
+      'Things that happened: ' +
+        (Object.entries(room.counts)
+          .map(([k, v]) => k + ' ' + v)
+          .join(', ') || 'nothing at all'),
+      `Things: ${room.things}. Script: ${(room.scriptMs / Math.max(1, t)).toFixed(2)} ms per tick, worst ${room.worstMs.toFixed(1)} ms (budget 10 ms). First snapshot ${Math.round(first / 1024)} kB.`,
+    ];
+    if (!hooks.includes('bot')) lines.push('Note: there is no bot() hook, so the engine plays for the bots.');
+    if (manifest.rating !== 'everyone') lines.push('Rating: 12. Children do not see this game.');
+    if (still.length) lines.push('Warning: these bots hardly moved: ' + still.join(', '));
+    if (logs.length) lines.push('Log:', ...logs.map((l) => '  ' + l));
+    if (list.length) lines.push('Errors:', ...list.slice(0, 15).map((l) => '  ' + l));
+    else lines.push('No errors.');
+    return { ok: !list.length && !crashed, text: lines.join('\n'), errors: list, seconds: t / TICK_HZ, ended: !!end };
+  } catch (e) {
+    return fail(e);
+  } finally {
+    room?.close();
+  }
+}

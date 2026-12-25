@@ -1,0 +1,903 @@
+// Runs inside the sandbox before a game's script. It turns the engine's plain messages into the
+// objects a script works with (game, players, things), and what the script changes into commands.
+// The script's view is documented in games/forkade.d.ts; keep the two in step.
+(() => {
+  const ask = globalThis.__ask;
+  delete globalThis.__ask;
+  let cmds = [];
+  let def = null;
+  let inHook = 'script';
+  const DEG = 180 / Math.PI;
+  const cmd = (...c) => void cmds.push(c);
+  const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  const vec = (v) => {
+    if (v && v.pos) v = v.pos;
+    if (!Array.isArray(v)) throw new TypeError('expected a position [x, y, z], got ' + JSON.stringify(v));
+    if (v.length === 2) return [num(v[0]), 0, num(v[1])];
+    return [num(v[0]), num(v[1]), num(v[2])];
+  };
+
+  // --- Random numbers, the same for the same seed ---
+  let seed = 1;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+  const randInt = (a, b) => Math.floor(rand(a, b + 1));
+  const chance = (p) => Math.random() < p;
+  const pick = (l) => l[Math.floor(Math.random() * l.length)];
+  const shuffle = (l) => {
+    const a = [...l];
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const V = {
+    add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+    sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+    scale: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+    len: (a) => Math.hypot(a[0], a[1], a[2]),
+    norm: (a) => {
+      const l = Math.hypot(a[0], a[1], a[2]) || 1;
+      return [a[0] / l, a[1] / l, a[2] / l];
+    },
+    lerp: (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)],
+    dist: (a, b) => {
+      a = vec(a);
+      b = vec(b);
+      return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+    },
+    flat: (a, b) => {
+      a = vec(a);
+      b = vec(b);
+      return Math.hypot(a[0] - b[0], a[2] - b[2]);
+    },
+    /** The turn, in degrees, that looks from a to b. */
+    turn: (a, b) => {
+      a = vec(a);
+      b = vec(b);
+      return Math.atan2(a[0] - b[0], a[2] - b[2]) * DEG;
+    },
+    /** The direction that a turn looks to. */
+    dir: (turn) => [-Math.sin(turn / DEG), 0, -Math.cos(turn / DEG)],
+    circle: (r, i, n, y = 0) => [Math.cos((i / n) * 2 * Math.PI) * r, y, Math.sin((i / n) * 2 * Math.PI) * r],
+  };
+
+  // --- Things ---
+  const ownModels = new Map();
+  const things = new Map();
+  let nextId = 1000;
+  const THING = {
+    pos: [0, 0, 0],
+    turn: 0,
+    size: [1, 1, 1],
+    shape: 'box',
+    model: null,
+    color: '#cccccc',
+    color2: null,
+    mat: 'matte',
+    pattern: 'none',
+    solid: false,
+    tilt: null,
+    spin: 0,
+    bob: 0,
+    light: null,
+    label: null,
+    use: null,
+    hold: 0,
+    reach: 2,
+    carry: false,
+    loose: false,
+    bounce: 0.25,
+    hidden: false,
+    touch: false,
+    only: null,
+    shake: 0,
+  };
+  const ids = (l) => (l === null || l === undefined ? null : (Array.isArray(l) ? l : [l]).map((p) => p.id));
+  const out = (k, v) => (k === 'turn' ? num(v) / DEG : k === 'only' ? ids(v) : k === 'pos' || k === 'size' ? vec(v) : v);
+
+  class Thing {
+    constructor(o) {
+      this.id = nextId++;
+      this.tag = o.tag ?? null;
+      this.data = o.data ?? {};
+      this.exists = true;
+      this.holder = null;
+      this._ = { ...THING };
+      const first = {};
+      if (o.model && o.size === undefined) first.size = null;
+      for (const k in o) {
+        if (k === 'tag' || k === 'data') continue;
+        if (!(k in THING)) throw new TypeError('spawn: unknown property "' + k + '"');
+        this._[k] = k === 'pos' || k === 'size' ? vec(o[k]) : o[k];
+        first[k] = out(k, o[k]);
+      }
+      if (o.loose || o.carry) this._.loose = first.loose = true;
+      this._patch = first;
+      cmd('E+', this.id, first);
+      if (o.model) this._.size = o.size ? vec(o.size) : (ownModels.get(o.model) ?? ask('size', [this.id, o.model]));
+      things.set(this.id, this);
+    }
+    _set(k, v) {
+      if (!this.exists) return;
+      this._[k] = k === 'pos' || k === 'size' ? vec(v) : v;
+      if (!this._patch) cmd('E=', this.id, (this._patch = {}));
+      this._patch[k] = out(k, v);
+    }
+    /** Glides to a place in some seconds; a solid thing carries who stands on it. */
+    moveTo(pos, secs = 1) {
+      if (this.exists) cmd('glide', this.id, vec(pos), Math.max(0.03, num(secs, 1)));
+      return this;
+    }
+    push(v) {
+      if (this.exists) cmd('push', this.id, vec(v));
+      return this;
+    }
+    remove() {
+      if (!this.exists) return;
+      this.exists = false;
+      things.delete(this.id);
+      if (this.holder) this.holder._hold = null;
+      cmd('E-', this.id);
+    }
+    distance(o) {
+      return V.dist(this, o);
+    }
+  }
+  for (const k in THING)
+    Object.defineProperty(Thing.prototype, k, {
+      get() {
+        return this._[k];
+      },
+      set(v) {
+        this._set(k, v);
+      },
+    });
+
+  // --- Players, bots and NPCs ---
+  const actors = new Map();
+  const ACTOR = {
+    team: -1,
+    score: 0,
+    hp: 100,
+    maxHp: 0,
+    alive: true,
+    speed: 1,
+    jump: 1,
+    frozen: false,
+    hidden: false,
+    pose: 'stand',
+    paint: null,
+    look: null,
+    nameHidden: false,
+    glow: null,
+    scale: 1,
+    title: null,
+    ghost: false,
+  };
+  class Actor {
+    constructor(row) {
+      this.id = row.id;
+      this.name = row.name;
+      this.isBot = row.bot;
+      this.isNpc = row.npc ?? false;
+      this.data = {};
+      this.saved = row.saved ?? {};
+      this.spawn = [0, 0, 0];
+      this._ = { ...ACTOR, look: row.look, team: row.team ?? -1 };
+      this.pos = row.pos ?? [0, 0, 0];
+      this.vel = [0, 0, 0];
+      this.turn = 0;
+      this.pitch = 0;
+      this.onGround = true;
+      this.running = false;
+      this.crouching = false;
+      this.stunned = false;
+      this.busy = false;
+      this.arrived = true;
+      this.ammo = 0;
+      this.weapon = null;
+      this.role = 'player';
+      this.input = { x: 0, z: 0, jump: false, sprint: false, use: false, primary: false, secondary: false, crouch: false };
+      this._hold = null;
+      this._respawn = null;
+      actors.set(this.id, this);
+    }
+    _set(k, v) {
+      this._[k] = v;
+      if (!this._patch) cmd('A=', this.id, (this._patch = {}));
+      this._patch[k] = v;
+    }
+    get holding() {
+      return this._hold;
+    }
+    get moving() {
+      return Math.hypot(this.vel[0], this.vel[2]) > 0.6;
+    }
+    teleport(pos, turn) {
+      this.pos = vec(pos);
+      if (turn !== undefined) this.turn = turn;
+      cmd('A!', this.id, 'teleport', this.pos, turn === undefined ? null : num(turn) / DEG);
+    }
+    push(v) {
+      cmd('A!', this.id, 'push', vec(v));
+    }
+    stun(secs = 1) {
+      this.stunned = true;
+      cmd('A!', this.id, 'stun', num(secs, 1));
+    }
+    damage(n, by = null, how = '') {
+      if (!this.alive || !game.playing) return;
+      this.hp = Math.max(0, this.hp - num(n));
+      if (this.hp <= 0) this.kill(by, how);
+      else this.sound('hurt');
+    }
+    heal(n) {
+      if (this.alive) this.hp = Math.min(this.maxHp || 100, this.hp + num(n));
+    }
+    kill(by = null, how = '') {
+      if (!this.alive) return;
+      this.alive = false;
+      cmd('A!', this.id, 'die');
+      hook('onDeath', { player: this, by, how });
+      if (def.respawn && !this.alive && !this.isNpc && !this._respawn)
+        this._respawn = game.after(def.respawn, () => {
+          this._respawn = null;
+          if (!this.alive && !game.ended) this.revive();
+        });
+    }
+    revive(pos) {
+      if (this._respawn) this._respawn();
+      this._respawn = null;
+      this.alive = true;
+      this.hp = this.maxHp || 100;
+      cmd('A!', this.id, 'revive');
+      this.teleport(pos ?? spawnPoint(this));
+      if (!this.isNpc) hook('onRevive', { player: this });
+    }
+    give(weapon) {
+      if (typeof weapon === 'string') weapon = { ...WEAPONS[weapon] };
+      this.weapon = weapon ? { ...weapon } : null;
+      this.ammo = weapon ? num(weapon.ammo, -1) : 0;
+      cmd('A!', this.id, 'weapon', this.weapon);
+    }
+    setAmmo(n) {
+      this.ammo = n;
+      cmd('A!', this.id, 'ammo', num(n));
+    }
+    pickUp(thing) {
+      if (!thing.exists || thing.holder) return;
+      if (this._hold) this.drop();
+      this._hold = thing;
+      thing.holder = this;
+      cmd('A!', this.id, 'hold', thing.id);
+    }
+    drop() {
+      if (!this._hold) return;
+      this._hold.holder = null;
+      this._hold = null;
+      cmd('A!', this.id, 'hold', null);
+    }
+    // For one player's eyes and ears.
+    tip(text) {
+      cmd('tell', this.id, { e: 'tip', text: String(text) });
+    }
+    banner(text, o = {}) {
+      cmd('tell', this.id, { e: 'banner', text: String(text), ...o });
+    }
+    sound(n, o = {}) {
+      cmd('tell', this.id, { e: 'sound', n, v: o.volume });
+    }
+    shake(v = 0.4) {
+      cmd('tell', this.id, { e: 'shake', v });
+    }
+    hud(h) {
+      cmd('hud', this.id, h);
+    }
+    open(panel, arg) {
+      cmd('tell', this.id, { e: 'ui', panel, arg });
+    }
+    say(text, secs = 2.5) {
+      cmd('A!', this.id, 'say', String(text), secs);
+    }
+    emote(name, secs = 2) {
+      cmd('A!', this.id, 'emote', name, secs);
+    }
+    // Orders for bots and NPCs. An order holds until the next one.
+    goTo(to, o = {}) {
+      this.arrived = false;
+      const t = to instanceof Actor ? { a: to.id } : to instanceof Thing ? { e: to.id } : { p: vec(to) };
+      cmd('A!', this.id, 'go', { ...t, run: !!o.run, near: num(o.near, 0.5) });
+    }
+    wander(o = {}) {
+      if (!this.arrived && !o.force) return;
+      const c = o.around ? vec(o.around) : this.pos;
+      const r = num(o.radius, 8);
+      this.goTo([c[0] + rand(-r, r), c[1], c[2] + rand(-r, r)], o);
+    }
+    flee(from, o = {}) {
+      const f = vec(from);
+      const d = V.norm([this.pos[0] - f[0], 0, this.pos[2] - f[2]]);
+      const a = rand(-0.8, 0.8);
+      const x = d[0] * Math.cos(a) - d[2] * Math.sin(a);
+      const z = d[0] * Math.sin(a) + d[2] * Math.cos(a);
+      this.goTo([this.pos[0] + x * 6, this.pos[1], this.pos[2] + z * 6], { run: true, ...o });
+    }
+    stop() {
+      this.arrived = true;
+      cmd('A!', this.id, 'stop');
+    }
+    lookAt(to) {
+      cmd('A!', this.id, 'look', vec(to));
+    }
+    /** Goes to a thing and uses it, also when it takes a while. */
+    useThing(thing, o = {}) {
+      this.arrived = false;
+      cmd('A!', this.id, 'useThing', thing.id, !!o.run);
+    }
+    /** Aims at somebody and strikes or fires as soon as it can hit; error in degrees. */
+    attack(target, o = {}) {
+      cmd('A!', this.id, 'attack', target ? { a: target.id, error: num(o.error, 4), delay: num(o.delay, 0.35) } : null);
+    }
+    press(button) {
+      cmd('A!', this.id, 'press', button);
+    }
+    canSee(o, range = 60) {
+      return ask('see', [this.id, o instanceof Actor ? { a: o.id } : { p: vec(o) }, range]);
+    }
+    /** What the crosshair is on. */
+    aim(range = 40) {
+      const r = ask('aim', [this.id, range]);
+      return {
+        pos: r.pos,
+        dist: r.dist,
+        color: r.color,
+        player: r.a ? (actors.get(r.a) ?? null) : null,
+        thing: r.e ? (things.get(r.e) ?? null) : null,
+      };
+    }
+    distance(o) {
+      return V.dist(this, o);
+    }
+    /** The nearest of a list, or null. */
+    nearest(list) {
+      let best = null;
+      let bestD = Infinity;
+      for (const t of list) {
+        const d = t === this ? Infinity : V.dist(this, t);
+        if (d < bestD) [best, bestD] = [t, d];
+      }
+      return best;
+    }
+    /** Living players of other teams, the nearest first. */
+    foes() {
+      return game.alive.filter((o) => o !== this && !o.hidden && (this.team < 0 || o.team !== this.team)).sort((a, b) => this.distance(a) - this.distance(b));
+    }
+    /** For bots: goes for somebody with the weapon in hand, keeps its distance with a gun, moves sideways. */
+    fight(foe = this.foes()[0], o = {}) {
+      if (!foe) return this.attack(null);
+      const gun = this.weapon?.kind === 'gun';
+      const range = gun ? Math.min(this.weapon.range * 0.6, 17) : 1.2;
+      this.attack(foe, { error: gun ? 5 : 10, delay: gun ? 0.6 : 0.3, ...o });
+      if (!gun) return this.goTo(foe, { near: 1.1, run: this.distance(foe) > 3 });
+      if (!this.canSee(foe)) return this.goTo(foe, { near: 1 });
+      if (this.distance(foe) > range) return this.goTo(foe, { near: range * 0.6 });
+      if (this.arrived) this.goTo(V.add(this.pos, V.scale(V.dir(this.turn + 90), pick([-3, 3]))));
+    }
+    /** Moves the picture of this player: a mode, or a place and what it looks at. null is normal again. */
+    camera(o) {
+      cmd('tell', this.id, { e: 'camera', cam: o ? { mode: o.mode, at: o.at && vec(o.at), to: o.to && vec(o.to), fov: o.fov } : null });
+    }
+    save(o) {
+      Object.assign(this.saved, o);
+      cmd('save', this.id, this.saved);
+    }
+    removeNpc() {
+      if (!this.isNpc) return;
+      actors.delete(this.id);
+      cmd('N-', this.id);
+    }
+  }
+  for (const k in ACTOR)
+    Object.defineProperty(Actor.prototype, k, {
+      get() {
+        return this._[k];
+      },
+      set(v) {
+        if (this._[k] !== v || typeof v === 'object') this._set(k, v);
+      },
+    });
+
+  const WEAPONS = {
+    fists: { kind: 'melee', model: null, damage: 0, range: 1.7, cooldown: 0.55, push: 9, stun: 0.35 },
+    club: { kind: 'melee', model: 'club', damage: 34, range: 2, cooldown: 0.7, push: 7, stun: 0.2 },
+    axe: { kind: 'melee', model: 'axe', damage: 50, range: 2.1, cooldown: 0.8, push: 5, stun: 0.2 },
+    sword: { kind: 'melee', model: 'sword', damage: 40, range: 2.2, cooldown: 0.55, push: 4 },
+    pistol: { kind: 'gun', model: 'pistol', damage: 34, range: 60, cooldown: 0.3, spread: 0.6, ammo: 12, push: 2 },
+    rifle: { kind: 'gun', model: 'rifle', damage: 22, range: 80, cooldown: 0.11, spread: 1.4, ammo: 30, push: 1, auto: true },
+    shotgun: { kind: 'gun', model: 'shotgun', damage: 14, range: 22, cooldown: 0.9, spread: 6, pellets: 8, ammo: 6, push: 5 },
+    paintgun: { kind: 'gun', model: 'paintgun', damage: 100, range: 45, cooldown: 0.9, spread: 0.2, push: 0 },
+  };
+
+  const spawnPoint = (p) => {
+    for (const k of [def, ...kits]) {
+      const own = k.spawnPoint?.(game, p);
+      if (own) return own;
+    }
+    const l = game.spawnPoints;
+    if (!l.length) return V.circle(3, game.players.indexOf(p), Math.max(1, game.players.length), 0.1);
+    // The free point that is farthest from the others.
+    let best = l[0];
+    let bestD = -1;
+    for (const s of shuffle(l)) {
+      const d = Math.min(99, ...game.players.filter((o) => o !== p && o.alive).map((o) => V.dist(o.pos, s)));
+      if (d > bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    return best;
+  };
+
+  // --- The game ---
+  let timers = [];
+  let timerId = 0;
+  let kits = [];
+  const has = (name) => typeof def?.[name] === 'function';
+  /** The kits come first; one that returns false ends it there. */
+  const hook = (name, ...args) => {
+    for (const k of kits) if (typeof k[name] === 'function' && guard(name, () => k[name](game, ...args)) === false) return false;
+    const f = def?.[name];
+    if (!f) return undefined;
+    return guard(name, () => f.call(def, game, ...args));
+  };
+  const guard = (name, f) => {
+    const before = inHook;
+    inHook = name;
+    try {
+      return f();
+    } catch (e) {
+      if (e && e.message === 'interrupted') throw e;
+      cmd('err', name, String(e && e.message ? e.name + ': ' + e.message : e), String((e && e.stack) || ''));
+      return undefined;
+    } finally {
+      inHook = before;
+    }
+  };
+
+  const game = {
+    players: [],
+    settings: {},
+    state: {},
+    spawnPoints: [],
+    teams: [],
+    games: [],
+    time: 0,
+    timeLeft: null,
+    playing: false,
+    ended: false,
+    killY: -12,
+    anonymous: false,
+    get npcs() {
+      return [...actors.values()].filter((a) => a.isNpc);
+    },
+    get everyone() {
+      return [...actors.values()];
+    },
+    get alive() {
+      return game.players.filter((p) => p.alive);
+    },
+    get bots() {
+      return game.players.filter((p) => p.isBot);
+    },
+    get things() {
+      return [...things.values()];
+    },
+    team: (n) => game.players.filter((p) => p.team === n),
+    find: (tag) => [...things.values()].filter((t) => t.tag === tag),
+    spawn: (o) => new Thing(o),
+    npc(o = {}) {
+      const id = nextId++;
+      const pos = vec(o.pos ?? [0, 0, 0]);
+      const look = o.look ?? ask('look', [Math.floor(Math.random() * 1e9)]);
+      cmd('N+', id, { pos, look, name: o.name ?? null, turn: num(o.turn) / DEG });
+      const a = new Actor({ id, name: o.name ?? null, bot: true, npc: true, look, pos });
+      if (o.data) a.data = o.data;
+      return a;
+    },
+    /** Calls a hook of the kits and the game, also one of your own. */
+    hook: (name, e) => hook(name, e),
+    has,
+    /** A model of your own, out of simple parts. Use its name like the others. */
+    model(name, o) {
+      const parts = (o.parts ?? []).map((p) => ({ ...p, at: vec(p.at ?? [0, 0, 0]), size: vec(p.size ?? [1, 1, 1]), turn: p.turn ? vec(p.turn) : undefined }));
+      if (!parts.length) throw new TypeError('model: "' + name + '" has no parts');
+      const size = o.size
+        ? vec(o.size)
+        : [0, 1, 2].map((i) =>
+            i === 1 ? Math.max(...parts.map((p) => p.at[1] + p.size[1] / 2)) : 2 * Math.max(...parts.map((p) => Math.abs(p.at[i]) + p.size[i] / 2)),
+          );
+      ownModels.set(String(name), size);
+      cmd('model', String(name), { size, solid: o.solid ?? null, parts });
+    },
+    /** The music: a style, or parts of one; null is silence. */
+    music: (o) => cmd('world', { music: typeof o === 'string' ? { style: o } : o }),
+    /** A sound of your own out of tones, one after the other or with at. */
+    synth: (tones, at, o = {}) => cmd('tell', null, { e: 'synth', tones, p: at ? vec(at) : undefined, v: o.volume }),
+    randomLook: () => ask('look', [Math.floor(Math.random() * 1e9)]),
+    world: (o) => cmd('world', o),
+    banner: (text, o = {}) => cmd('tell', null, { e: 'banner', text: String(text), ...o }),
+    feed: (text) => cmd('tell', null, { e: 'feed', text: String(text) }),
+    sound: (n, at, o = {}) => cmd('tell', null, { e: 'sound', n, p: at ? vec(at) : undefined, v: o.volume }),
+    fx: (n, at, o = {}) => cmd('tell', null, { e: 'fx', n, p: vec(at), color: o.color, size: o.size, to: o.to ? vec(o.to) : undefined }),
+    shake: (v = 0.4) => cmd('tell', null, { e: 'shake', v }),
+    hud: (h) => cmd('hud', null, h),
+    after(secs, f) {
+      const t = { id: ++timerId, at: game.time + num(secs), f, every: 0 };
+      timers.push(t);
+      return () => void (timers = timers.filter((x) => x !== t));
+    },
+    every(secs, f) {
+      const s = Math.max(0.05, num(secs, 1));
+      const t = { id: ++timerId, at: game.time + s, f, every: s };
+      timers.push(t);
+      return () => void (timers = timers.filter((x) => x !== t));
+    },
+    setTimer: (secs) => {
+      game.timeLeft = secs;
+    },
+    /** Throws everything within the radius away from a point. */
+    explode(at, o = {}) {
+      const p = vec(at);
+      const r = num(o.radius, 4);
+      game.fx('explosion', p, { size: r, color: o.color });
+      game.sound('explosion', p);
+      for (const a of game.everyone) {
+        const d = V.dist(a.pos, p);
+        if (d > r || !a.alive) continue;
+        const k = 1 - d / r / 1.6;
+        const v = V.norm([a.pos[0] - p[0], 0, a.pos[2] - p[2]]);
+        a.push([v[0] * num(o.push, 12) * k, 6 * k, v[2] * num(o.push, 12) * k]);
+        if (o.damage) a.damage(o.damage * k, o.by ?? null, 'explosion');
+      }
+      for (const t of things.values())
+        if (t.loose && !t.holder && V.dist(t.pos, p) < r) {
+          const v = V.norm(V.sub(t.pos, p));
+          t.push([v[0] * 9, 6, v[2] * 9]);
+        }
+    },
+    canSee: (a, b) => ask('line', [vec(a), vec(b)]),
+    raycast: (from, dir, range = 50) => {
+      const r = ask('ray', [vec(from), V.norm(vec(dir)), range]);
+      return r && { pos: r.pos, dist: r.dist, thing: r.e ? (things.get(r.e) ?? null) : null, player: r.a ? (actors.get(r.a) ?? null) : null };
+    },
+    /** Height of the floor at a point, or null over a hole. */
+    floorAt: (x, z) => ask('floor', [num(x), num(z)]),
+    /** A box to stand on or behind. */
+    block: (pos, size, color, o = {}) => game.spawn({ pos, size, color, solid: true, ...o }),
+    /** Four walls around a floor. Openings: { side: 'n'|'e'|'s'|'w', at: 0, width: 2 }. */
+    room(o) {
+      const [cx, cy, cz] = vec(o.at ?? [0, 0, 0]);
+      const [w, d] = o.size;
+      const h = num(o.height, 3);
+      const t = num(o.thick, 0.3);
+      const made = [];
+      if (o.floor) made.push(game.block([cx, cy - 0.3, cz], [w, 0.3, d], o.floor, { pattern: o.floorPattern ?? 'planks' }));
+      for (const side of ['n', 'e', 's', 'w']) {
+        const along = side === 'n' || side === 's';
+        const L = along ? w : d;
+        const holes = (o.openings ?? []).filter((x) => x.side === side).sort((a, b) => num(a.at) - num(b.at));
+        let from = -L / 2;
+        const put = (a, b, y, hh) => {
+          if (b - a < 0.05 || hh <= 0.05) return;
+          const m = (a + b) / 2;
+          const at =
+            side === 'n'
+              ? [cx + m, cy + y, cz - d / 2]
+              : side === 's'
+                ? [cx + m, cy + y, cz + d / 2]
+                : side === 'e'
+                  ? [cx + w / 2, cy + y, cz + m]
+                  : [cx - w / 2, cy + y, cz + m];
+          const col = Array.isArray(o.color) ? o.color['nesw'.indexOf(side)] : (o.color ?? '#eeeeee');
+          made.push(game.block(at, along ? [b - a, hh, t] : [t, hh, b - a], col, { pattern: o.pattern ?? 'none' }));
+        };
+        for (const x of holes) {
+          const c = num(x.at);
+          const half = num(x.width, 2) / 2;
+          put(from, c - half, 0, h);
+          const top = num(x.height, 2.4);
+          put(c - half, c + half, top, h - top);
+          from = c + half;
+        }
+        put(from, L / 2, 0, h);
+      }
+      return made;
+    },
+    /** Puts models around at random places, not nearer than `gap` to each other or the avoided points. */
+    scatter(model, count, o = {}) {
+      const made = [];
+      const c = vec(o.at ?? [0, 0, 0]);
+      const outer = num(o.radius, 20);
+      const inner = num(o.inner, 0);
+      for (let i = 0; i < count * 8 && made.length < count; i++) {
+        const a = rand(0, 2 * Math.PI);
+        const r = Math.sqrt(rand(inner * inner, outer * outer));
+        const p = [c[0] + Math.cos(a) * r, c[1], c[2] + Math.sin(a) * r];
+        if ([...made, ...(o.avoid ?? [])].some((m) => V.flat(m, p) < num(o.gap, 1.5))) continue;
+        const { at, radius, inner: _i, gap, avoid, ...rest } = o;
+        made.push(game.spawn({ model: Array.isArray(model) ? pick(model) : model, pos: p, turn: rand(360), ...rest }));
+      }
+      return made;
+    },
+    ranking: () => [...game.players].sort((a, b) => b.score - a.score),
+    /** Ends the match. Without winners, the best score wins (or the best team). */
+    end(o = {}) {
+      if (game.ended) return;
+      game.ended = true;
+      game.playing = false;
+      let w = o.winners;
+      if (w === undefined && o.team !== undefined) w = game.team(o.team);
+      if (w === undefined) {
+        if (game.teams.length) {
+          const sum = game.teams.map((_, i) => game.teamScore(i));
+          const best = Math.max(...sum);
+          w = game.players.filter((p) => sum[p.team] === best);
+          if (sum.every((s) => s === best)) w = [];
+        } else {
+          const best = Math.max(...game.players.map((p) => p.score));
+          w = game.players.filter((p) => p.score === best && (best > 0 || p.alive));
+        }
+      }
+      if (!Array.isArray(w)) w = w ? [w] : [];
+      cmd(
+        'end',
+        w.map((p) => p.id),
+        String(o.reason ?? ''),
+      );
+    },
+    teamScore: (n) => game.team(n).reduce((s, p) => s + p.score, 0),
+  };
+
+  // --- Messages from the engine ---
+  const A = (id) => actors.get(id) ?? null;
+  const T = (id) => things.get(id) ?? null;
+  const EVENTS = {
+    use(p, t) {
+      if (A(p) && T(t)) hook('onUse', { player: A(p), thing: T(t) });
+    },
+    touch(p, t) {
+      if (A(p) && T(t)) hook('onTouch', { player: A(p), thing: T(t) });
+    },
+    leave(p, t) {
+      if (A(p) && T(t)) hook('onLeave', { player: A(p), thing: T(t) });
+    },
+    bump(a, b, force) {
+      if (A(a) && A(b)) hook('onBump', { player: A(a), other: A(b), force });
+    },
+    hit(target, by, w, dir, dist) {
+      const t = A(target);
+      const b = A(by);
+      if (!t || !t.alive || !b) return;
+      const weapon = w ?? {};
+      const o = { player: t, by: b, weapon, dir, dist, damage: num(weapon.damage) };
+      if (hook('onHit', o) === false) return;
+      if (weapon.push) t.push([dir[0] * weapon.push, 2.5, dir[2] * weapon.push]);
+      if (weapon.stun) t.stun(weapon.stun);
+      if (o.damage) t.damage(o.damage, b, weapon.kind);
+    },
+    hitThing(by, t, pos) {
+      if (A(by) && T(t)) hook('onHitThing', { player: A(by), thing: T(t), pos });
+    },
+    shot(by, pos, a, t) {
+      if (A(by)) hook('onShot', { player: A(by), pos, target: a ? A(a) : null, thing: t ? T(t) : null });
+    },
+    action(p, name) {
+      if (A(p)) hook('onAction', { player: A(p), action: name });
+    },
+    emote(p, name) {
+      if (A(p)) hook('onEmote', { player: A(p), emote: name });
+    },
+    land(p, speed) {
+      if (A(p)) hook('onLand', { player: A(p), speed });
+    },
+    fell(p) {
+      const a = A(p);
+      if (!a || !a.alive) return;
+      if (has('onFall') || kits.some((k) => k.onFall)) hook('onFall', { player: a });
+      else if (game.playing && !a.isNpc) a.kill(null, 'fall');
+      if (a.alive && a.pos[1] < game.killY) a.teleport(spawnPoint(a));
+    },
+    pickup(p, t) {
+      const a = A(p);
+      const e = T(t);
+      if (!a || !e) return;
+      a._hold = e;
+      e.holder = a;
+      hook('onPickup', { player: a, thing: e });
+    },
+    drop(p, t, thrown) {
+      const a = A(p);
+      const e = T(t);
+      if (a) a._hold = null;
+      if (e) e.holder = null;
+      if (a && e) hook('onDrop', { player: a, thing: e, thrown });
+    },
+    propHit(t, a, by, speed, dir) {
+      const e = T(t);
+      const p = A(a);
+      if (!e || !p || !p.alive) return;
+      if (hook('onThrowHit', { thing: e, player: p, by: by ? A(by) : null, speed, dir }) === false) return;
+      p.push([dir[0] * Math.min(12, speed * 0.8), 3, dir[2] * Math.min(12, speed * 0.8)]);
+      p.stun(0.6);
+    },
+    propLand(t, speed) {
+      if (T(t)) hook('onThingLand', { thing: T(t), speed });
+    },
+    arrived(p) {
+      const a = A(p);
+      if (!a) return;
+      a.arrived = true;
+      if (a.isNpc) hook('onArrive', { npc: a });
+    },
+    data(what, value) {
+      if (what === 'games') game.games = value;
+      hook('onData', { what, value });
+    },
+    swap(p, name, bot, look, saved) {
+      const a = A(p);
+      if (!a) return;
+      a.name = name;
+      a.isBot = bot;
+      if (def.keepLook !== true && look) a._.look = look;
+      if (saved) a.saved = saved;
+      hook('onSwap', { player: a });
+    },
+    join(row) {
+      const a = new Actor(row);
+      game.players.push(a);
+      a.teleport(spawnPoint(a));
+      hook('onJoin', { player: a });
+    },
+    part(p) {
+      const a = A(p);
+      if (!a) return;
+      hook('onPart', { player: a });
+      if (a._hold) a._hold.holder = null;
+      game.players = game.players.filter((x) => x !== a);
+      actors.delete(p);
+    },
+  };
+
+  let brain = null;
+  let botClock = 0;
+  const flush = () => {
+    for (const t of things.values()) t._patch = null;
+    for (const a of actors.values()) a._patch = null;
+    const c = cmds;
+    cmds = [];
+    return JSON.stringify(c);
+  };
+
+  globalThis.__manifest = () => {
+    if (!def) throw new Error('the script never called defineGame({ ... })');
+    const { name, about, realm, camera, players, duration, teams, controls, tags, rating } = def;
+    const settings = Object.assign({}, ...kits.map((k) => k.settings ?? {}), def.settings);
+    const hooks = Object.keys(def).filter((k) => typeof def[k] === 'function');
+    return JSON.stringify({ name, about, realm, camera, players, duration, teams, settings, controls, tags, rating, hooks });
+  };
+
+  globalThis.__setup = (json) => {
+    const o = JSON.parse(json);
+    seed = o.seed;
+    game.settings = o.settings;
+    game.teams = o.teams;
+    game.timeLeft = o.duration;
+    game.games = o.games ?? [];
+    for (const r of o.roster) game.players.push(new Actor(r));
+    if (def.music) game.music(def.music);
+    hook('setup');
+    for (const p of game.players) {
+      p.spawn = spawnPoint(p);
+      p.teleport(p.spawn, V.turn(p.spawn, [0, 0, 0]));
+    }
+    return flush();
+  };
+
+  globalThis.__frame = (json) => {
+    const f = JSON.parse(json);
+    for (const r of f.a) {
+      const a = actors.get(r[0]);
+      if (!a) continue;
+      a.pos = [r[1], r[2], r[3]];
+      a.vel = [r[4], r[5], r[6]];
+      a.turn = r[7] * DEG;
+      a.pitch = r[8] * DEG;
+      const b = r[9];
+      a.onGround = !!(b & 1);
+      a.stunned = !!(b & 2);
+      a.crouching = !!(b & 8);
+      a.running = !!(b & 16);
+      a.busy = !!(b & 32);
+      a.ammo = r[10];
+      const i = a.input;
+      const w = r[11];
+      i.jump = !!(w & 1);
+      i.sprint = !!(w & 2);
+      i.use = !!(w & 4);
+      i.primary = !!(w & 8);
+      i.secondary = !!(w & 16);
+      i.crouch = !!(w & 32);
+      i.x = r[12];
+      i.z = r[13];
+    }
+    for (const r of f.e) {
+      const t = things.get(r[0]);
+      if (t) t._.pos = [r[1], r[2], r[3]];
+    }
+    if (f.start) {
+      game.playing = true;
+      // The kits start last: the first round begins when the game is ready.
+      if (has('start')) guard('start', () => def.start(game));
+      for (const k of kits) if (k.start) guard('start', () => k.start(game));
+    }
+    for (const [name, ...args] of f.ev) EVENTS[name]?.(...args);
+    if (f.run) {
+      game.time += f.dt;
+      if (timers.length)
+        for (const t of [...timers]) {
+          if (t.at > game.time || !timers.includes(t)) continue;
+          if (t.every) t.at += t.every;
+          else timers = timers.filter((x) => x !== t);
+          guard('timer', t.f);
+        }
+      if (!game.ended) {
+        hook('tick', f.dt);
+        botClock += f.dt;
+        if (botClock > 0.2) {
+          const mind = has('bot') ? def : (kits.find((k) => k.bot) ?? brain);
+          for (const p of game.players) if (p.isBot && p.alive && !game.ended) guard('bot', () => mind.bot(game, p, botClock));
+          botClock = 0;
+        }
+        if (game.timeLeft !== null && !game.ended) {
+          game.timeLeft = Math.max(0, game.timeLeft - f.dt);
+          if (game.timeLeft === 0) {
+            game.timeLeft = null;
+            // A kit that has dealt with it returns false.
+            if (hook('onTimeUp') !== false && !has('onTimeUp')) game.end({ reason: 'Time is up' });
+          }
+        }
+      }
+    }
+    cmd('top', game.timeLeft, game.anonymous, game.killY);
+    return flush();
+  };
+
+  // A script can tell who sees what; the engine asks for nothing else.
+  globalThis.defineGame = (d) => {
+    if (def) throw new Error('defineGame was called twice');
+    if (!d || typeof d !== 'object') throw new TypeError('defineGame needs an object');
+    def = d;
+    if (d.use !== undefined && !Array.isArray(d.use)) throw new TypeError('use: is a list of kits, like use: [rounds()]');
+    kits = d.use ?? [];
+    brain = globalThis.__brain;
+  };
+  Object.assign(globalThis, { V, rand, randInt, chance, pick, shuffle, clamp, lerp, WEAPONS });
+  const log = (...a) =>
+    cmd(
+      'log',
+      a
+        .map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))
+        .join(' ')
+        .slice(0, 500),
+    );
+  globalThis.console = { log, info: log, warn: log, error: log };
+})();

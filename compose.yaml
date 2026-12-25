@@ -1,0 +1,21 @@
+# `docker compose up -d --build`, then open http://<server>:8080 and make the first account with the
+# setup code from `docker compose logs forkade`.
+services:
+  forkade:
+    build: .
+    image: forkade
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    volumes:
+      # Accounts (forkade.db) and the games (games/, a git repository). On Linux the folder has to
+      # belong to user 1000: mkdir data && sudo chown 1000:1000 data
+      - ./data:/data
+    environment:
+      TZ: Etc/UTC
+      # The computer in the lobby. Put ANTHROPIC_API_KEY=... into a file .env next to this one.
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Dollars a day for it, until an admin sets something else in the game.
+      # FORKADE_AI_BUDGET: "10"
+      # Behind a reverse proxy with HTTPS that sets X-Forwarded-For, -Host and -Proto:
+      # FORKADE_TRUST_PROXY: "1"
