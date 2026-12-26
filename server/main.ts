@@ -136,6 +136,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     signIn(req, res, await auth.register(text(o.code, 40), text(o.name, 40), String(o.password ?? ''), ip(req)));
     return { ok: true };
   }
+  if (route === 'POST reset' && path[1] === 'name') return { name: auth.resetName(text(o.code, 60), ip(req)) };
   if (route === 'POST reset') {
     const { user, token: fresh } = await auth.reset(text(o.code, 60), String(o.password ?? ''), ip(req));
     signIn(req, res, fresh);

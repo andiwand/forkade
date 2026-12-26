@@ -577,6 +577,8 @@ describe('accounts', () => {
     const second = (await admin.api('admin/reset', { id: p.me.id })).v.code as string;
     const fresh = new Player();
     expect((await fresh.api('reset', { code: first, password: 'a third one' })).status).toBe(403);
+    expect((await fresh.api('reset/name', { code: first })).status).toBe(403);
+    expect((await fresh.api('reset/name', { code: second })).v).toEqual({ name: 'Forgetful' });
     expect((await fresh.api('reset', { code: second, password: 'tiny' })).status).toBe(400);
     expect((await fresh.api('reset', { code: second, password: 'a third one' })).status).toBe(200);
     expect((await fresh.api('session')).v.me.name).toBe('Forgetful');

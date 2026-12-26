@@ -214,6 +214,19 @@ export class Auth {
     return code;
   }
 
+  /** Whose link it is. The browser saves the new password under this name. */
+  resetName(code: string, ip: string): string {
+    this.guard('i:' + ip);
+    const name = this.db.get<{ name: string }>(
+      'SELECT u.name FROM resets r JOIN users u ON u.id = r.user WHERE r.code = ? AND r.expires > ?',
+      hash(code),
+      Date.now(),
+    )?.name;
+    if (name) return name;
+    this.miss('i:' + ip);
+    throw new HttpError(403, 'This link is not valid (any more). Ask for a new one.');
+  }
+
   async reset(code: string, password: string, ip: string): Promise<{ user: string; token: string }> {
     this.guard('i:' + ip);
     longEnough(password);

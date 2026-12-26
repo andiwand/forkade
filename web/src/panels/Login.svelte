@@ -9,6 +9,13 @@
   let password = $state('');
   let error = $state('');
   let busy = $state(false);
+  let shown = $state(false);
+  // With the name in the form, a password manager replaces the old password instead of keeping it.
+  if (reset)
+    api<{ name: string }>('reset/name', { code: reset }).then(
+      (r) => (name = r.name),
+      (e: Error) => (error = e.message),
+    );
 
   async function go(e: SubmitEvent) {
     e.preventDefault();
@@ -39,10 +46,24 @@
     {:else if fresh}
       <label>{app.setup ? 'Setup code (from the log of the server)' : 'Invite'}<input bind:value={code} required autocomplete="off" /></label>
     {/if}
-    {#if !reset}<label>Name<input bind:value={name} required minlength="2" maxlength="20" name="username" autocomplete="username" /></label>{/if}
+    <label>
+      Name<input
+        bind:value={name}
+        required
+        readonly={!!reset}
+        minlength="2"
+        maxlength="20"
+        name="username"
+        autocomplete="username"
+        autocapitalize="none"
+        spellcheck="false"
+      />
+    </label>
     <label>
       {reset ? 'New password' : 'Password'}<input
-        type="password"
+        type={shown ? 'text' : 'password'}
+        autocapitalize="none"
+        spellcheck="false"
         name="password"
         bind:value={password}
         required
@@ -50,6 +71,7 @@
         autocomplete={fresh || reset ? 'new-password' : 'current-password'}
       />
     </label>
+    <label class="row small show"><input type="checkbox" bind:checked={shown} />Show the password</label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
     <button disabled={busy}>{reset ? 'Save and sign in' : fresh ? 'Come in' : 'Sign in'}</button>
     {#if !reset}<button type="button" class="plain" onclick={() => (fresh = !fresh)}>{fresh ? 'I have an account' : 'I have an invite'}</button>
@@ -77,5 +99,9 @@
   label {
     display: grid;
     gap: 4px;
+  }
+  .show {
+    display: flex;
+    gap: 8px;
   }
 </style>
