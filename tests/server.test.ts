@@ -2,7 +2,8 @@
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { connect } from 'node:net';
+import { createServer } from 'node:http';
+import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -12,6 +13,17 @@ import type { ClientMsg, GameInfo, MatchInfo, Me, ServerMsg } from '../shared/pr
 const PORT = 8300 + Math.floor(Math.random() * 600);
 const BASE = 'http://127.0.0.1:' + PORT;
 const data = mkdtempSync(join(tmpdir(), 'forkade-'));
+/** Stands in for Claude: it knows one key. */
+const GOOD = 'sk-ant-only-for-this-test';
+const claude = createServer((q, r) => {
+  const ok = [q.headers['x-api-key'], q.headers.authorization?.replace('Bearer ', '')].includes(GOOD);
+  r.writeHead(ok ? 200 : 401, { 'content-type': 'application/json' });
+  r.end(
+    JSON.stringify(
+      ok ? { data: [], has_more: false, first_id: null, last_id: null } : { type: 'error', error: { type: 'authentication_error', message: 'no' } },
+    ),
+  );
+});
 let server: ChildProcess;
 let setup = '';
 
@@ -68,8 +80,15 @@ let user: Player;
 let kid: Player;
 
 beforeAll(async () => {
+  await new Promise<void>((r) => claude.listen(0, '127.0.0.1', r));
   server = spawn('node', ['server/main.ts'], {
-    env: { PATH: process.env.PATH, HOME: data, PORT: String(PORT), FORKADE_DATA: data },
+    env: {
+      PATH: process.env.PATH,
+      HOME: data,
+      PORT: String(PORT),
+      FORKADE_DATA: data,
+      ANTHROPIC_BASE_URL: 'http://127.0.0.1:' + (claude.address() as AddressInfo).port,
+    },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
   await new Promise<void>((done, fail) => {
@@ -89,6 +108,7 @@ beforeAll(async () => {
 afterAll(() => {
   for (const p of [admin, user, kid]) p?.ws?.terminate();
   server.kill();
+  claude.close();
   rmSync(data, { recursive: true, force: true });
 });
 
@@ -306,6 +326,28 @@ describe('settings that count at once', () => {
     expect((await admin.api('admin')).v.ai).toMatchObject(ai);
     for (const bad of [{ model: 'gpt' }, { model: 'constructor' }, { effort: 'huge' }, { budget: -1 }, { budget: null }, { role: 'king' }])
       expect((await admin.api('admin/ai', { ...ai, ...bad })).status, JSON.stringify(bad)).toBe(400);
+  });
+  test('the Claude key is tried, counts at once, and is never shown', async () => {
+    const ready = (p: Player, on: boolean) => p.wait('hello', (m) => m === p.got.findLast((x) => x.t === 'hello') && m.ai === on);
+    expect((await user.api('admin/key', { key: GOOD })).status).toBe(403);
+    for (const bad of ['nonsense', 'sk-ant-not-the-right-one']) {
+      const r = await admin.api('admin/key', { key: bad });
+      expect(r.status).toBe(400);
+      expect(r.v.error).not.toContain(bad);
+    }
+    expect((await admin.api('admin')).v.ai).toMatchObject({ ready: false, source: null });
+    expect((await admin.api('admin/key', { key: ' ' + GOOD + ' ' })).status).toBe(200);
+    await ready(admin, true);
+    expect((await kid.wait('hello', (m) => m === kid.got.findLast((x) => x.t === 'hello'))).ai).toBe(false);
+    const all = (await admin.api('admin')).v;
+    expect(all.ai).toMatchObject({ ready: true, source: 'game' });
+    expect(JSON.stringify(all) + JSON.stringify(admin.got)).not.toContain(GOOD);
+    // A wrong one doesn't replace it.
+    expect((await admin.api('admin/key', { key: 'sk-ant-not-the-right-one' })).status).toBe(400);
+    expect((await admin.api('admin')).v.ai.source).toBe('game');
+    expect((await admin.api('admin/key', { key: '' })).status).toBe(200);
+    await ready(admin, false);
+    expect((await admin.api('admin')).v.ai).toMatchObject({ ready: false, source: null });
   });
   test('a proxy can only be trusted when there is one', async () => {
     const r = await admin.api('admin/proxy', { on: true });

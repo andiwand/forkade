@@ -299,6 +299,11 @@ export class Hub {
     if (role !== u.role) this.send(c, this.gameList(u));
   }
 
+  /** The computer has got a key, or lost it. */
+  power(on: boolean) {
+    this.aiReady = on;
+    for (const c of this.clients.values()) this.send(c, { t: 'hello', me: this.auth.me(c.user), ai: on && !c.user.kid });
+  }
   drop(id: string) {
     this.clients.get(id)?.ws.close(4003, 'Signed out');
   }

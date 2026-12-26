@@ -5,7 +5,7 @@
   interface Data {
     users: { id: string; name: string; role: Role; kid: number; stars: number }[];
     invites: { code: string; role: Role; kid: number; uses: number; expires: number }[];
-    ai: { budget: number; role: Role; spent: number; ready: boolean; model: string; effort: string; models: string[] };
+    ai: { budget: number; role: Role; spent: number; ready: boolean; source: 'game' | 'server' | null; model: string; effort: string; models: string[] };
     proxy: boolean;
     sync: { url: string; at: number; commit: string; notes: string[]; error: string };
   }
@@ -48,6 +48,23 @@
     }
   }
   const save = (path: string, o: unknown, part: keyof Data) => api(path, o).then(() => (say('Saved'), load(part)), say);
+  let key = $state('');
+  let trying = $state(false);
+  async function setKey(to: string) {
+    trying = true;
+    try {
+      await api('admin/key', { key: to });
+      key = '';
+      say(to ? 'The key works and is saved' : 'The key is removed');
+      const x = await api<Data>('admin');
+      // What is being changed above, and not saved yet, stays.
+      if (d) Object.assign(d.ai, { ready: x.ai.ready, source: x.ai.source });
+    } catch (e) {
+      say(e);
+    }
+    trying = false;
+  }
+  const open = location.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
   let looking = $state(false);
   async function look() {
     looking = true;
@@ -158,6 +175,38 @@
         </div>
         <p class="small dim">More effort is slower and costs more. Model and effort count for new conversations, the rest at once.</p>
         <div><button class="soft" onclick={() => save('admin/ai', { ...d!.ai }, 'ai')}>Save</button></div>
+        <form
+          class="col"
+          autocomplete="off"
+          onsubmit={(e) => {
+            e.preventDefault();
+            void setKey(key);
+          }}
+        >
+          <h3>Claude key</h3>
+          <p class="small dim">
+            {d.ai.source === 'game'
+              ? 'A key is set here.'
+              : d.ai.source === 'server'
+                ? 'The server has a key of its own. One that you set here comes before it.'
+                : 'There is none yet. You make one in the Claude Console, under API keys.'} Nobody can read it here again, only replace or remove it.
+          </p>
+          {#if open}<p class="error small">This page has no HTTPS, so others in the network could read the key on its way.</p>{/if}
+          <div class="row">
+            <input
+              type="password"
+              autocomplete="off"
+              data-bwignore
+              data-1p-ignore
+              data-lpignore="true"
+              bind:value={key}
+              required
+              placeholder="sk-ant-…"
+              aria-label="Claude key"
+            /><button class="soft" style="white-space: nowrap" disabled={trying}>{trying ? 'Trying …' : d.ai.source === 'game' ? 'Replace' : 'Set'}</button>
+            {#if d.ai.source === 'game'}<button type="button" class="plain" disabled={trying} onclick={() => void setKey('')}>Remove</button>{/if}
+          </div>
+        </form>
       </section>
       <section class="card col">
         <h3>The server</h3>

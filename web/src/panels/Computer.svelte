@@ -68,8 +68,15 @@
   {:else if !app.ai}
     <div class="card col">
       <h3>The computer is off</h3>
-      <p>The server has no Claude key. An admin sets <code>ANTHROPIC_API_KEY</code> and restarts it. You can still write games yourself.</p>
-      <div><button onclick={() => (app.panel = { kind: 'code', id: null })}>Write code</button></div>
+      <p>It has no Claude key yet. {app.me?.role === 'admin' ? 'You can' : 'An admin can'} set one in the admin panel. You can still write games yourself.</p>
+      <div class="row">
+        {#if app.me?.role === 'admin'}<button onclick={() => (app.panel = { kind: 'admin' })}>Admin panel</button>{/if}<button
+          class:soft={app.me?.role === 'admin'}
+          onclick={() => (app.panel = { kind: 'code', id: null })}
+        >
+          Write code
+        </button>
+      </div>
     </div>
   {:else}
     <div class="make">

@@ -141,10 +141,15 @@ interface Job extends AiJob {
 }
 const IDEAS = 'SELECT i.id, i.job, i.game, i.user, u.name userName, i.text FROM ideas i JOIN users u ON u.id = i.user WHERE i.state = ';
 
+/** Only this key, whatever else the environment says. */
+const withKey = (apiKey: string) => new Anthropic({ apiKey, authToken: null });
+
 export class Ai {
   private db: Db;
   private games: Games;
   private client: Anthropic | null = null;
+  /** The one from the environment, or from a sign-in on this machine. */
+  private own: Anthropic | null = null;
   private jobs = new Map<string, Job>();
   private system: Anthropic.Beta.Messages.BetaTextBlockParam[];
   onChange: () => void = () => undefined;
@@ -156,9 +161,11 @@ export class Ai {
     this.db = db;
     this.games = games;
     const env = process.env;
-    if (client) this.client = client;
+    if (client) this.own = client;
     else if (env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_PROFILE || existsSync(join(homedir(), '.config/anthropic')))
-      this.client = new Anthropic();
+      this.own = new Anthropic();
+    const key = db.config<string>('ai.key', '');
+    this.client = key ? withKey(key) : this.own;
     // It never changes while the server runs, so it is read from the cache after the first request.
     this.system = [
       { type: 'text', text: GUIDE },
@@ -173,6 +180,31 @@ export class Ai {
 
   get ready(): boolean {
     return this.client !== null;
+  }
+  /** Where the key comes from. The key itself never leaves the server, not even in part. */
+  get source(): 'game' | 'server' | null {
+    return this.client === null ? null : this.client === this.own ? 'server' : 'game';
+  }
+  /** A key from the admin panel, once Claude has accepted it. An empty one takes it away again. */
+  async setKey(key: string) {
+    if (!key) {
+      this.db.run("DELETE FROM config WHERE key = 'ai.key'");
+      this.client = this.own;
+      return;
+    }
+    if (!/^sk-ant-[\w-]{10,300}$/.test(key)) throw new HttpError(400, 'A Claude key begins with sk-ant-');
+    const client = withKey(key);
+    try {
+      // Costs nothing.
+      await client.models.list({ limit: 1 }, { timeout: 15_000, maxRetries: 1 });
+    } catch (e) {
+      // Only our own words: the error of the library knows the request.
+      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError)
+        throw new HttpError(400, 'Claude does not accept this key');
+      throw new HttpError(502, 'Claude does not answer right now, so the key was not saved. Try again.');
+    }
+    this.db.setConfig('ai.key', key);
+    this.client = client;
   }
 
   list(): AiJob[] {
@@ -302,7 +334,7 @@ export class Ai {
   }
 
   private check(u: User) {
-    if (!this.client) throw new HttpError(503, 'The computer has no key. The server needs ANTHROPIC_API_KEY.');
+    if (!this.client) throw new HttpError(503, 'The computer has no key. An admin can set one in the admin panel.');
     if (u.kid) throw new HttpError(403, 'Ask a grown-up for this');
     const s = this.settings();
     if (rank(u.role) < rank(s.role)) throw new HttpError(403, 'Only ' + s.role + 's can use the computer');
@@ -479,7 +511,8 @@ export class Ai {
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       if (job.abort.signal.aborted) throw new Error('Stopped');
       if (this.spent() >= this.settings().budget) throw new Error('The budget for today is used up');
-      const stream = this.client!.beta.messages.stream(
+      if (!this.client) throw new Error('The computer has no key any more');
+      const stream = this.client.beta.messages.stream(
         {
           model: job.model,
           max_tokens: 64_000,

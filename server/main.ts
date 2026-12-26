@@ -217,7 +217,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       return {
         users: db.all('SELECT id, name, role, kid, stars, created FROM users ORDER BY created'),
         invites: db.all('SELECT code, role, kid, uses, expires FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
-        ai: { ...ai.settings(), models: ai.models, spent: ai.spent(), ready: ai.ready },
+        ai: { ...ai.settings(), models: ai.models, spent: ai.spent(), ready: ai.ready, source: ai.source },
         proxy,
         sync: sync.state,
       };
@@ -246,6 +246,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     }
     if (path[1] === 'ai') {
       ai.configure(o);
+      return { ok: true };
+    }
+    if (path[1] === 'key') {
+      await ai.setKey(String(o.key ?? '').trim());
+      hub.power(ai.ready);
       return { ok: true };
     }
     if (path[1] === 'proxy') {

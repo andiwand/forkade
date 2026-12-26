@@ -52,7 +52,9 @@ To work on it, use `npm run dev` for the server and `npm run dev:web` for the pa
 
 ### The computer in the lobby
 
-It needs a Claude API key on the server; everything else works without one.
+It needs a Claude API key; everything else works without one. An admin sets it in the admin panel: it is tried
+first, counts at once, and nobody can read it there again. It is kept in `data/forkade.db`, so keep that folder and
+its backups private. Or give the server a key of its own, which counts while none is set in the game:
 
 - With Docker: `ANTHROPIC_API_KEY=...` in `.env` next to `compose.yaml`.
 - On your own machine: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`
@@ -69,7 +71,7 @@ An admin sets who may use it and how many dollars a day it may spend (devs and 1
 | `FORKADE_SYNC` | a repository to take games from, such as `https://github.com/andiwand/forkade` * |
 
 \* Only the value at the start: an admin can change it in the game, without a restart, and what is set
-there wins. The API key is never shown or set in the game.
+there wins. The API key is never shown.
 
 ### New games from GitHub, while the server runs
 

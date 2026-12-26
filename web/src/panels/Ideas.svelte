@@ -59,7 +59,7 @@
       />
       <button class="soft" disabled={busy || text.trim().length < 3}>Suggest</button>
     </form>
-  {:else if decides && !app.ai}<p class="small dim">The server has no Claude key, so ideas can’t be taken yet.</p>{/if}
+  {:else if decides && !app.ai}<p class="small dim">The computer has no Claude key, so ideas can’t be taken yet.</p>{/if}
 </div>
 
 <style>
