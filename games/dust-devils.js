@@ -8,37 +8,12 @@ const ITEMS = {
 const TRACKS = [
   {
     name: 'Dusty Loop',
-    way: [
-      [-40, 30],
-      [-52, 0],
-      [-40, -32],
-      [-8, -40],
-      [14, -22],
-      [40, -34],
-      [56, -6],
-      [40, 22],
-      [16, 14],
-      [-4, 34],
-    ],
+    way: [-40, 30, -52, 0, -40, -32, -8, -40, 14, -22, 40, -34, 56, -6, 40, 22, 16, 14, -4, 34],
     world: {},
   },
   {
     name: 'Snake Bend',
-    way: [
-      [-55, 10],
-      [-46, -28],
-      [-24, -40],
-      [-10, -14],
-      [10, -10],
-      [20, -38],
-      [44, -38],
-      [56, -12],
-      [38, 8],
-      [50, 32],
-      [22, 44],
-      [0, 22],
-      [-26, 40],
-    ],
+    way: [-55, 10, -46, -28, -24, -40, -10, -14, 10, -10, 20, -38, 44, -38, 56, -12, 38, 8, 50, 32, 22, 44, 0, 22, -26, 40],
     world: {
       sky: { top: '#5a3f8f', bottom: '#ff9a5c', clouds: true },
       fog: { color: '#ee9566', near: 70, far: 230 },
@@ -47,21 +22,7 @@ const TRACKS = [
   },
   {
     name: 'Coyote Pass',
-    way: [
-      [-60, -10],
-      [-40, -42],
-      [0, -30],
-      [38, -46],
-      [62, -16],
-      [34, -4],
-      [32, 16],
-      [58, 34],
-      [26, 48],
-      [-6, 24],
-      [-30, 46],
-      [-60, 32],
-      [-36, 10],
-    ],
+    way: [-60, -10, -40, -42, 0, -30, 38, -46, 62, -16, 34, -4, 32, 16, 58, 34, 26, 48, -6, 24, -30, 46, -60, 32, -36, 10],
     world: {
       sky: { top: '#0d1440', bottom: '#5a4a9c', stars: true, clouds: false },
       fog: { color: '#453a7c', near: 60, far: 200 },
@@ -130,6 +91,13 @@ defineGame({
     }
   },
 
+  onDress(game, { player: p }) {
+    p.data.kart.color = p.look.shirt;
+  },
+  onSwap(game, e) {
+    this.onDress(game, e);
+  },
+
   /** What stands on the road and around it. */
   onTrack(game, { road }) {
     const { race } = game;
@@ -187,9 +155,6 @@ defineGame({
   },
   onRound(game) {
     for (const p of game.players) {
-      p.speed = 1;
-      p.effect('boost', 0);
-      p.effect('spun', 0);
       Object.assign(p.data, { charge: 0, item: null });
     }
   },
@@ -204,7 +169,7 @@ defineGame({
 
     // Sliding fills the boost, and letting go gives it.
     const dir = V.dir(p.turn);
-    const slips = Math.abs(p.vel[0] * dir[2] - p.vel[2] * dir[0]);
+    const slips = Math.abs(p.slip);
     if (p.input.jump && slips > 1.6 && pace > 7) {
       d.charge += dt;
       if (p.ready('smoke', 0.12))
@@ -216,7 +181,7 @@ defineGame({
     if (out && pace > 5 && p.ready('dust', 0.2)) game.fx('dust', p, { color: '#e0a070', size: 1.3 });
 
     p.speed = help * (p.wait('spun') ? 0.12 : 1) * (p.wait('boost') ? 1.45 : out ? 0.5 : 1);
-    const lean = clamp(Math.round(slips) * 1.2, 0, 7) * Math.sign(p.vel[0] * dir[2] - p.vel[2] * dir[0]);
+    const lean = clamp(Math.round(slips) * 1.2, 0, 7) * -Math.sign(p.slip);
     if (d.lean !== lean) d.kart.tilt = [0, 0, (d.lean = lean)];
   },
 

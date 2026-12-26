@@ -14,8 +14,7 @@ import {
   type Settings,
 } from '../shared/protocol.ts';
 import { cleanPlays, type Plays } from '../shared/devices.ts';
-import { cleanAnimals } from '../shared/animals.ts';
-import { BOT_NAMES, cleanLook, randomLook } from '../shared/look.ts';
+import { BOT_NAMES, randomLook } from '../shared/look.ts';
 import { cleanSettings } from '../engine/manifest.ts';
 import type { Auth, User } from './auth.ts';
 import type { Db } from './db.ts';
@@ -100,6 +99,8 @@ export class Hub {
   /** What children don't read in the lobby. null: it has to be worked out again. */
   private veiled: { title: string; inside: string; known: string | null }[] | null = null;
   private jobsTimer: NodeJS.Timeout | null = null;
+  /** Who has lost the connection keeps the place in a match for a while. */
+  private away = new Map<string, NodeJS.Timeout>();
 
   constructor(db: Db, auth: Auth, games: Games, lobbies: Lobbies, shipped: string) {
     this.db = db;
@@ -216,6 +217,8 @@ export class Hub {
   // --- Connections ---
 
   connect(ws: WebSocket, user: User) {
+    clearTimeout(this.away.get(user.id));
+    this.away.delete(user.id);
     const old = this.clients.get(user.id);
     if (old) {
       this.leaveRoom(old);
@@ -259,25 +262,26 @@ export class Hub {
       this.leaveRoom(c);
       this.clients.delete(user.id);
       const p = c.party;
-      if (p)
-        setTimeout(() => {
-          if (!this.clients.has(user.id)) this.quit(p, user.id);
-        }, 20_000).unref();
+      if (p) this.away.set(user.id, setTimeout(() => this.quit(p, user.id), 20_000).unref());
       this.everyoneChanged();
     });
     ws.on('error', () => ws.close());
   }
 
   private send(c: Client, m: ServerMsg) {
-    if (c.ws.readyState === 1) c.ws.send(JSON.stringify(m));
+    this.write(c, JSON.stringify(m));
+  }
+  private write(c: Client, json: string) {
+    if (c.ws.readyState !== 1) return;
+    // Whoever can't keep up closes and comes back, instead of falling behind more and more.
+    if (c.ws.bufferedAmount > 4_000_000) c.ws.close(4002, 'Too slow');
+    else c.ws.send(json);
   }
 
   private raw(pid: string, json: string, from: Match | null, lobby = '') {
     const c = this.clients.get(pid);
-    // Whoever can't keep up closes and comes back, instead of falling behind more and more.
-    if (!c || c.match !== from || (!from && c.lobby !== lobby) || c.ws.readyState !== 1) return;
-    if (c.ws.bufferedAmount > 4_000_000) c.ws.close(4002, 'Too slow');
-    else c.ws.send(!from && c.user.kid ? this.forKid(json) : json);
+    if (!c || c.match !== from || (!from && c.lobby !== lobby)) return;
+    this.write(c, !from && c.user.kid ? this.forKid(json) : json);
   }
 
   /** The lobby knows the names of all games. A child reads only those of its own, wherever a script shows them. A new
@@ -341,16 +345,12 @@ export class Hub {
 
   private enter(c: Client, m: Match | null) {
     c.match = m;
-    const u = c.user;
-    const saved = m ? this.db.get<{ data: string }>('SELECT data FROM saves WHERE game = ? AND user = ?', m.game, u.id) : undefined;
-    this.room(c)?.send({
-      t: 'connect',
-      pid: u.id,
-      name: u.name,
-      look: cleanLook(JSON.parse(u.look)),
-      animals: cleanAnimals(JSON.parse(u.animals)),
-      saved: saved ? (JSON.parse(saved.data) as Record<string, unknown>) : {},
-    });
+    this.room(c)?.send({ t: 'connect', pid: c.user.id, ...this.auth.appearance(c.user), saved: m ? this.saved(m.game, c.user.id) : {} });
+  }
+  /** What a game has kept about somebody. */
+  private saved(game: string, user: string): Record<string, unknown> {
+    const s = this.db.get<{ data: string }>('SELECT data FROM saves WHERE game = ? AND user = ?', game, user);
+    return s ? (JSON.parse(s.data) as Record<string, unknown>) : {};
   }
 
   private leaveRoom(c: Client) {
@@ -384,9 +384,15 @@ export class Hub {
     if (u.kid) return { jobs: [], ideas: [], role: 'admin' };
     const { jobs, ideas, role } = this.jobs();
     const known = this.lobbies.known(u);
-    const shown = jobs.filter((j) => known.has(j.user) && [j.game, ...j.about].every((id) => this.open(u, id)));
-    const hidden = new Set(jobs.filter((j) => !shown.includes(j)).map((j) => j.id));
-    return { jobs: shown, ideas: ideas.filter((i) => known.has(i.user) && this.open(u, i.game) && !(i.job && hidden.has(i.job))), role };
+    const may = jobs.filter((j) => known.has(j.user) && [j.game, ...j.about].every((id) => this.open(u, id)));
+    const hidden = new Set(jobs.filter((j) => !may.includes(j)).map((j) => j.id));
+    // What still runs, and the last ones that are done.
+    const last = new Set(may.filter((j) => j.state !== 'working').slice(-6));
+    return {
+      jobs: may.filter((j) => j.state === 'working' || last.has(j)),
+      ideas: ideas.filter((i) => known.has(i.user) && this.open(u, i.game) && !(i.job && hidden.has(i.job))),
+      role,
+    };
   }
   seesJob(u: User, id: string): boolean {
     return this.visible(u).jobs.some((j) => j.id === id);
@@ -416,7 +422,7 @@ export class Hub {
       return;
     }
     this.send(c, { t: 'me', me: this.auth.me(u) });
-    this.room(c)?.send({ t: 'look', pid: id, look: cleanLook(JSON.parse(u.look)), name: u.name, animals: cleanAnimals(JSON.parse(u.animals)) });
+    this.room(c)?.send({ t: 'look', pid: id, ...this.auth.appearance(u) });
     if (role !== u.role) {
       this.send(c, this.gameList(u));
       this.lobbiesChanged();
@@ -640,18 +646,12 @@ export class Hub {
       throw e;
     }
     if (!this.matches.has(m.id)) return;
-    const seats = m.members.map((id) => {
-      const u = this.auth.user(id)!;
-      const saved = this.db.get<{ data: string }>('SELECT data FROM saves WHERE game = ? AND user = ?', m.game, id);
-      return {
-        pid: id as string | null,
-        name: u.name,
-        look: cleanLook(JSON.parse(u.look)),
-        animals: cleanAnimals(JSON.parse(u.animals)),
-        saved: saved ? (JSON.parse(saved.data) as Record<string, unknown>) : {},
-        team: m.picks.get(id)?.team ?? null,
-      };
-    });
+    const seats = m.members.map((id) => ({
+      pid: id as string | null,
+      ...this.auth.appearance(this.auth.user(id)!),
+      saved: this.saved(m.game, id),
+      team: m.picks.get(id)?.team ?? null,
+    }));
     // m.bots is the number of players that bots fill up to. A game for more people gets at least that many.
     const man = await this.games.manifest(m.game, m.version);
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);

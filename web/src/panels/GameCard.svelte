@@ -28,7 +28,7 @@
     if (start) app.send({ t: 'match.start' });
     app.panel = start ? null : { kind: 'party' };
   }
-  const status = (s: string) => api('games/' + id + '/status', { status: s, version: g?.version }).catch(say);
+  const status = (s: string) => api('games/' + id + '/status', { status: s, version: g?.version, pictures: g?.pictures }).catch(say);
 </script>
 
 <Panel title={g?.title ?? (app.me?.kid ? 'This one is not for you yet' : 'This game is gone')}>

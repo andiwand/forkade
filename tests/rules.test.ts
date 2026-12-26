@@ -2,6 +2,7 @@
 import { expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Room } from '../engine/room.ts';
+import type { Animals } from '../shared/animals.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 import { BTN, type ClientMsg } from '../shared/protocol.ts';
 
@@ -406,3 +407,115 @@ test('a game sees the animals of a person, and when they change', async () => {
   secret.tick(2);
   expect([...secret.inside.ents.values()][0].v.label).toBe('none');
 });
+
+test('what a race needs: a flat way, a clean start, and how far one slides', async () => {
+  const { errors, inside, tick } = await play(`
+    use: [race({ tracks: [{ name: 'Ring', way: [-30, 0, 0, -30, 30, 0, 0, 30] }], laps: 1 })],
+    start(g) {
+      const p = g.players[0];
+      p.effect('boost', 9);
+      p.ready('jump', 9);
+      p.effect(null);
+      if (p.wait('boost') || p.wait('jump')) throw new Error('not over');
+      g.after(6, () => { p.look; p.push([0, 0, 0]); });
+    },
+    tick(g) { const s = g.players[0].slip; if (!Number.isFinite(s)) throw new Error('slip ' + s); }`);
+  tick(30);
+  expect(errors).toEqual([]);
+  expect(inside.finished).toBeFalsy();
+});
+
+test('a place keeps its distance from each thing, also from a big one', async () => {
+  const { errors } = await play(`setup(g) {
+    for (let i = 0; i < 60; i++) {
+      const at = g.freePlace({ radius: 12, gap: 1, avoid: [{ at: [0, 0, 0], radius: 8 }] });
+      if (at && Math.hypot(at[0], at[2]) < 8.9) throw new Error('too near: ' + at);
+    }
+    for (const t of g.scatter('tree', 12, { radius: 14, avoid: [{ at: [0, 0, 0], radius: 7 }] }))
+      if (Math.hypot(t.pos[0], t.pos[2]) < 7) throw new Error('in the way: ' + t.pos);
+  }`);
+  expect(errors).toEqual([]);
+});
+
+test('a name that does not exist is reported once', async () => {
+  const { errors, tick } = await play("tick(g) { g.fx('glitterstorm', [0, 1, 0]); g.sound('kazoo'); }");
+  tick(30);
+  expect(errors.filter((e) => e.includes('glitterstorm'))).toHaveLength(1);
+  expect(errors.filter((e) => e.includes('kazoo'))).toHaveLength(1);
+});
+
+test('a bow is not drawn any more after another weapon was in the hand', async () => {
+  const { errors, tick } = await play(
+    `setup(g) { g.players[0].give(WEAPONS.bow); g.after(4.6, () => { g.players[0].give(WEAPONS.pistol); g.players[0].give(WEAPONS.bow); g.then = g.time; }); },
+    onShot(g) { if (g.then && g.time - g.then < 0.2) throw new Error('shot at once'); }`,
+  );
+  tick(20, { p: { b: BTN.primary } });
+  tick(10);
+  expect(errors).toEqual([]);
+});
+
+test('NPCs and people never share a number', async () => {
+  const { room, inside } = await play('setup(g) { for (let i = 0; i < 5; i++) g.npc({ pos: [i, 0, 0] }); }');
+  room.connect('late', 'Late', DEFAULT_LOOK);
+  const ids = [...inside.actors.keys()];
+  expect(new Set(ids).size).toBe(ids.length);
+  expect([...inside.actors.values()].filter((a) => a.npc).every((a) => a.id >= 1e9)).toBe(true);
+});
+
+const real = async (name: string, seats: ({ team?: number; pet?: Animals['pet'] } | null)[], settings = {}) => {
+  const errors: string[] = [];
+  const room = await Room.open({
+    code: readFileSync('games/' + name + '.js', 'utf8'),
+    match: 'x',
+    settings,
+    seed: 5,
+    seats: seats.map((s, i) => ({
+      pid: s ? 'p' + i : null,
+      name: 'P' + i,
+      look: DEFAULT_LOOK,
+      team: s?.team,
+      animals: s?.pet ? { pet: s.pet, horse: null } : undefined,
+    })),
+    send() {},
+    onEnd() {},
+    onLog: (kind, text) => kind === 'error' && errors.push(text),
+  });
+  seats.forEach((s, i) => s && room.connect('p' + i, 'P' + i, DEFAULT_LOOK, {}, false, s.pet ? { pet: s.pet, horse: null } : undefined));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const inside = room as any;
+  const run = (secs: number) => {
+    for (let i = 0; i < secs * 30; i++) room.tick();
+  };
+  return { errors, room, inside, run };
+};
+
+test('the first dog of a sled is the own pet', async () => {
+  const pet = { name: 'Tofu', look: { model: 'cat' as const, color: '#123456', color2: '#ffffff', color3: '#ff0000' } };
+  const { errors, inside, run } = await real('snow-paws', [{ pet }, null]);
+  run(2);
+  const cats = [...inside.ents.values()].filter((e) => e.v.model === 'cat');
+  expect(cats.map((e) => e.v.color)).toEqual(['#123456']);
+  expect(errors).toEqual([]);
+}, 60_000);
+
+test('seven against one start in the factory, and nobody in somebody else', async () => {
+  const { errors, inside, run } = await real(
+    'spaghetti-factory',
+    [0, 0, 0, 0, 0, 0, 0, 1].map((team) => ({ team })),
+  );
+  run(0.2);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const all: any[] = [...inside.actors.values()].filter((a) => !a.npc);
+  for (const a of all) for (const b of all) if (a !== b) expect(Math.hypot(a.c.x - b.c.x, a.c.z - b.c.z)).toBeGreaterThan(0.6);
+  expect(errors).toEqual([]);
+}, 60_000);
+
+test('who changes clothes while hiding stays painted and without a hat', async () => {
+  const { errors, room, inside, run } = await real('wet-paint', [{}, {}, null, null]);
+  run(8);
+  room.setLook('p0', { ...DEFAULT_LOOK, hat: 'crown', shirt: '#abcdef' }, 'P0');
+  room.setLook('p1', { ...DEFAULT_LOOK, hat: 'crown', shirt: '#abcdef' }, 'P1');
+  run(0.2);
+  expect([...inside.actors.values()].map((a) => a.look.hat)).not.toContain('crown');
+  expect(errors).toEqual([]);
+}, 60_000);

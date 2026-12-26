@@ -1,13 +1,16 @@
 <script lang="ts">
   import Game from './Game.svelte';
   import Login from './panels/Login.svelte';
-  import { app } from './lib/store.svelte.ts';
+  import { app, linked } from './lib/store.svelte.ts';
 
   /** A link for a new password counts also when somebody is signed in. */
-  const reset = new URL(location.href).searchParams.has('reset');
+  const reset = !!linked('reset');
   let failed = $state('');
   app.load().catch((e: Error) => (failed = e.message));
 </script>
+
+<!-- In a tab that is open already, such a link only changes the end of the address. -->
+<svelte:window onhashchange={() => (linked('reset') || linked('invite')) && location.reload()} />
 
 {#if app.me && !reset}
   <Game />

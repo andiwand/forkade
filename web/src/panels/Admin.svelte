@@ -34,7 +34,7 @@
   async function invite() {
     try {
       const { code } = await api<{ code: string }>('admin/invite', { ...who(role), uses, lobby: into });
-      link = location.origin + '/?invite=' + code;
+      link = location.origin + '/#invite=' + code;
       await navigator.clipboard?.writeText(link).catch(() => undefined);
       await load('invites');
     } catch (e) {
@@ -45,7 +45,7 @@
   async function forgot(id: string) {
     try {
       const { code } = await api<{ code: string }>('admin/reset', { id });
-      reset = { id, link: location.origin + '/?reset=' + code };
+      reset = { id, link: location.origin + '/#reset=' + code };
       await navigator.clipboard?.writeText(reset.link).catch(() => undefined);
     } catch (e) {
       say(e);

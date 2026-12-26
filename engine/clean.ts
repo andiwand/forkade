@@ -2,6 +2,7 @@
 // right types and in a sensible size. Nothing else of a script's objects gets out of the room.
 import { isColor } from '../shared/look.ts';
 import type { GameEvent, Tone, WorldView } from '../shared/protocol.ts';
+import { MUSIC, PATTERNS } from '../shared/models.ts';
 import { STYLES } from '../shared/realms.ts';
 import type { CameraMode, Vec3 } from '../shared/physics.ts';
 
@@ -77,23 +78,25 @@ export function cleanEvent(raw: unknown): GameEvent | null {
 type Check = (v: unknown) => boolean;
 const num: Check = (v) => typeof v === 'number' && Math.abs(v) <= LIMIT;
 const bool: Check = (v) => typeof v === 'boolean';
-const word: Check = (v) => typeof v === 'string' && v.length <= 24;
+const oneOf =
+  (list: readonly unknown[]): Check =>
+  (v) =>
+    list.includes(v);
 const place: Check = (v) => Array.isArray(v) && v.length === 3 && v.every(num);
 const WORLD: Record<string, Check | Record<string, Check>> = {
   fog: { color: isColor, near: num, far: num },
   sky: { top: isColor, bottom: isColor, stars: bool, clouds: bool, aurora: bool },
   sun: { color: isColor, intensity: num, dir: place },
   ambient: { sky: isColor, ground: isColor, intensity: num },
-  ground: { color: isColor, pattern: word, on: bool },
+  ground: { color: isColor, pattern: oneOf(PATTERNS), on: bool },
   water: { on: bool, color: isColor, level: num, waves: num, flow: num },
-  music: { style: word, tempo: num, energy: num, key: num },
-  air: (v) => ['none', 'dust', 'fireflies', 'rain', 'snow', 'leaves'].includes(v as string),
-  style: (v) => (STYLES as readonly unknown[]).includes(v),
+  music: { style: oneOf(MUSIC), tempo: num, energy: num, key: num },
+  air: oneOf(['none', 'dust', 'fireflies', 'rain', 'snow', 'leaves']),
+  style: oneOf(STYLES),
   camera: isMode,
   exposure: num,
   rock: num,
   height: num,
-  zoom: num,
 };
 
 /** The parts of a world that a script may change. What is wrong is left out and told. */

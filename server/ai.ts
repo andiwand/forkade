@@ -85,6 +85,9 @@ export class Ai {
   constructor(db: Db, games: Games, client?: Anthropic) {
     this.db = db;
     this.games = games;
+    // The work of before is gone: what it had not heard can be taken again, and belongs to no job.
+    db.run("UPDATE ideas SET state = 'open' WHERE state = 'queued'");
+    db.run("UPDATE ideas SET job = NULL WHERE state = 'open' AND game IS NULL");
     const env = process.env;
     if (client) this.own = client;
     else if (env.ANTHROPIC_API_KEY || env.ANTHROPIC_AUTH_TOKEN || env.ANTHROPIC_PROFILE || existsSync(join(homedir(), '.config/anthropic')))
@@ -138,7 +141,7 @@ export class Ai {
   }
 
   list(): AiJob[] {
-    return [...this.jobs.values()].slice(-6).map(({ id, user, userName, game, about, state, prompt, log, costUsd }) => ({
+    return [...this.jobs.values()].map(({ id, user, userName, game, about, state, prompt, log, costUsd }) => ({
       id,
       user,
       userName,
@@ -176,10 +179,10 @@ export class Ai {
     if (!idea) throw new HttpError(404, 'This idea is gone');
     if (rank(u.role) < 1 && (yes || idea.user !== u.id)) throw new HttpError(403, 'Only for devs');
     if (!yes) return this.settle(idea, 'declined');
-    if (u.kid || rank(u.role) < rank(this.settings().role)) throw new HttpError(403, 'Only ' + this.settings().role + 's can use the computer');
+    this.mayUse(u);
     const job = idea.job ? this.jobs.get(idea.job) : undefined;
     // Two people may press the button at the same time.
-    if (!this.settle(idea, 'taken')) throw new HttpError(404, 'This idea is gone');
+    if (!this.settle(idea, job?.state === 'working' ? 'queued' : 'taken')) throw new HttpError(404, 'This idea is gone');
     try {
       if (job?.state === 'working') {
         job.queue.push(idea);
@@ -233,7 +236,7 @@ export class Ai {
     const about = made?.game ?? idea.game;
     this.onIdea('An answer for ' + idea.userName + ': ' + text.slice(0, 120), about ? [about] : [], [u.id, idea.user]);
   }
-  private settle(idea: Idea, state: 'taken' | 'declined'): boolean {
+  private settle(idea: Idea, state: 'taken' | 'queued' | 'declined'): boolean {
     const ok = this.db.run("UPDATE ideas SET state = ? WHERE id = ? AND state = 'open'", state, idea.id) > 0;
     this.onChange();
     return ok;
@@ -241,7 +244,10 @@ export class Ai {
   /** Tells Claude about the ideas that were taken in the meantime. */
   private listen(job: Job): string {
     const ideas = job.queue.splice(0);
-    for (const i of ideas) this.log(job, { kind: 'you', text: i.text, by: i.userName });
+    for (const i of ideas) {
+      this.db.run("UPDATE ideas SET state = 'taken' WHERE id = ?", i.id);
+      this.log(job, { kind: 'you', text: i.text, by: i.userName });
+    }
     for (const i of ideas) {
       job.note += ' + ' + i.text.slice(0, 60);
       if (i.user !== job.user && !job.credit.includes(i.userName)) job.credit.push(i.userName);
@@ -300,12 +306,23 @@ export class Ai {
     return this.db.get<{ usd: number | null }>('SELECT sum(usd) usd FROM ai_usage WHERE at > ?', Date.now() - 86_400_000)?.usd ?? 0;
   }
 
+  private mayUse(u: User) {
+    const { role } = this.settings();
+    if (u.kid) throw new HttpError(403, 'Ask a grown-up for this');
+    if (rank(u.role) < rank(role)) throw new HttpError(403, 'Only ' + role + 's can use the computer');
+  }
+  /** Whose job it is, with the rights of this moment: an admin may have changed them while it works. */
+  private owner(job: Job): User {
+    const u = this.db.get<User>('SELECT * FROM users WHERE id = ?', job.user);
+    if (!u) throw new Error('Stopped');
+    this.mayUse(u);
+    return u;
+  }
+
   private check(u: User) {
     if (!this.client) throw new HttpError(503, 'The computer has no key. An admin can set one in the admin panel.');
-    if (u.kid) throw new HttpError(403, 'Ask a grown-up for this');
-    const s = this.settings();
-    if (rank(u.role) < rank(s.role)) throw new HttpError(403, 'Only ' + s.role + 's can use the computer');
-    if (this.spent() >= s.budget) throw new HttpError(429, 'The budget for today is used up');
+    this.mayUse(u);
+    if (this.spent() >= this.settings().budget) throw new HttpError(429, 'The budget for today is used up');
     if ([...this.jobs.values()].some((j) => j.user === u.id && j.state === 'working'))
       throw new HttpError(409, 'The computer is still working on your last wish');
     if ([...this.jobs.values()].filter((j) => j.state === 'working').length >= 3) throw new HttpError(429, 'The computer is busy. Try again in a minute.');
@@ -360,7 +377,7 @@ export class Ai {
     this.jobs.set(job.id, job);
     const old = [...this.jobs.values()].filter((j) => j.state !== 'working');
     for (const j of old.slice(0, Math.max(0, old.length - KEEP_JOBS))) this.jobs.delete(j.id);
-    void this.work(job, u);
+    void this.work(job);
     return job.id;
   }
 
@@ -381,7 +398,7 @@ export class Ai {
     // From here on it changes the game that it has made.
     if (job.game) job.target = job.game;
     job.messages.push({ role: 'user', content: prompt });
-    void this.work(job, u);
+    void this.work(job);
   }
 
   stop(u: User, id: string) {
@@ -397,7 +414,7 @@ export class Ai {
     this.log(job, { kind, text });
   }
 
-  private async work(job: Job, u: User): Promise<void> {
+  private async work(job: Job): Promise<void> {
     this.onChange();
     try {
       let repairs = 0;
@@ -428,9 +445,10 @@ export class Ai {
       const late = this.listen(job);
       if (late) {
         job.messages.push({ role: 'user', content: late });
-        return await this.work(job, u);
+        return await this.work(job);
       }
       if (job.abort.signal.aborted) throw new Error('Stopped');
+      const u = this.owner(job);
       const note = job.note.slice(0, 200);
       const saved = job.target ? await this.change(job, u, note) : 0;
       if (job.target && saved) {
@@ -478,6 +496,7 @@ export class Ai {
     let broken = 0;
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       if (job.abort.signal.aborted) throw new Error('Stopped');
+      this.owner(job);
       if (this.spent() >= this.settings().budget) throw new Error('The budget for today is used up');
       if (!this.client) throw new Error('The computer has no key any more');
       const stream = this.client.beta.messages.stream(

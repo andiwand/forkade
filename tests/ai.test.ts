@@ -173,6 +173,31 @@ describe('ideas and history', () => {
     expect(ai.story(dev, 'duck-lake')[0]!.ideas).toEqual(['Lou']);
     for (let i = 1; i < requests.length; i++) expect(requests[i]!.messages.slice(0, requests[i - 1]!.messages.length)).toEqual(requests[i - 1]!.messages);
   });
+  test('whoever may no longer use it is stopped at the next step', { timeout: 60_000 }, async () => {
+    const eva = user('Eva', 'dev');
+    const steps = claude([{ tools: [['list_games', {}]] }, { tools: [['write_game', { code: GOOD.replace('Duck Race', 'Late Duck') }]] }, { say: 'Done.' }]);
+    const messages = steps.beta.messages as unknown as { stream: (o: unknown) => unknown };
+    const inner = messages.stream;
+    let n = 0;
+    messages.stream = (o) => {
+      if (n++ === 1) db.run("UPDATE users SET role = 'user' WHERE id = 'Eva'");
+      return inner(o);
+    };
+    const ai = new Ai(db, games, steps);
+    await ai.start(eva, 'a late duck', [], false);
+    while (ai.list()[0]!.state === 'working') await new Promise((r) => setTimeout(r, 20));
+    expect([ai.list()[0]!.state, ai.list()[0]!.game]).toEqual(['failed', null]);
+    expect(games.library.latest('late-duck')).toBeFalsy();
+    expect(n).toBe(2);
+  });
+  test('an idea that was taken and not heard is open again after a restart', () => {
+    const ai = new Ai(db, games, claude([]));
+    ai.suggest(user('Ned'), 'Ducks can fly', null, 'longship');
+    const { id } = ai.ideas().at(-1)!;
+    db.run("UPDATE ideas SET state = 'queued', job = 'gone' WHERE id = ?", id);
+    expect(ai.ideas().some((i) => i.id === id)).toBe(false);
+    expect(new Ai(db, games, claude([])).ideas().find((i) => i.id === id)).toMatchObject({ text: 'Ducks can fly', userName: 'Ned' });
+  });
   test('children can not suggest, and nobody can flood', () => {
     const ai = new Ai(db, games, claude([]));
     expect(() => ai.suggest({ ...dev, kid: 1 }, 'more ducks', null, 'longship')).toThrow('grown-up');

@@ -2,36 +2,12 @@
 const TRACKS = [
   {
     name: 'First Snow',
-    way: [
-      [-44, 28],
-      [-58, 0],
-      [-44, -32],
-      [-10, -42],
-      [16, -24],
-      [44, -36],
-      [60, -6],
-      [42, 24],
-      [10, 20],
-      [-12, 40],
-    ],
+    way: [-44, 28, -58, 0, -44, -32, -10, -42, 16, -24, 44, -36, 60, -6, 42, 24, 10, 20, -12, 40],
     world: {},
   },
   {
     name: 'Frozen Lake',
-    way: [
-      [-60, 8],
-      [-50, -34],
-      [-14, -44],
-      [0, -18],
-      [24, -14],
-      [36, -44],
-      [60, -24],
-      [50, 10],
-      [56, 38],
-      [20, 46],
-      [2, 22],
-      [-28, 42],
-    ],
+    way: [-60, 8, -50, -34, -14, -44, 0, -18, 24, -14, 36, -44, 60, -24, 50, 10, 56, 38, 20, 46, 2, 22, -28, 42],
     world: {
       sky: { top: '#7a6fc0', bottom: '#ffc9a8', clouds: true },
       fog: { color: '#e9c3c4', near: 60, far: 200 },
@@ -40,20 +16,7 @@ const TRACKS = [
   },
   {
     name: 'Northern Lights',
-    way: [
-      [-62, -8],
-      [-42, -44],
-      [-6, -34],
-      [22, -48],
-      [58, -34],
-      [40, -6],
-      [62, 18],
-      [40, 46],
-      [8, 30],
-      [-20, 48],
-      [-58, 36],
-      [-34, 10],
-    ],
+    way: [-62, -8, -42, -44, -6, -34, 22, -48, 58, -34, 40, -6, 62, 18, 40, 46, 8, 30, -20, 48, -58, 36, -34, 10],
     world: {
       sky: { top: '#071437', bottom: '#2f8f86', stars: true, clouds: false },
       fog: { color: '#2c5f74', near: 55, far: 180 },
@@ -133,15 +96,25 @@ defineGame({
     }
     for (const p of game.players) {
       // One stands behind it on the runners, and it turns where the dogs are tied to it.
-      p.mount('sled', { model: 'sled', color: '#a9673c', color2: p.look.shirt }, [0, 0, 1.4]);
+      const sled = p.mount('sled', { model: 'sled', color: '#a9673c' }, [0, 0, 1.4]);
       const ropes = [0, 1, 2].map((i) => {
         const rope = game.spawn({ size: [0.05, 0.05, PAIR + 0.1], color: '#e4572e' });
         rope.attach(p, [0, 0.42, -0.05 - (i + 0.5) * PAIR]);
         return rope;
       });
-      p.data = { ropes, dogs: [] };
+      const [color, color2] = pick(COATS);
+      p.data = { sled, ropes, dogs: [], coat: { model: 'husky', color, color2, color3: null } };
       for (let i = 0; i < START; i++) this.join(game, p);
+      this.onDress(game, { player: p });
     }
+  },
+  /** The first dog is one's own pet, and never runs off. */
+  onDress(game, { player: p }) {
+    p.data.sled.color2 = p.look.shirt;
+    Object.assign(p.data.dogs[0], p.data.coat, p.pet?.look);
+  },
+  onSwap(game, e) {
+    this.onDress(game, e);
   },
 
   onTrack(game, { road }) {
@@ -209,9 +182,7 @@ defineGame({
   },
   join(game, p) {
     const [color, color2] = pick(COATS);
-    // The first one is one's own pet, and never runs off.
-    const own = p.data.dogs.length ? null : p.pet?.look;
-    p.data.dogs.push(game.spawn({ model: 'husky', color, color2, ...own }));
+    p.data.dogs.push(game.spawn({ model: 'husky', color, color2 }));
     this.harness(game, p);
   },
   lose(game, p) {
@@ -221,7 +192,7 @@ defineGame({
     this.harness(game, p);
     this.stray(game, V.add(p.pos, V.scale(V.dir(p.turn + pick([-90, 90])), 3)), rand(360));
     game.sound('bark', p);
-    game.fx('snow', p, { size: 1.6 });
+    game.fx('dust', p, { size: 1.6 });
     p.tip('One of your dogs has run off');
   },
 
@@ -231,9 +202,6 @@ defineGame({
       while (d.dogs.length > START) d.dogs.pop().remove();
       while (d.dogs.length < START) this.join(game, p);
       this.harness(game, p);
-      p.speed = p.grip = 1;
-      p.effect('fast', 0);
-      p.effect('ice', 0);
       d.pace = 0;
     }
   },
@@ -249,8 +217,7 @@ defineGame({
     // Many dogs hold the curve worse, and nobody holds it on ice.
     p.grip = p.wait('ice') ? 0.25 : 1.35 - d.dogs.length * 0.08;
     const dir = V.dir(p.turn);
-    const slips = Math.abs(p.vel[0] * dir[2] - p.vel[2] * dir[0]);
-    if ((slips > 2.4 || (out && pace > 5) || (p.input.jump && pace > 4)) && p.ready('spray', 0.12))
+    if ((Math.abs(p.slip) > 2.4 || (out && pace > 5) || (p.input.jump && pace > 4)) && p.ready('spray', 0.12))
       game.fx('dust', V.sub(p.pos, V.scale(dir, 0.6)), { color: '#ffffff', size: 1.1 });
   },
 

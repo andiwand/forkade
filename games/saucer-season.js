@@ -22,10 +22,6 @@ defineGame({
 
   setup(game) {
     game.world({ move: { speed: 7.5, sprint: 7.5, grip: 2 } });
-    game.spawnPoints = [
-      [-1.5, 0, 0],
-      [1.5, 0, 0],
-    ];
     game.model('saucer', {
       size: [1.5, 0.8, 1.5],
       parts: [

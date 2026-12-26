@@ -11,7 +11,7 @@ import { Ai } from './ai.ts';
 import { Auth, isRole, rank, type User } from './auth.ts';
 import { Db } from './db.ts';
 import { Games } from './games.ts';
-import { HttpError, asset, body, cookie, json } from './http.ts';
+import { HttpError, asset, body, cookie, json, origin } from './http.ts';
 import { Hub } from './hub.ts';
 import { Conflict, Library } from './library.ts';
 import { Lobbies } from './lobbies.ts';
@@ -63,15 +63,15 @@ const code = (v: unknown) => {
   if (typeof v !== 'string' || v.length < 10 || v.length > 300_000) throw new HttpError(400, 'That is not a script');
   return v;
 };
-const ip = (req: IncomingMessage) =>
-  (proxy
-    ? String(req.headers['x-forwarded-for'] ?? '')
-        .split(',')
-        .at(-1)!
-        .trim()
-    : '') ||
-  req.socket.remoteAddress ||
-  '';
+let warned = false;
+const ip = (req: IncomingMessage) => {
+  const by = String(req.headers['x-forwarded-for'] ?? '');
+  if (by && !proxy && !warned) {
+    warned = true;
+    console.warn('Requests come through a proxy that is not trusted, so all players count as one address. An admin can change it in the admin panel.');
+  }
+  return origin((proxy && by.split(',').at(-1)!.trim()) || req.socket.remoteAddress || '');
+};
 
 /** Requests that change something must come from this very site. */
 function sameSite(req: IncomingMessage, trust = proxy): boolean {
@@ -227,10 +227,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     }
     if (post && what === 'fork') {
       const v = Number(o.version) || lib.latest(g.id);
+      if (!lib.history(g.id).some((x) => x.n === v)) throw new HttpError(404, 'There is no such version');
       return exclusive(u, () => games.create(u, code(o.code), { from: [g.id + '/v' + v], note: text(o.note, 200) }));
     }
     if (post && what === 'status') {
-      games.setStatus(u, g.id, o.status, o.version);
+      games.setStatus(u, g.id, o.status, o.version, o.pictures);
       return { ok: true };
     }
     if (post && what === 'picture') {

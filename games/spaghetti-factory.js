@@ -132,7 +132,8 @@ defineGame({
 
   spawnPoint(game, p) {
     const i = game.team(p.team).indexOf(p);
-    return at(3 + i * 2.5, p.team ? 14.5 : 2, 0.1);
+    const z = 2 + Math.floor(i / 4) * 3.5;
+    return at(3 + (i % 4) * 2.5, p.team ? 16.5 - z : z, 0.1);
   },
 
   start(game) {
@@ -195,7 +196,7 @@ defineGame({
     const s = game.state;
     return {
       objective: s.dish.name + ' = ' + s.dish.of.join(' + ') + '. Nothing else into the pot!',
-      lines: ['First to ' + game.settings.plates + ' plates', 'Next dish in ' + Math.max(0, Math.ceil((s.until ?? game.settings.menu) - game.time)) + ' s'],
+      lines: ['First to ' + game.settings.plates + ' plates', 'Next dish in ' + Math.max(0, Math.ceil((s.until || game.settings.menu) - game.time)) + ' s'],
       bars: game.teams.map((t, i) => ({ label: t.name + ' ' + s.plates[i], value: s.plates[i], max: game.settings.plates, color: t.color })),
       keys: [
         { key: 'Drag', label: 'Lay belts' },
@@ -448,7 +449,7 @@ defineGame({
     s.plates[team] += worth;
     // Everybody who has built something has a part in it.
     const who = pick([...s.belts.values()].filter((b) => b.by.team === team)).by;
-    if (who) who.score += worth;
+    who.score += worth;
     game.sound('coin', belt.thing);
     game.fx('hearts', V.add(belt.thing.pos, [0, 1.5, 0]));
     if (s.plates[team] >= game.settings.plates) game.end({ team, reason: s.plates.join(' : ') + ' plates' });

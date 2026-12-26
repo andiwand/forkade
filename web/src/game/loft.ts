@@ -1,11 +1,12 @@
 // Shapes that boxes can't make: the hull of a ship, its deck, a sail in the wind and a breaking wave. Each is
 // a small outline that changes on its way from one end to the other.
 import * as THREE from 'three';
+import type { Mat, Part } from './models.ts';
 
 type P = [number, number, number];
 
 /** Skin over outlines with the same number of corners. Hard edges, and every face looks away from the middle. */
-function skin(rings: P[][]): THREE.BufferGeometry {
+function between(rings: P[][]): THREE.BufferGeometry {
   const out: number[] = [];
   const [a, b, c, n, m] = [0, 0, 0, 0, 0].map(() => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
   for (let i = 0; i + 1 < rings.length; i++) {
@@ -47,7 +48,7 @@ const along = Array.from({ length: STEPS + 1 }, (_, i) => Math.sin(((i / STEPS) 
 
 /** One plank of the hull, from a part of its height to another. It lies over the one below. */
 export const strake = (k: number, low: number, high: number) =>
-  skin(
+  between(
     along.map((t) => {
       const [y0, y1] = [low, high].map((h) => keel(t) + (rail(t) - keel(t)) * h) as [number, number];
       const [x0, x1] = [side(t, low), side(t, high)];
@@ -63,7 +64,7 @@ export const strake = (k: number, low: number, high: number) =>
 
 /** The rail on top of the hull. */
 export const railing = (k: number) =>
-  skin(
+  between(
     along.map((t) => {
       const [x, y, z] = [side(t, 1), rail(t), t * HULL.long];
       return [
@@ -77,7 +78,7 @@ export const railing = (k: number) =>
 
 /** A plank of the deck, between two parts of its width. All of them get narrow towards the ends. */
 export const plank = (from: number, to: number) =>
-  skin(
+  between(
     along
       .filter((t) => Math.abs(t) < 0.93)
       .map((t) => {
@@ -94,7 +95,7 @@ export const plank = (from: number, to: number) =>
 
 /** A stripe of a sail that is full of wind, number i of n. The wind blows to -z. */
 export const sail = (i: number, n: number) =>
-  skin(
+  between(
     Array.from({ length: 11 }, (_, j) => {
       const v = j / 10;
       const at = (u: number, back: number): P => [
@@ -131,7 +132,7 @@ const FOAM: [number, number][] = [
 ];
 /** A wave that breaks towards -x: the water, or the foam on its crest. */
 export const breaker = (foam: boolean) =>
-  skin(
+  between(
     Array.from({ length: 27 }, (_, i) => {
       const u = i / 13 - 1;
       const high = (1 - Math.abs(u) ** 2.6) * (0.92 + 0.08 * Math.sin(i * 2.1)) + 0.02;
@@ -204,3 +205,6 @@ export function hoop(w: number, h: number, thick: number, square = 2): THREE.Buf
   });
   return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(way, true), 56, thick / 2, 6, true).toNonIndexed();
 }
+
+/** A smooth body as a part of a model. */
+export const skin = (color: string, rings: Ring[], o: Skin & { mat?: Mat } = {}): Part => [() => tube(rings, o), color, [0, 0, 0], [1, 1, 1], undefined, o.mat];

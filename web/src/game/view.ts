@@ -44,7 +44,7 @@ import {
   type ServerMsg,
   type WorldView,
 } from '../../../shared/protocol.ts';
-import { Beast, BEASTS } from './beast.ts';
+import { Beast, BEASTS, forgetBeasts } from './beast.ts';
 import { Archer } from './bow.ts';
 import { Character, forgetCharacters, heldAt, pointed } from './character.ts';
 import { Environment } from './environment.ts';
@@ -283,6 +283,7 @@ export class View {
     this.hold(null);
     forgetModels();
     forgetCharacters();
+    forgetBeasts();
     this.info = s;
     this.wv = {};
     this.setMode(s.camera);
@@ -312,9 +313,8 @@ export class View {
     this.sound.ambience(r.air);
     ownModels(this.wv.models ?? {});
     this.sound.music.play(this.wv.music === null ? null : { style: r.music, ...this.wv.music }, this.tuneSeed);
-    if (this.wv.camera) {
-      this.setMode(this.wv.camera);
-    }
+    // A camera of one's own stays.
+    if (this.wv.camera) this.setMode(this.shot?.mode ?? this.wv.camera);
   }
 
   private snapshot(m: Extract<ServerMsg, { t: 's' }>) {
@@ -479,7 +479,6 @@ export class View {
       return;
     }
     e.body.clear();
-    e.beast?.dispose();
     e.beast = null;
     e.own.forEach((g) => g.dispose());
     e.own = [];
@@ -518,7 +517,6 @@ export class View {
 
   private dropEnt(e: Ent) {
     e.g.removeFromParent();
-    e.beast?.dispose();
     e.own.forEach((g) => g.dispose());
     e.tag?.dispose();
   }
@@ -858,20 +856,21 @@ export class View {
         e.body.rotation.set(t[0] + s, (v.spin ? (now * v.spin * 6.283) % 6.283 : 0) + t[1], t[2] + s * 0.7);
       }
       if (e.beast) {
-        const now = Math.hypot(at.p[0] - e.p[0], at.p[2] - e.p[2]) / dt;
+        const by = v.to && this.actors.get(String(v.to[0]));
+        // Who carries it knows how fast it runs, also on a floor that moves.
+        const [now, up] = by ? [by.speed, by.vy] : [Math.hypot(at.p[0] - e.p[0], at.p[2] - e.p[2]) / dt, (at.p[1] - e.p[1]) / dt];
         const k = 1 - Math.exp(-dt * 14);
         if (now < 60) {
           e.speed += (now - e.speed) * k;
-          e.vy += ((at.p[1] - e.p[1]) / dt - e.vy) * k;
+          e.vy += (up - e.vy) * k;
         }
         const turn = angle(at.r - e.r) / dt;
         if (Math.abs(turn) < 12) e.turn += (turn - e.turn) * (1 - Math.exp(-dt * 8));
         e.beast.move(dt, e.speed, e.vy, e.turn);
-        const rider = v.to && this.actors.get(String(v.to[0]));
-        if (rider?.v.ride === 'gallop') {
+        if (by && by.v.ride === 'gallop') {
           // The rider leans into the curve with the horse.
-          const lean = (rider.ch.root.rotation.z = e.beast.lean);
-          rider.ch.root.position.set(
+          const lean = (by.ch.root.rotation.z = e.beast.lean);
+          by.ch.root.position.set(
             at.p[0] - Math.sin(lean) * SADDLE * Math.cos(at.r),
             at.p[1] + SADDLE * Math.cos(lean) + e.beast.root.position.y * 1.4,
             at.p[2] + Math.sin(lean) * SADDLE * Math.sin(at.r),
@@ -1224,4 +1223,3 @@ export class View {
     this.on.onMode(mode);
   }
 }
-export { lookDir };

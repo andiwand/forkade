@@ -365,6 +365,8 @@ interface Player {
   readonly pitch: number;
   /** Metres per second along the floor. */
   readonly pace: number;
+  /** How fast one slides to the right (or less than 0: to the left) of where one looks. */
+  readonly slip: number;
   readonly onGround: boolean;
   readonly moving: boolean;
   readonly running: boolean;
@@ -397,7 +399,7 @@ interface Player {
   jump: number;
   scale: number;
   frozen: boolean;
-  /** Nobody sees the character. What is attached to it still shows, so an NPC can walk for a dog or a cart. */
+  /** Nobody sees the character, and no weapon hits it. What is attached to it still shows, so an NPC can walk for a dog or a cart. */
   hidden: boolean;
   /** Walks through others and can't be hit. */
   ghost: boolean;
@@ -445,6 +447,8 @@ interface Player {
   ready(name: string, seconds?: number): boolean;
   /** Something that lasts for some seconds from now on, like a boost. 0 ends it. wait(name) is what is left. */
   effect(name: string, seconds: number): void;
+  /** Ends all effects, and makes everything ready again. In a race that happens before each round. */
+  effect(name: null): void;
   /** Seconds until ready(name) is true again, or an effect is over; 0 when it is. */
   wait(name: string): number;
   heal(amount: number): void;
@@ -487,7 +491,7 @@ interface Player {
   lookAt(to: Pos | Thing | Player): void;
   /** Aims and strikes or fires whenever it can hit. It doesn't walk: use goTo too. error in degrees, delay in seconds. */
   attack(target: Player | null, o?: { error?: number; delay?: number }): void;
-  /** Goes for a foe (the nearest one) with the weapon in hand and moves sensibly. Enough for most fights. */
+  /** Goes for a foe (the nearest one) with the weapon in hand, or throws what it holds, and moves sensibly. */
   fight(foe?: Player, o?: { error?: number; delay?: number }): void;
   press(button: 'jump' | 'primary' | 'secondary' | 'crouch' | 'use'): void;
   stop(): void;
@@ -560,7 +564,7 @@ interface Game {
   scatter(
     model: ModelName | ModelName[],
     count: number,
-    o?: { at?: Pos; radius?: number; inner?: number; gap?: number; avoid?: (Pos | Thing)[] } & Omit<ThingOptions, 'pos'>,
+    o?: { at?: Pos; radius?: number; inner?: number; gap?: number; avoid?: (Pos | Thing | { at: Pos; radius: number })[] } & Omit<ThingOptions, 'pos'>,
   ): Thing[];
   /** A place on the floor in a circle or in `size` [width, depth], where nothing solid is. Not nearer than gap (2) to
    *  what is in avoid, and only where `where` says yes. high: up to this height the top of something counts as
@@ -571,7 +575,7 @@ interface Game {
     inner?: number;
     size?: [number, number];
     gap?: number;
-    avoid?: (Pos | Thing | Player)[];
+    avoid?: (Pos | Thing | Player | { at: Pos; radius: number })[];
     where?: (p: Pos) => boolean;
     high?: number;
     up?: number;
@@ -783,7 +787,10 @@ interface GameDefinition {
 
   /** Builds the world. The players are there and get their places afterwards. */
   setup(game: Game): void;
-  /** After the countdown. */
+  /** For a game that counts 3, 2, 1 by itself: the seconds until it goes. The engine then leaves its own countdown
+   *  out, start() comes at once, and one reads meanwhile what the game is about. rounds({ ready }) sets it. */
+  counts?: number;
+  /** After the countdown of the engine. */
   start?(game: Game): void;
   /** 30 times a second. Keep it small. */
   tick?(game: Game, dt: number): void;
@@ -874,6 +881,8 @@ interface GameDefinition {
 // { onTouch(game, e) { ... } } is one too. Kits come before the game in each hook.
 interface Kit {
   settings?: Record<string, any>;
+  /** As in a game. */
+  counts?: number;
   [hook: string]: any;
 }
 
@@ -913,6 +922,8 @@ declare function collect(o?: {
   value?: number;
   sound?: SoundName;
   tag?: string;
+  /** Metres above the floor. */
+  up?: number;
   thing?: ThingOptions;
   data?: any;
 }): Kit;
@@ -925,6 +936,8 @@ declare function loot(o?: {
   area?: number | [number, number] | (() => Pos);
   tag?: string;
   drop?: boolean;
+  /** More for the thing that lies there. */
+  thing?: ThingOptions;
 }): Kit;
 /** A circle that shrinks in some seconds, and hurts outside. It begins again with each round. With
  *  seconds: null you move it: game.zone.at and game.zone.radius. heal is for who is inside. */
@@ -994,8 +1007,9 @@ declare function parachutes(o?: { from?: number; color?: Color; when?: (p: Playe
  *  in it). Give them their ride in setup. Bots drive by themselves; a bot() of your own calls game.race.follow(bot).
  *  It brings the rounds kit. */
 declare function race(o: {
-  /** way: the corners [x, z] in the order in which one drives. The road is a smooth curve through them. */
-  tracks: { name: string; way: [number, number][]; [more: string]: any }[];
+  /** way: the corners in the order in which one drives, [x, z, x, z, ...] or [[x, z], ...]. The road is a smooth
+   *  curve through them. */
+  tracks: { name: string; way: number[] | [number, number][]; [more: string]: any }[];
   laps?: number;
   /** How wide the road is, in metres. */
   wide?: number;

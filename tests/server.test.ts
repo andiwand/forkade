@@ -721,7 +721,10 @@ test('pictures on the cards', async () => {
   expect((await picture(kid, name!)).status).toBe(404);
   expect(await of(kid)).toEqual(['0']);
   const { version } = (await admin.games()).find((g) => g.id === 'thin-ice')!;
-  expect((await admin.api('games/thin-ice/status', { status: 'published', version })).status).toBe(200);
+  // What came while the admin was looking stays closed for children.
+  expect((await admin.api('games/thin-ice/status', { status: 'published', version, pictures: ['0'] })).status).toBe(200);
+  expect((await picture(kid, name!)).status).toBe(404);
+  expect((await admin.api('games/thin-ice/status', { status: 'published', version, pictures: ['0', name] })).status).toBe(200);
   expect((await picture(kid, name!)).status).toBe(200);
   expect((await dev.api(path, { remove: name })).status).toBe(200);
   expect((await picture(user, name!)).status).toBe(404);

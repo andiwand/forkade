@@ -1,7 +1,9 @@
 // Animals that walk by themselves: legs, neck and tail follow how fast they move and whether they are in the air.
 import * as THREE from 'three';
-import { build, skin, type Part } from './models.ts';
+import { skin } from './loft.ts';
 import { material } from './materials.ts';
+import { build, type Part } from './models.ts';
+import { Shelf } from './shelf.ts';
 
 interface Shape {
   /** How long the legs are, and where: half the width between them, in front and behind. */
@@ -522,14 +524,16 @@ export const standing = (name: string): Part[] => {
   ];
 };
 
+/** Dogs of the same coat share their shapes: a race can have thirty of them. */
+const shelf = new Shelf(240);
+export const forgetBeasts = () => shelf.clear();
+
 export class Beast {
   readonly root = new THREE.Group();
-  readonly meshes: THREE.Mesh[] = [];
   private shape: Shape;
   private neck = new THREE.Group();
   private tail = new THREE.Group();
   private legs: { upper: THREE.Group; lower: THREE.Group; k: number; front: boolean }[] = [];
-  private own: THREE.BufferGeometry[] = [];
   /** Where it is in its step, from 0 to 2π. */
   phase = Math.random() * 6;
   private life = Math.random() * 9;
@@ -539,20 +543,19 @@ export class Beast {
 
   constructor(name: string, a: string, b: string, third?: string) {
     const s = (this.shape = SHAPES[name]!);
-    const add = (to: THREE.Object3D, parts: Part[]) => {
-      for (const p of build(parts, a, b, third)) {
+    const coat = [name, a, b, third].join();
+    const add = (to: THREE.Object3D, part: string, parts: Part[]) => {
+      for (const p of shelf.get(coat + part, () => build(parts, a, b, third))) {
         const m = new THREE.Mesh(p.geometry, material(p.kind));
         m.castShadow = m.receiveShadow = true;
-        this.own.push(p.geometry);
-        this.meshes.push(m);
         to.add(m);
       }
     };
-    add(this.root, s.body);
+    add(this.root, 'body', s.body);
     this.neck.position.set(...s.neck.at);
-    add(this.neck, s.neck.parts);
+    add(this.neck, 'neck', s.neck.parts);
     this.tail.position.set(...s.tail.at);
-    add(this.tail, s.tail.parts);
+    add(this.tail, 'tail', s.tail.parts);
     this.root.add(this.neck, this.tail);
     for (const front of [true, false])
       for (const k of [-1, 1]) {
@@ -560,8 +563,9 @@ export class Beast {
         const lower = new THREE.Group();
         upper.position.set(k * s.legs[0], s.leg, front ? s.legs[1] : s.legs[2]);
         lower.position.y = -s.leg / 2;
-        add(upper, (!front && s.hind) || s.upper);
-        add(lower, s.lower);
+        if (!front && s.hind) add(upper, 'hind', s.hind);
+        else add(upper, 'upper', s.upper);
+        add(lower, 'lower', s.lower);
         upper.add(lower);
         this.root.add(upper);
         this.legs.push({ upper, lower, k, front });
@@ -619,9 +623,5 @@ export class Beast {
       0,
       Math.sin(this.life * (s.tail.wags && !s.tail.slow ? 9 : 1.7)) * (s.tail.wags ? 0.28 : 0.16),
     );
-  }
-
-  dispose() {
-    for (const g of this.own) g.dispose();
   }
 }

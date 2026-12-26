@@ -20,10 +20,6 @@ defineGame({
 
   setup(game) {
     game.world({ move: { speed: 9, sprint: 9, jump: 0, grip: 2 } });
-    game.spawnPoints = [
-      [-1.5, 0, 0],
-      [1.5, 0, 0],
-    ];
     Object.assign(game.state, { bricks: [], eggs: [] });
     for (const p of game.players) {
       p.data.tray = game.spawn({ shape: 'cyl', size: [2.8, 0.25, 2.8], color: '#dfe6ff', pos: [0, 1.75, 0] });

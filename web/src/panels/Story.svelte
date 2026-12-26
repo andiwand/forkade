@@ -10,9 +10,10 @@
   let error = $state('');
   const g = $derived(app.games.find((x) => x.id === id));
   const job = $derived(app.jobs.find((j) => j.game === id && j.state === 'working'));
+  const version = $derived(g?.version);
   // Again when there is a new version.
   $effect(() => {
-    void g?.version;
+    void version;
     api<{ chapters: Chapter[] }>('games/' + id + '/story').then(
       (r) => (chapters = r.chapters),
       (e: Error) => (error = e.message),

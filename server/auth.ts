@@ -54,6 +54,8 @@ export const isRole = (v: unknown): v is Role => v === 'user' || v === 'dev' || 
 export class Auth {
   private db: Db;
   private tries = new Map<string, { n: number; until: number }>();
+  /** Names together with addresses where they have signed in since the server runs. */
+  private homes = new Set<string>();
   /** Makes the first admin. It is only in the log of the server. */
   setupCode: string | null = null;
 
@@ -67,14 +69,17 @@ export class Auth {
     return this.db.get<User>('SELECT * FROM users WHERE id = ?', id);
   }
 
+  /** How somebody comes into a room. */
+  appearance(u: User) {
+    return { name: u.name, look: cleanLook(JSON.parse(u.look)), animals: cleanAnimals(JSON.parse(u.animals)) };
+  }
+
   me(u: User): Me {
     return {
+      ...this.appearance(u),
       id: u.id,
-      name: u.name,
       role: u.role,
-      look: cleanLook(JSON.parse(u.look)),
       outfits: this.outfits(u),
-      animals: cleanAnimals(JSON.parse(u.animals)),
       stars: u.stars,
       kid: !!u.kid,
     };
@@ -121,10 +126,10 @@ export class Auth {
     return { user, id: hash(key) };
   }
 
-  /** Slows down guessing: ten wrong tries for a name or an address, then a pause. */
-  private guard(key: string) {
+  /** Slows down guessing: ten wrong tries from an address, then a pause. */
+  private guard(key: string, most = 10) {
     const t = this.tries.get(key);
-    if (t && t.n >= 10 && t.until > Date.now()) throw new HttpError(429, 'Too many tries. Wait a few minutes.');
+    if (t && t.n >= most && t.until > Date.now()) throw new HttpError(429, 'Too many tries. Wait a few minutes.');
     if (t && t.until <= Date.now()) this.tries.delete(key);
   }
   private miss(key: string) {
@@ -134,17 +139,22 @@ export class Auth {
   }
 
   async login(name: string, password: string, ip: string): Promise<string> {
-    const keys = ['n:' + name.toLowerCase(), 'i:' + ip];
-    keys.forEach((k) => this.guard(k));
+    const [who, from] = ['n:' + name.toLowerCase(), 'i:' + ip];
+    this.guard(from);
+    // Many addresses together don't guess for long. But they can't lock somebody out from where that one signs in.
+    if (!this.homes.has(who + ' ' + ip)) this.guard(who, 50);
     // Counted before the slow part, so that a hundred tries at once are a hundred tries.
-    keys.forEach((k) => this.miss(k));
+    this.miss(who);
+    this.miss(from);
     const u = this.db.get<User>('SELECT * FROM users WHERE name = ?', name);
     // The same work with an unknown name, so the time says nothing.
     if (!(await fits(password, u?.password ?? '00:' + '00'.repeat(64))) || !u) throw new HttpError(403, 'Wrong name or password');
     // The own name is free again. The address only loses this one try: it may belong to somebody who guesses names.
-    this.tries.delete(keys[0]!);
-    const t = this.tries.get(keys[1]!);
+    this.tries.delete(who);
+    const t = this.tries.get(from);
     if (t) t.n--;
+    if (this.homes.size > 5000) this.homes.clear();
+    this.homes.add(who + ' ' + ip);
     return this.open(u.id);
   }
 
@@ -193,6 +203,9 @@ export class Auth {
     this.db.run('DELETE FROM sessions WHERE user = ?', id);
     this.db.run('DELETE FROM keys WHERE user = ?', id);
     this.db.run('DELETE FROM resets WHERE user = ?', id);
+    // Whoever has tried the old one too often can use the new one at once.
+    this.tries.delete('p:' + id);
+    this.tries.delete('n:' + this.user(id)!.name.toLowerCase());
     return this.open(id);
   }
 
@@ -216,27 +229,24 @@ export class Auth {
 
   /** Whose link it is. The browser saves the new password under this name. */
   resetName(code: string, ip: string): string {
-    this.guard('i:' + ip);
-    const name = this.db.get<{ name: string }>(
-      'SELECT u.name FROM resets r JOIN users u ON u.id = r.user WHERE r.code = ? AND r.expires > ?',
-      hash(code),
-      Date.now(),
-    )?.name;
-    if (name) return name;
-    this.miss('i:' + ip);
-    throw new HttpError(403, 'This link is not valid (any more). Ask for a new one.');
+    return this.resetting(code, ip).name;
   }
 
   async reset(code: string, password: string, ip: string): Promise<{ user: string; token: string }> {
-    this.guard('i:' + ip);
     longEnough(password);
-    const valid = () => this.db.get<{ user: string }>('SELECT user FROM resets WHERE code = ? AND expires > ?', hash(code), Date.now())?.user;
-    const user = valid();
-    if (!user) {
-      this.miss('i:' + ip);
-      throw new HttpError(403, 'This link is not valid (any more). Ask for a new one.');
-    }
-    return { user, token: await this.renew(user, password, () => valid() === user) };
+    const { id } = this.resetting(code, ip);
+    return { user: id, token: await this.renew(id, password, () => this.byReset(code)?.id === id) };
+  }
+  private byReset(code: string): User | undefined {
+    return this.db.get<User>('SELECT u.* FROM resets r JOIN users u ON u.id = r.user WHERE r.code = ? AND r.expires > ?', hash(code), Date.now());
+  }
+  /** Only wrong links are counted: whoever has forgotten a password has often tried too much already. */
+  private resetting(code: string, ip: string): User {
+    const u = this.byReset(code);
+    if (u) return u;
+    this.guard('i:' + ip);
+    this.miss('i:' + ip);
+    throw new HttpError(403, 'This link is not valid (any more). Ask for a new one.');
   }
 
   invite(by: User, role: Role, kid: boolean, uses: number, days: number, lobby = ''): string {

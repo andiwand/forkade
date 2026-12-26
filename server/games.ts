@@ -295,7 +295,8 @@ export class Games {
     return { id, report };
   }
 
-  setStatus(u: User, id: string, to: unknown, seen: unknown) {
+  /** version and pictures: what whoever decides has looked at. */
+  setStatus(u: User, id: string, to: unknown, version: unknown, pictures: unknown) {
     const g = this.need(u, id);
     const steps: Record<string, [GameStatus[], Role, boolean]> = {
       // to: from, least role, or the owner
@@ -310,9 +311,9 @@ export class Games {
     if (rank(u.role) < rank(s[1]) && !(s[2] && g.owner === u.id)) throw new HttpError(403, 'Only for ' + s[1] + 's');
     const latest = this.library.latest(id);
     // What gets published is what the admin has looked at, not what came a second ago.
-    if (to === 'published' && Number(seen) !== latest) throw new HttpError(409, 'There is a newer version now, v' + latest + '. Look at it first.');
+    if (to === 'published' && Number(version) !== latest) throw new HttpError(409, 'There is a newer version now, v' + latest + '. Look at it first.');
     this.db.run('UPDATE games SET status = ?, approved = ? WHERE id = ?', to as string, to === 'published' ? latest : g.approved, id);
-    if (to === 'published') this.pictures.approve(id);
+    if (to === 'published') this.pictures.approve(id, Array.isArray(pictures) ? pictures : []);
     this.onChange();
   }
 

@@ -189,13 +189,7 @@ defineGame({
     if (game.floor.escape(p)) return;
     const foe = p.foes()[0];
     if (!foe) return;
-    if (p.holding) {
-      p.attack(null);
-      p.lookAt(foe);
-      if (p.distance(foe) < 7 && chance(0.4)) p.press('primary');
-      else p.goTo(foe, { near: 4 });
-      return;
-    }
+    if (p.holding) return p.fight(foe);
     if (p.distance(foe) < 5) {
       p.goTo(foe, { near: 1.1, run: chance(0.3) });
       p.attack(foe, { error: 12, delay: 0.25 });

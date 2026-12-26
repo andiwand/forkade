@@ -26,6 +26,10 @@ export async function api<T = { ok: boolean }>(path: string, data?: unknown): Pr
   return v;
 }
 
+/** What a link brings along. It stands behind the #, so that no log on the way sees it. Older links have it before. */
+export const linked = (what: 'invite' | 'reset') =>
+  new URLSearchParams(location.hash.slice(1)).get(what) ?? new URLSearchParams(location.search).get(what) ?? '';
+
 export type Panel =
   | { kind: 'menu' }
   | { kind: 'options' }
@@ -119,6 +123,13 @@ class Store {
 
   async load() {
     const s = await api<{ me: Me | null; setup?: boolean }>('session');
+    // Whatever was open belongs to whoever was here before.
+    if (s.me?.id !== this.me?.id) {
+      this.open = [];
+      this.feed = [];
+      this.typing = false;
+    }
+    if (s.me) drafts.belongTo(s.me.id);
     this.me = s.me;
     this.setup = !!s.setup;
     this.loaded = true;
@@ -271,6 +282,16 @@ export interface Draft {
   base: number;
 }
 export const drafts = {
+  /** Somebody else at this screen doesn't get them. */
+  belongTo(user: string) {
+    try {
+      const old = sessionStorage.getItem('forkade.who');
+      if (old && old !== user) for (const k of Object.keys(sessionStorage)) if (k.startsWith('forkade.draft.')) sessionStorage.removeItem(k);
+      sessionStorage.setItem('forkade.who', user);
+    } catch {
+      // Then there are no drafts either.
+    }
+  },
   get(id: string | null): Draft | null {
     try {
       return JSON.parse(sessionStorage.getItem('forkade.draft.' + (id ?? '')) ?? 'null') as Draft | null;

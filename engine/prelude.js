@@ -87,6 +87,8 @@
 
   // --- Things ---
   const ownModels = new Map();
+  /** The size of a model, and whether it has a body. */
+  const about = (model) => ownModels.get(model) ?? ask('model', [model]);
   const things = new Map();
   let nextId = 1000;
   const THING = {
@@ -120,6 +122,9 @@
   const ids = (l) => (l === null || l === undefined ? null : (Array.isArray(l) ? l : [l]).map((p) => p.id));
   const out = (k, v) => (k === 'turn' ? num(v) / DEG : k === 'only' ? ids(v) : k === 'pos' || k === 'size' ? vec(v) : v);
 
+  /** Whether a place is too near to one of these: places, things, or { at, radius }. */
+  const close = (list, p, gap) => list.some((m) => (m.radius === undefined ? V.flat(m, p) : V.flat(m.at, p) - m.radius) < gap);
+
   /** Turns a place around the upright axis. */
   const spin = (p, turn) => {
     const [c, s] = [Math.cos(turn / DEG), Math.sin(turn / DEG)];
@@ -149,9 +154,14 @@
         first[k] = out(k, o[k]);
       }
       if (o.loose || o.carry) this._.loose = first.loose = true;
+      if (o.model) {
+        const known = about(o.model);
+        if (!o.size) this._.size = known.size;
+        // A model that has a body is solid unless the script says otherwise, or it is there to be carried.
+        if (known.solid && o.solid === undefined && !this._.loose) this._.solid = first.solid = true;
+      }
       this._patch = first;
       cmd('E+', this.id, first);
-      if (o.model) this._.size = o.size ? vec(o.size) : (ownModels.get(o.model) ?? ask('size', [this.id, o.model]));
       things.set(this.id, this);
       this._home = this._.pos;
       if (o.on) this.on = o.on;
@@ -206,7 +216,7 @@
       if (!this._patch) cmd('E=', this.id, (this._patch = {}));
       this._patch[k] = out(k, v);
       // Another model has another size.
-      if (k === 'model' && v) this.size = ownModels.get(v) ?? ask('size', [this.id, v]);
+      if (k === 'model' && v) this.size = about(v).size;
     }
     /** What was fixed to somebody keeps looking where it looked. */
     _free() {
@@ -362,9 +372,7 @@
       this.isNpc = row.npc ?? false;
       this.data = {};
       this.saved = row.saved ?? {};
-      this.pet = row.pet ?? null;
-      this.horse = row.horse ?? null;
-      this.spawn = [0, 0, 0];
+      this._animals = row;
       this._ = { ...ACTOR, look: row.look, team: row.team ?? -1 };
       this.pos = row.pos ?? [0, 0, 0];
       this.vel = [0, 0, 0];
@@ -393,12 +401,24 @@
       if (!this._patch) cmd('A=', this.id, (this._patch = {}));
       this._patch[k] = v;
     }
+    /** Nobody has an animal in an anonymous game: it would tell who is a person. */
+    get pet() {
+      return (!game.anonymous && this._animals?.pet) || null;
+    }
+    get horse() {
+      return (!game.anonymous && this._animals?.horse) || null;
+    }
     get holding() {
       return this._hold;
     }
     /** Metres per second along the floor. */
     get pace() {
       return Math.hypot(this.vel[0], this.vel[2]);
+    }
+    /** Of it, to the right (more than 0) or the left of where one looks. */
+    get slip() {
+      const dir = V.dir(this.turn);
+      return this.vel[2] * dir[0] - this.vel[0] * dir[2];
     }
     get moving() {
       return this.pace > 0.6;
@@ -444,6 +464,7 @@
     }
     /** Something that lasts for some seconds from now: wait(name) is what is left of it. */
     effect(name, secs = 1) {
+      if (name === null) return void (this._cool = {});
       (this._cool ??= {})[name] = game.time + num(secs, 1);
     }
     /** Seconds until ready(name) is true again. */
@@ -496,6 +517,7 @@
       if (this._hold) this.drop();
       this._hold = thing;
       thing.holder = this;
+      thing._stuck = null;
       cmd('A!', this.id, 'hold', thing.id);
     }
     drop() {
@@ -616,6 +638,12 @@
     /** For bots: goes for somebody with the weapon in hand, keeps its distance with a gun, moves sideways. */
     fight(foe = this.foes()[0], o = {}) {
       if (!foe) return this.attack(null);
+      if (this._hold) {
+        // Who still swings at somebody doesn't throw.
+        this.attack(null);
+        this.lookAt(foe);
+        return this.distance(foe) < 7 && chance(0.3) ? this.press('primary') : this.goTo(foe, { near: 4 });
+      }
       const gun = this.weapon?.kind === 'gun';
       // A weapon that scatters is for close by.
       const range = !gun ? 1.2 : this.weapon.pellets > 1 ? Math.min(this.weapon.range * 0.6, 45 / this.weapon.spread) : Math.min(this.weapon.range * 0.6, 17);
@@ -772,14 +800,15 @@
         // Everywhere as likely, not more often near the middle.
         const off = o.size ? [rand(-0.5, 0.5) * o.size[0], 0, rand(-0.5, 0.5) * o.size[1]] : V.circle(Math.sqrt(rand(inner * inner, r * r)), rand(1), 1);
         const p = [c[0] + off[0], 0, c[2] + off[2]];
-        if (o.avoid?.some((a) => V.flat(a, p) < num(o.gap, 2)) || (o.where && !o.where(p))) continue;
+        if (close(o.avoid ?? [], p, num(o.gap, 2)) || (o.where && !o.where(p))) continue;
         const y = game.floorAt(p[0], p[2]);
         if (y !== null && y <= num(o.high)) return [p[0], y + num(o.up), p[2]];
       }
       return null;
     },
     npc(o = {}) {
-      const id = nextId++;
+      // Far from the numbers of the players: a lobby counts them up for weeks.
+      const id = 1e9 + nextId++;
       const pos = vec(o.pos ?? [0, 0, 0]);
       const look = o.look ?? ask('look', [Math.floor(Math.random() * 1e5)]);
       cmd('N+', id, { pos, look, name: o.name ?? null, turn: num(o.turn) / DEG });
@@ -799,7 +828,7 @@
         : [0, 1, 2].map((i) =>
             i === 1 ? Math.max(...parts.map((p) => p.at[1] + p.size[1] / 2)) : 2 * Math.max(...parts.map((p) => Math.abs(p.at[i]) + p.size[i] / 2)),
           );
-      ownModels.set(String(name), size);
+      ownModels.set(String(name), { size, solid: !!o.solid });
       cmd('model', String(name), { size, solid: o.solid ?? null, parts });
     },
     /** The music: a style, or parts of one; null is silence. */
@@ -905,13 +934,13 @@
       // Not into what already stands there. Floors and whole buildings of the map don't count.
       const wide = (s) => Math.max(s[0], s[2]) * 0.45;
       const sizes = {};
-      const sizeOf = (m) => (sizes[m] ??= o.size ? vec(o.size) : (ownModels.get(m) ?? ask('size', [0, m])));
+      const sizeOf = (m) => (sizes[m] ??= o.size ? vec(o.size) : about(m).size);
       const there = [...things.values()].filter((t) => (t.solid || t.touch) && !t.hidden && t.size[1] > 0.3 && wide(t.size) < 5.5);
       for (let i = 0; i < count * 8 && made.length < count; i++) {
         const a = rand(0, 2 * Math.PI);
         const r = Math.sqrt(rand(inner * inner, outer * outer));
         const p = [c[0] + Math.cos(a) * r, c[1], c[2] + Math.sin(a) * r];
-        if ([...made, ...(o.avoid ?? [])].some((m) => V.flat(m, p) < num(o.gap, 1.5))) continue;
+        if (close([...made, ...(o.avoid ?? [])], p, num(o.gap, 1.5))) continue;
         const { at, radius, inner: _i, gap, avoid, ...rest } = o;
         const name = Array.isArray(model) ? pick(model) : model;
         const own = wide(sizeOf(name));
@@ -1028,6 +1057,7 @@
       if (!a || !e) return;
       a._hold = e;
       e.holder = a;
+      e._stuck = null;
       hook('onPickup', { player: a, thing: e });
     },
     drop(p, t, thrown) {
@@ -1063,8 +1093,7 @@
       const a = A(p);
       if (!a) return;
       a._.look = look;
-      a.pet = animals?.pet ?? null;
-      a.horse = animals?.horse ?? null;
+      a._animals = animals;
       hook('onDress', { player: a });
     },
     swap(p, name, bot, look, saved, animals) {
@@ -1076,8 +1105,7 @@
       a.arrived = true;
       if (look) a._.look = look;
       if (saved) a.saved = saved;
-      a.pet = animals?.pet ?? null;
-      a.horse = animals?.horse ?? null;
+      a._animals = animals;
       a._sees = null;
       hook('onSwap', { player: a });
       sight(a);
@@ -1152,7 +1180,7 @@
       lobby,
       arcade,
       hooks,
-      counts: kits.some((k) => k.counts),
+      counts: Math.max(num(def.counts), ...kits.map((k) => num(k.counts))),
     });
   };
 
@@ -1167,8 +1195,7 @@
     if (def.music) game.music(def.music);
     hook('setup');
     for (const p of game.players) {
-      p.spawn = spawnPoint(p);
-      toSpawn(p, p.spawn);
+      toSpawn(p);
     }
     return flush();
   };

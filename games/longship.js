@@ -153,7 +153,7 @@ defineGame({
     if (game.settings.saboteur && game.players.length > 2) {
       s.traitor = pick(game.players);
       s.traitor.ready('drill', 15);
-      s.traitor.banner('You are the saboteur', { sub: 'Sink the ship. Q drills a hole.', color: '#ff5d5d', secs: 5 });
+      s.traitor.banner('You are the saboteur', { sub: 'Sink the ship: drill holes.', color: '#ff5d5d', secs: 5 });
     }
     game.banner('Row home!', { sub: game.settings.distance + ' m to the harbour' });
     game.sound('horn');
@@ -209,7 +209,7 @@ defineGame({
   /** Who doesn't duck goes for a swim, and lets the water in. */
   wave(game) {
     const k = pick([-1, 1]);
-    game.banner('Big wave!', { sub: 'Hold C to duck', color: '#5fb7e5', secs: 2 });
+    game.banner('Big wave!', { sub: 'Duck!', color: '#5fb7e5', secs: 2 });
     game.sound('horn', null, { volume: 0.6 });
     // It grows on its way, breaks at the side of the ship and falls back.
     const crest = game.spawn({ model: 'wave', pos: [k * 30, -4.2, 0], turn: k > 0 ? 0 : 180, solid: false });
@@ -394,7 +394,7 @@ defineGame({
 
   /** Whoever takes the place of the saboteur has to know. */
   onSwap(game, { player }) {
-    if (player === game.state.traitor) player.banner('You are the saboteur', { sub: 'Sink the ship. Q drills a hole.', color: '#ff5d5d', secs: 5 });
+    if (player === game.state.traitor) player.banner('You are the saboteur', { sub: 'Sink the ship: drill holes.', color: '#ff5d5d', secs: 5 });
   },
 
   onAction(game, { player, action }) {

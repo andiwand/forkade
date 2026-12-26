@@ -2,35 +2,12 @@
 const TRACKS = [
   {
     name: 'Meadow Mile',
-    way: [
-      [-46, 26],
-      [-56, -6],
-      [-38, -34],
-      [-4, -38],
-      [28, -30],
-      [54, -14],
-      [48, 18],
-      [18, 26],
-      [-10, 38],
-    ],
+    way: [-46, 26, -56, -6, -38, -34, -4, -38, 28, -30, 54, -14, 48, 18, 18, 26, -10, 38],
     world: {},
   },
   {
     name: 'Windmill Hill',
-    way: [
-      [-58, 14],
-      [-52, -26],
-      [-24, -42],
-      [-6, -16],
-      [18, -12],
-      [26, -42],
-      [54, -34],
-      [56, 4],
-      [30, 14],
-      [34, 40],
-      [-4, 44],
-      [-24, 22],
-    ],
+    way: [-58, 14, -52, -26, -24, -42, -6, -16, 18, -12, 26, -42, 54, -34, 56, 4, 30, 14, 34, 40, -4, 44, -24, 22],
     world: {
       sky: { top: '#e08a5a', bottom: '#ffe2ad', clouds: true },
       fog: { color: '#f7cf9c', near: 70, far: 220 },
@@ -39,20 +16,7 @@ const TRACKS = [
   },
   {
     name: 'Moonlight Ride',
-    way: [
-      [-60, -4],
-      [-44, -38],
-      [-12, -32],
-      [6, -46],
-      [40, -40],
-      [60, -10],
-      [36, 2],
-      [40, 34],
-      [10, 46],
-      [-8, 20],
-      [-34, 42],
-      [-56, 28],
-    ],
+    way: [-60, -4, -44, -38, -12, -32, 6, -46, 40, -40, 60, -10, 36, 2, 40, 34, 10, 46, -8, 20, -34, 42, -56, 28],
     world: {
       sky: { top: '#0e1a4a', bottom: '#5b6fb0', stars: true, clouds: false },
       fog: { color: '#46558f', near: 60, far: 200 },
@@ -124,7 +88,7 @@ defineGame({
       size: [8, 1.05, 0.8],
       parts: [0, 1, 2].flatMap((y) =>
         Array.from({ length: 7 }, (_, i) => ({
-          shape: 'round',
+          shape: 'rock',
           at: [(i - 3) * 1.13 + (y % 2 ? 0.25 : -0.1), 0.18 + y * 0.33, 0],
           size: [1.1, 0.32, 0.75 - y * 0.08],
           color: ['#a7a3b3', '#8f8b9e', '#bcb8c6'][(i + y) % 3],
@@ -214,10 +178,7 @@ defineGame({
 
   onRound(game) {
     for (const p of game.players) {
-      p.speed = 1;
       Object.assign(p.data, { carrots: 1, row: 0, before: null, leap: null });
-      p.effect('fast', 0);
-      p.effect('slow', 0);
     }
   },
 
@@ -271,7 +232,7 @@ defineGame({
     p.effect('fast', 0);
     p.tip(f.kind === 'brook' ? 'Splash! Jump a little later' : 'Ouch! Jump right before it');
     game.sound(f.kind === 'brook' ? 'splash' : 'neigh', p, { volume: 0.7 });
-    game.fx(f.kind === 'brook' ? 'splash' : 'leaves', p, { color: f.kind === 'hedge' ? '#4ea35c' : '#ffffff', size: 1.4 });
+    game.fx(f.kind === 'brook' ? 'splash' : 'dust', p, { color: f.kind === 'hedge' ? '#4ea35c' : '#ffffff', size: 1.4 });
     if (f.kind !== 'rails') return;
     // The rails lie on the ground for a while.
     f.down = game.time + 3;

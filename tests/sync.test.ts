@@ -59,6 +59,16 @@ test('children get it when it also comes with an update of Forkade', async () =>
   expect(games.forKids('dash', 2)).toBe(false);
 });
 
+test('an older version counts again when the repository goes back to it', { timeout: 60_000 }, async () => {
+  const go = async (n: number) => [await sync.offer('back', code(n).replace("'Dash'", "'Back'"), 'b' + n), games.library.latest('back')];
+  await go(1);
+  await go(2);
+  expect((await go(2))[1]).toBe(2);
+  expect((await go(1))[1]).toBe(3);
+  expect(await games.library.code('back', 3)).toContain('Version 1');
+  expect((await go(1))[1]).toBe(3);
+});
+
 test('what does not pass is not taken', { timeout: 60_000 }, async () => {
   expect(await sync.offer('dash', code(3, 'nope();'), 'c4')).toContain('nope');
   expect(games.library.latest('dash')).toBe(2);

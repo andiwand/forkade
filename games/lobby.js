@@ -83,6 +83,8 @@ const RIDE = [
   [-100, 19, 8],
   [-114, 21.2, 4],
 ];
+/** From the dock through all these points and back. */
+const AIRWAY = [DOCK, V.add(DOCK, [0, 3, 0]), ...RIDE.map(([a, r, y]) => V.add(V.scale(V.dir(a + 180), r), [0, y, 0])), V.add(DOCK, [0, 2, 0]), DOCK];
 /** Things in a circle, by the angle from the campfire, looking at the middle. */
 const place = (angle, r, to = [0, 0, 0]) => {
   const d = V.dir(180 + angle);
@@ -100,7 +102,7 @@ defineGame({
   duration: 0,
   // A parachute for everybody who falls from high above, but not on the trampoline or in the castle.
   use: [
-    parachutes({ from: 3, when: (p, game) => p.pos[1] > 3.6 && game.time - (p.data?.jumped ?? -9) >= 4 && !p.data?.soft }),
+    parachutes({ from: 3, when: (p, game) => p.pos[1] > 3.6 && game.time - (p.data.jumped ?? -9) >= 4 && !p.data.soft }),
     archery({ hits: ['target', 'toy'] }),
   ],
   controls: [
@@ -177,7 +179,7 @@ defineGame({
       const c = k < 0 ? '#ff5d5d' : '#3f8cff';
       for (const x of [-1.6, 1.6]) game.block([FIELD[0] + x, 0, FIELD[2] + k * 7.6], [0.18, 2, 0.18], c);
       game.block([FIELD[0], 2, FIELD[2] + k * 7.6], [3.4, 0.18, 0.18], c);
-      game.spawn({ pos: [FIELD[0], 0, FIELD[2] + k * 8.1], size: [3.2, 2, 0.5], color: c, mat: 'ghost', tag: 'goal', data: { k } });
+      game.spawn({ pos: [FIELD[0], 0, FIELD[2] + k * 8.1], size: [3.2, 2, 0.5], color: c, mat: 'ghost' });
     }
     game.spawn({ shape: 'cyl', pos: JUMP, size: [3.4, 0.4, 3.4], color: '#7a5cff', solid: true });
     game.spawn({ shape: 'cyl', pos: [JUMP[0], 0.4, JUMP[2]], size: [2.9, 0.06, 2.9], color: '#30343f', touch: true, tag: 'trampoline' });
@@ -201,19 +203,19 @@ defineGame({
     const keep = [JUMP, DOCK];
     this.paths(game, keep);
     for (let k = -0.2; k <= 1.2; k += 0.08) keep.push(V.lerp(...LIFT, k));
-    for (const [c, r] of [
-      [V.add(LIFT[0], V.scale(LEFT, 4.7)), 4],
-      [V.add(LIFT[0], V.scale(AHEAD, -5)), 3],
-      [PAD, 5],
-      [STABLE, 6],
-      [CASTLE, 6],
+    for (const [at, radius] of [
+      [V.add(LIFT[0], V.scale(LEFT, 4.7)), 4.5],
+      [V.add(LIFT[0], V.scale(AHEAD, -5)), 3.5],
+      [PAD, 5.5],
+      [STABLE, 7],
+      [CASTLE, 7],
+      [ROUND, 6],
+      [DOCK, 5],
+      ...[1, 9, 17, 25].map((z) => [V.add(RANGE, [0, 0, z]), 7.5]),
+      ...[-6, 0, 6].map((z) => [V.add(FIELD, [0, 0, z]), 5]),
+      ...[-6, 0, 6].map((x) => [[x, 0, -17.5], 3]),
     ])
-      for (let x = -r; x <= r; x += 2) for (let z = -r; z <= r; z += 2) keep.push([c[0] + x, 0, c[2] + z]);
-    for (let x = -5; x <= 5; x += 2) for (let z = -5; z <= 5; z += 2) keep.push(V.add(ROUND, [x, 0, z]));
-    for (let x = -7; x <= 7; x += 2) for (let z = -3; z <= 27; z += 2) keep.push(V.add(RANGE, [x, 0, z]));
-    for (let x = -4; x <= 4; x += 2) for (let z = -4; z <= 4; z += 2) keep.push(V.add(DOCK, [x, 0, z]));
-    for (let x = -4; x <= 4; x += 2) for (let z = -8; z <= 8; z += 2) keep.push(V.add(FIELD, [x, 0, z]));
-    for (let x = -8; x <= 8; x += 2) keep.push([x, 0, -17.5]);
+      keep.push({ at, radius });
     for (const color of ['#6fae6b', '#8cc27a', '#5a9d78', '#e79a6b', '#f0b45f'])
       game.scatter(color > '#e' ? ['tree'] : ['tree', 'tree', 'pine'], color > '#e' ? 5 : 13, { radius: 50, inner: 31, gap: 4, avoid: keep, color });
     game.scatter(['bush', 'rock', 'mushroom', 'flower', 'flower', 'flower'], 55, {
@@ -410,8 +412,8 @@ defineGame({
     });
   },
   takeBow(game, p) {
-    if (p.data?.bow) return this.leaveBow(p);
-    p.data = { ...p.data, bow: { left: ARROWS, sum: 0, row: 0 } };
+    if (p.data.bow) return this.leaveBow(p);
+    p.data.bow = { left: ARROWS, sum: 0, row: 0 };
     p.give({ ...WEAPONS.bow, ammo: ARROWS });
     p.camera({ mode: 'first' });
     p.tip('Hold the button to draw the bow, let go to shoot');
@@ -423,7 +425,7 @@ defineGame({
     p.camera(null);
   },
   hud(game, p) {
-    const b = p.data?.bow;
+    const b = p.data.bow;
     if (!b) return {};
     return {
       crosshair: true,
@@ -435,11 +437,11 @@ defineGame({
     };
   },
   archers(game) {
-    for (const p of game.players) if (p.data?.bow && (Math.abs(p.pos[0] - RANGE[0]) > 8 || Math.abs(p.pos[2] - RANGE[2]) > 4)) this.leaveBow(p);
+    for (const p of game.players) if (p.data.bow && (Math.abs(p.pos[0] - RANGE[0]) > 8 || Math.abs(p.pos[2] - RANGE[2]) > 4)) this.leaveBow(p);
   },
   /** The kit lets the arrow fly; here they are counted. */
   onLoose(game, { player: p }) {
-    const b = p.data?.bow;
+    const b = p.data.bow;
     if (!b?.left) return;
     b.left--;
     if (b.left) return;
@@ -459,7 +461,7 @@ defineGame({
     });
   },
   onArrow(game, { player: p, thing: t, ring }) {
-    const b = p.data?.bow;
+    const b = p.data.bow;
     if (!b) return;
     const toy = t.tag === 'toy';
     b.row++;
@@ -475,7 +477,7 @@ defineGame({
     game.after(1, () => this.toy(game));
   },
   onMiss(game, { player }) {
-    if (player.data?.bow) player.data.bow.row = 0;
+    if (player.data.bow) player.data.bow.row = 0;
   },
   fly(game, dt) {
     for (const t of game.find('target')) if (t.data.slide) t.moveTo([t.data.x + Math.sin(game.time * 0.7) * t.data.slide, t.pos[1], t.pos[2]], dt);
@@ -640,19 +642,12 @@ defineGame({
       for (const p of this.aboard(game)) p.tip('Enjoy the view. Jump out if you dare!');
       return;
     }
-    // A smooth way through all the points, there and back to the dock.
-    const way = [DOCK, V.add(DOCK, [0, 3, 0]), ...RIDE.map(([a, r, y]) => V.add(V.scale(V.dir(a + 180), r), [0, y, 0])), V.add(DOCK, [0, 2, 0]), DOCK];
     s.fly.u += dt / 4.2;
-    const i = Math.min(way.length - 2, Math.floor(s.fly.u));
-    const k = Math.min(1, s.fly.u - i);
-    const [a, b, c, d] = [way[Math.max(0, i - 1)], way[i], way[i + 1], way[Math.min(way.length - 1, i + 2)]];
-    const pos = [0, 1, 2].map(
-      (n) => 0.5 * (2 * b[n] + (c[n] - a[n]) * k + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * k * k + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * k * k * k),
-    );
+    const pos = V.curve(AIRWAY, Math.min(s.fly.u, AIRWAY.length - 1), false);
     pos[1] = Math.max(DOCK[1], pos[1]);
     if (chance(dt * 0.5)) game.synth([{ from: 160, to: 90, secs: 0.7, type: 'noise', volume: 0.25 }], balloon);
     balloon.moveTo(pos, dt);
-    if (s.fly.u < way.length - 1) return;
+    if (s.fly.u < AIRWAY.length - 1) return;
     s.fly = null;
     balloon.pos = DOCK;
     gate.pos = V.add(DOCK, [0, -3, 1.35]);
@@ -895,7 +890,7 @@ defineGame({
   /** The floor throws everybody up again, a little less each time. */
   bouncy(game) {
     for (const p of game.players) {
-      const d = (p.data ??= {});
+      const d = p.data;
       const inside = Math.abs(p.pos[0] - CASTLE[0]) < 4 && Math.abs(p.pos[2] - CASTLE[2]) < 4 && p.pos[1] < 7;
       if (inside !== !!d.soft) {
         d.soft = inside;
@@ -931,7 +926,7 @@ defineGame({
       tag: 'helicopter',
       label: 'Helicopter',
     });
-    const rotor = game.spawn({ model: 'rotor', pos: V.add(PAD, [0, 2.3, 0]), turn: -60 });
+    const rotor = game.spawn({ model: 'rotor', pos: V.add(PAD, [0, 2.3, 0]), turn: -60, on: heli });
     game.state.heli = { heli, rotor, pilot: null, until: 0 };
   },
   takeOff(game, p) {
@@ -941,9 +936,8 @@ defineGame({
     p.teleport(h.heli.pos, h.heli.turn);
     p.ride = 'fly';
     p.speed = 2.5;
-    h.heli.turn = h.rotor.turn = 0;
+    h.heli.turn = 0;
     h.heli.attach(p, [0, 0, 0], { lean: [1, 1] });
-    h.rotor.attach(p, [0, 2.3, 0], { lean: [1, 1] });
     h.rotor.spin = 3;
     Object.assign(h.heli, { use: 'Get out', reach: 0.8, label: null });
     p.tip('Jump goes up, crouch goes down. Land where you like and get out');
@@ -955,7 +949,6 @@ defineGame({
     const p = h.pilot;
     if (!p) return;
     const pos = [...p.pos];
-    const { heli, rotor } = h;
     // It may stand on an edge, with nothing right below its middle.
     const floor = p.onGround ? pos[1] : Math.min(pos[1], game.floorAt(pos[0], pos[2]) ?? 0);
     const landed = pos[1] - floor < 1.2;
@@ -963,11 +956,10 @@ defineGame({
     h.pilot = null;
     p.ride = null;
     p.speed = 1;
-    if (game.players.includes(p)) p.teleport(V.add(pos, V.scale(V.dir(turn + 90), 2)));
+    p.teleport(V.add(pos, V.scale(V.dir(turn + 90), 2)));
     if (!landed) return this.flyHome(game, pos);
     const at = [pos[0], floor + 0.02, pos[2]];
-    heli.moveTo(at, 0.3, turn);
-    rotor.moveTo(V.add(at, [0, 2.3, 0]), 0.3, turn);
+    h.heli.moveTo(at, 0.3, turn);
     game.fx('dust', at, { size: 1.6 });
     this.park(game, V.flat(at, PAD) > 5);
   },
@@ -994,10 +986,7 @@ defineGame({
     ];
     let at = 0;
     for (const [to, secs] of way) {
-      game.after(at, () => {
-        heli.moveTo(to, secs, -60);
-        rotor.moveTo(V.add(to, [0, 2.3, 0]), secs, -60);
-      });
+      game.after(at, () => heli.moveTo(to, secs, -60));
       at += secs;
     }
     game.after(at + 0.3, () => {
@@ -1009,7 +998,6 @@ defineGame({
     const h = game.state.heli;
     const p = h.pilot;
     if (!p) return void (h.leave && game.time > h.leave && this.flyHome(game, h.heli.pos));
-    if (!game.players.includes(p)) return this.getOut(game);
     if (game.time > h.until) {
       p.tip('The tank is empty');
       return this.getOut(game);
@@ -1050,14 +1038,15 @@ defineGame({
     game.state.dogs.push({ n, dog });
   },
   /** The pet that somebody has chosen comes along with them. */
-  ownPet(game, p) {
+  ownPet(game, p, pet = p.pet) {
     const s = game.state;
-    const [old] = s.dogs.filter(({ dog }) => dog.data.owner === p);
+    const old = s.dogs.find(({ dog }) => dog.data.owner === p);
+    if (old && pet) return void Object.assign(old.dog, { color3: null, ...pet.look, use: 'Pet ' + pet.name });
+    if (pet) return this.dog(game, V.add(p.pos, V.scale(V.dir(p.turn + 90), 1.6)), pet.look, p);
+    if (!old) return;
     s.dogs = s.dogs.filter((d) => d !== old);
-    const at = old ? old.n.pos : V.add(p.pos, V.scale(V.dir(p.turn + 90), 1.6));
-    old?.dog.remove();
-    old?.n.removeNpc();
-    if (p.pet && game.players.includes(p)) this.dog(game, at, p.pet.look, p);
+    old.dog.remove();
+    old.n.removeNpc();
   },
   dogs(game) {
     for (const { n, dog } of game.state.dogs) {
@@ -1083,16 +1072,16 @@ defineGame({
     }
   },
   mount(game, p, horse) {
-    if (horse.data.by || p.data?.bow) return;
+    if (horse.data.by || p.data.bow) return;
     Object.assign(horse.data, { by: p, leave: null });
-    p.data = { ...p.data, steed: horse };
+    p.data.steed = horse;
     p.teleport(horse.pos, horse.turn);
     p.ride = 'gallop';
     p.speed = 2.3;
     horse.turn = 0;
     horse.attach(p);
     // Whoever has a horse of their own rides that one.
-    Object.assign(horse, { use: 'Get off', reach: 0.8, ...p.horse?.look });
+    Object.assign(horse, { use: 'Get off', reach: 0.8, ...horse.data.coat, ...p.horse?.look });
     p.tip('Jump over whatever is in the way');
     game.sound('neigh', p);
   },
@@ -1103,17 +1092,19 @@ defineGame({
     p.data.steed = null;
     p.ride = null;
     p.speed = 1;
-    if (game.players.includes(p)) p.teleport(V.add(pos, V.scale(V.dir(turn + 90), 1.2)), turn);
+    p.teleport(V.add(pos, V.scale(V.dir(turn + 90), 1.2)), turn);
     horse.pos = [pos[0], p.onGround ? pos[1] : Math.min(pos[1], game.floorAt(pos[0], pos[2]) ?? 0), pos[2]];
     horse.turn = turn;
     Object.assign(horse, { use: 'Ride', reach: 2 });
     const leave = (horse.data.leave = game.time + 60);
     horse.data.by = null;
     game.after(60, () => {
-      if (horse.data.leave !== leave || V.flat(horse, horse.data.home) < 2) return;
+      if (horse.data.leave !== leave) return;
+      Object.assign(horse, horse.data.coat);
+      if (V.flat(horse, horse.data.home) < 2) return;
       game.fx('dust', horse, { size: 1.6 });
       horse.pos = horse.data.home;
-      Object.assign(horse, { turn: 180, ...horse.data.coat });
+      horse.turn = 180;
       game.fx('dust', horse, { size: 1.6 });
     });
   },
@@ -1126,13 +1117,12 @@ defineGame({
   },
   onDress(game, { player }) {
     this.ownPet(game, player);
-    const horse = player.data?.steed;
-    if (horse) Object.assign(horse, player.horse?.look ?? horse.data.coat);
+    const horse = player.data.steed;
+    if (horse) Object.assign(horse, horse.data.coat, player.horse?.look);
   },
   onPart(game, { player }) {
-    player.pet = null;
-    this.ownPet(game, player);
-    if (player.data?.steed) this.getOff(game, player);
+    this.ownPet(game, player, null);
+    if (player.data.steed) this.getOff(game, player);
     if (game.state.heli.pilot === player) this.getOut(game);
   },
 
@@ -1208,7 +1198,7 @@ defineGame({
 
   onUse(game, { player, thing }) {
     if (game.state.heli.pilot === player) return thing.tag === 'helicopter' && this.getOut(game);
-    if (player.data?.steed) return thing === player.data.steed && this.getOff(game, player);
+    if (player.data.steed) return thing === player.data.steed && this.getOff(game, player);
     if (thing.tag === 'helicopter') return this.takeOff(game, player);
     if (thing.tag === 'steed') this.mount(game, player, thing);
     if (thing.tag === 'dog') {
@@ -1243,7 +1233,7 @@ defineGame({
 
   onTouch(game, { player, thing }) {
     if (thing.tag !== 'trampoline') return;
-    const d = (player.data ??= {});
+    const d = player.data;
     const again = game.time - (d.jumped ?? -9) < 4;
     // Pressing jump all the time is no timing: only one press on the way counts.
     const hit = again && d.presses === 1 && game.time - d.pressed < 0.22;
@@ -1287,7 +1277,7 @@ defineGame({
 
   onAction(game, { player, action }) {
     const b = game.state.ball;
-    if (action !== 'primary' || player.data?.bow || V.flat(player, b) > 1.9 || Math.abs(player.pos[1] - b.pos[1]) > 1.6) return;
+    if (action !== 'primary' || player.data.bow || V.flat(player, b) > 1.9 || Math.abs(player.pos[1] - b.pos[1]) > 1.6) return;
     b.push(V.add(V.scale(V.dir(player.turn), 11), [0, 4.5, 0]));
     game.sound('punch', b);
     game.fx('dust', b);

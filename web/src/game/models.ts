@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BEASTS, standing } from './beast.ts';
-import { breaker, plank, railing, sail, strake, tube, hoop, type Ring, type Skin } from './loft.ts';
+import { breaker, hoop, plank, railing, sail, skin, strake } from './loft.ts';
 import { MODELS, type ModelDef } from '../../../shared/models.ts';
 import type { OwnModel } from '../../../shared/protocol.ts';
 
@@ -12,7 +12,7 @@ import type { OwnModel } from '../../../shared/protocol.ts';
  *  r very round box, o slice of a round box, to go around one like a belt. From loft.ts, with numbers
  *  instead of a size: w plank of a hull, e its rail, d plank of its deck, v stripe of a sail, q wave */
 type Shape = 'b' | 'c' | 'h' | 's' | 'i' | 'k' | 't' | 'p' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
-type Mat = 'glow' | 'metal' | 'glass' | 'clear';
+export type Mat = 'glow' | 'metal' | 'glass' | 'clear';
 /** A shape of loft.ts, which has its size already. */
 type Own = () => THREE.BufferGeometry;
 /** Shape, colour (A and B are the thing's own), middle, size, turn in degrees, material. */
@@ -23,8 +23,6 @@ const DARK = '#5a3825';
 const IRON = '#4b5160';
 const GOLD = '#d9a441';
 const LEAF = '#5f9a5a';
-/** A smooth body: see tube in loft.ts. */
-export const skin = (color: string, rings: Ring[], o: Skin & { mat?: Mat } = {}): Part => [() => tube(rings, o), color, [0, 0, 0], [1, 1, 1], undefined, o.mat];
 const row = (n: number, f: (i: number) => Part): Part[] => Array.from({ length: n }, (_, i) => f(i));
 const around = (n: number, r: number, f: (x: number, z: number, deg: number, i: number) => Part): Part[] =>
   row(n, (i) => {
@@ -1356,7 +1354,6 @@ export function ownModels(list: Record<string, OwnModel>) {
 }
 export const modelDef = (name: string): ModelDef | null =>
   MODELS[name] ?? (own[name] ? { size: own[name].size, group: 'own', ...(own[name].solid ? { solid: own[name].solid } : {}) } : null);
-/** The colours of a horse and a dog, when a game says none. */
 /** The colours of beasts, and the third one: the blanket, the collar or the harness. */
 export const COATS: Record<string, [string, string, string?]> = {
   horse: ['#a9673c', '#f3e2c0'],
@@ -1540,4 +1537,3 @@ export function round(shape: 'cyl' | 'sphere' | 'cone' | 'ring', size: [number, 
 }
 
 export const normalSize = (name: string): [number, number, number] => modelDef(name)?.size ?? [1, 1, 1];
-export const MODEL_NAMES = Object.keys(SHAPES);

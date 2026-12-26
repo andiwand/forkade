@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { api, app } from '../lib/store.svelte.ts';
+  import { api, app, linked } from '../lib/store.svelte.ts';
 
-  const reset = new URL(location.href).searchParams.get('reset') ?? '';
-  const invite = new URL(location.href).searchParams.get('invite') ?? '';
+  const reset = linked('reset');
+  const invite = linked('invite');
   let fresh = $state(!!invite || app.setup);
   let code = $state(invite);
   let name = $state('');
@@ -74,9 +74,10 @@
     </label>
     <label class="row small show"><input type="checkbox" bind:checked={shown} />Show the password</label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button disabled={busy}>{reset ? 'Save and sign in' : fresh ? 'Come in' : 'Sign in'}</button>
+    <button disabled={busy || (!!reset && !name)}>{reset ? 'Save and sign in' : fresh ? 'Come in' : 'Sign in'}</button>
     {#if !reset}<button type="button" class="plain" onclick={() => (fresh = !fresh)}>{fresh ? 'I have an account' : 'I have an invite'}</button>
-      {#if !fresh}<p class="small dim">Password forgotten? An admin can make you a link for a new one.</p>{/if}{/if}
+      {#if !fresh}<p class="small dim">Password forgotten? An admin can make you a link for a new one.</p>{/if}
+    {:else if error && !name}<a href="/">To the game</a>{/if}
   </form>
 </main>
 

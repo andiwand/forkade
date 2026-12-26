@@ -29,8 +29,8 @@
         if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
       };
       const kit = {
-        /** Then the engine leaves its own countdown out, and shows what the game is about during the first one here. */
-        counts: !!o.ready,
+        // The first time one also reads what the game is about.
+        counts: o.ready ? Math.max(6, o.ready) : 0,
         settings: { [setting]: { type: 'number', label: o.wins ? 'Rounds to win' : 'Rounds', default: o.wins ?? o.count ?? 3, min: 1, max: 12, step: 1 } },
         setup(game) {
           game.round = 0;
@@ -48,7 +48,7 @@
         },
         /** Everybody stands still until 3, 2, 1 is over. */
         ready(game) {
-          const secs = Math.max(game.round === 1 ? 6 : 3, o.ready);
+          const secs = game.round === 1 ? kit.counts : Math.max(3, o.ready);
           for (const p of game.players) p.frozen = true;
           [3, 2, 1].forEach((n) =>
             game.inRound.after(secs - n * 0.8, () => {
@@ -440,6 +440,11 @@
             air: 'none',
             style: 'pixel',
           });
+          if (!top)
+            game.spawnPoints = [
+              [-1.5, 0, 0],
+              [1.5, 0, 0],
+            ];
           const f = 0.4;
           const bar = (x, y, sx, sy) => game.block(at(x, y, 0), top ? [sx, 0.7, sy] : [sx, sy, 2], color, { tag: 'frame' });
           for (const k of [-1, 1]) bar(k * (w / 2 + f / 2), top ? h / 2 : 0, f, h);
@@ -542,7 +547,8 @@
       const near = (i) => ((i % road.length) + road.length) % road.length;
       /** A smooth way through the corners, with a point every five metres. */
       const smooth = (way) => {
-        const corners = way.map(([x, z]) => [x, 0, z]);
+        const flat = way.flat();
+        const corners = flat.flatMap((x, i) => (i % 2 ? [] : [[x, 0, flat[i + 1]]]));
         const out = [];
         let last = null;
         let far = 5;
@@ -706,6 +712,10 @@
         },
         next(game) {
           if (!game.ended && (game.round || !race.track)) build(game, game.round + 1);
+          for (const p of game.players) {
+            p.speed = p.grip = 1;
+            p.effect(null);
+          }
           base.next(game);
           if (game.ended) return;
           for (const p of game.players) p.teleport(p.race.start, p.race.start[3]);
@@ -792,15 +802,7 @@
           if (game.live === false) return;
           if (game.inZone && !game.inZone(p)) return p.goTo(game.zone.at, { run: true, near: game.zone.radius * 0.6 });
           const foe = p.foes()[0];
-          if (p.holding) {
-            if (!foe) return;
-            // Who still swings at somebody doesn't throw.
-            p.attack(null);
-            p.lookAt(foe);
-            if (p.distance(foe) < 7 && chance(0.3)) p.press('primary');
-            else p.goTo(foe, { near: 4 });
-            return;
-          }
+          if (p.holding) return void (foe && p.fight(foe));
           if (p.weapon && p.ammo !== 0 && foe && (p.weapon.kind === 'gun' || p.distance(foe) < (o.temper ?? 9))) return p.fight(foe);
           const goal = p.nearest(game.things.filter((t) => t.touch && !t.solid && !t.hidden && !t.holder && p.distance(t) > Math.max(0.5, t.size[0] / 2)));
           if (goal) return p.goTo(goal, { run: p.distance(goal) > 5, near: 0.2 });
@@ -955,9 +957,9 @@
       },
       onTouch(game, { player, thing }) {
         if (thing.tag !== tag || !player.alive || player.isNpc) return;
+        // Everybody keeps what they have while it still works.
+        if (player.weapon?.kind === 'gun' && player.ammo !== 0) return false;
         if (game.hook('onCollect', { player, thing }) === false) return false;
-        // Bots and people keep what they have while it still works.
-        if (player.weapon && player.ammo !== 0 && player.weapon.kind === 'gun') return;
         player.give(thing.data.weapon);
         game.sound('reload', player);
         thing.remove();

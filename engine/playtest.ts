@@ -15,6 +15,8 @@ export interface PlaytestReport {
   errors: string[];
   seconds: number;
   ended: boolean;
+  /** The computer was too busy, which says nothing about the game. */
+  late?: boolean;
 }
 
 /** What a lobby finds in game.games while it is tested. */

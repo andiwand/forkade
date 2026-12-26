@@ -68,8 +68,8 @@ export class Pictures {
     this.db.run('DELETE FROM pictures WHERE game = ? AND id = ?', game, Number(name) || 0);
   }
 
-  /** An admin has published the game as it is now. */
-  approve(game: string) {
-    this.db.run('UPDATE pictures SET seen = 1 WHERE game = ?', game);
+  /** An admin has published the game with these. One that came a second ago waits for the next time. */
+  approve(game: string, names: unknown[]) {
+    for (const name of names.slice(0, MOST)) this.db.run('UPDATE pictures SET seen = 1 WHERE game = ? AND id = ?', game, Number(name) || 0);
   }
 }

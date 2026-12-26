@@ -72,7 +72,7 @@ test('events and worlds are copied field by field', async () => {
   });
   expect(wrong.length).toBe(3);
   const { errors, sent, run } = await open(
-    "setup() {}, tick(g) { g.players[0].banner('x', { e: 'fx', p: null }); g.hud({ lines: [{ toString: 1, valueOf: 1 }] }); }",
+    "setup() {}, tick(g) { g.players[0].banner('x', { e: 'fx', n: 'dust', p: null }); g.hud({ lines: [{ toString: 1, valueOf: 1 }] }); }",
   );
   run(1);
   expect(errors).toEqual([]);

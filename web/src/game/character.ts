@@ -3,30 +3,15 @@
 import * as THREE from 'three';
 import type { ActorView, Paint } from '../../../shared/protocol.ts';
 import type { Look } from '../../../shared/look.ts';
-import { SOFT, build, model, normalSize, type Built } from './models.ts';
+import { SOFT, build, model, type Built } from './models.ts';
+import { Shelf } from './shelf.ts';
 import { canvas, material } from './materials.ts';
 import { Bow, onBow, reach } from './bow.ts';
 
 type Parts = Parameters<typeof build>[0];
-const cache = new Map<string, Built>();
-const MOST = 400;
-const get = (key: string, parts: () => Parts, a: string, b: string): Built => {
-  const k = key + a + b;
-  const m = cache.get(k) ?? build(parts(), a, b);
-  // The newest are at the end. What is dropped here and still in use is loaded again when it is drawn.
-  cache.delete(k);
-  cache.set(k, m);
-  if (cache.size > MOST) {
-    const [old, parts] = cache.entries().next().value!;
-    for (const p of parts) p.geometry.dispose();
-    cache.delete(old);
-  }
-  return m;
-};
-export function forgetCharacters() {
-  for (const m of cache.values()) for (const p of m) p.geometry.dispose();
-  cache.clear();
-}
+const shelf = new Shelf(400);
+const get = (key: string, parts: () => Parts, a: string, b: string): Built => shelf.get(key + a + b, () => build(parts(), a, b));
+export const forgetCharacters = () => shelf.clear();
 
 const HAT_PARTS: Record<string, Parts> = {
   cap: [
@@ -635,8 +620,7 @@ export class Character {
       if (look.back === 'cape' || look.back === 'tail' || look.back === 'wings') this.back = g;
     }
     this.body.scale.set(1, high, 1);
-    this.ring?.removeFromParent();
-    this.ring = null;
+    this.unglow();
     if (glow) {
       this.ring = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ color: new THREE.Color(glow).multiplyScalar(1.8) }));
       this.ring.position.y = 0.05;
@@ -864,7 +848,14 @@ export class Character {
     if (u > 0.05) reach(this.arms[1], onBow(bow, bow.nock, spot), u);
   }
 
+  private unglow() {
+    this.ring?.removeFromParent();
+    (this.ring?.material as THREE.Material | undefined)?.dispose();
+    this.ring = null;
+  }
+
   dispose() {
+    this.unglow();
     this.root.removeFromParent();
   }
 }
@@ -874,4 +865,3 @@ export function heldAt(size: [number, number, number]): { y: number; z: number; 
   const big = Math.max(...size);
   return { y: 0.75, z: -0.42 - Math.min(0.4, size[2] / 2), k: big > 1.2 ? 1.2 / big : 1 };
 }
-export { normalSize };

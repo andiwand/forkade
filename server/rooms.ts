@@ -100,6 +100,6 @@ export async function playtestOf(
     return await once({ t: 'playtest', code, options: { ...options, realMs: 45_000 } }, 60_000, (m) => (m.t === 'report' ? m.report : undefined));
   } catch (e) {
     const text = (e as Error).message;
-    return { ok: false, text, errors: [text], seconds: 0, ended: false };
+    return { ok: false, text, errors: [text], seconds: 0, ended: false, late: text === LATE };
   }
 }

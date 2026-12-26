@@ -168,7 +168,7 @@ export class SolidWorld {
   }
 }
 
-function overlaps(s: Solid, x: number, z: number, r: number): boolean {
+export function overlaps(s: Solid, x: number, z: number, r: number): boolean {
   const dx = x - s.x;
   const dz = z - s.z;
   if (s.kind === 'cyl') return dx * dx + dz * dz < (s.hx + r) ** 2;

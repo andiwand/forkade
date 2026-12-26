@@ -58,7 +58,7 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     devices: fits(camera, controls, raw.devices),
     rating: raw.rating === 'everyone' ? 'everyone' : '12',
     lobby: raw.lobby === true,
-    counts: raw.counts === true,
+    counts: int(raw.counts, 0, 60, 0),
     arcade: raw.arcade === true && raw.lobby !== true,
     tags: (Array.isArray(raw.tags) ? raw.tags : [])
       .slice(0, 6)
@@ -82,14 +82,15 @@ export function cleanSettings(m: Manifest, chosen: unknown): Settings {
 }
 
 export function askWithoutWorld(what: string, args: unknown[]): unknown {
-  if (what === 'size') return modelSize(String(args[1]));
+  if (what === 'model') return aboutModel(String(args[0]));
   if (what === 'look') return randomLook();
   return null;
 }
 
-export function modelSize(name: string): [number, number, number] {
+/** The size of a model, and whether it has a body. */
+export function aboutModel(name: string): { size: [number, number, number]; solid: boolean } {
   const d = Object.hasOwn(MODELS, name) ? MODELS[name] : undefined;
-  if (d) return d.size;
+  if (d) return { size: d.size, solid: !!d.solid };
   const like = Object.keys(MODELS).filter((k) => k.includes(name.slice(0, 3).toLowerCase()));
   throw new Error(`unknown model "${name}"` + (like.length ? `; similar: ${like.join(', ')}` : ''));
 }

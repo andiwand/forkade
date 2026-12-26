@@ -47,7 +47,7 @@ defineGame({
   tags: ['hide and seek', 'painting'],
 
   setup(game) {
-    game.state = { phase: 'idle', groups: [], nextWet: 0 };
+    game.state = { phase: 'idle', groups: [] };
     game.world({ ground: { color: '#e0d4c3' } });
     const c = shuffle(COLORS);
     const group = (things, name) => game.state.groups.push({ name, things });
@@ -187,9 +187,14 @@ defineGame({
   /** Somebody else plays on: under the paint is now their look. */
   onSwap(game, { player }) {
     if (!player.data.home) return;
-    const home = player.look;
+    // A bot goes on as whoever has left, and that one wears the disguise now.
+    const home = player.isBot ? player.data.home : player.look;
     player.data.home = home;
     player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
+  },
+
+  onDress(game, e) {
+    this.onSwap(game, e);
   },
 
   makeSeeker(game, p, first) {

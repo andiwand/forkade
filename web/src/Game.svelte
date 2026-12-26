@@ -12,7 +12,6 @@
   import { fullscreen } from './lib/fullscreen.svelte.ts';
   import { api, app, say } from './lib/store.svelte.ts';
   import Admin from './panels/Admin.svelte';
-  import Animals from './panels/Animals.svelte';
   import Code from './panels/Code.svelte';
   import Computer from './panels/Computer.svelte';
   import GameCard from './panels/GameCard.svelte';
@@ -191,12 +190,19 @@
     if (!inMatch || !touch) return;
     let off = false;
     let lock: WakeLockSentinel | undefined;
-    navigator.wakeLock?.request('screen').then(
-      (l) => (off ? void l.release() : (lock = l)),
-      () => undefined,
-    );
+    // It ends each time that one looks at something else.
+    const ask = () => {
+      if (document.visibilityState !== 'visible') return;
+      navigator.wakeLock?.request('screen').then(
+        (l) => (off ? void l.release() : (lock = l)),
+        () => undefined,
+      );
+    };
+    ask();
+    document.addEventListener('visibilitychange', ask);
     return () => {
       off = true;
+      document.removeEventListener('visibilitychange', ask);
       void lock?.release();
     };
   });
@@ -209,7 +215,10 @@
   function key(code: string, letter: string): boolean {
     if (!app.connected) return false;
     if (code === 'Escape') {
-      if (app.panel) app.back();
+      // Its own button knows whether there is a page before this one inside the panel.
+      const back = document.querySelector<HTMLElement>('[role=dialog] .step');
+      if (back) back.click();
+      else if (app.panel) app.back();
       else app.panel = { kind: 'menu' };
       return true;
     }
@@ -438,10 +447,10 @@
   {@const p = app.panel}
   {#if p.kind === 'game'}{#key p.id}<GameCard id={p.id} />{/key}
   {:else if p.kind === 'party'}{#key p.id}<Party id={p.id} />{/key}
-  {:else if p.kind === 'computer'}{#key p}<Computer tab={p.tab ?? 'make'} job={p.job} />{/key}
+  {:else if p.kind === 'computer'}{#key p.job}<Computer tab={p.tab ?? 'make'} job={p.job} />{/key}
   {:else if p.kind === 'story'}{#key p.id}<Story id={p.id} />{/key}
   {:else if p.kind === 'code'}{#key p.id}<Code id={p.id} />{/key}
-  {:else if p.kind === 'wardrobe'}{#key p.tab}{#if p.tab === 'pet' || p.tab === 'horse'}<Animals kind={p.tab} />{:else}<Wardrobe />{/if}{/key}
+  {:else if p.kind === 'wardrobe'}<Wardrobe tab={p.tab ?? 'you'} />
   {:else if p.kind === 'admin'}<Admin />
   {:else if p.kind === 'mini'}{#key p.id}<Mini id={p.id} sound={(s) => view?.sound.play(s)} />{/key}
   {:else if p.kind === 'records'}<Records />

@@ -379,7 +379,8 @@ each part is proven.
 - players: `score`, `hp`, `alive`, `speed`, `scale`, `glow`, `give`, `push`, `stun`, `kill`, `revive`, `teleport`
 - what people see and hear: `hud`, `banner`, `tip`, `feed`, `sound`, `fx`
 - flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all the kits
-- `player.hit`, `ready` and `wait`, `thing.collapse`, parts with `on`
+- `player.hit`, `ready` and `wait`, `effect` (and `effect(null)`, which ends all of them), `thing.collapse`, parts with `on`
+- `freePlace` and `scatter` with `avoid`: places, things, players, and `{ at, radius }` for something big
 - floors that move and turn: `moveTo` with a `turn`
 - bots: `goTo`, `wander`, `flee`, `useThing`, `lookAt`, `attack`, `fight`
 - the cameras `third`, `top` and `side`. From the side everybody stays on one line (z = 0), W jumps too, and
@@ -391,7 +392,8 @@ each part is proven.
 - `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`
 - `stay`, `reload` and `onWork`
-- `ride` and the kit `race`, with four games and the lobby
+- `ride`, `player.slip` and the kit `race`, with four games and the lobby. A track can be written flat: `way: [x, z, x, z, ...]`
+- `counts`, for a game that counts down by itself instead of the engine
 - the kit `archery`, with Quiver River and the lobby
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it

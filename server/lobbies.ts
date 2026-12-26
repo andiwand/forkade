@@ -34,8 +34,7 @@ export class Lobbies {
   }
 
   /** Where somebody may go, and never nowhere. An admin may go everywhere. */
-  of(u: User): Lobby[] {
-    const all = this.list();
+  of(u: User, all = this.list()): Lobby[] {
     if (u.role === 'admin') return all;
     const may = new Set(JSON.parse(u.lobbies) as string[]);
     const own = all.filter((l) => may.has(l.id));
@@ -43,12 +42,16 @@ export class Lobbies {
   }
   /** Everybody who may come to a lobby. */
   people(id: string): Set<string> {
-    const users = this.db.all<User>('SELECT * FROM users');
-    return new Set(users.filter((u) => this.of(u).some((l) => l.id === id)).map((u) => u.id));
+    return this.who(new Set([id]));
   }
   /** Everybody whom somebody may meet. The others are nobody to them. */
   known(u: User): Set<string> {
-    return new Set(this.of(u).flatMap((l) => [...this.people(l.id)]));
+    return this.who(new Set(this.of(u).map((l) => l.id)));
+  }
+  private who(ids: Set<string>): Set<string> {
+    const all = this.list();
+    const users = this.db.all<User>('SELECT * FROM users');
+    return new Set(users.filter((u) => this.of(u, all).some((l) => ids.has(l.id))).map((u) => u.id));
   }
 
   /** Where somebody comes in: where they were the last time, if they still may. */

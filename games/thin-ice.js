@@ -123,7 +123,6 @@ defineGame({
     game.state.balls = [];
     for (const [place, p] of game.players.entries()) {
       p.data = { ball: this.ball(game, p), dir: V.dir(p.turn), wait: 0, place };
-      p.teleport(p.pos, V.turn(p.pos, [0, 0, 0]));
     }
     game.hud({ objective: 'Roll over snow, then let go. Stay on the ice.' });
   },

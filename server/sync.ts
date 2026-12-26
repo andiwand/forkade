@@ -45,6 +45,8 @@ export class Sync {
   private ran = -1;
   /** Versions that did not pass, so that they are not tried again and again. */
   private refused = new Map<string, string>();
+  /** Something could not be tested, so the same commit is looked at again. */
+  private again = false;
   state: SyncState = { url: '', at: 0, commit: '', notes: [], error: '' };
   onNews: (text: string) => void = () => undefined;
 
@@ -100,7 +102,7 @@ export class Sync {
       if (era !== this.era) return;
       if (commit !== this.state.commit) await this.take(commit, era);
       if (era !== this.era) return;
-      Object.assign(this.state, { commit, at: Date.now(), error: '' });
+      Object.assign(this.state, { commit: this.again ? '' : commit, at: Date.now(), error: '' });
     } catch (e) {
       const said = String((e as { stderr?: string }).stderr || (e as Error).message);
       if (era === this.era) Object.assign(this.state, { at: Date.now(), error: said.trim().split('\n').at(-1)!.slice(0, 200) });
@@ -109,6 +111,7 @@ export class Sync {
 
   private async take(commit: string, era: number) {
     const notes: string[] = [];
+    this.again = false;
     const tree = (await this.git('ls-tree', '-l', commit, 'games/')).split('\n').slice(0, MAX_GAMES);
     for (const line of tree) {
       if (era !== this.era) return;
@@ -129,7 +132,9 @@ export class Sync {
   async offer(id: string, code: string, commit: string): Promise<string | null> {
     const lib = this.games.library;
     const what = lib.compare(id, code);
-    if (what === 'known') return null;
+    const now = lib.history(id).at(-1);
+    // An older version counts again when the repository has gone back to it.
+    if (what === 'known' && !(now?.synced && now.builtin !== lib.hash(code))) return null;
     if (what === 'changed here') return 'changed on this server, so it stays as it is';
     const key = id + ' ' + lib.hash(code);
     const before = this.refused.get(key);
@@ -137,6 +142,10 @@ export class Sync {
     // The playtest takes a while. Who saves here in that time wins.
     const base = lib.latest(id);
     const report = await playtestOf(code);
+    if (report.late) {
+      this.again = true;
+      return 'could not be tested yet, because the server is busy';
+    }
     if (!report.ok) {
       const why = 'did not pass the playtest: ' + (report.errors[0] ?? 'it crashed').slice(0, 200);
       this.refused.set(key, why);

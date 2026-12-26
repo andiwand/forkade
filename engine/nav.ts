@@ -1,5 +1,5 @@
 // Ways for bots and NPCs: A* over a grid of half metres that is looked at only where needed.
-import { RADIUS, STEP_UP, type SolidWorld, type Vec3 } from '../shared/physics.ts';
+import { overlaps, RADIUS, STEP_UP, type SolidWorld, type Vec3 } from '../shared/physics.ts';
 
 const CELL = 0.5;
 const LIMIT = 5000;
@@ -7,6 +7,8 @@ const DROP = 1.3;
 
 export class Nav {
   private world: SolidWorld;
+  /** Places looked at since the room has set it to 0: it stops asking when a tick has had enough. */
+  spent = 0;
   private cache = new Map<string, number | null>();
   constructor(world: SolidWorld) {
     this.world = world;
@@ -29,15 +31,9 @@ export class Nav {
     if (out !== null)
       for (const s of this.world.near(x, z, RADIUS + 0.1)) {
         if (s.y >= out + 1.6 || s.y + s.h <= out + STEP_UP) continue;
-        const dx = x - s.x;
-        const dz = z - s.z;
-        const lx = Math.abs(dx * s.cos - dz * s.sin);
-        const lz = Math.abs(dx * s.sin + dz * s.cos);
-        const d = s.kind === 'cyl' ? Math.hypot(dx, dz) - s.hx : Math.hypot(Math.max(0, lx - s.hx), Math.max(0, lz - s.hz));
-        if (d < RADIUS + 0.03) {
-          out = null;
-          break;
-        }
+        if (!overlaps(s, x, z, RADIUS + 0.03)) continue;
+        out = null;
+        break;
       }
     this.cache.set(k, out);
     return out;
@@ -119,6 +115,7 @@ export class Nav {
           push(made);
         }
     }
+    this.spent += count;
     if (best === start) return null;
     const cells: N[] = [];
     for (let n: N | null = best; n; n = n.up) cells.push(n);

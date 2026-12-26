@@ -40,7 +40,7 @@ const HOLD: Record<string, number> = {
   KeyE: BTN.use,
   KeyC: BTN.crouch,
 };
-export const EMOTE_KEYS: Record<string, string> = { KeyF: 'bow', KeyG: 'wave', KeyH: 'laugh', KeyJ: 'dance' };
+const EMOTE_KEYS: Record<string, string> = { KeyF: 'bow', KeyG: 'wave', KeyH: 'laugh', KeyJ: 'dance' };
 
 export class Input {
   zoom = 1;

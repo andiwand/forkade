@@ -7,8 +7,7 @@
   import Talk from './Talk.svelte';
 
   let { tab = 'make', job }: { tab?: 'games' | 'make' | 'ideas'; job?: string } = $props();
-  // svelte-ignore state_referenced_locally
-  let now = $state(app.me?.kid ? 'games' : tab);
+  const now = $derived(app.me?.kid ? 'games' : tab);
   let wish = $state('');
   let picked = $state<string[]>([]);
   let change = $state(false);
@@ -36,9 +35,7 @@
 
   /** The beginning of a long talk: only its end comes by itself. */
   let whole = $state.raw<{ id: string; log: TalkLine[] }>({ id: '', log: [] });
-  const lines = $derived(
-    !going ? [] : whole.id === going.id && whole.log.length >= going.before ? [...whole.log.slice(0, going.before), ...going.log] : going.log,
-  );
+  const lines = $derived(!going ? [] : whole.id === going.id ? [...whole.log.slice(0, going.before), ...going.log] : going.log);
   const missing = $derived(going && lines.length < going.before + going.log.length ? going.id : null);
   $effect(() => {
     const id = missing;
@@ -55,10 +52,7 @@
     if (follow) log?.scrollTo(0, log.scrollHeight);
   });
   /** The tab stays when one comes back from a game or the editor. */
-  const show = (t: typeof now) => {
-    now = t;
-    app.panel = { kind: 'computer', tab: t };
-  };
+  const show = (t: typeof now) => (app.panel = { kind: 'computer', tab: t, ...(job ? { job } : {}) });
   const pick = (id: string) => (picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked.slice(-2), id]);
 
   async function ask() {

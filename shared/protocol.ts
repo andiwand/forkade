@@ -173,7 +173,6 @@ export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 
   rock?: number;
   camera?: CameraMode;
   height?: number;
-  zoom?: number;
   music?: MusicWish | null;
   models?: Record<string, OwnModel>;
 };
@@ -221,8 +220,8 @@ export interface Manifest {
   lobby: boolean;
   /** A small game for a machine in the lobby. */
   arcade: boolean;
-  /** Its rounds count 3, 2, 1 by themselves, also the first one. So the engine does not. */
-  counts: boolean;
+  /** It counts 3, 2, 1 by itself when it starts, and takes so many seconds for it. 0: the engine does it. */
+  counts: number;
 }
 
 /** A key for a program of a player. The key itself is shown once, when it is made. */

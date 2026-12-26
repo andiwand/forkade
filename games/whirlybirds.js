@@ -186,7 +186,7 @@ defineGame({
     const far = V.flat(p, [0, 0, 0]);
     if (far > 54) p.push(V.scale([p.pos[0], 0, p.pos[2]], (-(far - 54) * 3 * dt) / far));
 
-    if (d.mark && d.load.length) d.mark.hidden = true;
+    if (d.load.length) d.mark.hidden = true;
     // Whoever is on the rope comes up first.
     d.hoist = d.hoist && this.hoist(game, p, d.hoist, dt) ? d.hoist : null;
     if (!d.hoist && far < 7.5 && p.pos[1] - game.state.level < 7 && d.load.length) return this.unload(game, p, dt);
@@ -207,7 +207,6 @@ defineGame({
   /** A ring around the nearest one who waits, green when the rope can reach. */
   point(game, p) {
     const { mark, load, hoist } = p.data;
-    if (!mark) return;
     const n = load.length < SEATS && !hoist ? p.nearest(game.npcs.filter((o) => !o.data.by && o.onGround)) : null;
     mark.hidden = !n || V.flat(n, p) > 22;
     if (mark.hidden) return;
@@ -320,6 +319,10 @@ defineGame({
   /** Somebody takes over from a bot, or the other way around. */
   onSwap(game, { player }) {
     player.speed = player.isBot ? 0.72 : 1;
+    this.onDress(game, { player });
+  },
+  onDress(game, { player }) {
+    player.data.heli.color = player.look.shirt;
   },
 
   onTimeUp(game) {

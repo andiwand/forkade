@@ -78,11 +78,13 @@ export class Sandbox {
   }
 
   private failure(handle: Parameters<QuickJSContext['dump']>[0]): ScriptError {
-    const e = this.context.dump(handle) as { name?: string; message?: string; stack?: string } | string;
+    // A script can throw anything.
+    const e: unknown = this.context.dump(handle);
     handle.dispose();
-    if (typeof e === 'string') return new ScriptError(e);
-    const text = e.message === 'interrupted' ? 'The script took too long (an endless loop?)' : (e.name ?? 'Error') + ': ' + (e.message ?? '');
-    return new ScriptError(text, place(e.stack ?? ''));
+    if (typeof e !== 'object' || !e) return new ScriptError(String(e));
+    const { name, message, stack } = e as Record<string, unknown>;
+    const text = message === 'interrupted' ? 'The script took too long (an endless loop?)' : String(name ?? 'Error') + ': ' + String(message ?? '');
+    return new ScriptError(text, place(String(stack ?? '')));
   }
 
   close(): void {
