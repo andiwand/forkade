@@ -17,6 +17,7 @@
   import GameCard from './panels/GameCard.svelte';
   import Panel from './panels/Panel.svelte';
   import Party from './panels/Party.svelte';
+  import Mini from './panels/Mini.svelte';
   import Keys from './panels/Keys.svelte';
   import Password from './panels/Password.svelte';
   import Players from './panels/Players.svelte';
@@ -421,6 +422,7 @@
   {:else if p.kind === 'code'}{#key p.id}<Code id={p.id} />{/key}
   {:else if p.kind === 'wardrobe'}<Wardrobe />
   {:else if p.kind === 'admin'}<Admin />
+  {:else if p.kind === 'mini'}{#key p.id}<Mini id={p.id} sound={(s) => view?.sound.play(s)} />{/key}
   {:else if p.kind === 'records'}<Records />
   {:else if p.kind === 'players'}<Players />
   {:else if p.kind === 'phrases'}

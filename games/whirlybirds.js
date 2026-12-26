@@ -110,7 +110,7 @@ defineGame({
 
   start(game) {
     for (let i = 0; i < 9; i++) this.someone(game);
-    game.every(3, () => game.npcs.length < 6 + game.players.length && this.someone(game));
+    game.every(2.5, () => game.npcs.length < 7 + game.players.length && this.someone(game));
   },
 
   /** Somebody who waits on a roof, or in the water with a ring. */

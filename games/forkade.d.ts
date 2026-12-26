@@ -278,8 +278,9 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   push(speed: Pos): Thing;
   /** Fixes it to a player, who then always looks where they aim. `at` counts from the feet: x to the right,
    *  y up, z back, so [0, 0, -1] is one metre ahead. Everybody sees it exactly there, which setting `pos` in
-   *  every tick can't do. null, moveTo or a new `pos` set it free. */
-  attach(player: Player | null, at?: Pos): Thing;
+   *  every tick can't do. Parts with `on` come along. lean: how many degrees it leans for each m/s, forward and
+   *  to the side, as a helicopter does. null, moveTo or a new `pos` set it free. */
+  attach(player: Player | null, at?: Pos, o?: { lean?: [number, number] }): Thing;
   remove(): void;
   distance(to: Pos | Thing | Player): number;
 }
@@ -386,10 +387,13 @@ interface Player {
   ghost: boolean;
   nameHidden: boolean;
   pose: Pose;
+  /** How well one stands, runs and steers: 1 is normal, 0.2 is ice, more holds better. */
+  grip: number;
   /** Moves in another way, with the same buttons: 'drive' is a car (forward, back and steering; jump makes
-   *  it slide), 'fly' a helicopter (jump goes up, crouch goes down), 'glide' a parachute that brakes every
+   *  it slide), 'gallop' a horse (steers like a car, and jumps), 'sled' a sled (slides a lot; jump brakes),
+   *  'fly' a helicopter (jump goes up, crouch goes down), 'glide' a parachute that brakes every
    *  fall. `speed` and the speed of the world count here too. Show it with a model: kart.attach(player). */
-  ride: 'drive' | 'fly' | 'glide' | null;
+  ride: 'drive' | 'gallop' | 'sled' | 'fly' | 'glide' | null;
   /** Colours over the normal clothes. */
   paint: { head?: Color; top?: Color; legs?: Color } | null;
   look: Look;
@@ -432,6 +436,8 @@ interface Player {
   hud(hud: Hud): void;
   /** Opens a panel, for the doors of a lobby: the card of a game, the computer or the wardrobe. */
   open(panel: 'game', id: string): void;
+  /** A small 2D game that runs on the screen of one player, with a list of the best. */
+  open(panel: 'mini', id: 'tall-order' | 'hot-air' | 'space-mop'): void;
   /** 'games' is the list of all games. */
   open(panel: 'computer' | 'wardrobe' | 'games'): void;
   sound(name: SoundName, o?: { volume?: number }): void;
@@ -467,6 +473,9 @@ interface Player {
   /** Living players who are not on the same team, the nearest first. */
   foes(): Player[];
   nearest<T extends Pos | Thing | Player>(list: T[]): T | null;
+  /** For bots: the nearest of the list, or the one that is worth most, that no other bot has claimed. It is theirs
+   *  until they claim again, so do it in each bot() call. */
+  claim<T extends Thing | Player>(list: T[], worth?: (one: T) => number): T | null;
   /** Keeps a few small values for this person until the next match of this game. */
   save(values: Record<string, any>): void;
   /** Takes an NPC away. */
@@ -547,13 +556,16 @@ interface Game {
     },
   ): void;
   find(tag: string): Thing[];
+  /** Removes everything with one of these tags. */
+  clear(...tags: string[]): void;
 
   /** Changes the realm's look or feel. Only what you name. */
   world(o: {
     ground?: { on?: boolean; color?: Color; pattern?: Pattern };
     fog?: { color?: Color; near?: number; far?: number };
     sky?: { top?: Color; bottom?: Color; stars?: boolean; clouds?: boolean; aurora?: boolean };
-    sun?: { color?: Color; intensity?: number };
+    /** dir: where it stands, seen from the middle. */
+    sun?: { color?: Color; intensity?: number; dir?: Pos };
     ambient?: { sky?: Color; ground?: Color; intensity?: number };
     water?: { on?: boolean; color?: Color; level?: number; waves?: number; flow?: number };
     air?: 'none' | 'dust' | 'fireflies' | 'rain' | 'snow' | 'leaves';
@@ -637,8 +649,34 @@ interface Game {
     /** Sends a bot that has no tile under it to one near by. true when it had to. */
     escape(bot: Player): boolean;
   };
-  // With the arcade kit: true when it was the last life.
+  /** Like after and every, but only until this round is over. */
+  readonly inRound: { after(seconds: number, f: () => void): () => void; every(seconds: number, f: () => void): () => void };
+  // With the arcade kit: true when it was the last life. loseAll takes one from everybody.
   lose(p: Player): boolean;
+  loseAll(): boolean;
+  /** One level up: says so, and calls onLevel after a pause. points are for everybody who still plays. */
+  nextLevel(o?: { points?: number; text?: string; sub?: string; pause?: number }): void;
+  // With the race kit. The road is a list of points, five metres from each other; i goes on over the line.
+  readonly race: {
+    readonly wide: number;
+    readonly road: Pos[];
+    /** The one of your tracks that is driven now. */
+    readonly track: any;
+    at(i: number): Pos;
+    /** The turn of the road there. */
+    heading(i: number): number;
+    /** How much it bends there, in degrees: more than 0 to the left. */
+    bend(i: number): number;
+    /** A place next to the middle of the road, to the right. */
+    beside(i: number, side: number, up?: number): Pos;
+    /** How far a place is from the road. */
+    off(pos: Pos): number;
+    order(game: Game): Player[];
+    /** Puts somebody back on the road. */
+    back(p: Player): void;
+    /** Who is through, in this order. */
+    readonly done: Player[];
+  };
   // With the credit kit:
   lastHitter(p: Player): Player | null;
 
@@ -704,6 +742,9 @@ interface GameDefinition {
   /** 5 times a second for every living bot: give it orders. Without this hook the engine plays for them:
    *  they fight, run to things with touch, use things and wander. Write it when the game has a trick. */
   bot?(game: Game, bot: Player, dt: number): void;
+  /** What a person sees on the edge of the screen: asked a few times a second, and after each button. Kits put
+   *  theirs below it, and what the game says wins. Use this instead of player.hud wherever you can. */
+  hud?(game: Game, player: Player): Hud | void;
   spawnPoint?(game: Game, player: Player): SpawnPoint | null;
 
   onUse?(game: Game, e: { player: Player; thing: Thing }): void;
@@ -711,9 +752,11 @@ interface GameDefinition {
   onData?(game: Game, e: { what: string; value: any }): void;
   /** Somebody begins to hold E at a thing with hold. */
   onWork?(game: Game, e: { player: Player; thing: Thing }): void;
-  onTouch?(game: Game, e: { player: Player; thing: Thing }): void;
+  /** Return false when nothing has happened: then it is asked again while they stand there. */
+  onTouch?(game: Game, e: { player: Player; thing: Thing }): boolean | void;
   onLeave?(game: Game, e: { player: Player; thing: Thing }): void;
   onPickup?(game: Game, e: { player: Player; thing: Thing }): void;
+  /** onPickup and onDrop are for what people do. player.pickUp() and drop() in your script call neither. */
   onDrop?(game: Game, e: { player: Player; thing: Thing; thrown: boolean }): void;
   /** Return false to stop the normal shove. */
   onThrowHit?(game: Game, e: { player: Player; by: Player | null; thing: Thing; speed: number; dir: Pos }): boolean | void;
@@ -722,6 +765,8 @@ interface GameDefinition {
   onBump?(game: Game, e: { player: Player; other: Player; force: number }): void;
   /** A weapon hit. Return false to stop its damage, push and stun. */
   onHit?(game: Game, e: { player: Player; by: Player; weapon: Weapon; damage: number; dist: number; dir: Pos }): boolean | void;
+  /** A hit or a throw that counted, because neither a kit nor the game has stopped it. */
+  onStruck?(game: Game, e: { player: Player; by: Player }): void;
   onHitThing?(game: Game, e: { player: Player; thing: Thing; pos: Pos }): void;
   /** Every shot, with where it ended. */
   onShot?(game: Game, e: { player: Player; pos: Pos; target: Player | null; thing: Thing | null }): void;
@@ -747,6 +792,15 @@ interface GameDefinition {
   // With the rounds kit: everybody is alive and in place again. Hand out weapons and tasks here.
   onRound?(game: Game, e: { round: number }): void;
   onRoundEnd?(game: Game, e: { round: number; winners: Player[] }): void;
+  /** With `ready` in the rounds kit, and in a race: the countdown is over. */
+  onGo?(game: Game): void;
+  /** With the arcade kit, after game.nextLevel(): build the next one. */
+  onLevel?(game: Game, e: { level: number }): void;
+  /** With the race kit: a new track is there. Build what stands beside it; it goes away with the track. */
+  onTrack?(game: Game, e: { track: any; road: Pos[]; round: number }): void;
+  onLap?(game: Game, e: { player: Player; lap: number }): void;
+  /** With the race kit: over the last line. */
+  onThrough?(game: Game, e: { player: Player; place: number; secs: number }): void;
   /** With the collect and loot kits. Without it, collect gives points. false leaves the thing there. */
   onCollect?(game: Game, e: { player: Player; thing: Thing }): boolean | void;
   /** With the shove kit: by has shoved player. */
@@ -777,6 +831,8 @@ declare function rounds(o?: {
   /** Points for each winner of a round. */
   points?: number;
   pause?: number;
+  /** Everybody stands still for so many seconds, with a countdown. game.live is true from then on. */
+  ready?: number;
   /** Who is something special, in turn: { hunter: 1 } or { hunter: (n) => (n > 6 ? 2 : 1) }. Read p.role. */
   roles?: Record<string, number | ((players: number) => number)>;
   /** At least so many rounds that everybody has had a role once. game.rounds is the number. */
@@ -863,6 +919,30 @@ declare function floor(o?: {
  *  player's lives are in player.data.lives, and game.state.level is yours to raise. */
 declare function arcade(o?: { size?: [number, number]; view?: 'side' | 'top'; lives?: number; color?: Color }): Kit;
 
+/** A parachute to see over everybody whose ride is 'glide'. With from it also opens by itself for who falls
+ *  from so many metres. when says who may have one. */
+declare function parachutes(o?: { from?: number; color?: Color; when?: (p: Player, game: Game) => boolean }): Kit;
+
+/** A cup of races, one on each track: the road, the line, laps, places, points, a map, and the way back for who is
+ *  lost. Players have player.race = { at, lap, place, near, end }: how far on the road they are, and how far
+ *  beside it. Give them their ride in setup, and drive the bots with game.race. It brings the rounds kit. */
+declare function race(o: {
+  /** way: the corners [x, z] in the order in which one drives. The road is a smooth curve through them. */
+  tracks: { name: string; way: [number, number][]; [more: string]: any }[];
+  laps?: number;
+  /** How wide the road is, in metres. */
+  wide?: number;
+  /** For each place. */
+  points?: number[];
+  /** Its colour. false: you lay it yourself in onTrack. */
+  road?: Color | false;
+  line?: { color?: Color; poles?: Color };
+  /** So far beside the road one is lost, in metres. */
+  far?: number;
+  /** More for the rounds kit. */
+  rounds?: Parameters<typeof rounds>[0];
+}): Kit;
+
 declare function defineGame(definition: GameDefinition & ThisType<GameDefinition>): void;
 
 /** Random numbers: rand(5) is 0-5, rand(2, 5) is 2-5, randInt(1, 6) is a die. */
@@ -888,6 +968,8 @@ declare const V: {
   dir(turn: number): Pos;
   /** Point i of n on a circle. */
   circle(radius: number, i: number, n: number, y?: number): Pos;
+  /** A smooth curve through points: at 1.5 it is halfway from the second to the third. closed (true): it goes round. */
+  curve(points: Pos[], at: number, closed?: boolean): Pos;
 };
 declare const WEAPONS: Record<string, Weapon>;
 declare const console: { log(...a: any[]): void; warn(...a: any[]): void; error(...a: any[]): void };

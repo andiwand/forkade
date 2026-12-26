@@ -1,4 +1,5 @@
 // Everything the page knows from the server, and the connection to it.
+import { isMini, type MiniId } from '../../../shared/minis.ts';
 import type {
   AiJob,
   Idea,
@@ -36,6 +37,7 @@ export type Panel =
   | { kind: 'code'; id: string | null }
   | { kind: 'wardrobe' }
   | { kind: 'admin' }
+  | { kind: 'mini'; id: MiniId }
   | { kind: 'records' }
   | { kind: 'players' }
   | { kind: 'emotes' }
@@ -167,6 +169,7 @@ class Store {
       setTimeout(() => this.tip?.id === id && (this.tip = null), 3000 + e.text.length * 45);
     } else if (e.e === 'ui') {
       if (e.panel === 'game') this.panel = { kind: 'game', id: String(e.arg) };
+      else if (e.panel === 'mini' && isMini(e.arg)) this.panel = { kind: 'mini', id: e.arg };
       else if (e.panel === 'games') this.panel = { kind: 'computer', tab: 'games' };
       else if (e.panel === 'computer' || e.panel === 'wardrobe') this.panel = { kind: e.panel };
     }

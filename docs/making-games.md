@@ -178,6 +178,8 @@ rule may depend on them.
 | `loot` | weapons that lie around, far from each other; with `drop: true` who dies leaves one |
 | `arcade` | the screen of an old arcade machine: a frame, a still camera, a big score and lives |
 | `zone` | a circle that hurts outside; it shrinks, or your game moves it |
+| `race` | a cup of races: the road, laps, places, points, a map, and the way back for who is lost |
+| `parachutes` | a parachute over everybody who glides, or who falls from high up |
 | `bounds` | an invisible fence |
 
 A kit only uses the public API. When one is in your way, leave it out and write the rule yourself, or
@@ -195,6 +197,10 @@ Things that nearly every game needs, so you don't write them again:
 | moving five things with the same numbers | `game.spawn({ on: other, ... })` makes a part that goes along |
 | looking where the ball has gone | `stay: 20` brings a loose thing back |
 | filling up a gun | `reload: 5` in the weapon |
+| `player.hud` in every place where something changes | the hook `hud(game, player)`, which returns what is to be seen |
+| `if (game.live)` in a timer | `game.inRound.after(5, ...)`, which ends with the round |
+| a loop that removes things with a tag | `game.clear('crate')` |
+| bots that all run to the same thing | `bot.claim(list)` |
 | a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 
 ### Ships, trains and carousels
@@ -225,7 +231,7 @@ tick(game, dt) {
 - Bots and NPCs ride along, but they don't know when a platform comes. Tell them in `bot`.
 - `player.vel` counts from the floor that one stands on.
 
-### Karts, helicopters and parachutes
+### Karts, horses, sleds and helicopters
 
 `player.ride` changes how somebody moves. The buttons stay the same, and people feel their own steering at
 once, as they do when they walk. The model is only what one sees, so attach it to the player:
@@ -243,16 +249,33 @@ setup(game) {
 | `ride` | How it moves |
 | --- | --- |
 | `'drive'` | forward and back, and left and right steer. Holding jump makes it slide. It needs ground to push. |
+| `'gallop'` | steers like a car, and jump jumps. The models `horse` and `dog` move their legs by themselves. |
+| `'sled'` | steers like a car and slides far. Holding jump brakes. The model is `sled`, and the rider stands on it. |
 | `'fly'` | jump goes up, crouch goes down, and it hangs in the air without. The rotor is a model of its own: `attach(p, [0, 2.3, 0.2])` with `spin: 3`. |
-| `'glide'` | walks as usual, and sinks slowly in the air. Show the model `parachute` while `player.onGround` is false. |
+| `'glide'` | walks as usual, and sinks slowly in the air. The kit `parachutes` shows one over them. |
 
-- `player.speed` makes a turbo, and `player.push` a kick. `null` gets out.
+- `kart.attach(p, [0, 0, 0], { lean: [1, 1] })` leans it by a degree for each metre per second.
+- `player.speed` makes a turbo, `player.grip` says how well it holds the road, and `player.push` a kick. `null` gets out.
 - Karts and helicopters are wider than people, and bounce off each other. `onBump` says who ran into whom.
 - Bots go straight to where `goTo` sends them, also up into the air. The way around things is up to your game:
   send them from point to point.
 - Name what jump and crouch do in `controls`: `{ key: 'Space', label: 'Up' }` is then the word on the button.
 
-[`dust-devils.js`](../games/dust-devils.js) and [`whirlybirds.js`](../games/whirlybirds.js) show both.
+[`dust-devils.js`](../games/dust-devils.js), [`giddy-up.js`](../games/giddy-up.js),
+[`snow-paws.js`](../games/snow-paws.js) and [`whirlybirds.js`](../games/whirlybirds.js) show them.
+
+### Races
+
+`use: [race({ tracks, laps: 3 })]` does everything that races share. A track is a name and its corners:
+
+```js
+const TRACKS = [{ name: 'The Loop', way: [[-40, 30], [-50, 0], [-40, -30], [0, -40], [40, -30], [50, 5], [30, 35]] }];
+```
+
+- `onTrack(game, { track, road })` is the place for trees and fences. `game.race.beside(i, 7)` is seven metres
+  to the right of point `i`, and there is a point every five metres. All of it goes away with the track.
+- Bots: `bot.goTo(game.race.at(bot.race.at + 3))`, and slower where `game.race.bend(i)` is large.
+- `onGo`, `onLap` and `onThrough` say what happens.
 
 ## Make a lobby
 
@@ -311,8 +334,12 @@ With `arcade: true` a game stands on a machine in the lobby instead of behind a 
 best score of the people one can meet there. Look at [`games/long-worm.js`](../games/long-worm.js):
 
 - The kit `arcade({ size: [w, h], view: 'side' })` builds the screen. `view: 'top'` looks down on it.
-- `game.lose(player)` takes a life. It answers true when that was the last one.
+- `game.lose(player)` takes a life. It answers true when that was the last one. `game.nextLevel({ points: 100 })`
+  goes one level up and then calls `onLevel`.
 - One player is enough, and `fill: 1` keeps bots away. It ends when the lives are gone.
+
+The three small games that run on the screen of a machine are something else: they are part of the web app
+(`web/src/arcade/minis.ts`) and need no match.
 
 ## Phones, tablets and gamepads
 
@@ -344,7 +371,7 @@ each part is proven.
   ahead of the server
 - players: `score`, `hp`, `alive`, `speed`, `scale`, `glow`, `give`, `push`, `stun`, `kill`, `revive`, `teleport`
 - what people see and hear: `hud`, `banner`, `tip`, `feed`, `sound`, `fx`
-- flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all eight kits
+- flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all the kits
 - `player.hit`, `ready` and `wait`, `thing.collapse`, parts with `on`
 - floors that move and turn: `moveTo` with a `turn`
 - bots: `goTo`, `wander`, `flee`, `useThing`, `lookAt`, `attack`, `fight`
@@ -357,7 +384,7 @@ each part is proven.
 - `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`
 - `stay`, `reload` and `onWork`
-- `ride`, with two games and the helicopter of the lobby
+- `ride` and the kit `race`, with four games and the lobby
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
@@ -410,7 +437,9 @@ children don't see it.
 | [High Tide](../games/high-tide.js) | `camera: 'side'`, ledges with `solid: 'top'`, bots that climb |
 | [Thin Ice](../games/thin-ice.js) | things that grow and roll, breaking the `floor` kit yourself |
 | [Longship](../games/longship.js) | playing together, jobs with `hold` |
-| [Dust Devils](../games/dust-devils.js) | `ride: 'drive'`, a race with laps, a map in the `hud` |
+| [Dust Devils](../games/dust-devils.js) | `ride: 'drive'` and the kit `race` |
+| [Giddy Up](../games/giddy-up.js) | `ride: 'gallop'`, jumping at the right moment |
+| [Snow Paws](../games/snow-paws.js) | `ride: 'sled'`, many things that follow one player |
 | [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |
 
 ## Versions, forks, and the standard games

@@ -13,7 +13,8 @@ README.md for what it is, PLAN.md for what comes next.
   full speed), `room-process.ts` (the child process of a match).
 - `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.
 - `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
-  (`hub.ts`), the agent loop (`ai.ts`), HTTP (`main.ts`).
+  (`hub.ts`), the agent loop (`ai.ts`), the tools to write a game (`desk.ts`), the same tools for the Claude of a
+  player over MCP (`mcp.ts`), HTTP (`main.ts`).
 - `web/` Svelte 5 for the panels, three.js for the world (`web/src/game`).
 - `website/` https://andiwand.github.io/forkade/, plain HTML and CSS. A push to main publishes it.
 - `docs/making-games.md` the guide for people. The tests play the games in it. When the API changes,
@@ -54,5 +55,8 @@ README.md for what it is, PLAN.md for what comes next.
 - What an admin can set counts without a restart, and wins over the environment (`Db.config`).
 - Games from the repository (`sync.ts`) pass a playtest first, never replace what was changed on the
   server, and reach children only after an admin has published them.
-- Never print a session, an invite, a reset link, the setup code or the Claude key, and never send the key to a browser.
+- Nobody's Claude login or subscription passes through this server. Players connect their own Claude with a key of
+  ours (`keys`, only the hash is kept), with the rights of that person, and never as a child. A wish of a player
+  reaches the Claude of a dev only after that dev has let it through (`Ai.pass`).
+- Never print a session, an invite, an access key, a reset link, the setup code or the Claude key, and never send the key to a browser.
 - Plain technical English.

@@ -391,6 +391,7 @@
       const dir = o.dir ? V.norm(o.dir) : V.norm([away[0], 0, away[2]]);
       const e = { player: this, by, weapon: o.weapon ?? {}, dir, dist: o.dist ?? V.len(away), damage: num(o.damage) };
       if (by && hook('onHit', e) === false) return false;
+      if (by) hook('onStruck', { player: this, by });
       if (o.push) this.push([dir[0] * o.push, num(o.up, 2.5), dir[2] * o.push]);
       else if (o.up) this.push([0, o.up, 0]);
       if (o.stun) this.stun(o.stun);
@@ -575,7 +576,8 @@
     fight(foe = this.foes()[0], o = {}) {
       if (!foe) return this.attack(null);
       const gun = this.weapon?.kind === 'gun';
-      const range = gun ? Math.min(this.weapon.range * 0.6, 17) : 1.2;
+      // A weapon that scatters is for close by.
+      const range = !gun ? 1.2 : this.weapon.pellets > 1 ? Math.min(this.weapon.range * 0.6, 45 / this.weapon.spread) : Math.min(this.weapon.range * 0.6, 17);
       this.attack(foe, { error: gun ? 5 : 10, delay: gun ? 0.6 : 0.3, ...o });
       if (!gun) return this.goTo(foe, { near: 1.1, run: this.distance(foe) > 3 });
       if (!this.canSee(foe)) return this.goTo(foe, { near: 1 });
@@ -613,12 +615,12 @@
 
   const WEAPONS = {
     fists: { kind: 'melee', model: null, damage: 0, range: 1.7, cooldown: 0.55, push: 9, stun: 0.35 },
-    club: { kind: 'melee', model: 'club', damage: 34, range: 2, cooldown: 0.7, push: 7, stun: 0.2 },
-    axe: { kind: 'melee', model: 'axe', damage: 50, range: 2.1, cooldown: 0.8, push: 5, stun: 0.2 },
-    sword: { kind: 'melee', model: 'sword', damage: 40, range: 2.2, cooldown: 0.55, push: 4 },
-    pistol: { kind: 'gun', model: 'pistol', damage: 34, range: 60, cooldown: 0.3, spread: 0.6, ammo: 12, push: 2 },
-    rifle: { kind: 'gun', model: 'rifle', damage: 22, range: 80, cooldown: 0.11, spread: 1.4, ammo: 30, push: 1, auto: true },
-    shotgun: { kind: 'gun', model: 'shotgun', damage: 14, range: 22, cooldown: 0.9, spread: 6, pellets: 8, ammo: 6, push: 5 },
+    club: { kind: 'melee', model: 'club', damage: 40, range: 2, cooldown: 0.7, push: 7, stun: 0.2 },
+    axe: { kind: 'melee', model: 'axe', damage: 60, range: 2.1, cooldown: 0.8, push: 5, stun: 0.2 },
+    sword: { kind: 'melee', model: 'sword', damage: 44, range: 2.2, cooldown: 0.55, push: 4 },
+    pistol: { kind: 'gun', model: 'pistol', damage: 32, range: 60, cooldown: 0.36, spread: 0.6, ammo: 12, push: 2 },
+    rifle: { kind: 'gun', model: 'rifle', damage: 14, range: 80, cooldown: 0.11, spread: 2, ammo: 30, push: 1, auto: true },
+    shotgun: { kind: 'gun', model: 'shotgun', damage: 13, range: 22, cooldown: 0.9, spread: 5, pellets: 8, ammo: 8, push: 5 },
     bow: { kind: 'bow', model: 'bow', damage: 40, cooldown: 0.75, push: 3 },
     paintgun: { kind: 'gun', model: 'paintgun', damage: 100, range: 45, cooldown: 0.9, spread: 0.2, push: 0 },
   };
@@ -976,6 +978,7 @@
       const p = A(a);
       if (!e || !p || !p.alive) return;
       if (hook('onThrowHit', { thing: e, player: p, by: by ? A(by) : null, speed, dir }) === false) return;
+      if (A(by)) hook('onStruck', { player: p, by: A(by) });
       p.push([dir[0] * Math.min(12, speed * 0.8), 3, dir[2] * Math.min(12, speed * 0.8)]);
       p.stun(0.6);
     },
@@ -1149,7 +1152,8 @@
         botClock += f.dt;
         if (botClock > 0.2) {
           const mind = has('bot') ? def : (kits.find((k) => k.bot) ?? brain);
-          for (const p of game.players) if (p.isBot && p.alive && !game.ended) guard('bot', () => mind.bot(game, p, botClock));
+          // Each time in another order, or the first one always has the first choice.
+          for (const p of shuffle(game.players)) if (p.isBot && p.alive && !game.ended) guard('bot', () => mind.bot(game, p, botClock));
           botClock = 0;
         }
         if (game.timeLeft !== null && !game.ended) {

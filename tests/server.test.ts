@@ -665,6 +665,15 @@ test('everybody sees what is proposed, and on what the others play', async () =>
   expect((await admin.wait('online')).users.find((u) => u.id === user.me.id)?.plays).toEqual({ on: 'phone', with: 'pad' });
 });
 
+test('the small machines keep the best of each, and nothing strange', async () => {
+  expect((await user.api('mini/hot-air', { score: 12 })).v).toMatchObject([{ name: 'Uwe', score: 12 }]);
+  await user.api('mini/hot-air', { score: 5 });
+  expect((await user.api('mini/hot-air')).v[0].score).toBe(12);
+  for (const score of [-1, 1.5, 1e9, 'x', null]) expect((await user.api('mini/hot-air', { score })).status).toBe(400);
+  expect((await kid.api('mini/hot-air', { score: 20 })).v[0].score).toBe(20);
+  expect((await user.api('mini/nothing')).status).toBe(404);
+});
+
 test('pictures on the cards', async () => {
   const picture = (p: Player, name: string, game = 'thin-ice') => fetch(BASE + '/api/picture/' + game + '/' + name, { headers: { cookie: p.cookie } });
   const of = async (p: Player) => (await p.games()).find((g) => g.id === 'thin-ice')!.pictures;

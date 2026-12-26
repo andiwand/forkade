@@ -169,8 +169,8 @@
             return h && game.time - h.at < (o.within ?? 5) ? h.by : null;
           };
         },
-        onHit: (game, e) => note(game, e.player, e.by),
-        onThrowHit: (game, e) => note(game, e.player, e.by),
+        // Only what counted: a game may have said no in onHit.
+        onStruck: (game, e) => note(game, e.player, e.by),
         onDeath(game, { player, by }) {
           if (player.isNpc || game.live === false) return;
           const who = by ?? game.lastHitter(player);

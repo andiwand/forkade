@@ -18,9 +18,12 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Thin Ice | a frozen bay, 3D | Roll a snowball until it is huge, let go, and knock the others off the melting ice. |
 | High Tide | a stack of ledges, 2D | The sea rises. Climb, use the heads of the others as steps, and shove. Then come wind and lightning. |
 | Dust Devils | a red canyon | Three kart races. Slide through the curves for a boost, and keep a turbo for the last bend. |
+| Giddy Up | a green valley | Horse races over hedges, walls and water. Jump late, and the horse flies on faster. |
+| Snow Paws | a snowy valley | Dog sled races. Pick up stray dogs, brake before the bends, and don't lose your pack. |
 | Whirlybirds | a lagoon | Helicopters over a sinking town. Pick up whoever waves, and shake the passengers out of the others. |
 | Last Circle | a meadow | A small battle royale, with supplies that come down by parachute. |
 | Long Worm, Brick Brunch, Saucer Season | the arcade machines, 2D | Three small ones for one or two, all about the best score. |
+| Tall Order, Hot Air, Space Mop | the screen of a machine | Played right in the lobby while the others run around you. |
 
 Bots fill the empty places, so each of them also works alone.
 
@@ -79,6 +82,17 @@ An admin sets who may use it and how many dollars a day it may spend (devs and 1
 
 \* Only the value at the start: an admin can change it in the game, without a restart, and what is set
 there wins. The API key is never shown.
+
+### Your own Claude
+
+Every grown-up can connect their own Claude, with their own account: Esc, *Settings*, *Connect your own Claude* makes
+a key and the command for Claude Code. Any other program that speaks MCP over HTTP works too (`/mcp`). It can read the
+guide and the games, write one, let bots play it, and save it in the name of whoever made the key, with the same
+rights. A key can be removed there, a new password ends all of them, and only a hash of it is kept.
+
+Players leave wishes and ideas at the computer. A dev who chooses *For my Claude* lets one through, and only then can
+the Claude of that dev read it, answer it, and save the game that came out of it. Without that, nobody's words reach
+a program on somebody else's computer.
 
 ### New games from GitHub, while the server runs
 
@@ -153,4 +167,4 @@ takes an idea or declines it. A taken idea goes to Claude, and its author is nam
 ## Settings
 
 Esc, then *Settings*: glow, shadows, sharpness, smooth edges, the drawing styles of the realms, camera shake and the volume. They are kept
-in the browser. Your password is changed there too.
+in the browser. Your password is changed there too, and the keys for your own Claude are made there.

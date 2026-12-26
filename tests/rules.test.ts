@@ -171,3 +171,59 @@ test('messages carry only what is new', async () => {
   }
   expect(errors).toEqual([]);
 });
+
+test('a hit that the game refuses gives nobody the credit', async () => {
+  const { errors, actors, tick } = await play(
+    `use: [credit()], setup(g) { g.spawnPoints = [[0, 0, 0], [3, 0, 0], [-3, 0, 0]]; }, onHit(g) { return g.ok ? undefined : false; },
+    start(g) { const [a, b, c] = g.players; a.hit({ by: b, damage: 1 }); g.ok = true; c.hit({ by: b, damage: 1 }); a.kill(); c.kill(); }`,
+    ['a', 'b', 'c'],
+  );
+  tick(3);
+  expect(actors.map((a) => a.score)).toEqual([0, 1, 0]);
+  expect(errors).toEqual([]);
+});
+
+test('the hud comes from a hook, with what the kits say below it', async () => {
+  const { errors, got } = await play(
+    `use: [{ hud: () => ({ objective: 'kit', lines: ['line'] }) }], setup() {}, hud: (g, p) => ({ objective: 'For ' + p.name })`,
+    ['a', 'b'],
+  );
+  const hud = (p: string) =>
+    got.get(p)!.findLast((m) => m.t === 'hud')?.hud ??
+    got
+      .get(p)!
+      .map((m) => JSON.stringify(m))
+      .findLast((s) => s.includes('objective'));
+  expect(JSON.stringify(hud('a'))).toMatch(/For a.*line|line.*For a/);
+  expect(JSON.stringify(hud('b'))).toContain('For b');
+  expect(errors).toEqual([]);
+});
+
+test('two bots never claim the same thing, and a touch that did nothing is asked again', async () => {
+  const { errors, things } = await play(
+    `setup(g) { g.spawnPoints = [[0, 0, 0]]; g.crates = [1, 2].map((x) => g.spawn({ model: 'crate', pos: [9 + x, 0, 0] })); g.n = 0;
+      g.pad = g.spawn({ pos: [0, 0, 0], size: [9, 0.1, 9], touch: true }); },
+    bot(g, p) { const c = p.claim(g.crates); if (c) c.label = p.name; }, onTouch(g) { g.pad.label = String(++g.n); return g.n > 3; }`,
+    ['p'],
+    2,
+  );
+  const labels = things.map((t) => t.v.label);
+  expect(labels.slice(0, 2).sort()).toEqual(['Bot0', 'Bot1']);
+  expect(Number(labels[2])).toBeGreaterThan(3);
+  expect(errors).toEqual([]);
+});
+
+test('a race knows its road, and a horse jumps', async () => {
+  const { errors, actors, tick, things } = await play(
+    `use: [race({ tracks: [{ name: 'Ring', way: [[-30, 0], [0, -30], [30, 0], [0, 30]] }], laps: 1 })], setup(g) { for (const p of g.players) p.ride = 'gallop'; },
+    onTrack(g, { road }) { g.spawn({ model: 'tree', pos: g.race.beside(4, 9), label: road.length + ' ' + g.race.off(g.race.at(7)) }); }`,
+    ['a'],
+  );
+  expect(things.map((t) => t.v.label).find((l) => / 0$/.test(l ?? ''))).toMatch(/^3\d /);
+  // First the countdown.
+  tick(150);
+  const before = actors[0].c.y;
+  tick(8, { a: { b: BTN.jump } });
+  expect(actors[0].c.y).toBeGreaterThan(before + 0.3);
+  expect(errors).toEqual([]);
+});

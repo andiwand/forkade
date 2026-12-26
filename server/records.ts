@@ -1,8 +1,10 @@
 // What the results of all matches say: the best of a game, and who beats whom.
 import type { GameRecords, PlayerRecords } from '../shared/protocol.ts';
+import type { MiniId, MiniScore } from '../shared/minis.ts';
 import type { User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
+import { HttpError } from './http.ts';
 import type { Lobbies } from './lobbies.ts';
 
 /** People only: bots have no user. */
@@ -35,6 +37,29 @@ export class Records {
         ),
       ),
     };
+  }
+
+  /** The small machines. Their scores come from a browser, so they are worth nothing but the fun. */
+  mini(id: MiniId, me: User): MiniScore[] {
+    const known = this.lobbies.known(me);
+    return this.db
+      .all<MiniScore & { user: string }>(
+        'SELECT m.user, u.name, m.score, m.at FROM minis m JOIN users u ON u.id = m.user WHERE m.game = ? ORDER BY m.score DESC, m.at',
+        id,
+      )
+      .filter((r) => known.has(r.user))
+      .slice(0, 5)
+      .map(({ user: _, ...r }) => r);
+  }
+  setMini(id: MiniId, me: User, score: unknown) {
+    if (!Number.isInteger(score) || (score as number) < 1 || (score as number) > 100_000) throw new HttpError(400, 'That is no score');
+    this.db.run(
+      'INSERT INTO minis VALUES (?, ?, ?, ?) ON CONFLICT (game, user) DO UPDATE SET score = excluded.score, at = excluded.at WHERE excluded.score > score',
+      id,
+      me.id,
+      score as number,
+      Date.now(),
+    );
   }
 
   players(me: User): PlayerRecords {

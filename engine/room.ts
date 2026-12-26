@@ -812,7 +812,7 @@ export class Room {
           a.pitch = Math.atan2(to[1] - eye[1], flat) + a.attack.off * 0.4;
         }
         if (a.attack.seen > a.attack.delay && a.cool <= 0 && a.ammo !== 0) a.buttons |= BTN.primary;
-        if (w.kind === 'melee' && flat > w.range) a.buttons &= ~BTN.primary;
+        if (flat > (w.kind === 'melee' ? w.range : w.pellets > 1 ? 60 / Math.max(1, w.spread) : Infinity)) a.buttons &= ~BTN.primary;
       }
     } else if (a.lookTo) {
       const t = a.lookTo;

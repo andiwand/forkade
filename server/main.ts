@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { WebSocketServer } from 'ws';
+import { isMini } from '../shared/minis.ts';
 import type { Role } from '../shared/protocol.ts';
 import { Ai } from './ai.ts';
 import { Auth, isRole, rank, type User } from './auth.ts';
@@ -158,6 +159,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     return { ok: true };
   }
   if (route === 'GET records') return path[1] ? records.game(games.need(u, path[1]).id, u) : records.players(u);
+  if (path[0] === 'mini' && isMini(path[1])) {
+    if (post) records.setMini(path[1], u, o.score);
+    return records.mini(path[1], u);
+  }
   if (route === 'POST look') {
     auth.setLook(u.id, o.look);
     hub.userChanged(u.id);

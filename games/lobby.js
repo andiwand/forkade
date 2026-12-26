@@ -1,7 +1,13 @@
 // The lobby is a game too, without an end. Its doors come from the server: game.games.
 /** So many games have a door, others each day. The rest is behind the one in the middle. */
 const DOORS = 6;
-const MACHINES = 5;
+const MACHINES = 3;
+/** The first ones have a game on their own screen, without going anywhere. */
+const MINIS = [
+  ['tall-order', 'Tall Order'],
+  ['hot-air', 'Hot Air'],
+  ['space-mop', 'Space Mop'],
+];
 const R = 12;
 const LIGHTS = ['#ffd23f', '#ff7a59', '#5fe0ff', '#ff8ad1', '#9be37a'];
 
@@ -134,7 +140,7 @@ defineGame({
     });
     game.spawn({
       model: 'mirror',
-      ...place(-66, 12),
+      ...place(-74, 12),
       size: [1.4, 2.4, 0.35],
       use: 'Change your look',
       reach: 2.4,
@@ -1071,7 +1077,7 @@ defineGame({
     if (game.state.heli.pilot === player) this.getOut(game);
   },
 
-  /** Small games on old machines, with the best score above, and one machine that chooses. */
+  /** Arcade games, some on the screen of the machine and some behind it, with the best score above. */
   machines(game) {
     const list = game.games.filter((g) => g.arcade).slice(0, MACHINES);
     const label = (g) => g.title + (g.best ? ': ' + g.best.score + ', ' + g.best.name : '');
@@ -1083,20 +1089,20 @@ defineGame({
     }
     for (const t of old) t.remove();
     game.state.machines = key;
-    [...list, null].forEach((g, i, all) => {
+    [...MINIS.map(([mini, title]) => ({ mini, title })), ...list].forEach((g, i, all) => {
       const color = ['#5d5ab4', '#e8604c', '#2fb8a6', '#e2718c'][i % 4];
       game.spawn({
         model: 'cabinet',
-        ...place(-46 + (i - (all.length - 1) / 2) * 9.5, 12.4),
-        use: g ? 'Play ' + g.title : 'Surprise me',
-        label: g ? label(g) : null,
+        ...place(-43 + (i - (all.length - 1) / 2) * 7.8, 12.4),
+        use: 'Play ' + g.title,
+        label: label(g),
         reach: 2,
         tag: 'machine',
-        data: { id: g?.id ?? null },
+        data: { id: g.id ?? null, mini: g.mini },
         color,
         color2: LIGHTS[i % 5],
         solid: true,
-        light: g ? { color: LIGHTS[i % 5], power: 3, range: 3.5 } : null,
+        light: i % 2 ? null : { color: LIGHTS[i % 5], power: 3, range: 3.5 },
       });
     });
   },
@@ -1167,9 +1173,10 @@ defineGame({
     }
     if (thing.tag === 'door') player.open(thing.data.id ? 'game' : 'games', thing.data.id);
     if (thing.tag === 'bow') this.takeBow(game, player);
-    if (thing.tag === 'machine' && game.games.length) {
+    if (thing.tag === 'machine') {
+      const { mini, id } = thing.data;
       game.sound('coin', thing);
-      player.open('game', thing.data.id ?? pick(game.games).id);
+      player.open(mini ? 'mini' : 'game', mini ?? id);
     }
     if (thing.tag === 'computer') player.open('computer');
     if (thing.tag === 'wardrobe') player.open('wardrobe');
