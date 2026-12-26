@@ -14,7 +14,8 @@ interface Shape {
   hind?: Part[];
   lower: Part[];
   neck: { at: [number, number, number]; parts: Part[] };
-  tail: { at: [number, number, number]; parts: Part[]; up: number };
+  /** up: how far it is lifted to the back, in radians. wags: it is held like that and moves fast. */
+  tail: { at: [number, number, number]; parts: Part[]; up: number; wags?: boolean };
   /** Steps per metre, and how far the legs swing. */
   pace: number;
 }
@@ -284,7 +285,8 @@ const SHAPES: Record<string, Shape> = {
     },
     tail: {
       at: [0, 0.66, 0.38],
-      up: -2.1,
+      up: 2.1,
+      wags: true,
       parts: [
         ['r', 'A', [0, -0.14, 0], [0.13, 0.32, 0.13]],
         ['r', 'B', [0, -0.3, 0.07], [0.12, 0.16, 0.2]],
@@ -389,9 +391,9 @@ export class Beast {
     this.neck.rotation.x = -this.tip * 0.6 - run * 0.24 + Math.sin(this.life * 0.7) * 0.07 * idle - Math.sin(this.phase + 0.6) * 0.09 * run;
     this.neck.rotation.y = Math.sin(this.life * 0.37) * 0.22 * idle + Math.max(-0.4, Math.min(0.4, turn * 0.2));
     this.tail.rotation.set(
-      -s.tail.up * (s.tail.up > 0 ? 0.35 + run * 1.3 : 1) + Math.sin(this.life * 2.1) * 0.05,
+      -s.tail.up * (s.tail.wags ? 1 : 0.35 + run * 1.3) + Math.sin(this.life * 2.1) * 0.05,
       0,
-      Math.sin(this.life * (s.tail.up < 0 ? 9 : 1.7)) * (s.tail.up < 0 ? 0.28 : 0.16),
+      Math.sin(this.life * (s.tail.wags ? 9 : 1.7)) * (s.tail.wags ? 0.28 : 0.16),
     );
   }
 
