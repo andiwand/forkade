@@ -203,6 +203,8 @@ export interface Manifest {
   tags: string[];
   /** Who it is made for. Games that don't say count as "12". */
   rating: 'everyone' | '12';
+  /** A place to meet, with no end: it can be the lobby of a server. */
+  lobby: boolean;
 }
 
 export interface GameInfo {
@@ -356,7 +358,7 @@ export type ServerMsg =
       hud?: Hud;
       top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: string };
     }
-  | { t: 'games'; games: GameInfo[] }
+  | { t: 'games'; games: GameInfo[]; lobby: string }
   | { t: 'matches'; matches: MatchInfo[]; mine: string | null }
   | { t: 'online'; users: { id: string; name: string; role: Role; where: string }[] }
   | { t: 'chat'; from: string; text: string; at: number }

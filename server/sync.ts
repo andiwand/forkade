@@ -1,5 +1,5 @@
 // Takes games from a git repository while the server runs: write a game with any tool, push it, and it
-// is here a few minutes later. Only the files in games/ are read, never the engine or the lobby. A
+// is here a few minutes later. Only the files in games/ are read, never the engine. A
 // version has to pass the playtest first, and one that somebody has changed here stays as it is.
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -113,7 +113,7 @@ export class Sync {
     for (const line of tree) {
       if (era !== this.era) return;
       const m = /^100\d{3} blob [0-9a-f]+ +(\d+)\tgames\/([^/]+)\.js$/.exec(line);
-      if (!m || m[2] === 'lobby' || !isSlug(m[2])) continue;
+      if (!m || !isSlug(m[2])) continue;
       const id = m[2];
       if (Number(m[1]) > MAX_SIZE) {
         notes.push(id + ': too long');

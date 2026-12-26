@@ -307,6 +307,43 @@ describe('settings that count at once', () => {
     expect((await user.api('admin/sync', {})).status).toBe(403);
     expect((await admin.api('admin/sync', { url: '' })).status).toBe(200);
   });
+  test('an admin chooses the lobby, and only in a version that was published', { timeout: 60_000 }, async () => {
+    const place = (word: string, more = "lobby: true, rating: 'everyone',") =>
+      `defineGame({ name: 'Den', about: 'x', realm: 'plaza', ${more} players: { min: 1, max: 32, fill: 0 }, duration: 0, setup(game) { game.spawn({ model: 'sign', pos: [0, 0, 3], label: '${word}' }); this.show(game); }, onData(game) { this.show(game); }, show(game) { game.hud({ lines: game.games.map((g) => 'Try ' + g.title) }); } });`;
+    const sees = (p: Player, text: string) => p.wait('s', (m) => JSON.stringify(m).includes(text), 15_000);
+    const { id } = (await admin.api('new', { code: place('first words') })).v;
+    const lobby = (p: Player, to = id) => p.api('admin/lobby', { id: to });
+    const publish = (version: number) => admin.api('games/' + id + '/status', { status: 'published', version });
+    expect((await lobby(admin)).status).toBe(400);
+    await publish(1);
+    expect((await lobby(user)).status).toBe(403);
+    expect((await lobby(admin, 'last-circle')).status).toBe(400);
+    for (const p of [admin, kid]) p.got = [];
+    expect((await lobby(admin)).status).toBe(200);
+    await sees(admin, 'first words');
+    await sees(admin, 'Try Last Circle');
+    // A child reads no names of games that are not for it, wherever the script puts them.
+    await sees(kid, 'first words');
+    await sees(kid, 'Not for you yet');
+    expect(JSON.stringify(kid.got)).not.toContain('Last Circle');
+    // It is no game to play, and has no door.
+    expect((await admin.games()).find((g) => g.id === id)!.manifest!.lobby).toBe(true);
+    expect((await kid.games()).some((g) => g.id === id)).toBe(false);
+    // A new version waits for the admin.
+    admin.got = [];
+    expect((await admin.api('games/' + id + '/code', { code: place('second words'), note: '', base: 1 })).v.version).toBe(2);
+    await pause(600);
+    expect(JSON.stringify(admin.got)).not.toContain('second words');
+    await publish(2);
+    await sees(admin, 'second words');
+    // One that crashes gives its place to the lobby that comes with Forkade.
+    admin.got = [];
+    const loops = place('third words').replace('setup(game) {', 'tick(game) { if (game.players.some((p) => !p.isBot)) for (;;); }, setup(game) {');
+    await admin.api('games/' + id + '/code', { code: loops, note: '', base: 2 });
+    await publish(3);
+    await sees(admin, 'Balloon ride');
+    expect((await lobby(admin, 'lobby')).status).toBe(200);
+  });
   test('games say how long they take', async () => {
     const until = Date.now() + 50_000;
     let g: GameInfo | undefined;

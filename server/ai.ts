@@ -51,6 +51,7 @@ What makes a good game here:
 - It sounds right. Each realm has its music; change it with game.music only when a moment calls for it (energy up in the last seconds, 'boss' for a boss).
 - The realm fits the idea. Each is a world with its own costume (viking, robot, worker, ranger, guest) and drawing style, so choose it for what the players are in this game; costume and game.world({ style }) change it.
 - The place looks good. Use the realm's palette, build a floor plan with a middle, cover and landmarks, add models as decoration, and lights in dark realms. Keep it under about 400 things and 20 changing lights.
+- When somebody wishes for a lobby: that is a place to meet, with lobby: true, rating 'everyone' and duration 0, doors for game.games and things to play with. Read the game "lobby" for how it is done.
 - Settings let the host change what matters (rounds, speed, amounts).
 - Fair: players start in fair places, and rounds always end. If nothing else ends a round, a timer does.
 

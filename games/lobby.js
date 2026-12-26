@@ -55,6 +55,8 @@ const place = (angle, r, to = [0, 0, 0]) => {
 defineGame({
   name: 'Forkade',
   about: 'Walk through a door to play. Ask the computer for a new game.',
+  lobby: true,
+  rating: 'everyone',
   realm: 'arcade',
   players: { min: 1, max: 32, fill: 0 },
   duration: 0,

@@ -410,6 +410,9 @@ interface Player {
   tip(text: string): void;
   banner(text: string, o?: { sub?: string; color?: Color; secs?: number }): void;
   hud(hud: Hud): void;
+  /** Opens a panel, for the doors of a lobby: the card of a game, the computer or the wardrobe. */
+  open(panel: 'game', id: string): void;
+  open(panel: 'computer' | 'wardrobe'): void;
   sound(name: SoundName, o?: { volume?: number }): void;
   shake(strength?: number): void;
   /** A camera for this player alone: another mode, or a fixed place and what it looks at. null is normal. */
@@ -574,6 +577,10 @@ interface Game {
   /** Does this game have a hook of that name itself? For kits. */
   has(name: string): boolean;
 
+  /** In a lobby: what one can play here, for the doors. onData says when it has changed. Show a title as it
+   *  is, and the names of games that are not for children are hidden from them. */
+  readonly games: { id: string; title: string; status: 'published' | 'beta'; color: Color; color2: Color; realm: RealmName }[];
+
   // With the rounds kit:
   readonly round: number;
   readonly rounds: number;
@@ -625,6 +632,9 @@ interface GameDefinition {
   /** Seconds; 0 for no timer. */
   duration?: number;
   teams?: { name: string; color?: Color }[];
+  /** Not a match but a place to meet, where people come and go: an admin can make it the lobby of the server.
+   *  It has no countdown, no end and no bots. Give it rating: 'everyone', because children are there too. */
+  lobby?: boolean;
   /** Seconds until the dead come back by themselves; leave it out for no revival. */
   respawn?: number;
   /** What the host can change. Read game.settings.<key>. */
@@ -648,6 +658,8 @@ interface GameDefinition {
   spawnPoint?(game: Game, player: Player): Pos | null;
 
   onUse?(game: Game, e: { player: Player; thing: Thing }): void;
+  /** In a lobby: 'games' when game.games has changed. */
+  onData?(game: Game, e: { what: string; value: any }): void;
   /** Somebody begins to hold E at a thing with hold. */
   onWork?(game: Game, e: { player: Player; thing: Thing }): void;
   onTouch?(game: Game, e: { player: Player; thing: Thing }): void;

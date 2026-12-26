@@ -1,5 +1,5 @@
 // Forkade's server: accounts, games, the LLM, and one WebSocket per player.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { WebSocketServer } from 'ws';
@@ -29,7 +29,7 @@ const auth = new Auth(db);
 const games = new Games(db, new Library(join(DATA, 'games')));
 await games.open(join(ROOT, 'games'));
 const ai = new Ai(db, games);
-const hub = new Hub(db, auth, games, join(ROOT, 'games/lobby.js'));
+const hub = new Hub(db, auth, games, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
 hub.aiReady = ai.ready;
 hub.jobs = () => ({ jobs: ai.list(), ideas: ai.ideas(), role: ai.settings().role });
 games.onChange = () => hub.gamesChanged();
@@ -39,6 +39,8 @@ ai.onDone = (job) => {
   void games.measure();
   if (job.game) hub.toast('The computer has finished “' + job.game + '” for ' + job.userName, [job.game]);
 };
+
+await hub.checkLobby();
 
 const sync = new Sync(db, games, join(DATA, 'sync'));
 sync.onNews = (t) => hub.toast(t);
@@ -203,6 +205,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     if (path[1] === 'sync') {
       if (typeof o.url === 'string') sync.set(text(o.url, 300));
       await sync.now();
+      return { ok: true };
+    }
+    if (path[1] === 'lobby') {
+      await games.setLobby(u, o.id);
       return { ok: true };
     }
     if (path[1] === 'invite') {

@@ -26,6 +26,7 @@ describe('the guide', () => {
     test(/name: '(.+?)'/.exec(code)![1]!, { timeout: 60_000 }, async () => {
       const r = await playtest(code, { seed: 3 });
       expect(r.errors).toEqual([]);
+      if (code.includes('lobby: true')) return expect(r.text).toContain('A lobby');
       expect(r.text).toContain('Ended:');
       expect(r.text).toMatch(/Scores: .* [1-9]/);
     });

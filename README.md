@@ -25,7 +25,8 @@ A realm is a world of its own. Your character goes there as somebody else, with 
 colours: a viking in a comic on the North Sea, a robot in the shining lines of the Neon Yard, a worker in
 the big pixels of the Toy Factory, a guest in a painted Manor.
 
-The lobby has things to do too: an archery range, a hot-air balloon to ride, a football pitch, a
+The lobby is a game too, so you can [build your own](docs/making-games.md#make-a-lobby). The one that comes
+with Forkade has things to do: an archery range, a hot-air balloon to ride, a football pitch, a
 trampoline that sends you higher with every jump, and a dance floor.
 
 ## Run it
@@ -79,7 +80,7 @@ Every five minutes, or with "Look now", the server fetches it and takes new and 
 - Each version must pass the playtest with bots first. If it doesn't, the admin panel says why.
 - A game that somebody has changed on this server stays as it is there.
 - A match that is running goes on with its version. Children wait until an admin publishes the new one.
-- The engine, the lobby and the page only change with an update of the server. A game that needs a newer
+- The engine and the page only change with an update of the server. A game that needs a newer
   engine fails its playtest until then.
 - Anybody who can push to that repository decides what is played here, so choose one you trust.
 

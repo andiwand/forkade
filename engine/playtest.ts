@@ -3,6 +3,7 @@
 import { TICK_HZ } from '../shared/physics.ts';
 import type { MatchResult } from '../shared/protocol.ts';
 import { BOT_NAMES, randomLook } from '../shared/look.ts';
+import { REALMS } from '../shared/realms.ts';
 import { readManifest } from './manifest.ts';
 import { Raw, Room } from './room.ts';
 import { ScriptError } from './sandbox.ts';
@@ -15,6 +16,16 @@ export interface PlaytestReport {
   seconds: number;
   ended: boolean;
 }
+
+/** What a lobby finds in game.games while it is tested. */
+const DOORS = Object.entries(REALMS).map(([realm, r], i) => ({
+  id: 'game-' + i,
+  title: 'Game ' + i,
+  status: i ? 'published' : 'beta',
+  color: r.palette[0],
+  color2: r.palette[1],
+  realm,
+}));
 
 export async function playtest(
   code: string,
@@ -37,6 +48,7 @@ export async function playtest(
       match: 'test',
       settings: o.settings,
       seed: o.seed ?? 1,
+      games: manifest.lobby ? DOORS : [],
       seats: Array.from({ length: n }, (_, i) => ({ pid: null, name: BOT_NAMES[i % BOT_NAMES.length]!, look: randomLook() })),
       send: (_pid, m) => {
         const size = m instanceof Raw ? m.json.length : 0;
@@ -49,7 +61,7 @@ export async function playtest(
       },
     });
     room.connect('watcher', 'watcher', randomLook(), {}, true);
-    const seconds = o.seconds ?? (manifest.duration ? Math.min(600, manifest.duration + 15) : 420);
+    const seconds = o.seconds ?? (manifest.lobby ? 60 : manifest.duration ? Math.min(600, manifest.duration + 15) : 420);
     const until = performance.now() + (o.realMs ?? 40_000);
     const paths = new Map<string, { x: number; z: number; d: number }>();
     let t = 0;
@@ -77,7 +89,9 @@ export async function playtest(
               .map((r) => r.name)
               .join(', ') || 'nobody'
           }`
-        : 'The match was still running when the test stopped.',
+        : manifest.lobby
+          ? 'A lobby: it has no end.'
+          : 'The match was still running when the test stopped.',
       'Scores: ' + rows.map((r) => `${r.name} ${r.score}${r.alive ? '' : ' (dead)'}`).join(', '),
       'Things that happened: ' +
         (Object.entries(room.counts)

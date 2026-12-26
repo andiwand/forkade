@@ -155,7 +155,8 @@ export class Games {
   }
 
   sees(u: User, g: Row): boolean {
-    if (u.kid) return this.forKids(g.id, g.approved);
+    // Children meet in the lobby that an admin has chosen, and don't try others.
+    if (u.kid) return this.forKids(g.id, g.approved) && !this.manifests.get(g.id + '/v' + g.approved)?.lobby;
     return g.status === 'published' || g.status === 'beta' || g.owner === u.id || rank(u.role) >= 1;
   }
   edits(u: User, g: Row): boolean {
@@ -203,7 +204,7 @@ export class Games {
     const rows = this.db.all<Row>("SELECT * FROM games WHERE status IN ('published', 'beta') ORDER BY status DESC, created, id");
     return rows.flatMap((g) => {
       const m = this.manifests.get(g.id + '/v' + this.library.latest(g.id));
-      if (!m) return [];
+      if (!m || m.lobby) return [];
       const p = REALMS[m.realm].palette;
       return [{ id: g.id, title: m.name, status: g.status, color: p[0], color2: p[1], realm: m.realm }];
     });
@@ -266,6 +267,29 @@ export class Games {
     // What gets published is what the admin has looked at, not what came a second ago.
     if (to === 'published' && Number(seen) !== latest) throw new HttpError(409, 'There is a newer version now, v' + latest + '. Look at it first.');
     this.db.run('UPDATE games SET status = ?, approved = ? WHERE id = ?', to as string, to === 'published' ? latest : g.approved, id);
+    this.onChange();
+  }
+
+  /** The game that is the lobby. */
+  get lobbyId(): string {
+    return this.db.config('lobby', 'lobby');
+  }
+  /** Its code in the version that an admin has published, or null when it can't be one (any more). */
+  async lobby(): Promise<{ key: string; code: string } | null> {
+    const id = this.lobbyId;
+    const g = this.row(id);
+    if (!g || g.status !== 'published' || !g.approved) return null;
+    const m = await this.manifest(id, g.approved);
+    if (!m?.lobby || m.rating !== 'everyone') return null;
+    return { key: id + '/v' + g.approved, code: await this.library.code(id, g.approved) };
+  }
+  async setLobby(u: User, id: unknown) {
+    const g = this.need(u, id);
+    const m = await this.manifest(g.id, g.approved || undefined);
+    if (!m?.lobby) throw new HttpError(400, 'A lobby says so in its script: lobby: true');
+    if (m.rating !== 'everyone') throw new HttpError(400, "Children are in the lobby too: it needs rating: 'everyone'");
+    if (g.status !== 'published' || !g.approved) throw new HttpError(400, 'Publish it first');
+    this.db.setConfig('lobby', g.id);
     this.onChange();
   }
 

@@ -240,7 +240,7 @@ export class Library {
   shipped(from: string): { id: string; n: number }[] {
     return this.list().flatMap((id) => {
       const f = join(from, id + '.js');
-      if (id === 'lobby' || !existsSync(f)) return [];
+      if (!existsSync(f)) return [];
       const hash = this.hash(readFileSync(f, 'utf8'));
       const v = this.history(id).find((h) => h.builtin === hash);
       return v ? [{ id, n: v.n }] : [];
@@ -250,7 +250,7 @@ export class Library {
   /** Copies the games that come with Forkade. A newer one replaces the old, unless somebody has changed it here. */
   async seed(from: string): Promise<string[]> {
     const added: string[] = [];
-    for (const f of readdirSync(from).filter((f) => f.endsWith('.js') && f !== 'lobby.js')) {
+    for (const f of readdirSync(from).filter((f) => f.endsWith('.js'))) {
       const id = f.slice(0, -3);
       const code = readFileSync(join(from, f), 'utf8');
       if (this.compare(id, code) !== 'new') continue;

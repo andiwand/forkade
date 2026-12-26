@@ -40,6 +40,8 @@ class Store {
   replaced = $state(false);
   ai = $state(false);
   games = $state.raw<GameInfo[]>([]);
+  /** The game that is the lobby. */
+  lobby = $state('lobby');
   matches = $state.raw<MatchInfo[]>([]);
   mine = $state<string | null>(null);
   online = $state.raw<{ id: string; name: string; role: Role; where: string }[]>([]);
@@ -141,6 +143,7 @@ class Store {
         break;
       case 'games':
         this.games = m.games;
+        this.lobby = m.lobby;
         break;
       case 'matches': {
         const before = this.match;

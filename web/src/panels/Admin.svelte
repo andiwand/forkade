@@ -149,6 +149,24 @@
         <p class="small dim">Turn it on only when every visitor comes through the proxy. Otherwise people can fake their address.</p>
       </section>
       <section class="card col">
+        <h3>The lobby</h3>
+        <p class="small dim">
+          The lobby is a game too. Fork “Forkade” in its code, change it, publish it, and choose it here. It runs in the version that an admin has published.
+        </p>
+        <select
+          aria-label="The lobby"
+          value={app.lobby}
+          onchange={(e) => {
+            const el = e.currentTarget;
+            void api('admin/lobby', { id: el.value }).catch((x) => (say(x), (el.value = app.lobby)));
+          }}
+        >
+          {#each app.games.filter((g) => g.manifest?.lobby && g.status === 'published') as g (g.id)}<option value={g.id}>
+              {g.title}{g.ownerName ? ', by ' + g.ownerName : ''}
+            </option>{/each}
+        </select>
+      </section>
+      <section class="card col">
         <h3>Games from GitHub</h3>
         <p class="small dim">
           Every five minutes the server looks for new versions in the folder games/ of this repository. They must pass the playtest. A game that was changed on

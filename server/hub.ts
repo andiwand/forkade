@@ -1,7 +1,6 @@
 // Who is connected and where: in the lobby or in a match. It carries messages between the browsers
 // and the processes of the games.
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 import type { WebSocket } from 'ws';
 import {
   PHRASES,
@@ -49,6 +48,9 @@ interface Match {
   room: RoomProcess | null;
 }
 
+/** Fields that are names for the engine, not words for people. */
+const INNER = new Set(['t', 'e', 'n', 'model', 'shape', 'mat', 'color', 'color2', 'name']);
+
 export class Hub {
   private db: Db;
   private auth: Auth;
@@ -56,7 +58,14 @@ export class Hub {
   private clients = new Map<string, Client>();
   private matches = new Map<string, Match>();
   private lobby!: RoomProcess;
-  private lobbyFile: string;
+  /** The lobby that comes with Forkade, for when the chosen one doesn't work. */
+  private shipped: string;
+  /** What runs as the lobby now. */
+  private running = { key: '', code: '' };
+  /** Versions that crashed. They get no second chance until the server starts again. */
+  private broken = new Set<string>();
+  private crashes: number[] = [];
+  private changing: Promise<void> = Promise.resolve();
   aiReady = false;
   /** What the computer does, and what people suggest. */
   jobs: () => { jobs: AiJob[]; ideas: Idea[]; role: Role } = () => ({ jobs: [], ideas: [], role: 'dev' });
@@ -66,15 +75,28 @@ export class Hub {
   private said = new Map<string, number[]>();
   private jobsTimer: NodeJS.Timeout | null = null;
 
-  constructor(db: Db, auth: Auth, games: Games, lobbyFile: string) {
+  constructor(db: Db, auth: Auth, games: Games, shipped: string) {
     this.db = db;
     this.auth = auth;
     this.games = games;
-    this.lobbyFile = lobbyFile;
-    this.openLobby();
+    this.shipped = shipped;
     setInterval(() => {
       for (const c of this.clients.values()) c.burst = 0;
     }, 1000).unref();
+  }
+
+  /** Opens the lobby that an admin has chosen, and moves everybody over when it is another one now. */
+  checkLobby(): Promise<void> {
+    return (this.changing = this.changing.then(async () => {
+      const own = await this.games.lobby().catch(() => null);
+      const next = own && !this.broken.has(own.key) ? own : { key: 'shipped', code: this.shipped };
+      if (next.key === this.running.key) return;
+      const old = this.lobby as RoomProcess | undefined;
+      this.running = next;
+      this.crashes = [];
+      this.openLobby();
+      old?.stop();
+    }));
   }
 
   private openLobby() {
@@ -86,11 +108,20 @@ export class Hub {
       else if (m.t === 'failed' || m.t === 'end') {
         console.error('The lobby has stopped:', m.t === 'failed' ? m.error : m.result.error);
         room.stop();
-        setTimeout(() => this.openLobby(), Date.now() - started < 5000 ? 5000 : 200);
+        const { key } = this.running;
+        const quick = Date.now() - started < 5000;
+        this.crashes = [...this.crashes.filter((t) => t > Date.now() - 600_000), Date.now()];
+        if (key !== 'shipped' && (quick || this.crashes.length > 2)) {
+          this.broken.add(key);
+          this.toast('The lobby ' + key + ' has crashed. Here is the one that comes with Forkade.');
+          void this.checkLobby();
+          return;
+        }
+        setTimeout(() => this.lobby === room && this.openLobby(), quick ? 5000 : 200);
       }
     });
     this.lobby = room;
-    room.send({ t: 'open', code: readFileSync(this.lobbyFile, 'utf8'), match: null, settings: {}, seats: [], lobby: true, games: this.games.doors() });
+    room.send({ t: 'open', code: this.running.code, match: null, settings: {}, seats: [], lobby: true, games: this.games.doors() });
     for (const c of this.clients.values()) if (!c.match) this.enter(c, null);
   }
 
@@ -106,7 +137,7 @@ export class Hub {
     const c: Client = { ws, user, match: null, party, burst: 0, queue: Promise.resolve() };
     this.clients.set(user.id, c);
     this.send(c, { t: 'hello', me: this.auth.me(user), ai: this.aiReady && !user.kid });
-    this.send(c, { t: 'games', games: this.games.list(user) });
+    this.send(c, this.gameList(user));
     this.send(c, { t: 'ai', ...this.visible(user) });
     this.send(c, { t: 'chats', list: this.chats.filter((l) => !user.kid || l.kids).map(({ from, text, at }) => ({ from, text, at })) });
     // After a lost connection one goes on where one was.
@@ -151,15 +182,16 @@ export class Hub {
     else c.ws.send(!from && c.user.kid ? this.forKid(json) : json);
   }
 
-  /** The doors of the lobby carry the names of all games. A child reads only those of its own. */
+  /** The lobby knows the names of all games. A child reads only those of its own, wherever a script shows them. */
   private forKid(json: string): string {
-    if (!json.includes('"label"') && !json.includes('"use"')) return json;
     for (const g of this.games.doors()) {
       const row = this.games.row(g.id);
       if (row && this.games.forKids(g.id, row.approved)) continue;
       const name = JSON.stringify(g.title).slice(1, -1);
-      const more = g.status === 'published' ? '' : ' (' + g.status + ')';
-      json = json.replaceAll('"label":"' + name + more + '"', '"label":"Not for you yet"').replaceAll('"use":"Play ' + name + '"', '"use":"Closed"');
+      if (!json.includes(name)) continue;
+      json = JSON.stringify(
+        JSON.parse(json, (k, v: unknown) => (typeof v !== 'string' || !v.includes(g.title) || INNER.has(k) ? v : k === 'use' ? 'Closed' : 'Not for you yet')),
+      );
     }
     return json;
   }
@@ -216,8 +248,13 @@ export class Hub {
 
   // --- What everybody sees in the panels ---
 
+  private gameList(u: User): ServerMsg {
+    return { t: 'games', games: this.games.list(u), lobby: this.games.lobbyId };
+  }
+
   gamesChanged() {
-    for (const c of this.clients.values()) this.send(c, { t: 'games', games: this.games.list(c.user) });
+    for (const c of this.clients.values()) this.send(c, this.gameList(c.user));
+    void this.checkLobby();
     this.lobby.send({ t: 'tell', what: 'games', value: this.games.doors() });
   }
 
@@ -255,7 +292,7 @@ export class Hub {
     }
     this.send(c, { t: 'me', me: this.auth.me(u) });
     (c.match ? c.match.room : this.lobby)?.send({ t: 'look', pid: id, look: cleanLook(JSON.parse(u.look)), name: u.name });
-    if (role !== u.role) this.send(c, { t: 'games', games: this.games.list(u) });
+    if (role !== u.role) this.send(c, this.gameList(u));
   }
 
   drop(id: string) {
@@ -386,7 +423,7 @@ export class Hub {
     this.matches.set(match.id, match);
     c.party = match;
     for (const o of this.clients.values())
-      if (o !== c && this.plays(o.user, match)) this.send(o, { t: 'toast', text: c.user.name + ' wants to play ' + man.name, match: match.id });
+      if (o !== c && !man.lobby && this.plays(o.user, match)) this.send(o, { t: 'toast', text: c.user.name + ' wants to play ' + man.name, match: match.id });
     this.everyoneChanged();
   }
 
@@ -434,7 +471,7 @@ export class Hub {
     });
     m.room = room;
     m.began = Date.now();
-    room.send({ t: 'open', code, match: m.id, settings: m.settings, seats, lobby: false });
+    room.send({ t: 'open', code, match: m.id, settings: m.settings, seats, lobby: false, games: man?.lobby ? this.games.doors() : [] });
     this.db.run('UPDATE games SET plays = plays + 1 WHERE id = ?', m.game);
     for (const id of m.members) {
       const c = this.clients.get(id);

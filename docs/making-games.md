@@ -194,6 +194,57 @@ Things that nearly every game needs, so you don't write them again:
 | filling up a gun | `reload: 5` in the weapon |
 | a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 
+## Make a lobby
+
+The lobby is a game too: [`games/lobby.js`](../games/lobby.js), which you find as *Forkade* under *All games*.
+Fork it, or write one from nothing:
+
+```js
+defineGame({
+  name: 'Tree House',
+  about: 'Our own place to meet.',
+  lobby: true,
+  rating: 'everyone',
+  realm: 'plaza',
+  players: { min: 1, max: 32, fill: 0 },
+  duration: 0,
+
+  setup(game) {
+    game.spawn({ model: 'mirror', pos: [6, 0, 0], turn: 90, use: 'Change your look', tag: 'wardrobe' });
+    this.doors(game);
+  },
+
+  // game.games has changed.
+  onData(game) {
+    this.doors(game);
+  },
+
+  doors(game) {
+    for (const t of game.find('door')) t.remove();
+    game.games.forEach((g, i) => {
+      const pos = V.circle(9, i, game.games.length);
+      const turn = V.turn(pos, [0, 0, 0]);
+      game.spawn({ model: 'door', pos, turn, color: g.color, label: g.title, use: 'Play ' + g.title, tag: 'door', data: g.id });
+    });
+  },
+
+  onUse(game, { player, thing }) {
+    if (thing.tag === 'door') player.open('game', thing.data);
+    else player.open('wardrobe');
+  },
+
+  onFall(game, { player }) {
+    player.revive();
+  },
+});
+```
+
+- `lobby: true` makes it a place without a countdown, bots or an end. People come and go: `game.players` changes.
+- *Look around* on its card lets you try it alone. Then an admin publishes it and chooses it in the admin panel.
+- Everybody is in the lobby, so it needs `rating: 'everyone'`, and it always runs in the version that an admin
+  has published. When it crashes, the one that comes with Forkade takes over.
+- The menu (Esc) always leads to the games, the wardrobe and the admin panel, also when a lobby has no doors.
+
 ## What you can rely on
 
 Forkade is young (0.1). There is no promise yet that a name never changes. What we can say is how well

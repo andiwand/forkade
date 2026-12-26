@@ -73,7 +73,7 @@
               : ''}
           </p>
           <div class="row">
-            <button onclick={() => (app.panel = { kind: 'game', id: g.id })}>Play</button>{#if !app.me?.kid}<button
+            <button onclick={() => (app.panel = { kind: 'game', id: g.id })}>{g.manifest?.lobby ? 'Look' : 'Play'}</button>{#if !app.me?.kid}<button
                 class="soft"
                 onclick={() => (app.panel = { kind: 'code', id: g.id })}
               >
