@@ -104,7 +104,7 @@ export interface ScoreRow {
 export interface MeState {
   /** The last input that the server has used. */
   ack: number;
-  s: [number, number, number, number, number, number, number, number, number];
+  s: [number, number, number, number, number, number, number, number, number, number, number];
   params: CharParams;
   ammo: number | null;
   /** How far the held "use" is, 0 to 1. */

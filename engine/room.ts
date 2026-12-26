@@ -16,6 +16,9 @@ import {
   raySolid,
   stepChar,
   carry,
+  floorSpeed,
+  moving,
+  speedAt,
   stepProp,
   type CameraMode,
   type CharInput,
@@ -54,6 +57,9 @@ const MAX_NPCS = 80;
 const REWIND = 12;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
+const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
+/** Turns a place around the upright axis. */
+const rot = (p: Vec3, by: number): Vec3 => [p[0] * Math.cos(by) + p[2] * Math.sin(by), p[1], p[2] * Math.cos(by) - p[0] * Math.sin(by)];
 /** Gestures that go together with walking. */
 const ON_THE_WAY = new Set(['wave', 'laugh', 'point', 'clap', 'cry']);
 const LOTS = 3e6;
@@ -180,7 +186,9 @@ interface Ent {
   stuck: { a: Actor; at: Vec3 } | null;
   thrower: Actor | null;
   thrownT: number;
-  glide: { from: Vec3; to: Vec3; t: number; secs: number } | null;
+  /** On its way to a place, and to a turn. A part of something that turns goes in a bow: `off` is where it
+   *  will be, seen from the middle of the whole at `to`, and `by` the angle that the whole turns. */
+  glide: { from: Vec3; to: Vec3; t: number; secs: number; yaw: [number, number] | null; off: Vec3; by: number } | null;
   dirty: Record<string, unknown> | null;
   moved: boolean;
   /** The last tick in which it glided. */
@@ -965,9 +973,12 @@ export class Room {
     this.patch(e, 'by', null);
     const l = e.loose;
     if (l) {
-      l.vx = v ? v[0] : a.c.vx;
+      // It keeps the speed of the floor that one stands on.
+      const [fx, fz] = floorSpeed(a.c, this.world);
+      l.vx = fx + (v ? v[0] : a.c.vx);
       l.vy = v ? v[1] : 0;
-      l.vz = v ? v[2] : a.c.vz;
+      l.vz = fz + (v ? v[2] : a.c.vz);
+      l.on = 0;
       l.rest = false;
     }
     if (v) {
@@ -1101,24 +1112,46 @@ export class Room {
   private glides(dt: number) {
     for (const e of this.ents.values()) {
       const g = e.glide;
-      if (!g) continue;
+      if (!g) {
+        // It has come to a halt.
+        const s = e.glided === this.ticks - 1 && this.world.solids.get(e.id);
+        if (s) s.vx = s.vz = s.w = 0;
+        continue;
+      }
       g.t = Math.min(g.secs, g.t + dt);
       const k = g.t / g.secs;
-      const p: Vec3 = [0, 1, 2].map((i) => g.from[i]! + (g.to[i]! - g.from[i]!) * k) as Vec3;
-      const by = [0, 1, 2].map((i) => p[i]! - e.pos[i]!);
+      const bow = rot(g.off, -g.by * (1 - k));
+      const p: Vec3 = [0, 1, 2].map((i) => g.from[i]! + (g.to[i]! - g.from[i]!) * k + bow[i]!) as Vec3;
+      const was = this.world.solids.get(e.id);
+      if (g.yaw) {
+        e.yaw = g.yaw[0] + (g.yaw[1] - g.yaw[0]) * k;
+        this.patch(e, 'r', r4(e.yaw));
+      }
       this.place(e, p);
       e.glided = this.ticks;
-      if (e.v.solid) for (const a of this.actors.values()) carry(a.c, e.id, by);
-      if (e.v.solid)
-        for (const t of this.ents.values())
-          if (t.loose?.on === e.id && !t.holder) {
-            t.loose.x += by[0]!;
-            t.loose.y += by[1]!;
-            t.loose.z += by[2]!;
-            t.pos = [t.loose.x, t.loose.y, t.loose.z];
-            t.moved = true;
-            this.patch(t, 'p', t.pos.map(r2));
+      const now = this.world.solids.get(e.id);
+      if (was && now) {
+        moving(was, now, dt);
+        for (const a of this.actors.values()) {
+          const d = carry(a.c, was, now);
+          // People turn in their own browser, and send where they look.
+          if (!a.pid) a.yaw += d;
+        }
+        for (const t of this.ents.values()) {
+          const l = t.loose;
+          if (l?.on !== e.id || t.holder) continue;
+          const c = { ...newCharState(l.x, l.y, l.z), vx: l.vx, vz: l.vz, ground: true, on: e.id };
+          const d = carry(c, was, now);
+          t.pos = [c.x, c.y, c.z];
+          Object.assign(l, { x: c.x, y: c.y, z: c.z, vx: c.vx, vz: c.vz });
+          t.moved = true;
+          this.patch(t, 'p', t.pos.map(r2));
+          if (d) {
+            t.yaw += d;
+            this.patch(t, 'r', r4(t.yaw));
           }
+        }
+      }
       if (k >= 1) e.glide = null;
     }
   }
@@ -1133,7 +1166,7 @@ export class Room {
       e.loose.z = p[2];
       e.loose.vx = e.loose.vy = e.loose.vz = 0;
       e.loose.rest = false;
-      e.loose.on = 0;
+      e.loose.on = -1;
     }
     this.body(e);
   }
@@ -1173,22 +1206,27 @@ export class Room {
         const dz = l.z - a.c.z;
         const min = l.r + RADIUS;
         if (dx * dx + dz * dz > min * min || l.y > a.c.y + HEIGHT || l.y + l.h < a.c.y) continue;
-        const v = Math.hypot(l.vx, l.vy, l.vz);
+        // What counts is the speed between the two, also when both are on a train.
+        const [fx, fz] = floorSpeed(a.c, this.world);
+        const [ox, oz] = l.on > 0 ? speedAt(this.world.solids.get(l.on), l.x, l.z) : [0, 0];
+        const rx = l.vx + ox - fx;
+        const rz = l.vz + oz - fz;
+        const v = Math.hypot(rx, l.vy, rz);
         const own = e.thrower === a && this.ticks - e.thrownT < 12;
         if (v > 5.5 && !own) {
-          const flat = Math.hypot(l.vx, l.vz) || 1;
+          const flat = Math.hypot(rx, rz) || 1;
           this.count('throwHit');
-          this.events.push(['propHit', e.id, a.id, e.thrower?.id ?? null, r2(v), [r3(l.vx / flat), 0, r3(l.vz / flat)]]);
+          this.events.push(['propHit', e.id, a.id, e.thrower?.id ?? null, r2(v), [r3(rx / flat), 0, r3(rz / flat)]]);
           this.at('punch', [l.x, l.y, l.z], 0.8);
-          l.vx *= -0.25;
-          l.vz *= -0.25;
+          l.vx = rx * -0.25 + fx - ox;
+          l.vz = rz * -0.25 + fz - oz;
           l.vy = 2;
         } else if (!own) {
           const d = Math.hypot(dx, dz) || 1;
           const speed = Math.hypot(a.c.vx, a.c.vz);
           if (speed > 0.5) {
-            l.vx = (dx / d) * speed * 1.25;
-            l.vz = (dz / d) * speed * 1.25;
+            l.vx = (dx / d) * speed * 1.25 + fx - ox;
+            l.vz = (dz / d) * speed * 1.25 + fz - oz;
             if (l.bounce > 0.5) {
               l.vy = Math.max(l.vy, speed * 0.4);
               e.thrower = a;
@@ -1266,7 +1304,7 @@ export class Room {
     for (const x of this.ents.values())
       if (x.moved) {
         x.moved = false;
-        e.push([x.id, r2(x.pos[0]), r2(x.pos[1]), r2(x.pos[2])]);
+        e.push([x.id, r2(x.pos[0]), r2(x.pos[1]), r2(x.pos[2]), r4(x.yaw)]);
       }
     const ev = this.events;
     this.events = [];
@@ -1399,7 +1437,19 @@ export class Room {
         case 'glide': {
           const e = this.ents.get(count(c[1]));
           if (e) this.stick(e, null);
-          if (e) e.glide = { from: [...e.pos], to: vec(c[2]), t: 0, secs: Math.max(TICK, finite(c[3], 1)) };
+          if (e) {
+            const [to, off, by] = [vec(c[2]), vec(c[5] ?? [0, 0, 0]), finite(c[6])];
+            const o = rot(off, -by);
+            e.glide = {
+              from: [e.pos[0] - o[0], e.pos[1] - o[1], e.pos[2] - o[2]],
+              to,
+              t: 0,
+              secs: Math.max(TICK, finite(c[3], 1)),
+              yaw: typeof c[4] === 'number' ? [e.yaw, finite(c[4], e.yaw)] : null,
+              off,
+              by,
+            };
+          }
           break;
         }
         case 'push': {
@@ -1578,6 +1628,7 @@ export class Room {
           break;
         case 'turn':
           e.yaw = finite(v);
+          if (e.glide) e.glide.yaw = null;
           this.patch(e, 'r', r3(e.yaw));
           body = true;
           break;
@@ -1617,7 +1668,7 @@ export class Room {
           body = true;
           break;
         case 'loose':
-          e.loose = v ? { x: e.pos[0], y: e.pos[1], z: e.pos[2], vx: 0, vy: 0, vz: 0, r: 0.2, h: 0.4, bounce: e.bounce, rest: false, on: 0 } : null;
+          e.loose = v ? { x: e.pos[0], y: e.pos[1], z: e.pos[2], vx: 0, vy: 0, vz: 0, r: 0.2, h: 0.4, bounce: e.bounce, rest: false, on: -1 } : null;
           this.patch(e, 'loose', !!v);
           body = true;
           break;
@@ -1965,7 +2016,7 @@ export class Room {
         const using = me.using?.v.hold ? Math.min(1, me.used / me.using.v.hold) : 0;
         const s = JSON.stringify({
           ack: me.ack,
-          s: [r3(c.x), r3(c.y), r3(c.z), r3(c.vx), r3(c.vy), r3(c.vz), c.ground ? 1 : 0, r3(c.air), c.on],
+          s: [r3(c.x), r3(c.y), r3(c.z), r3(c.vx), r3(c.vy), r3(c.vz), c.ground ? 1 : 0, r3(c.air), c.on, r3(c.fx), r3(c.fz)],
           params: this.params(me),
           ammo: me.weapon?.kind === 'gun' && me.ammo >= 0 ? me.ammo : null,
           using: r2(using),

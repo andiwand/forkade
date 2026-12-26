@@ -194,6 +194,34 @@ Things that nearly every game needs, so you don't write them again:
 | filling up a gun | `reload: 5` in the weapon |
 | a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 
+### Ships, trains and carousels
+
+A solid thing that glides is a floor like any other. Whoever stands on it moves and turns along, with their
+view, and so do balls and boxes. Move it with `moveTo(place, seconds, turn)`; everything that is `on` it goes
+along too:
+
+```js
+setup(game) {
+  const ship = game.spawn({ pos: [0, 0, 0], size: [6, 0.6, 14], color: '#8a5a3c', solid: true });
+  game.spawn({ on: ship, model: 'barrel', pos: [0, 0.6, 5], solid: true });
+  game.state = { ship, at: ship.pos, turn: 0 };
+},
+tick(game, dt) {
+  const s = game.state;
+  s.turn += 15 * dt; // degrees
+  s.at = V.add(s.at, V.scale(V.dir(s.turn), 4 * dt));
+  s.ship.moveTo(s.at, dt, s.turn);
+}
+```
+
+- In every tick with `dt` for a way that you steer, or once with some seconds for a lift or a door.
+- Who jumps up comes down on the same place. Who steps off or falls keeps the speed of the floor, and slides
+  a little on the ground. Things that are dropped or thrown get it as well.
+- `thing.pos = …` and `thing.turn = …` jump at once and take nobody along. `tilt`, `spin` and `bob` are for
+  the eyes only.
+- Bots and NPCs ride along, but they don't know when a platform comes. Tell them in `bot`.
+- `player.vel` counts from the floor that one stands on.
+
 ## Make a lobby
 
 The lobby is a game too: [`games/lobby.js`](../games/lobby.js), which you find as *Forkade* under *All games*.
@@ -260,6 +288,7 @@ each part is proven.
 - what people see and hear: `hud`, `banner`, `tip`, `feed`, `sound`, `fx`
 - flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all eight kits
 - `player.hit`, `ready` and `wait`, `thing.collapse`, parts with `on`
+- floors that move and turn: `moveTo` with a `turn`
 - bots: `goTo`, `wander`, `flee`, `useThing`, `lookAt`, `attack`, `fight`
 - the cameras `third`, `top` and `side`. From the side everybody stays on one line (z = 0), W jumps too, and
   bots jump over gaps and up to higher ledges. `solid: 'top'` makes a ledge that one can jump through from

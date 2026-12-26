@@ -18,12 +18,14 @@ import {
   aimRay,
   lookDir,
   makeSolid,
+  moving,
   newCharState,
   carry,
   stepChar,
   type CameraMode,
   type CharParams,
   type CharState,
+  type Solid,
   type Vec3,
 } from '../../../shared/physics.ts';
 import {
@@ -83,6 +85,12 @@ class Track {
   }
 }
 const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+/** Where a place on a floor is, after the floor has gone from one place to another and turned. */
+const around = (p: Vec3, from: Vec3, to: Vec3, turn: number): Vec3 => {
+  const [c, s] = [Math.cos(turn), Math.sin(turn)];
+  const [x, z] = [p[0] - from[0], p[2] - from[2]];
+  return [to[0] + x * c + z * s, to[1] + p[1] - from[1], to[2] - x * s + z * c];
+};
 
 interface Actor {
   id: string;
@@ -158,7 +166,13 @@ export class View {
   private inHands: string | null = null;
   private slip = new THREE.Vector3();
   /** How far the picture of the floor under the character is behind the real one. */
-  private late: { on: number; by: Vec3 } = { on: 0, by: [0, 0, 0] };
+  private late: { on: number; by: Vec3; turn: number } = { on: 0, by: [0, 0, 0], turn: 0 };
+  /** The same for the turn, when one has got on or off. */
+  private slipTurn = 0;
+  /** Where one looks in the picture: a turning floor is drawn late, too. */
+  private yaw = 0;
+  /** The solids that have moved with the last message. */
+  private movers = new Set<number>();
   private params: CharParams | null = null;
   private pending: InputStep[] = [];
   private outbox: InputStep[] = [];
@@ -275,6 +289,7 @@ export class View {
 
   private snapshot(m: Extract<ServerMsg, { t: 's' }>) {
     const now = performance.now() / 1000;
+    const since = Math.max(1, m.k - this.k) * TICK;
     this.k = m.k;
     const o = now - m.k * TICK;
     // The fastest message shows the clock of the server best; the estimate follows slowly.
@@ -318,7 +333,9 @@ export class View {
       if (v.look || v.paint !== undefined || v.weapon !== undefined || v.glow !== undefined)
         a.ch.dress(a.v.look ?? DEFAULT_LOOK, a.v.paint, a.v.weapon, a.v.glow);
     }
-    const under = this.world.solids.get(this.char.on);
+    const halt = this.movers;
+    this.movers = new Set();
+    let floor: [Solid, Solid] | null = null;
     for (const [key, v] of Object.entries(m.e ?? {})) {
       const id = Number(key);
       let e = this.ents.get(id);
@@ -362,13 +379,25 @@ export class View {
       }
       if (v.p || v.r !== undefined) e.track.push(m.k, v.p, v.r);
       if (v.shape !== undefined || v.model !== undefined || v.size || v.color || v.color2 !== undefined || v.mat || v.pattern) this.shape(e, old);
-      if (v.p || v.r !== undefined || v.size || v.solid !== undefined || v.hidden !== undefined || v.by !== undefined || v.loose !== undefined) this.solid(e);
+      if (v.p || v.r !== undefined || v.size || v.solid !== undefined || v.hidden !== undefined || v.by !== undefined || v.loose !== undefined) {
+        const was = this.world.solids.get(id);
+        this.solid(e);
+        const s = this.world.solids.get(id);
+        if ((v.p || v.r !== undefined) && was && s && Math.hypot(s.x - was.x, s.y - was.y, s.z - was.z) < 1.5) {
+          moving(was, s, since);
+          this.movers.add(id);
+          if (id === this.char.on) floor = [was, s];
+        }
+      }
+    }
+    for (const id of halt) {
+      const s = this.movers.has(id) ? undefined : this.world.solids.get(id);
+      if (s) s.vx = s.vz = s.w = 0;
     }
     // The floor has moved on, and takes the character along.
-    const floor = under && this.world.solids.get(under.id);
     if (floor) {
-      const by = [floor.x - under.x, floor.y - under.y, floor.z - under.z];
-      if (Math.hypot(...by) < 1.5) for (const c of [this.char, this.prev]) carry(c, under.id, by);
+      carry(this.prev, ...(floor as [Solid, Solid]));
+      this.input.yaw += carry(this.char, ...(floor as [Solid, Solid]));
     }
     if (m.me) this.correct(m.me);
     for (const ev of m.ev ?? []) this.event(ev);
@@ -481,8 +510,8 @@ export class View {
     const first = !this.params;
     this.params = m.params;
     const before = { ...this.char };
-    const [x, y, z, vx, vy, vz, ground, air, on] = m.s;
-    this.char = { x, y, z, vx, vy, vz, ground: !!ground, air, on };
+    const [x, y, z, vx, vy, vz, ground, air, on, fx, fz] = m.s;
+    this.char = { x, y, z, vx, vy, vz, ground: !!ground, air, on, fx, fz };
     this.pending = this.pending.filter((i) => i.s > m.ack);
     for (const i of this.pending) this.step(i);
     const d = new THREE.Vector3(before.x - this.char.x, before.y - this.char.y, before.z - this.char.z);
@@ -549,6 +578,7 @@ export class View {
       this.outbox = [];
     }
     this.slip.multiplyScalar(Math.exp(-dt * 12));
+    this.slipTurn *= Math.exp(-dt * 12);
     this.moveActors(dt, own);
     this.moveEnts(dt, now);
     this.look(dt, now, own);
@@ -572,21 +602,25 @@ export class View {
         const c = this.char;
         const b = this.prev;
         at.p = [b.x + (c.x - b.x) * k + this.slip.x, b.y + (c.y - b.y) * k + this.slip.y, b.z + (c.z - b.z) * k + this.slip.z];
-        at.r = this.input.yaw;
         // Things are drawn a moment late. Who stands on one is drawn where the picture of it is.
         const e = c.on ? this.ents.get(c.on) : undefined;
         const late: Vec3 = [0, 0, 0];
+        let turn = 0;
         if (e?.v.p) {
           e.track.at(this.renderK, floor);
-          for (const i of [0, 1, 2]) late[i] = floor.p[i]! - e.v.p[i]!;
+          turn = angle(floor.r - (e.v.r ?? 0));
+          const to = around(at.p, e.v.p, floor.p, turn);
+          for (const i of [0, 1, 2]) late[i] = to[i]! - at.p[i]!;
         }
         if (c.on !== this.late.on) {
           // Getting on or off is smooth.
           const o = this.late.by;
           this.slip.add(new THREE.Vector3(o[0] - late[0], o[1] - late[1], o[2] - late[2]).clampLength(0, 2));
           at.p = [at.p[0] + o[0] - late[0], at.p[1] + o[1] - late[1], at.p[2] + o[2] - late[2]];
+          this.slipTurn += this.late.turn - turn;
         }
-        this.late = { on: c.on, by: late };
+        this.late = { on: c.on, by: late, turn };
+        this.yaw = at.r = this.input.yaw + turn + this.slipTurn;
         at.p = [at.p[0] + late[0], at.p[1] + late[1], at.p[2] + late[2]];
       } else a.track.at(this.renderK, at);
       a.p = [...at.p];
@@ -594,7 +628,10 @@ export class View {
       const ride = a.v.on ? this.ents.get(a.v.on) : undefined;
       if (ride) {
         ride.track.at(this.renderK, floor);
-        old = [old[0] + floor.p[0] - ride.p[0], old[1] + floor.p[1] - ride.p[1], old[2] + floor.p[2] - ride.p[2]];
+        const turn = angle(floor.r - ride.r);
+        old = around(old, ride.p, floor.p, turn);
+        a.yaw += turn;
+        if (a.seat !== null) a.seat += turn;
       }
       const dx = at.p[0] - old[0];
       const dz = at.p[2] - old[2];
@@ -756,7 +793,8 @@ export class View {
     // Steps and small bumps should not shake the picture.
     this.focus.y += (p[1] - this.focus.y) * (jump ? 1 : 1 - Math.exp(-dt * 16));
     const c = { x: this.focus.x, y: this.focus.y, z: this.focus.z };
-    const { yaw, pitch } = this.input;
+    const { pitch } = this.input;
+    const yaw = f === own && own ? this.yaw : this.input.yaw;
     this.hold(this.mode === 'first' && f && f === own && !this.shot?.at ? (own.v.weapon ?? null) : null);
     let wide = 24;
     let fov = 62;

@@ -29,6 +29,10 @@ export interface Solid {
   sin: number;
   /** Only its top counts: one jumps up through it and lands on it. */
   top?: boolean;
+  /** How fast it moves and turns right now. Whoever leaves it takes this along. */
+  vx?: number;
+  vz?: number;
+  w?: number;
 }
 
 export function makeSolid(id: number, kind: 'box' | 'cyl', pos: readonly number[], size: readonly number[], yaw: number, top = false): Solid {
@@ -45,6 +49,21 @@ export function makeSolid(id: number, kind: 'box' | 'cyl', pos: readonly number[
     sin: Math.sin(yaw),
     top,
   };
+}
+
+/** Remembers how a solid has moved in dt seconds. */
+export function moving(was: Solid, now: Solid, dt: number) {
+  now.vx = (now.x - was.x) / dt;
+  now.vz = (now.z - was.z) / dt;
+  now.w = turned(was, now) / dt;
+}
+const turned = (was: Solid, now: Solid) => Math.atan2(now.sin * was.cos - now.cos * was.sin, now.cos * was.cos + now.sin * was.sin);
+
+/** The speed of a solid at one point: away from its middle a turning one is faster. */
+export function speedAt(s: Solid | undefined, x: number, z: number): [number, number] {
+  if (!s) return [0, 0];
+  const w = s.w ?? 0;
+  return [(s.vx ?? 0) + w * (z - s.z), (s.vz ?? 0) - w * (x - s.x)];
 }
 
 const CELL = 4;
@@ -210,6 +229,9 @@ export interface CharState {
   air: number;
   /** The solid under the feet, 0 for none. Who jumps up from it stays with it until the landing. */
   on: number;
+  /** In the air: the speed that is left from a moving floor. Walking has nothing to do with it. */
+  fx: number;
+  fz: number;
 }
 
 export interface CharParams {
@@ -235,15 +257,39 @@ export interface CharInput {
 }
 
 export function newCharState(x: number, y: number, z: number): CharState {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: false, air: 1, on: 0 };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: false, air: 1, on: 0, fx: 0, fz: 0 };
 }
 
-/** Takes a character along with the solid that it stands on. One step can't do it: the solids move once a tick. */
-export function carry(c: CharState, id: number, by: readonly number[]) {
-  if (!id || c.on !== id) return;
-  c.x += by[0]!;
-  c.z += by[2]!;
-  if (c.ground) c.y += by[1]!;
+/** Takes a character along with the solid that it stands on, and turns it too. One step can't do it: the
+ *  solids move once a tick. Returns the angle that it has turned. */
+export function carry(c: CharState, was: Solid, now: Solid): number {
+  if (!was.id || c.on !== was.id) return 0;
+  const d = turned(was, now);
+  const cos = Math.cos(d);
+  const sin = Math.sin(d);
+  const [x, z, vx, vz] = [c.x - was.x, c.z - was.z, c.vx, c.vz];
+  c.x = now.x + x * cos + z * sin;
+  c.z = now.z - x * sin + z * cos;
+  c.vx = vx * cos + vz * sin;
+  c.vz = vz * cos - vx * sin;
+  if (c.ground) c.y += now.y - was.y;
+  return d;
+}
+
+/** The speed of the floor under somebody, or what they have kept of it. */
+export function floorSpeed(c: CharState, world: SolidWorld): [number, number] {
+  return c.on ? speedAt(world.solids.get(c.on), c.x, c.z) : [c.fx, c.fz];
+}
+
+/** Stands on another floor now, or on none. In the air the speed of the last floor stays. On still ground
+ *  one slides on with it, and something that moves takes everybody along at once. */
+function getOff(c: CharState, to: Solid | null, world: SolidWorld) {
+  const [vx, vz] = floorSpeed(c, world);
+  if (!to?.vx && !to?.vz && !to?.w) {
+    c.vx += vx;
+    c.vz += vz;
+  }
+  c.fx = c.fz = 0;
 }
 
 /** One step of a character. It changes c, and returns how fast it hit the floor, or 0. */
@@ -274,8 +320,9 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
 
   const wasGround = c.ground;
   const near = world.near(c.x, c.z, RADIUS + 1.2);
-  c.x += c.vx * dt;
-  c.z += c.vz * dt;
+  c.x += (c.vx + c.fx) * dt;
+  c.z += (c.vz + c.fz) * dt;
+  const [bx, bz] = [c.x, c.z];
   const step = wasGround ? STEP_UP : 0.12;
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
@@ -285,8 +332,15 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
     }
     if (!moved) break;
   }
+  // A wall stops this speed as well.
+  const into = c.fx * (c.x - bx) + c.fz * (c.z - bz);
+  if (into < 0) {
+    const n = (c.x - bx) ** 2 + (c.z - bz) ** 2;
+    c.fx -= ((c.x - bx) * into) / n;
+    c.fz -= ((c.z - bz) * into) / n;
+  }
 
-  if (p.line) c.z = c.vz = 0;
+  if (p.line) c.z = c.vz = c.fz = 0;
 
   // Up and down.
   const from = c.y;
@@ -310,12 +364,16 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
     c.vy = 0;
     c.ground = true;
     c.air = 0;
+    if ((on?.id ?? 0) !== c.on || c.fx || c.fz) getOff(c, on, world);
     c.on = on?.id ?? 0;
   } else {
     c.ground = false;
     c.air += dt;
     // A jump starts the count at 1. Falling and long flights let go of the floor.
-    if (c.air < 1 || c.air > 2) c.on = 0;
+    if (c.on && (c.air < 1 || c.air > 2)) {
+      [c.fx, c.fz] = floorSpeed(c, world);
+      c.on = 0;
+    }
     if (c.vy > 0)
       for (const s of near)
         if (!s.top && s.y >= from + p.height - 0.05 && s.y < c.y + p.height && overlaps(s, c.x, c.z, RADIUS * 0.75)) {
@@ -390,7 +448,7 @@ export interface PropState {
   h: number;
   bounce: number;
   rest: boolean;
-  /** The solid that it lies on, 0 for none. */
+  /** The solid that it lies on, 0 for none. -1: it was put somewhere, and the first floor takes it along. */
   on: number;
 }
 
@@ -414,20 +472,33 @@ export function stepProp(p: PropState, world: SolidWorld, gravity: number, dt: n
     const from = p.y;
     p.y += p.vy * d;
     let floor = world.ground ?? -Infinity;
-    p.on = 0;
+    let on: Solid | null = null;
     for (const s of near) {
       const top = s.y + s.h;
       if (!overlaps(s, p.x, p.z, p.r * 0.6)) continue;
       if (top > floor && top <= from + 0.12) {
         floor = top;
-        p.on = s.id;
+        on = s;
       }
       if (p.vy > 0 && !s.top && s.y >= from + p.h - 0.05 && s.y < p.y + p.h) {
         p.y = Math.max(from, s.y - p.h);
         p.vy *= -p.bounce;
       }
     }
-    if (p.y <= floor && p.vy <= 0) {
+    const lies = p.y <= floor && p.vy <= 0;
+    const now = lies ? (on?.id ?? 0) : 0;
+    if (p.on > 0 && now !== p.on) {
+      const [vx, vz] = speedAt(world.solids.get(p.on), p.x, p.z);
+      p.vx += vx;
+      p.vz += vz;
+    }
+    if (now && now !== p.on && p.on >= 0) {
+      const [vx, vz] = speedAt(on!, p.x, p.z);
+      p.vx -= vx;
+      p.vz -= vz;
+    }
+    if (lies || p.on > 0) p.on = now;
+    if (lies) {
       p.y = floor;
       hit = Math.max(hit, -p.vy);
       p.vy = -p.vy * p.bounce;

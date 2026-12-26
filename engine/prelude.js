@@ -106,6 +106,14 @@
   const ids = (l) => (l === null || l === undefined ? null : (Array.isArray(l) ? l : [l]).map((p) => p.id));
   const out = (k, v) => (k === 'turn' ? num(v) / DEG : k === 'only' ? ids(v) : k === 'pos' || k === 'size' ? vec(v) : v);
 
+  /** Turns a place around the upright axis. */
+  const spin = (p, turn) => {
+    const [c, s] = [Math.cos(turn / DEG), Math.sin(turn / DEG)];
+    return [p[0] * c + p[2] * s, p[1], p[2] * c - p[0] * s];
+  };
+  /** A whole moves its parts: they keep their place on it. */
+  let leading = false;
+
   class Thing {
     constructor(o) {
       this.id = nextId++;
@@ -144,31 +152,59 @@
       this._on?._parts.delete(this);
       this._on = t;
       t?._parts.add(this);
-      if (t) this._off = V.sub(this.pos, t._at());
+      if (t) this._keep(this.pos, this.turn);
+    }
+    /** Remembers its place on the whole, as if that looked to turn 0. */
+    _keep(pos, turn) {
+      const [at, on] = [this._on._at(), this._on._turnAt()];
+      this._off = spin(V.sub(pos, at), -on);
+      this._offTurn = turn - on;
     }
     /** Where it is going to be. A loose thing goes where it wants. */
     _at() {
       return (!this.loose && this._goal) || this.pos;
     }
+    _turnAt() {
+      return this._goalTurn ?? this.turn;
+    }
     /** Everything that hangs on it goes along. */
-    _lead(pos, f) {
+    _lead(pos, turn, f) {
       this._goal = pos;
-      if (this._on) this._off = V.sub(pos, this._on._at());
-      for (const t of this._parts) f(t, V.add(pos, t._off));
+      this._goalTurn = turn;
+      if (this._on && !leading) this._keep(pos, turn);
+      const outer = leading;
+      leading = true;
+      try {
+        for (const t of this._parts) {
+          const off = spin(t._off, turn);
+          f(t, V.add(pos, off), turn + t._offTurn, off);
+        }
+      } finally {
+        leading = outer;
+      }
     }
     _set(k, v) {
       if (!this.exists) return;
-      if (k === 'pos' && this._parts) this._lead(vec(v), (t, p) => (t.pos = p));
+      if (k === 'pos') this._lead(vec(v), this.turn, (t, p) => (t.pos = p));
+      if (k === 'turn') this._lead(this.pos, num(v), (t, p, turn) => ((t.pos = p), (t.turn = turn)));
       this._[k] = k === 'pos' || k === 'size' ? vec(v) : v;
       if (!this._patch) cmd('E=', this.id, (this._patch = {}));
       this._patch[k] = out(k, v);
     }
-    /** Glides to a place in some seconds; a solid thing carries who stands on it. */
-    moveTo(pos, secs = 1) {
+    /** Glides to a place in some seconds, and to a turn; a solid thing carries who stands on it. */
+    moveTo(pos, secs = 1, turn) {
       if (!this.exists) return this;
       const to = vec(pos);
-      cmd('glide', this.id, to, Math.max(0.03, num(secs, 1)));
-      this._lead(to, (t, p) => t.moveTo(p, secs));
+      const time = Math.max(0.03, num(secs, 1));
+      const by = turn === undefined ? 0 : num(turn, this.turn) - this.turn;
+      cmd('glide', this.id, to, time, by ? (this.turn + by) / DEG : null);
+      // The parts of the parts too, each around the middle of the whole.
+      const lead = (whole, place, look) =>
+        whole._lead(place, look, (t, p, own) => {
+          cmd('glide', t.id, to, time, by ? own / DEG : null, V.sub(p, to), by / DEG);
+          lead(t, p, own);
+        });
+      lead(this, to, this.turn + by);
       return this;
     }
     push(v) {
@@ -177,6 +213,7 @@
     }
     attach(player, at = [0, 0, 0]) {
       if (player !== null && !(player instanceof Actor)) throw new TypeError('attach: a player, or null to set it free');
+      this._goal = this._goalTurn = null;
       if (this.exists) cmd('stick', this.id, player ? player.id : -1, vec(at));
       return this;
     }
@@ -972,7 +1009,10 @@
     }
     for (const r of f.e) {
       const t = things.get(r[0]);
-      if (t) t._.pos = [r[1], r[2], r[3]];
+      if (!t) continue;
+      t._.pos = [r[1], r[2], r[3]];
+      // Only when the engine has turned it: a number of one's own stays as it is.
+      if (Math.abs(r[4] * DEG - t._.turn) > 0.01) t._.turn = r[4] * DEG;
     }
     if (f.start) {
       game.playing = true;

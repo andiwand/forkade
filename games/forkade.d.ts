@@ -257,8 +257,11 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   readonly falling: boolean;
   /** It trembles, falls after some seconds, and is gone. Its parts fall with it. */
   collapse(o?: { after?: number; depth?: number; secs?: number; tumble?: boolean; fx?: FxName; sound?: SoundName | null }): Thing;
-  /** Glides there. A solid thing carries who stands on it. */
-  moveTo(pos: Pos, seconds?: number): Thing;
+  /** Glides there, and to a turn. A solid thing carries who stands on it: people, their view and loose
+   *  things move and turn along, with everything that is `on` it. Who jumps or falls off keeps its speed.
+   *  The turn may go on over 360. Call it in every tick with dt for a way of your own; `pos` and `turn`
+   *  jump at once and leave everybody behind. */
+  moveTo(pos: Pos, seconds?: number, turn?: number): Thing;
   /** Adds speed to a loose thing. */
   push(speed: Pos): Thing;
   /** Fixes it to a player, who then always looks where they aim. `at` counts from the feet: x to the right,
