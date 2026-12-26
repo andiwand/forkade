@@ -32,9 +32,9 @@ let proxy = db.config('proxy', process.env.FORKADE_TRUST_PROXY === '1');
 const auth = new Auth(db);
 const games = new Games(db, new Library(join(DATA, 'games')));
 await games.open(join(ROOT, 'games'));
-const records = new Records(db, games);
 const ai = new Ai(db, games);
 const lobbies = new Lobbies(db, games);
+const records = new Records(db, games, lobbies);
 const hub = new Hub(db, auth, games, lobbies, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
 hub.aiReady = ai.ready;
 // The page names its files by what is in them, so it says itself whether it is another one.
@@ -141,7 +141,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     hub.drop(u.id);
     return { ok: true };
   }
-  if (route === 'GET records') return path[1] ? records.game(games.need(u, path[1]).id) : records.players(u);
+  if (route === 'GET records') return path[1] ? records.game(games.need(u, path[1]).id, u) : records.players(u);
   if (route === 'POST look') {
     auth.setLook(u.id, o.look);
     hub.userChanged(u.id);

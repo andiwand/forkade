@@ -148,7 +148,7 @@ export class Hub {
     });
     const place: Place = { ...o, room, empty: Date.now() };
     this.places.set(id, place);
-    room.send({ t: 'open', code: o.code, match: null, settings: {}, seats: [], lobby: true, games: this.games.doors() });
+    room.send({ t: 'open', code: o.code, match: null, settings: {}, seats: [], lobby: true, games: this.games.doors(this.lobbies.people(id)) });
     for (const c of this.clients.values()) if (!c.match && c.lobby === id) this.enter(c, null);
   }
 
@@ -206,6 +206,7 @@ export class Hub {
       p.room.stop();
     }
     void this.checkLobbies();
+    this.tellDoors();
     this.everyoneChanged();
   }
 
@@ -349,7 +350,11 @@ export class Hub {
   gamesChanged() {
     for (const c of this.clients.values()) this.send(c, this.gameList(c.user));
     void this.checkLobbies();
-    for (const p of this.places.values()) p.room.send({ t: 'tell', what: 'games', value: this.games.doors() });
+    this.tellDoors();
+  }
+  /** What the doors and machines of the lobbies show. */
+  private tellDoors() {
+    for (const [id, p] of this.places) p.room.send({ t: 'tell', what: 'games', value: this.games.doors(this.lobbies.people(id)) });
   }
 
   /** Nothing for children, and nothing about drafts that this person can't open. */
@@ -666,13 +671,15 @@ export class Hub {
         JSON.stringify(r.rows.map((x) => ({ user: x.pid, name: x.name, score: x.score, won: x.won }))),
         (Date.now() - m.began) / 1000,
       );
+      // A star is for beating somebody, or for doing it together.
       for (const row of r.rows)
-        if (row.won && row.pid) {
+        if (row.won && row.pid && r.rows.length > 1) {
           this.db.run('UPDATE users SET stars = stars + 1 WHERE id = ?', row.pid);
           this.userChanged(row.pid);
         }
     }
     for (const c of this.clients.values()) if (c.match === m) this.enter(c, null);
+    if (this.games.manifestNow(m.game)?.arcade) this.tellDoors();
     this.everyoneChanged();
   }
 

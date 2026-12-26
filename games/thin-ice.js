@@ -119,9 +119,10 @@ defineGame({
 
   onRound(game) {
     for (const b of game.state.balls) b.thing.remove();
+    for (const t of game.find('out')) t.remove();
     game.state.balls = [];
-    for (const p of game.players) {
-      p.data = { ball: this.ball(game, p), dir: V.dir(p.turn), wait: 0 };
+    for (const [place, p] of game.players.entries()) {
+      p.data = { ball: this.ball(game, p), dir: V.dir(p.turn), wait: 0, place };
       p.teleport(p.pos, V.turn(p.pos, [0, 0, 0]));
     }
     game.hud({ objective: 'Roll over snow, then let go. Stay on the ice.' });
@@ -183,6 +184,26 @@ defineGame({
   onDeath(game, { player }) {
     game.fx('splash', player, { size: 1.6 });
     game.sound('splash', player);
+    // And comes up again near the shore, as a penguin on a floe.
+    const at = V.circle(20, player.data.place, game.players.length, -2.6);
+    const floe = game.spawn({ shape: 'cyl', pos: at, size: [2.2, 0.35, 2.2], color: SNOW, solid: false, tag: 'out' });
+    const turn = V.turn(at, [0, 0, 0]);
+    game.spawn({
+      on: floe,
+      model: 'penguin',
+      pos: V.add(at, [0, 0.35, 0]),
+      turn,
+      size: [0.8, 1.5, 0.8],
+      color: player.look.shirt,
+      solid: false,
+      tag: 'out',
+      label: player.name,
+    });
+    game.after(1, () => {
+      if (!floe.exists) return;
+      floe.moveTo([at[0], -1, at[2]], 0.6);
+      game.fx('splash', [at[0], -0.9, at[2]], { size: 0.8 });
+    });
     if (player.data.ball) this.burst(game, { ...player.data.ball, r: 0.3 });
     game.state.balls = game.state.balls.filter((b) => b.thing.exists);
   },

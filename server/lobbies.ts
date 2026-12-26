@@ -41,6 +41,16 @@ export class Lobbies {
     const own = all.filter((l) => may.has(l.id));
     return own.length ? own : all.filter((l) => l.id === MAIN);
   }
+  /** Everybody who may come to a lobby. */
+  people(id: string): Set<string> {
+    const users = this.db.all<User>('SELECT * FROM users');
+    return new Set(users.filter((u) => this.of(u).some((l) => l.id === id)).map((u) => u.id));
+  }
+  /** Everybody whom somebody may meet. The others are nobody to them. */
+  known(u: User): Set<string> {
+    return new Set(this.of(u).flatMap((l) => [...this.people(l.id)]));
+  }
+
   /** Where somebody comes in: where they were the last time, if they still may. */
   home(u: User): string {
     const may = this.of(u);

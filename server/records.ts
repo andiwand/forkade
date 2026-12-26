@@ -3,6 +3,7 @@ import type { GameRecords, PlayerRecords } from '../shared/protocol.ts';
 import type { User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
+import type { Lobbies } from './lobbies.ts';
 
 /** People only: bots have no user. */
 const ROWS = `FROM results r, json_each(r.rows) j JOIN users u ON u.id = json_extract(j.value, '$.user')`;
@@ -10,29 +11,39 @@ const ROWS = `FROM results r, json_each(r.rows) j JOIN users u ON u.id = json_ex
 export class Records {
   private db: Db;
   private games: Games;
-  constructor(db: Db, games: Games) {
+  private lobbies: Lobbies;
+  constructor(db: Db, games: Games, lobbies: Lobbies) {
     this.db = db;
     this.games = games;
+    this.lobbies = lobbies;
   }
 
-  game(id: string): GameRecords {
+  game(id: string, me: User): GameRecords {
+    const known = this.lobbies.known(me);
+    const top = <T extends { user: string }>(list: T[]) =>
+      list
+        .filter((r) => known.has(r.user))
+        .slice(0, 5)
+        .map(({ user: _, ...r }) => r);
     return {
       matches: this.db.get<{ n: number }>('SELECT count(*) n FROM results WHERE game = ?', id)!.n,
-      best: this.db.all(
-        `SELECT u.name, max(json_extract(j.value, '$.score')) score, r.at ${ROWS} WHERE r.game = ? GROUP BY u.id HAVING score > 0 ORDER BY score DESC, r.at LIMIT 5`,
-        id,
-      ),
-      wins: this.db.all(
-        `SELECT u.name, sum(json_extract(j.value, '$.won')) wins, count(*) played ${ROWS} WHERE r.game = ? GROUP BY u.id HAVING wins > 0 ORDER BY wins DESC, played LIMIT 5`,
-        id,
+      best: top(this.games.best(id)),
+      wins: top(
+        this.db.all<{ user: string; name: string; wins: number; played: number }>(
+          `SELECT u.id user, u.name, sum(json_extract(j.value, '$.won')) wins, count(*) played ${ROWS} WHERE r.game = ? GROUP BY u.id HAVING wins > 0 ORDER BY wins DESC, played`,
+          id,
+        ),
       ),
     };
   }
 
   players(me: User): PlayerRecords {
-    const rows = this.db.all<{ id: number; game: string; user: string; name: string; won: number }>(
-      `SELECT r.id id, r.game, u.id user, u.name, json_extract(j.value, '$.won') won ${ROWS} ORDER BY r.id`,
-    );
+    const known = this.lobbies.known(me);
+    const rows = this.db
+      .all<{ id: number; game: string; user: string; name: string; won: number }>(
+        `SELECT r.id id, r.game, u.id user, u.name, json_extract(j.value, '$.won') won ${ROWS} ORDER BY r.id`,
+      )
+      .filter((r) => known.has(r.user));
     const seen = new Map<string, string | null>();
     /** The name of a game that this person may know. */
     const title = (id: string) => {

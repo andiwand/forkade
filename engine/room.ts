@@ -1,7 +1,7 @@
 // A room runs one match (or the lobby): characters, physics, weapons, bots' legs and what each
 // player may see. The rules come from the game's script in the sandbox. The room knows nothing
 // about sockets or processes: messages go out through `send`, and somebody calls `tick`.
-import type { OwnModel } from '../shared/protocol.ts';
+import type { CameraShot, OwnModel } from '../shared/protocol.ts';
 import {
   EYE,
   HEIGHT,
@@ -115,6 +115,8 @@ interface Actor {
   gaveUp: { p: Vec3; at: number } | null;
   /** The mode of the camera that a game has set for this player alone. */
   camera: CameraMode | null;
+  /** The picture that the script has chosen for this person. */
+  shot: CameraShot | null;
   buttons: number;
   was: number;
   inputs: InputStep[];
@@ -133,6 +135,8 @@ interface Actor {
   usedUp: boolean;
   emote: string | null;
   emoteT: number;
+  /** The game has sat this one down, looking to where `turn` says. */
+  seated: boolean;
   /** How long somebody walks in spite of the gesture. */
   walked: number;
   say: string | null;
@@ -341,6 +345,7 @@ export class Room {
       yaw: 0,
       pitch: 0,
       camera: null,
+      shot: null,
       last: null,
       best: Infinity,
       bestT: 0,
@@ -363,6 +368,7 @@ export class Room {
       usedUp: false,
       emote: null,
       emoteT: 0,
+      seated: false,
       walked: 0,
       say: null,
       sayT: 0,
@@ -432,6 +438,8 @@ export class Room {
     }
     this.viewers.set(pid, { pid, actor: a, things: new Set(), actors: new Set(), fresh: true, events: [], hud: '', me: '' });
     this.o.send(pid, { t: 'scene', scene: this.scene(a) });
+    // The game may have set it before anybody was here, or before a connection broke.
+    if (a?.shot) this.viewers.get(pid)!.events.push({ e: 'camera', cam: a.shot });
   }
 
   /** A player who goes leaves the character to a bot, except in the lobby. */
@@ -522,6 +530,7 @@ export class Room {
       if (typeof m.n !== 'string' || a.dead || a.stun > 0) return;
       a.emote = m.n.slice(0, 16);
       a.emoteT = 2.2;
+      a.seated = false;
       this.count('emote');
       this.events.push(['emote', a.id, a.emote]);
     }
@@ -1354,7 +1363,10 @@ export class Room {
       (a.dead ? 4 : 0) |
       (a.buttons & BTN.crouch ? 8 : 0) |
       (a.buttons & BTN.sprint && Math.hypot(a.c.vx, a.c.vz) > 1 ? 16 : 0) |
-      (a.using ? 32 : 0)
+      (a.using ? 32 : 0) |
+      // Who fell out of the world, or into the water, is gone. Nobody floats around there.
+      (a.dead && a.c.y < this.killY ? 64 : 0) |
+      (a.seated ? 128 : 0)
     );
   }
 
@@ -1517,7 +1529,10 @@ export class Room {
             const a = this.actors.get(count(c[1]));
             if (!a) break;
             // A camera of one's own also changes where one aims.
-            if (ev.e === 'camera') a.camera = ev.cam?.mode ?? null;
+            if (ev.e === 'camera') {
+              a.camera = ev.cam?.mode ?? null;
+              a.shot = ev.cam;
+            }
             for (const v of this.viewers.values()) if (v.actor === a && v.events.length < 300) v.events.push(ev);
           }
           break;
@@ -1556,18 +1571,22 @@ export class Room {
     const rows = this.players.map((p) => ({ ...this.scoreRow(p), won: winners.includes(p.id) }));
     rows.sort((a, b) => Number(b.won) - Number(a.won) || b.score - a.score);
     this.result = { rows, reason };
+    // Nobody wins against nobody.
+    const alone = rows.length === 1;
     const names = rows.filter((r) => r.won).map((r) => r.name);
     const team = this.manifest.teams.length && names.length ? this.manifest.teams[rows.find((r) => r.won)!.team] : null;
     this.all({
       e: 'banner',
-      text: team
-        ? team.name + ' wins!'
-        : names.length === 0
-          ? 'Nobody wins'
-          : names.length > 3
-            ? names.length + ' winners!'
-            : names.join(' & ') + (names.length > 1 ? ' win!' : ' wins!'),
-      sub: reason,
+      text: alone
+        ? reason || 'The end'
+        : team
+          ? team.name + ' wins!'
+          : names.length === 0
+            ? 'Nobody wins'
+            : names.length > 3
+              ? names.length + ' winners!'
+              : names.join(' & ') + (names.length > 1 ? ' win!' : ' wins!'),
+      sub: alone ? '' : reason,
       secs: 5,
       color: team?.color ?? '#ffd23f',
     });
@@ -1808,6 +1827,7 @@ export class Room {
       case 'emote':
         a.emote = typeof x === 'string' ? x.slice(0, 16) : null;
         a.emoteT = finite(y, 2);
+        a.seated = a.emote === 'sit';
         break;
       case 'go': {
         const g = x as Record<string, unknown>;

@@ -206,15 +206,36 @@ export class Games {
       });
   }
 
-  /** The doors of the lobby: what everybody may play. */
-  doors() {
+  /** The doors and machines of a lobby: what everybody may play. people: who may come there, for the best scores. */
+  doors(people: Set<string> = new Set()) {
     const rows = this.db.all<Row>("SELECT * FROM games WHERE status IN ('published', 'beta') ORDER BY status DESC, created, id");
     return rows.flatMap((g) => {
       const m = this.manifests.get(g.id + '/v' + this.library.latest(g.id));
       if (!m || m.lobby) return [];
       const p = REALMS[m.realm].palette;
-      return [{ id: g.id, title: m.name, status: g.status, color: p[0], color2: p[1], realm: m.realm }];
+      const best = m.arcade ? (this.best(g.id).find((b) => people.has(b.user)) ?? null) : null;
+      return [
+        {
+          id: g.id,
+          title: m.name,
+          status: g.status,
+          color: p[0],
+          color2: p[1],
+          realm: m.realm,
+          arcade: m.arcade,
+          best: best && { name: best.name, score: best.score },
+        },
+      ];
     });
+  }
+
+  /** The best score of each person in a game. */
+  best(id: string) {
+    return this.db.all<{ user: string; name: string; score: number; at: number }>(
+      `SELECT u.id user, u.name, max(json_extract(j.value, '$.score')) score, r.at FROM results r, json_each(r.rows) j
+       JOIN users u ON u.id = json_extract(j.value, '$.user') WHERE r.game = ? GROUP BY u.id HAVING score > 0 ORDER BY score DESC, r.at`,
+      id,
+    );
   }
 
   /** Checks a script with bots, then keeps it as a new version. */

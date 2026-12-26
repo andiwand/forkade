@@ -959,10 +959,10 @@
 
   globalThis.__manifest = () => {
     if (!def) throw new Error('the script never called defineGame({ ... })');
-    const { name, about, realm, camera, costume, players, duration, teams, controls, devices, tags, rating, lobby } = def;
+    const { name, about, realm, camera, costume, players, duration, teams, controls, devices, tags, rating, lobby, arcade } = def;
     const settings = Object.assign({}, ...kits.map((k) => k.settings ?? {}), def.settings);
     const hooks = Object.keys(def).filter((k) => typeof def[k] === 'function');
-    return JSON.stringify({ name, about, realm, camera, costume, players, duration, teams, settings, controls, devices, tags, rating, lobby, hooks });
+    return JSON.stringify({ name, about, realm, camera, costume, players, duration, teams, settings, controls, devices, tags, rating, lobby, arcade, hooks });
   };
 
   globalThis.__setup = (json) => {

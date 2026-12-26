@@ -180,6 +180,7 @@ export class View {
   private acc = 0;
   me: MeState | null = null;
   private deadSince = 0;
+  private spot = new THREE.Vector3();
   /** A camera that the game has set for this player. */
   private shot: CameraShot | null = null;
   private tuneSeed = 7;
@@ -662,10 +663,9 @@ export class View {
         if (e.v.by === Number(a.id)) holds = true;
         if (e.v.to?.[0] === Number(a.id)) stuck = true;
       }
-      const aims =
-        stuck || !!a.v.weapon || this.mode === 'first' || !!a.v.emote || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
-      // Who sits stays the way the seat stands.
-      if (a.v.emote === 'sit') a.seat ??= me ? at.r : (a.v.r ?? at.r);
+      const aims = stuck || !!a.v.weapon || this.mode === 'first' || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
+      // Who sits on a seat stays the way it stands. A gesture turns nobody around.
+      if (a.v.emote === 'sit') a.seat ??= !((a.v.f ?? 1) & 128) ? a.yaw : me ? at.r : (a.v.r ?? at.r);
       else a.seat = null;
       const want = a.seat !== null ? a.seat : aims ? at.r : a.speed > 0.7 && v > 0.3 ? Math.atan2(-dx, -dz) : a.yaw;
       a.yaw += angle(want - a.yaw) * (1 - Math.exp(-dt * (aims ? 22 : 12)));
@@ -673,7 +673,7 @@ export class View {
       root.position.set(...at.p);
       root.rotation.y = a.yaw;
       root.scale.setScalar(a.v.scale ?? 1);
-      const hidden = !!a.v.hidden || (this.mode === 'first' && a === own && !this.watching);
+      const hidden = !!a.v.hidden || !!((a.v.f ?? 1) & 64) || (this.mode === 'first' && a === own && !this.watching);
       root.visible = !hidden;
       const d = this.camera.position.distanceTo(root.position);
       // Who is carried stands still: the last bit is only the network.
@@ -707,6 +707,7 @@ export class View {
 
   private moveEnts(dt: number, now: number) {
     const at = { p: [0, 0, 0] as Vec3, r: 0 };
+    const signs: { tag: TextSprite; d: number }[] = [];
     for (const e of this.ents.values()) {
       const v = e.v;
       e.g.visible = !v.hidden;
@@ -774,10 +775,31 @@ export class View {
         e.tag.set(v.label, 'label', '#fff6e0');
         e.tag.sprite.position.set(at.p[0], at.p[1] + size[1] * k + 0.12, at.p[2]);
         e.tag.fit(d);
+        if (d < 55) signs.push({ tag: e.tag, d });
       } else if (e.tag) {
         e.tag.dispose();
         e.tag = null;
       }
+    }
+    this.thin(signs);
+  }
+
+  /** Where signs would lie over each other, only the nearest is shown. */
+  private thin(signs: { tag: TextSprite; d: number }[]) {
+    const cam = this.camera;
+    const high = Math.tan((cam.fov * Math.PI) / 360);
+    const shown: number[][] = [];
+    for (const { tag, d } of signs.sort((a, b) => a.d - b.d)) {
+      const s = tag.sprite;
+      const p = this.spot.copy(s.position).project(cam);
+      if (p.z > 1) continue;
+      const w = s.scale.x / 2 / (d * high * cam.aspect);
+      const h = s.scale.y / 2 / (d * high);
+      // One that was away needs a little more room to come back, so that nothing flickers.
+      const room = tag.away ? 1.15 : 1;
+      tag.away = shown.some(([x, y, a, b]) => Math.abs(x! - p.x) < (a! + w) * room && Math.abs(y! - p.y) < (b! + h) * room);
+      if (tag.away) s.visible = false;
+      else shown.push([p.x, p.y, w, h]);
     }
   }
 
@@ -860,6 +882,8 @@ export class View {
       cam.rotation.set(pitch, yaw, 0, 'YXZ');
     }
     if (this.shot?.fov) fov = Math.max(15, Math.min(110, this.shot.fov));
+    // A fixed picture shows its whole width, also on a phone that is held upright.
+    if (this.shot?.at && cam.aspect < 1.5) fov = Math.min(110, (Math.atan((Math.tan((fov * Math.PI) / 360) * 1.5) / cam.aspect) * 360) / Math.PI);
     // A closer picture turns slower, so aiming feels the same.
     this.input.zoom = this.mode === 'first' ? Math.min(1, cam.fov / 74) : 1;
     // The weapon keeps its size in the picture.

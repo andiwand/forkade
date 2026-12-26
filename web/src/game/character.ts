@@ -183,6 +183,14 @@ const HAIR_PARTS: Record<string, [Parts, Parts]> = {
 };
 /** These leave the hair as it is. */
 const OVER_HAIR = ['none', 'headphones', 'flower', 'crown'];
+/** Pressed flat under a hat: it shows on the forehead and at the temples, and nothing comes through the hat. */
+const UNDER_HAT: Parts = [
+  ['r', 'A', [0, 0.43, 0.06], [0.73, 0.27, 0.58]],
+  ['r', 'A', [0, 0.475, -0.24], [0.66, 0.13, 0.18]],
+];
+/** A small hat sits on the hair, so there is more of it. */
+const ON_TOP: Parts = [...CAP, ['r', 'A', [0, 0.52, -0.24], [0.64, 0.16, 0.18]]];
+const SMALL_HATS = ['party', 'antenna', 'chef'];
 
 const CUFFS: Record<string, string> = { suit: '#fbf7ef', fur: '#d8c7ab', robot: '#6b7688', ranger: '#5a3825' };
 /** What is on the shirt. A is the shirt, B the trousers, c the extra colour. */
@@ -577,12 +585,14 @@ export class Character {
     this.head.add(f);
     const locks = HAIR_PARTS[look.hair];
     if (locks) {
-      const all = OVER_HAIR.includes(look.hat);
-      const parts = all ? [...locks[0], ...locks[1]] : locks[0];
+      const how = OVER_HAIR.includes(look.hat) ? 'all' : SMALL_HATS.includes(look.hat) ? 'top' : 'under';
+      // Shaved sides stay shaved.
+      const flat = look.hair === 'mohawk' ? [] : how === 'top' ? ON_TOP : UNDER_HAT;
+      const parts = [...locks[0], ...(how === 'all' ? locks[1] : flat)];
       if (parts.length)
         this.fill(
           this.head,
-          get('hair' + look.hair + all, () => parts, hair, extra),
+          get('hair' + look.hair + how, () => parts, hair, extra),
           kind,
         );
     }

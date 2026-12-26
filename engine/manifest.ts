@@ -58,6 +58,7 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     devices: fits(camera, controls, raw.devices),
     rating: raw.rating === 'everyone' ? 'everyone' : '12',
     lobby: raw.lobby === true,
+    arcade: raw.arcade === true && raw.lobby !== true,
     tags: (Array.isArray(raw.tags) ? raw.tags : [])
       .slice(0, 6)
       .map((t) => text(t, 20))

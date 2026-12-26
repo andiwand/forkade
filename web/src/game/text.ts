@@ -19,6 +19,8 @@ export class TextSprite {
       blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     }),
   );
+  /** Not shown, because a nearer one is in front of it. */
+  away = false;
   private key = '';
   private w = 1;
   private h = 1;

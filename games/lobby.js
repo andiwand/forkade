@@ -1,5 +1,6 @@
 // The lobby is a game too, without an end. Its doors come from the server: game.games.
 const DOORS = 14;
+const MACHINES = 5;
 const R = 12;
 const LIGHTS = ['#ffd23f', '#ff7a59', '#5fe0ff', '#ff8ad1', '#9be37a'];
 
@@ -167,6 +168,7 @@ defineGame({
       avoid: keep,
     });
     this.doors(game);
+    this.machines(game);
   },
 
   /** Low boards around the field to step over. Above them, only the ball is stopped. */
@@ -276,18 +278,6 @@ defineGame({
       [-46, 18, 4, '#ffd23f', '#e8604c'],
     ])
       game.spawn({ model: 'balloon', pos: [x, y, z], color, color2, bob: 0.9, spin: 0.02 });
-    [-1, 0, 1].forEach((i) => {
-      game.spawn({
-        model: 'cabinet',
-        ...place(-42 + i * 7, 12.4),
-        use: 'Surprise me',
-        reach: 2,
-        tag: 'surprise',
-        color: ['#5d5ab4', '#e8604c', '#2fb8a6'][i + 1],
-        color2: LIGHTS[i + 1],
-        solid: true,
-      });
-    });
     for (const x of [-4.2, 4.2]) game.spawn({ model: 'plant', pos: [x, 0.14, -2.6], solid: true });
   },
 
@@ -632,8 +622,17 @@ defineGame({
     wall([-1.35, 0.16, 0], [0.14, 0.9, 2.8]);
     wall([1.35, 0.16, 0], [0.14, 0.9, 2.8]);
     wall([0, 0.16, -1.35], [2.8, 0.9, 0.14]);
-    // The gate closes in the air.
+    // The gate closes in the air. What one sees of it lies there as a ramp, and flaps up.
     game.state.gate = wall([0, -3, 1.35], [2.8, 0.9, 0.14]);
+    game.model('flap', {
+      size: [2.8, 1, 0.2],
+      parts: [
+        { at: [0, 0.45, 0], size: [2.6, 0.9, 0.12], color: '#b98352' },
+        { at: [0, 0.92, 0], size: [2.6, 0.12, 0.2], color: '#6b4630' },
+      ],
+    });
+    game.state.flap = game.spawn({ model: 'flap', on: balloon, pos: at(0, 0.1, 1.35), tilt: [90, 0, 0], solid: false });
+    game.state.open = 1;
     game.state.balloon = balloon;
   },
   aboard(game) {
@@ -642,7 +641,13 @@ defineGame({
   },
   sail(game, dt) {
     const s = game.state;
-    const { balloon, gate } = s;
+    const { balloon, gate, flap } = s;
+    const open = clamp(s.open + (s.fly ? -dt : dt) / 0.7, 0, 1);
+    if (open !== s.open) {
+      s.open = open;
+      flap.tilt = [90 * open * open, 0, 0];
+      if (open === 0 || open === 1) game.sound('step', flap);
+    }
     if (!s.fly) {
       const on = this.aboard(game).length;
       s.wait = on ? (s.wait ?? 0) + dt : 0;
@@ -677,10 +682,41 @@ defineGame({
     s.wait = -6;
   },
 
+  /** Small games on old machines, with the best score above, and one machine that chooses. */
+  machines(game) {
+    const list = game.games.filter((g) => g.arcade).slice(0, MACHINES);
+    const label = (g) => g.title + (g.best ? ': ' + g.best.score + ', ' + g.best.name : '');
+    const key = list.map((g) => g.id).join();
+    const old = game.find('machine');
+    if (old.length && key === game.state.machines) {
+      for (const t of old) if (t.data.id) t.label = label(list.find((g) => g.id === t.data.id));
+      return;
+    }
+    for (const t of old) t.remove();
+    game.state.machines = key;
+    [...list, null].forEach((g, i, all) => {
+      const color = ['#5d5ab4', '#e8604c', '#2fb8a6', '#e2718c'][i % 4];
+      game.spawn({
+        model: 'cabinet',
+        ...place(-46 + (i - (all.length - 1) / 2) * 9.5, 12.4),
+        use: g ? 'Play ' + g.title : 'Surprise me',
+        label: g ? label(g) : null,
+        reach: 2,
+        tag: 'machine',
+        data: { id: g?.id ?? null },
+        color,
+        color2: LIGHTS[i % 5],
+        solid: true,
+        light: g ? { color: LIGHTS[i % 5], power: 3, range: 3.5 } : null,
+      });
+    });
+  },
+
   /** The doors stand in a half circle at the far side. */
   doors(game) {
     for (const t of [...game.find('door'), ...game.find('decor')]) t.remove();
-    const list = game.games.slice(0, DOORS);
+    game.state.shown = JSON.stringify(game.games.filter((g) => !g.arcade));
+    const list = game.games.filter((g) => !g.arcade).slice(0, DOORS);
     const step = Math.min(23, 200 / list.length);
     list.forEach((g, i) => {
       const turn = (i - (list.length - 1) / 2) * step;
@@ -710,7 +746,11 @@ defineGame({
   },
 
   onData(game, { what }) {
-    if (what === 'games') this.doors(game);
+    if (what !== 'games') return;
+    this.machines(game);
+    // A new best score is no reason to build all the doors again.
+    const now = JSON.stringify(game.games.filter((g) => !g.arcade));
+    if (now !== game.state.shown) this.doors(game);
   },
 
   start(game) {
@@ -722,9 +762,9 @@ defineGame({
   onUse(game, { player, thing }) {
     if (thing.tag === 'door') player.open('game', thing.data.id);
     if (thing.tag === 'bow') this.takeBow(game, player);
-    if (thing.tag === 'surprise' && game.games.length) {
+    if (thing.tag === 'machine' && game.games.length) {
       game.sound('coin', thing);
-      player.open('game', pick(game.games).id);
+      player.open('game', thing.data.id ?? pick(game.games).id);
     }
     if (thing.tag === 'computer') player.open('computer');
     if (thing.tag === 'wardrobe') player.open('wardrobe');

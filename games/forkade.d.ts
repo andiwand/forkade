@@ -585,7 +585,18 @@ interface Game {
 
   /** In a lobby: what one can play here, for the doors. onData says when it has changed. Show a title as it
    *  is, and the names of games that are not for children are hidden from them. */
-  readonly games: { id: string; title: string; status: 'published' | 'beta'; color: Color; color2: Color; realm: RealmName }[];
+  readonly games: {
+    id: string;
+    title: string;
+    status: 'published' | 'beta';
+    color: Color;
+    color2: Color;
+    realm: RealmName;
+    /** It belongs on a machine, not behind a door. */
+    arcade: boolean;
+    /** The best score so far of somebody who may come to this lobby. */
+    best: { name: string; score: number } | null;
+  }[];
 
   // With the rounds kit:
   readonly round: number;
@@ -608,6 +619,8 @@ interface Game {
     /** Sends a bot that has no tile under it to one near by. true when it had to. */
     escape(bot: Player): boolean;
   };
+  // With the arcade kit: true when it was the last life.
+  lose(p: Player): boolean;
   // With the credit kit:
   lastHitter(p: Player): Player | null;
 
@@ -641,6 +654,9 @@ interface GameDefinition {
   /** Not a match but a place to meet, where people come and go: an admin can make it the lobby of the server.
    *  It has no countdown, no end and no bots. Give it rating: 'everyone', because children are there too. */
   lobby?: boolean;
+  /** A small game for one or two that stands on an arcade machine in the lobby instead of behind a door. The
+   *  machine shows the best score, so give points generously. See the arcade kit. */
+  arcade?: boolean;
   /** Seconds until the dead come back by themselves; leave it out for no revival. */
   respawn?: number;
   /** What the host can change. Read game.settings.<key>. */
@@ -759,8 +775,16 @@ declare function collect(o?: {
   thing?: ThingOptions;
   data?: any;
 }): Kit;
-/** Weapons that lie around, by name or your own. */
-declare function loot(o?: { weapons?: (string | Weapon)[]; count?: number; every?: number; area?: number | [number, number] | (() => Pos); tag?: string }): Kit;
+/** Weapons that lie around, by name or your own: of each kind about as many, far from each other, and new ones
+ *  in each round. drop: who dies leaves the weapon there, with what is left in it. */
+declare function loot(o?: {
+  weapons?: (string | Weapon)[];
+  count?: number;
+  every?: number;
+  area?: number | [number, number] | (() => Pos);
+  tag?: string;
+  drop?: boolean;
+}): Kit;
 /** A circle that shrinks in some seconds, and hurts outside. It begins again with each round. With
  *  seconds: null you move it: game.zone.at and game.zone.radius. heal is for who is inside. */
 declare function zone(o?: {
@@ -806,6 +830,12 @@ declare function floor(o?: {
   warn?: Color;
   fx?: FxName;
 }): Kit;
+
+/** The screen of an old arcade machine: a dark field in a frame, a camera that stands still, a big score and
+ *  lives. From the side the field goes from -width/2 to width/2 and up from 0; with view 'top' it lies on the
+ *  floor around the middle. game.lose(player) takes a life, and the match ends when nobody has one. Each
+ *  player's lives are in player.data.lives, and game.state.level is yours to raise. */
+declare function arcade(o?: { size?: [number, number]; view?: 'side' | 'top'; lives?: number; color?: Color }): Kit;
 
 declare function defineGame(definition: GameDefinition & ThisType<GameDefinition>): void;
 

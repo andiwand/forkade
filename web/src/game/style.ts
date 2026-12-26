@@ -1,5 +1,5 @@
 // How a realm is drawn. The scene is the same one, but each style makes a different picture of it: a
-// comic, a painting, a lit-up grid, big pixels. It runs right after the scene, so the glow comes on top.
+// comic, a painting, a lit-up grid, an old console. It runs right after the scene, so the glow comes on top.
 import * as THREE from 'three';
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import type { Style } from '../../../shared/realms.ts';
@@ -56,12 +56,13 @@ const LOOKS: Record<Exclude<Style, 'soft'>, string> = {
     vec3 o = c * .55 + mix(tint, own, .45) * line * 1.25;
     o *= .94 + .06 * sin(at.y * size.y / dpr * 2.1);
     return o;`,
-  // An old console: big pixels with few colours.
+  // An old console: pixels that one can see, with few colours. Small enough for faces and little things.
   pixel: /* glsl */ `
-    float w = 3. * dpr; vec2 cell = floor(at * size / w); vec2 p = (cell + .5) * w / size;
-    vec3 c = eye(texture2D(pic, p).rgb);
+    float w = max(2., floor(1.6 * dpr + .5)); vec2 cell = floor(at * size / w); vec2 p = (cell + .5) * w / size;
+    vec2 q = w * .25 / size;
+    vec3 c = eye((texture2D(pic, p + q).rgb + texture2D(pic, p - q).rgb + texture2D(pic, p + vec2(q.x, -q.y)).rgb + texture2D(pic, p + vec2(-q.x, q.y)).rgb) * .25);
     float bayer = mod(cell.x, 2.) * .5 + mod(cell.y, 2.) * .75; bayer = mod(bayer, 1.) - .375;
-    c = floor(c * 14. + .5 + bayer * .5) / 14.;
+    c = floor(c * 22. + .5 + bayer * .5) / 22.;
     float line = smoothstep(.03, .07, edge(p, w));
     c *= 1. - line * .5;
     return c * c;`,

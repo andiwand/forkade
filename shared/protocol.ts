@@ -48,7 +48,7 @@ export interface ActorView {
   look?: Look;
   team?: number;
   teamColor?: string | null;
-  /** Bits: 1 on the ground, 2 stunned, 4 dead, 8 crouched, 16 sprinting, 32 busy (holds use). */
+  /** Bits: 1 on the ground, 2 stunned, 4 dead, 8 crouched, 16 sprinting, 32 busy (holds use), 64 fallen out and not shown, 128 sat down by the game. */
   f?: number;
   hp?: number | null;
   maxHp?: number;
@@ -211,6 +211,8 @@ export interface Manifest {
   rating: 'everyone' | '12';
   /** A place to meet, with no end: it can be the lobby of a server. */
   lobby: boolean;
+  /** A small game for a machine in the lobby. */
+  arcade: boolean;
 }
 
 export interface GameInfo {

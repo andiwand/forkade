@@ -3,7 +3,7 @@
 // A kit is an object with the same hooks as a game. Kits come first in every hook; when one returns
 // false, the rest is skipped. What they add to `game` is documented in games/forkade.d.ts.
 (() => {
-  const { V, rand, randInt, chance, pick } = globalThis;
+  const { V, rand, randInt, chance, pick, shuffle } = globalThis;
   const areaPoint = (area) => {
     if (typeof area === 'function') return area();
     if (Array.isArray(area)) return [rand(-area[0] / 2, area[0] / 2), 0, rand(-area[1] / 2, area[1] / 2)];
@@ -389,6 +389,70 @@
       };
     },
 
+    /** The screen of an old machine: a dark field in a frame, a camera that stands still, lives and a big score. */
+    arcade(o = {}) {
+      const [w, h] = o.size ?? [16, 11];
+      const top = o.view === 'top';
+      const color = o.color ?? '#00e5ff';
+      /** A place on the screen: x from the middle, y from below. */
+      const at = (x, y, z = 0) => (top ? [x, z, h / 2 - y] : [x, y, z]);
+      const show = (game, p) => {
+        const d = p.data;
+        const now = p.score + '/' + d.lives + '/' + game.state.level;
+        if (d.shown === now) return;
+        d.shown = now;
+        p.hud({
+          lines: ['Level ' + game.state.level],
+          draw: [
+            { kind: 'text', x: 0, y: 7, size: 6, text: String(Math.round(p.score)).padStart(5, '0'), color: '#ffffff', align: 'center' },
+            { kind: 'text', x: 0, y: 13.5, size: 3, text: '♥'.repeat(Math.max(0, d.lives)), color: '#ff5d8f', align: 'center' },
+          ],
+        });
+      };
+      return {
+        setup(game) {
+          game.state = { level: 1 };
+          game.world({
+            ground: { on: false },
+            sky: { top: '#05030f', bottom: '#160a2e', stars: true, clouds: false },
+            fog: { color: '#0b0618', near: 60, far: 200 },
+            air: 'none',
+            style: 'pixel',
+          });
+          const f = 0.4;
+          const bar = (x, y, sx, sy) => game.block(at(x, y, 0), top ? [sx, 0.7, sy] : [sx, sy, 2], color, { tag: 'frame' });
+          for (const k of [-1, 1]) bar(k * (w / 2 + f / 2), top ? h / 2 : 0, f, h);
+          if (top) for (const y of [-f / 2, h + f / 2]) bar(0, y, w + f * 2, f);
+          else for (const y of [-f, h]) bar(0, y, w + f * 2, f);
+          if (top) game.block([0, -0.5, 0], [w, 0.5, h], '#0e0a22', { pattern: 'grid' });
+          else game.block([0, 0, -1.6], [w, h, 0.3], '#0e0a22');
+          // The score stands above the frame.
+          const far = Math.max(h, w * 0.6) * 1.55;
+          const up = h * 0.13;
+          for (const p of game.players) {
+            p.data = { ...p.data, lives: o.lives ?? 3 };
+            p.camera(top ? { at: [0, far, 0.1 - up], to: [0, 0, -up], fov: 50 } : { at: [0, h / 2 + up, far], to: [0, h / 2 + up, 0], fov: 50 });
+          }
+          game.lose = (p) => {
+            if (p.data.lives <= 0) return true;
+            p.data.lives--;
+            p.shake(0.5);
+            p.sound(p.data.lives ? 'hurt' : 'lose');
+            if (!p.data.lives) {
+              p.hidden = p.ghost = p.frozen = true;
+              if (game.players.some((x) => x.data.lives > 0)) p.banner('Game over', { sub: p.score + ' points' });
+              else
+                game.after(0.8, () => game.end({ winners: game.ranking().slice(0, 1), reason: game.players.length > 1 ? 'Game over' : p.score + ' points' }));
+            }
+            return p.data.lives <= 0;
+          };
+        },
+        tick(game) {
+          for (const p of game.players) if (!p.isBot) show(game, p);
+        },
+      };
+    },
+
     /** A bot for games that don't bring one: it fights, collects, uses and wanders. */
     brain(o = {}) {
       return {
@@ -419,22 +483,50 @@
   kits.loot = (o = {}) => {
     const list = o.weapons ?? ['pistol', 'shotgun', 'rifle', 'club', 'sword'];
     const tag = o.tag ?? 'loot';
+    /** Every kind comes once before one comes again. */
+    let bag = [];
+    const lay = (game, weapon, pos, dropped) => {
+      const t = game.spawn({ model: weapon.model, spin: 0.3, bob: 0.15, ...o.thing, pos, touch: true, solid: false, tag, data: { weapon, dropped } });
+      t.size = V.scale(t.size, weapon.kind === 'gun' ? 1.8 : 1.3);
+    };
+    const own = (game) => game.find(tag).filter((t) => !t.data.dropped);
     const more = (game) => {
-      const pos = freePoint(game, o.area, 0.4);
-      const w = pick(list);
-      const weapon = typeof w === 'string' ? WEAPONS[w] : w;
-      const s = weapon.kind === 'gun' ? 1.8 : 1.3;
-      if (pos) {
-        const t = game.spawn({ model: weapon.model, spin: 0.3, bob: 0.15, ...o.thing, pos, touch: true, solid: false, tag, data: { weapon } });
-        t.size = V.scale(t.size, s);
+      // Of some free places, the one that is farthest from all the others.
+      const old = game.find(tag);
+      const far = (p) => Math.min(99, ...old.map((t) => V.flat(t, p)));
+      const pos = Array.from({ length: 8 }, () => freePoint(game, o.area, 0.4))
+        .filter(Boolean)
+        .sort((a, b) => far(b) - far(a))[0];
+      if (!pos) return;
+      if (!bag.length) bag = shuffle(list);
+      const w = bag.pop();
+      lay(game, typeof w === 'string' ? WEAPONS[w] : w, pos, false);
+    };
+    const fill = (game) => {
+      while (own(game).length < (o.count ?? 6)) {
+        const n = own(game).length;
+        more(game);
+        if (own(game).length === n) break;
       }
     };
     return {
       start(game) {
-        for (let i = 0; i < (o.count ?? 6); i++) more(game);
+        fill(game);
         game.every(o.every ?? 6, () => {
-          if (game.live !== false && game.find(tag).length < (o.count ?? 6)) more(game);
+          if (game.live !== false && own(game).length < (o.count ?? 6)) more(game);
         });
+      },
+      onRound(game, { round }) {
+        if (round === 1) return;
+        for (const t of game.find(tag)) t.remove();
+        fill(game);
+      },
+      onDeath(game, { player }) {
+        const w = player.weapon;
+        if (!o.drop || !w?.model || (w.kind === 'gun' && player.ammo === 0)) return;
+        const y = game.floorAt(player.pos[0], player.pos[2]);
+        if (y === null) return;
+        lay(game, w.kind === 'gun' ? { ...w, ammo: player.ammo } : w, [player.pos[0], y + 0.4, player.pos[2]], true);
       },
       onTouch(game, { player, thing }) {
         if (thing.tag !== tag || !player.alive || player.isNpc) return;

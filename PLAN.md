@@ -15,6 +15,8 @@
 - Archery, a balloon ride and more in the lobby
 - Phones, tablets and gamepads: what each game is good for, buttons on the touch screen, who plays on what
 - Proposing a game: everybody sees its card, rules and settings, and joins before it begins
+- Several lobbies, and an admin says who may go where
+- Arcade machines in the lobby with small 2D games and their best scores
 
 ## Next
 

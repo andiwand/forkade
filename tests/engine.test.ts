@@ -205,3 +205,61 @@ describe('people', () => {
     room.close();
   });
 });
+
+describe('arcade machines', () => {
+  test('a machine is for small games, not for a lobby', async () => {
+    const read = async (more: string) => (await readManifest(`defineGame({ name: 'T', about: 'x', realm: 'neon', ${more} });`)).manifest.arcade;
+    expect(await read('arcade: true')).toBe(true);
+    expect(await read("arcade: true, lobby: true, rating: 'everyone'")).toBe(false);
+    expect(await read('')).toBe(false);
+  });
+  test('it ends when the last life is gone', { timeout: 20_000 }, async () => {
+    const r = await playtest(
+      `defineGame({ name: 'T', about: 'x', realm: 'neon', arcade: true, players: { min: 1, max: 1, fill: 1 }, duration: 0,
+        use: [arcade({ lives: 2 })],
+        setup(game) { game.every(1, () => { const p = game.players[0]; p.score += 10; game.lose(p); }); } });`,
+    );
+    expect(r.errors).toEqual([]);
+    expect(r.text).toContain('Ended: 20 points');
+  });
+});
+
+describe('weapons that lie around', () => {
+  const lying = (more: string, body: string) =>
+    playtest(
+      `defineGame({ name: 'T', about: 'x', realm: 'plaza', players: { min: 2, max: 2, fill: 2 }, duration: 6,
+        use: [loot({ count: 10, area: 24, ${more} })], bot() {}, ${body} });`,
+    );
+  test('each kind is there, and they are not in a heap', async () => {
+    const r = await lying(
+      '',
+      `tick(game) {
+        if (game.state.seen) return;
+        game.state.seen = true;
+        const all = game.find('loot');
+        const kinds = new Set(all.map((t) => t.data.weapon.model)).size;
+        if (all.length !== 10 || kinds !== 5) throw new Error(all.length + ' of ' + kinds);
+        const near = all.filter((t) => all.some((o) => o !== t && V.flat(o, t) < 3)).length;
+        if (near) throw new Error(near + ' in a heap');
+      }`,
+    );
+    expect(r.errors).toEqual([]);
+  });
+  test('who dies leaves the weapon with what is left in it', async () => {
+    const r = await lying(
+      'drop: true',
+      `setup(game) {
+        game.after(1, () => {
+          const p = game.players[0];
+          p.give({ ...WEAPONS.rifle, ammo: 7 });
+          game.after(0.5, () => p.kill());
+          game.after(1, () => {
+            const t = game.find('loot').find((x) => x.data.dropped);
+            if (t?.data.weapon.ammo !== 7) throw new Error('nothing there');
+          });
+        });
+      }`,
+    );
+    expect(r.errors).toEqual([]);
+  });
+});

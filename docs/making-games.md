@@ -173,7 +173,8 @@ rule may depend on them.
 | `shove` | everybody can push who stands in front of them |
 | `floor` | tiles that fall apart from the outside, with what stands on them |
 | `collect` | things to run over that come back |
-| `loot` | weapons that lie around |
+| `loot` | weapons that lie around, far from each other; with `drop: true` who dies leaves one |
+| `arcade` | the screen of an old arcade machine: a frame, a still camera, a big score and lives |
 | `zone` | a circle that hurts outside; it shrinks, or your game moves it |
 | `bounds` | an invisible fence |
 
@@ -272,6 +273,15 @@ defineGame({
 - Everybody is in the lobby, so it needs `rating: 'everyone'`, and it always runs in the version that an admin
   has published. When it crashes, the one that comes with Forkade takes over.
 - The menu (Esc) always leads to the games, the wardrobe and the admin panel, also when a lobby has no doors.
+
+## Make a game for the arcade machines
+
+With `arcade: true` a game stands on a machine in the lobby instead of behind a door, and the machine shows the
+best score of the people one can meet there. Look at [`games/long-worm.js`](../games/long-worm.js):
+
+- The kit `arcade({ size: [w, h], view: 'side' })` builds the screen. `view: 'top'` looks down on it.
+- `game.lose(player)` takes a life. It answers true when that was the last one.
+- One player is enough, and `fill: 1` keeps bots away. It ends when the lives are gone.
 
 ## Phones, tablets and gamepads
 

@@ -11,11 +11,11 @@ defineGame({
     rounds({ count: 3, last: true, points: 5 }),
     credit({ points: 2 }),
     zone({ from: 27, to: 0, seconds: 85, damage: 9 }),
-    loot({ count: 9, area: 22, tag: 'loot' }),
+    loot({ count: 14, area: 25, drop: true }),
     bounds({ radius: 30 }),
   ],
   controls: [
-    { key: 'Walk over it', label: 'Take a weapon' },
+    { key: 'Walk over it', label: 'Take a weapon or first aid' },
     { key: 'Click', label: 'Shoot or strike' },
   ],
   tags: ['shooter', 'survival'],
@@ -36,6 +36,15 @@ defineGame({
       gap: 3.2,
       avoid: [[-9, 0, -8], [10, 0, -6], [-8, 0, 10], [9, 0, 10], ...game.spawnPoints],
       color: undefined,
+    });
+    game.model('aidkit', {
+      size: [0.7, 0.5, 0.45],
+      parts: [
+        { at: [0, 0.22, 0], size: [0.7, 0.44, 0.4], color: '#fbf7ef' },
+        { at: [0, 0.48, 0], size: [0.26, 0.07, 0.1], color: '#8d99ae' },
+        { at: [0, 0.22, 0], size: [0.3, 0.1, 0.42], color: '#ff4d5e' },
+        { at: [0, 0.22, 0], size: [0.1, 0.3, 0.42], color: '#ff4d5e' },
+      ],
     });
     game.scatter(['pine', 'tree'], 50, { radius: 48, inner: 31, gap: 2.6 });
   },
@@ -58,6 +67,12 @@ defineGame({
     game.after(7, () => box.exists && (box.touch = true));
   },
   onTouch(game, { player, thing }) {
+    if (thing.tag === 'aid' && player.hp < player.maxHp) {
+      player.heal(70);
+      player.sound('powerup');
+      game.fx('hearts', player);
+      thing.remove();
+    }
     if (thing.tag !== 'supply') return;
     const { weapon } = thing.data;
     thing.remove();
@@ -70,10 +85,17 @@ defineGame({
     game.feed(player.name + ' has the supplies: ' + weapon + ' and armour');
   },
 
+  /** Who is out leaves the weapon (that is the kit) and something for the wounds of who won. */
+  onDeath(game, { player }) {
+    if (!game.live) return;
+    const at = V.add(player.pos, V.circle(0.9, rand(1), 1));
+    game.spawn({ model: 'aidkit', pos: [at[0], 0.25, at[2]], bob: 0.12, spin: 0.2, touch: true, solid: false, tag: 'aid' });
+  },
+
   onRound(game) {
     // The last place is somewhere else each time.
     game.zone.at = V.circle(rand(9), rand(1), 1);
-    for (const t of game.find('supply')) t.remove();
+    for (const t of [...game.find('supply'), ...game.find('aid')]) t.remove();
     const { round } = game;
     game.after(9, () => game.round === round && game.live && game.banner('Now it counts', { color: '#ff5d5d', secs: 1.5 }));
     for (const secs of [2, 16, 32]) game.after(secs, () => game.round === round && this.supply(game));
@@ -92,15 +114,33 @@ defineGame({
 
   bot(game, p) {
     const { at, radius } = game.zone;
+    const d = p.data;
     if (V.flat(p, at) > radius - 1.5) return p.goTo(at, { run: true });
     const w = p.weapon;
-    const armed = w?.kind === 'gun' ? p.ammo > 0 : w?.damage > 12;
+    const gun = w?.kind === 'gun' && p.ammo > 0;
+    const armed = gun || w?.damage > 12;
+    const inside = (t) => V.flat(t, at) < radius;
+    const fair = !this.peace(game);
     const foe = p.foes()[0];
-    if (foe && !this.peace(game) && p.distance(foe) < (armed ? 13 : 2.5)) return p.fight(foe, { error: 13, delay: 0.9 });
+    const far = foe ? p.distance(foe) : 99;
+    if (foe && fair && (far < (armed ? 11 : 2.5) || (gun && far < 24 && p.canSee(foe)))) return p.fight(foe, { error: 13, delay: 0.9 });
     p.attack(null);
-    const box = p.nearest([...game.find('supply'), ...(armed ? [] : game.find('loot'))].filter((t) => V.flat(t, at) < radius));
-    if (box) p.goTo(V.flat(p, box) < 2 || box.touch ? box : [box.pos[0], 0, box.pos[2]], { run: true, near: 0.3 });
-    else if (foe && !this.peace(game) && chance(0.1)) p.goTo(foe, { near: 9 });
-    else p.wander({ around: at, radius: 8 });
+    const go = (t) => p.goTo(V.flat(p, t) < 2 || t.touch ? t : [t.pos[0], 0, t.pos[2]], { run: true, near: 0.3 });
+    const aid = p.hp < p.maxHp * 0.6 && p.nearest(game.find('aid').filter(inside));
+    if (aid && p.distance(aid) < 14) return go(aid);
+    // Only who is near goes for the supplies, and now and then somebody greedy. The others know who will be there.
+    const box = game.find('supply').find(inside);
+    if (box && d.box !== box.id) {
+      const first = game.alive.toSorted((a, b) => V.flat(a, box) - V.flat(b, box)).slice(0, 2);
+      Object.assign(d, { box: box.id, greedy: first.includes(p) || chance(0.15) });
+    }
+    if (box && d.greedy) return go(box);
+    const loot = armed ? null : p.nearest(game.find('loot').filter(inside));
+    if (loot) return go(loot);
+    // Looks for somebody, or goes round the houses, each its own way.
+    if (d.way && game.time < d.until && V.flat(p, d.way) > 2 && inside(d.way)) return p.goTo(d.way, { run: d.run });
+    d.way = foe && fair && chance(0.5) ? pick(p.foes()).pos : V.add(at, V.circle(radius * rand(0.2, 0.8), rand(1), 1));
+    d.until = game.time + rand(5, 9);
+    d.run = chance(0.5);
   },
 });

@@ -119,8 +119,9 @@
             min="1"
             max="50"
             bind:value={uses}
+            style="flex: 0 0 5rem; width: 5rem"
             aria-label="How many people"
-          />{#if d.lobbies.length > 1}<select bind:value={into} style="width: 30%" aria-label="Lobby">
+          />{#if d.lobbies.length > 1}<select bind:value={into} style="flex: 1 1 8rem; min-width: 8rem" aria-label="Lobby">
               {#each d.lobbies as l (l.id)}<option value={l.id === 'main' ? '' : l.id}>{l.name}</option>{/each}
             </select>{/if}<button onclick={invite}> Make&nbsp;a&nbsp;link </button>
         </div>

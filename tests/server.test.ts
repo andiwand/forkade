@@ -471,6 +471,17 @@ describe('settings that count at once', () => {
     expect(await where(guest)).toBe(kids);
     expect(await names(guest)).toEqual(['Kids']);
 
+    // A machine shows the best of the people one can meet there, not of a child in another lobby.
+    const row = (p: Player, score: number) => ({ id: 1, name: p.me.name, score, user: p.me.id });
+    const db = new DatabaseSync(join(data, 'forkade.db'));
+    db.prepare('INSERT INTO results (game, version, at, rows, secs) VALUES (?, 1, 1, ?, 30)').run('long-worm', JSON.stringify([row(olaf, 40), row(kid, 90)]));
+    db.close();
+    const seen = async (p: Player) => JSON.stringify((await p.api('records/long-worm')).v.best);
+    expect(await seen(olaf)).toContain('Olaf');
+    expect(await seen(olaf)).not.toContain('Kim');
+    expect(await seen(kid)).toContain('Kim');
+    expect(await seen(kid)).not.toContain('Olaf');
+
     // Nobody is thrown together with others only because a lobby is gone.
     expect((await admin.api('admin/unlobby', { id: kids })).status).toBe(409);
     expect((await admin.api('admin/unlobby', { id: 'main' })).status).toBe(400);

@@ -18,6 +18,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Thin Ice | a frozen bay, 3D | Roll a snowball until it is huge, let go, and knock the others off the melting ice. |
 | High Tide | a stack of ledges, 2D | The sea rises. Climb, use the heads of the others as steps, and shove. Then come wind and lightning. |
 | Last Circle | a meadow | A small battle royale, with supplies that come down by parachute. |
+| Long Worm, Brick Brunch, Saucer Season | the arcade machines, 2D | Three small ones for one or two, all about the best score. |
 
 Bots fill the empty places, so each of them also works alone.
 
@@ -27,7 +28,10 @@ the big pixels of the Toy Factory, a guest in a painted Manor.
 
 The lobby is a game too, so you can [build your own](docs/making-games.md#make-a-lobby). The one that comes
 with Forkade has things to do: an archery range where you fly with your arrow, a hot-air balloon to ride, a football pitch, a
-trampoline that sends you higher when you jump at the right moment, a carousel, and a dance floor.
+trampoline that sends you higher when you jump at the right moment, a carousel, a dance floor, and arcade machines
+that show the best score.
+
+There can be several lobbies. An admin says who may go where, so children can have one of their own.
 
 ## Run it
 
