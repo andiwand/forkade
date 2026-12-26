@@ -1,6 +1,6 @@
 // What the results of all matches say: the best of a game, and who beats whom.
 import type { GameRecords, PlayerRecords } from '../shared/protocol.ts';
-import type { MiniId, MiniScore } from '../shared/minis.ts';
+import type { MiniId, MiniScore, MiniScores } from '../shared/minis.ts';
 import type { User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
@@ -20,17 +20,21 @@ export class Records {
     this.lobbies = lobbies;
   }
 
-  game(id: string, me: User): GameRecords {
+  /** The first five of a list whom this person may know. */
+  private top<T extends { user: string }>(me: User, list: T[]) {
     const known = this.lobbies.known(me);
-    const top = <T extends { user: string }>(list: T[]) =>
-      list
-        .filter((r) => known.has(r.user))
-        .slice(0, 5)
-        .map(({ user: _, ...r }) => r);
+    return list
+      .filter((r) => known.has(r.user))
+      .slice(0, 5)
+      .map(({ user: _, ...r }) => r);
+  }
+
+  game(id: string, me: User): GameRecords {
     return {
       matches: this.db.get<{ n: number }>('SELECT count(*) n FROM results WHERE game = ?', id)!.n,
-      best: top(this.games.best(id)),
-      wins: top(
+      best: this.top(me, this.games.best(id)),
+      wins: this.top(
+        me,
         this.db.all<{ user: string; name: string; wins: number; played: number }>(
           `SELECT u.id user, u.name, sum(json_extract(j.value, '$.won')) wins, count(*) played ${ROWS} WHERE r.game = ? GROUP BY u.id HAVING wins > 0 ORDER BY wins DESC, played`,
           id,
@@ -40,16 +44,12 @@ export class Records {
   }
 
   /** The small machines. Their scores come from a browser, so they are worth nothing but the fun. */
-  mini(id: MiniId, me: User): MiniScore[] {
-    const known = this.lobbies.known(me);
-    return this.db
-      .all<MiniScore & { user: string }>(
-        'SELECT m.user, u.name, m.score, m.at FROM minis m JOIN users u ON u.id = m.user WHERE m.game = ? ORDER BY m.score DESC, m.at',
-        id,
-      )
-      .filter((r) => known.has(r.user))
-      .slice(0, 5)
-      .map(({ user: _, ...r }) => r);
+  mini(id: MiniId, me: User): MiniScores {
+    const all = this.db.all<MiniScore & { user: string }>(
+      'SELECT m.user, u.name, m.score, m.at FROM minis m JOIN users u ON u.id = m.user WHERE m.game = ? ORDER BY m.score DESC, m.at',
+      id,
+    );
+    return { best: this.top(me, all), mine: all.find((r) => r.user === me.id)?.score ?? 0 };
   }
   setMini(id: MiniId, me: User, score: unknown) {
     if (!Number.isInteger(score) || (score as number) < 1 || (score as number) > 100_000) throw new HttpError(400, 'That is no score');
@@ -72,10 +72,7 @@ export class Records {
     const seen = new Map<string, string | null>();
     /** The name of a game that this person may know. */
     const title = (id: string) => {
-      if (!seen.has(id)) {
-        const g = this.games.row(id);
-        seen.set(id, g && this.games.sees(me, g) ? (this.games.manifestNow(id)?.name ?? null) : null);
-      }
+      if (!seen.has(id)) seen.set(id, this.games.title(me, id));
       return seen.get(id) ?? null;
     };
     const people = new Map<string, { id: string; name: string; played: number; wins: number; games: Map<string, number> }>();

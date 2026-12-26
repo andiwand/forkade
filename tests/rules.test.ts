@@ -272,3 +272,106 @@ test('two sleds with their dogs are never in each other', async () => {
   expect(Math.abs(actors[0].c.x - actors[1].c.x)).toBeGreaterThan(1.3);
   expect(errors).toEqual([]);
 });
+
+test('effects end, and what is different for a while goes back', async () => {
+  const { errors, inside, tick } = await play(`
+    setup(g) { g.spawnPoints = [[0, 0, 0]]; g.box = g.spawn({ pos: [3, 0, 0], color: '#111111' }); g.gone = g.spawn({ pos: [5, 0, 0] }); },
+    start(g) {
+      const p = g.players[0];
+      p.effect('fast', 0.5);
+      g.box.during(0.4, { hidden: true, color: '#222222' });
+      g.after(0.2, () => g.box.during(0.4, { hidden: true }));
+      g.gone.remove(0.3);
+      const is = (secs, want) => g.after(secs, () => {
+        const got = [p.wait('fast') > 0, g.box.hidden, g.box.color, g.gone.exists].join();
+        if (got !== want) throw new Error(secs + ': ' + got);
+      });
+      is(0.1, 'true,true,#222222,true');
+      is(0.52, 'false,true,#111111,false');
+      is(0.8, 'false,false,#111111,false');
+      const at = g.freePlace({ radius: 4, inner: 3.5, where: (q) => q[0] > 0 });
+      if (!at || Math.hypot(at[0], at[2]) < 3.4 || at[0] < 0) throw new Error('freePlace ' + at);
+      if (g.freePlace({ where: () => false }) !== null) throw new Error('nothing is free');
+    }`);
+  tick(60);
+  expect(errors).toEqual([]);
+  const things = [...inside.ents.values()];
+  expect(things.map((t) => [t.v.hidden, t.v.color])).toEqual([[false, '#111111']]);
+});
+
+test('an arrow counts by its ring, and stays in a target that moves', async () => {
+  const { errors, inside, tick } = await play(`
+    use: [archery({ hits: ['target', 'nut'], walls: true })],
+    setup(g) {
+      g.spawnPoints = [[0, 0, 0]];
+      g.t = g.spawn({ model: 'target', pos: [0, 0.5, -10], turn: 180, tag: 'target' });
+      g.back = g.spawn({ model: 'target', pos: [6, 0.5, -10], turn: 0, tag: 'target' });
+      g.block([-3, 0, -5], [2, 4, 0.5], '#888888');
+      g.spawn({ pos: [-6, 0, -10], shape: 'sphere', size: [1, 1, 1], tag: 'nut' });
+    },
+    start(g) {
+      const p = g.players[0];
+      g.shoot(p, [0, 1.42, -10]);
+      g.shoot(p, [6, 1.42, -10]);
+      g.shoot(p, [-6, 0.6, -10]);
+      g.after(1.5, () => g.t.moveTo([0, 0.5, -20], 0.5));
+    },
+    onArrow(g, { player, thing, ring }) { player.score += thing === g.t ? ring : 100; },
+    onMiss(g, { player }) { player.score += 1000; }`);
+  tick(60);
+  expect(errors).toEqual([]);
+  expect(inside.actors.values().next().value.score).toBe(2005);
+  const arrows = [...inside.ents.values()].filter((e) => e.v.model === 'arrow');
+  // One went along with the target, and one is in the wall.
+  expect(arrows.map((e) => Math.round(e.pos[2]))).toEqual(expect.arrayContaining([-20, -5]));
+});
+
+test('one sees the own health, and nobody can tell who looks around in an anonymous game', async () => {
+  const { got, tick, actors } = await play(
+    'setup(g) { g.anonymous = true; g.spawnPoints = [[0, 0, 0]]; }, start(g) { const p = g.players[0]; p.maxHp = 200; p.hp = 200; p.damage(50); }',
+    ['p', 'q'],
+  );
+  expect(
+    got
+      .get('p')!
+      .map((m) => m.me?.hp)
+      .filter(Boolean)
+      .at(-1),
+  ).toEqual([150, 200]);
+  tick(4);
+  const old = got.get('q')!.length;
+  for (let i = 0; i < 20; i++) tick(1, { p: { r: i / 5 } });
+  const seen = got
+    .get('q')!
+    .slice(old)
+    .flatMap((m) => Object.values(m.a ?? {}) as { r?: number }[]);
+  expect(seen.filter((a) => a?.r !== undefined)).toEqual([]);
+  expect(actors[0].yaw).toBeGreaterThan(3);
+});
+
+test('a shot from a horse goes where the crosshair is', async () => {
+  const { errors, tick } = await play(
+    `setup(g) { g.spawnPoints = [[0, 0, 0]]; g.block([0, 0, -9], [40, 30, 1], '#888888'); g.players[0].ride = 'gallop'; g.players[0].give({ ...WEAPONS.pistol, spread: 0 }); },
+    onShot(g, { player, pos }) { const a = player.aim(90).pos; if (V.dist(a, pos) > 0.3) throw new Error(a + ' but ' + pos); g.shot = true; },
+    tick(g) { if (g.time > 0.9 && !g.shot) throw new Error('no shot'); }`,
+  );
+  tick(3, { p: { b: BTN.primary } });
+  expect(errors.filter((e) => e.includes(' but '))).toEqual([]);
+});
+
+test('nobody is in a wall with a pose that bends or stretches', async () => {
+  for (const [pose, turn, room] of [
+    ['curl', 0, 0.95],
+    ['star', 90, 0.8],
+    ['lean', -90, 0.85],
+    ['flat', 0, 0.35],
+  ] as const) {
+    const { errors, tick, actors } = await play(`
+      setup(g) { g.spawnPoints = [[0, 0, -4.6, ${turn}]]; g.block([0, 0, -5.25], [20, 3, 0.5], '#888888'); },
+      start(g) { g.players[0].pose = '${pose}'; }`);
+    tick(20, { p: { r: turn / 57.2958 } });
+    expect(errors).toEqual([]);
+    expect(actors[0].c.z + 5).toBeGreaterThan(room - 0.02);
+    expect(actors[0].c.z + 5).toBeLessThan(room + 0.12);
+  }
+});

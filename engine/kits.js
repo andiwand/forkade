@@ -4,16 +4,13 @@
 // false, the rest is skipped. What they add to `game` is documented in games/forkade.d.ts.
 (() => {
   const { V, rand, randInt, chance, pick, shuffle, clamp } = globalThis;
-  const areaPoint = (area) => {
-    if (typeof area === 'function') return area();
-    if (Array.isArray(area)) return [rand(-area[0] / 2, area[0] / 2), 0, rand(-area[1] / 2, area[1] / 2)];
-    const p = V.circle(Math.sqrt(rand(0, 1)) * (area ?? 12), rand(1), 1);
-    return p;
-  };
-  /** A free place on the floor of an area. */
-  const freePoint = (game, area, up = 0) => {
+  /** What an option says, or its function. */
+  const of = (game, v, other) => (typeof v === 'function' ? v(game) : v) ?? other;
+  /** A free place on the floor of an area: a radius, [width, depth], or a function that gives points. */
+  const freePoint = (game, area = 12, up = 0) => {
+    if (typeof area !== 'function') return game.freePlace({ ...(Array.isArray(area) ? { size: area } : { radius: area }), up, high: 1.2 });
     for (let i = 0; i < 12; i++) {
-      const p = areaPoint(area);
+      const p = area();
       const y = game.floorAt(p[0], p[2]);
       if (y !== null && y < 1.2) return [p[0], y + up, p[2]];
     }
@@ -25,6 +22,12 @@
     rounds(o = {}) {
       const setting = o.wins ? 'wins' : 'rounds';
       const stops = [];
+      /** So many players have a role. */
+      const many = (game, n) => Math.min(game.players.length - 1, typeof n === 'function' ? n(game.players.length) : n);
+      const live = (game) => {
+        game.live = true;
+        if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
+      };
       const kit = {
         settings: { [setting]: { type: 'number', label: o.wins ? 'Rounds to win' : 'Rounds', default: o.wins ?? o.count ?? 3, min: 1, max: 12, step: 1 } },
         setup(game) {
@@ -59,8 +62,7 @@
           });
         },
         go(game) {
-          game.live = true;
-          if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
+          live(game);
           game.hook('onGo', { round: game.round });
         },
         start(game) {
@@ -71,7 +73,7 @@
           if (!game.round && o.turns && !o.wins) {
             // At least as many rounds as it takes until everybody has had the role.
             for (const n of Object.values(o.roles ?? {})) {
-              const count = Math.min(game.players.length - 1, typeof n === 'function' ? n(game.players.length) : n);
+              const count = many(game, n);
               if (count > 0) game.rounds = Math.max(game.rounds, Math.ceil(game.players.length / count));
             }
           }
@@ -79,16 +81,13 @@
           let at = 0;
           for (const p of game.players) p.role = 'player';
           for (const [role, n] of Object.entries(o.roles ?? {})) {
-            const count = Math.min(game.players.length - 1, typeof n === 'function' ? n(game.players.length) : n);
+            const count = many(game, n);
             // Everybody gets a turn: the next round goes on where this one stopped.
             for (let i = 0; i < count; i++) game.players[((game.round - 1) * count + at + i) % game.players.length].role = role;
             at += count;
           }
           for (const p of game.players) if (game.round > 1 || !p.alive || o.roles) p.revive();
-          if (!o.ready) {
-            game.live = true;
-            if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
-          }
+          if (!o.ready) live(game);
           if (o.banner !== false)
             game.banner('Round ' + game.round + (o.wins ? '' : ' of ' + game.rounds), { sub: Array.isArray(o.sub) ? pick(o.sub) : o.sub, secs: 2.5 });
           game.hook('onRound', { round: game.round });
@@ -250,7 +249,6 @@
       let from;
       let drawn = '';
       const out = new Set();
-      const of = (game, v, other) => (typeof v === 'function' ? v(game) : v) ?? other;
       const draw = (game) => {
         const { at, radius } = game.zone;
         const pos = [at[0], (o.at?.[1] ?? 0) + 0.06, at[2]];
@@ -339,7 +337,6 @@
       const w = o.tile ?? 3;
       const [cx, cy, cz] = o.at ?? [0, 0, 0];
       const n = o.size ?? [0, 0].map(() => Math.floor((o.radius ?? 12) / w) * 2 + 1);
-      const of = (game, v, other) => (typeof v === 'function' ? v(game) : v) ?? other;
       let up = new Map();
       let all = [];
       let next = null;
@@ -539,6 +536,7 @@
       const base = { ...kit };
       kit.settings.laps = { type: 'number', label: 'Laps', default: o.laps ?? 3, min: 1, max: 6, step: 1 };
       let road = [];
+      let play = null;
       const near = (i) => ((i % road.length) + road.length) % road.length;
       /** A smooth way through the corners, with a point every five metres. */
       const smooth = (way) => {
@@ -578,6 +576,28 @@
         order(game) {
           return [...race.done, ...game.players.filter((p) => !race.done.includes(p)).sort((a, b) => b.race.at - a.race.at)];
         },
+        /** For bots: along the road, each in a lane that changes now and then. false when there is nothing to drive. */
+        follow(p, to) {
+          const r = p.race;
+          if (!play.live || r.end) {
+            p.stop();
+            return false;
+          }
+          // First straight on, each on their own side, and then where there is room.
+          if (play.time > race.began + 9 && chance(0.03)) r.lane = rand(-0.3, 0.3) * wide;
+          p.goTo(to ?? race.beside(r.at + 3, r.lane), { near: 0.5 });
+          return true;
+        },
+        /** Fills the country beside the road: make(place, metres to the road) for so many places. */
+        land(count, far, make) {
+          for (let i = 0; i < count * 6 && count > 0; i++) {
+            const at = [rand(-88, 88), 0, rand(-78, 78)];
+            const off = race.off(at);
+            if (off < far) continue;
+            count--;
+            make(at, off);
+          }
+        },
         /** Back on the road, where somebody left it. */
         back(p) {
           p.teleport(V.add(race.at(p.race.at), [0, 0.3, 0]), race.heading(p.race.at));
@@ -615,6 +635,7 @@
         const pole = { color: line.poles ?? '#fff3e0', tag: 'road' };
         for (const k of [-1, 1]) game.spawn({ shape: 'cyl', pos: race.beside(0, k * (wide / 2 + 1.1)), size: [0.7, 6, 0.7], solid: true, ...pole });
         game.spawn({ pos: race.beside(0, 0, 5), turn, size: [wide + 3.4, 1.3, 0.5], color: line.color ?? '#e4572e', label: 'Start', tag: 'road' });
+        if (o.world || track.world) game.world({ ...o.world, ...track.world });
         game.hook('onTrack', { track, road, round });
         // What the game has built for this track goes with it.
         for (const t of game.things.slice(laid)) if (!t.tag) t.tag = 'road';
@@ -631,6 +652,10 @@
             lap: 0,
             place: i + 1,
             near: 0,
+            out: false,
+            help: 1,
+            lane: side,
+            skill: p.race?.skill ?? rand(...(o.skill ?? [0.86, 0.96])),
             end: 0,
             lost: 0,
             still: 0,
@@ -669,6 +694,7 @@
       return Object.assign(kit, {
         setup(game) {
           base.setup(game);
+          play = game;
           game.race = race;
         },
         // The game has set up its models by now.
@@ -692,6 +718,7 @@
           if (!game.live) return;
           const n = road.length;
           const { laps } = game.settings;
+          const lead = race.order(game).find((p) => !p.race.end)?.race.at ?? 0;
           for (const p of game.players) {
             const r = p.race;
             // Only the next points count, so nobody gets ahead by a short cut.
@@ -703,11 +730,12 @@
             }
             r.at = Math.max(at, r.from);
             r.near = best;
+            r.out = best > wide / 2 + 0.6;
             if (r.end) continue;
             // Too far away from the road, or stuck: back to where one left it.
-            const slow = Math.hypot(p.vel[0], p.vel[2]) < 0.8;
+            const slow = p.pace < 0.8;
             r.lost = best > (o.far ?? 24) ? r.lost + dt : 0;
-            r.still = slow && !p.stunned && (p.isBot || best > wide / 2 + 0.9) ? r.still + dt : 0;
+            r.still = slow && !p.stunned && (p.isBot || r.out) ? r.still + dt : 0;
             if (r.lost > 1.5 || r.still > (p.isBot ? 3 : 6)) race.back(p);
             const lap = Math.floor(r.at / n);
             if (r.at >= n * laps) through(game, p);
@@ -716,8 +744,13 @@
               p.sound('bell');
               game.hook('onLap', { player: p, lap });
             }
-            r.lap = lap;
+            r.lap = Math.max(r.lap, lap);
             if (!game.live) return;
+            if (r.end) continue;
+            // Who is behind gets a little help, and no bot is perfect.
+            r.help = (1 + clamp((lead - r.at) / n, 0, 0.5) * 0.3) * (p.isBot ? r.skill : 1);
+            if (game.has('onDrive')) game.hook('onDrive', { player: p, dt });
+            else p.speed = r.help * (r.out ? 0.6 : 1);
           }
           race.order(game).forEach((p, i) => (p.race.place = i + 1));
         },
@@ -725,6 +758,7 @@
           over(game);
           return false;
         },
+        bot: (game, p) => void race.follow(p),
         /** The lap, the place, and a map. */
         hud(game, p) {
           const r = p.race;
@@ -775,6 +809,99 @@
       };
     },
   };
+  /** Bows: arrows that fly in a curve, and what they hit. */
+  kits.archery = (o = {}) => {
+    const tags = o.hits ?? ['target'];
+    let arrows = [];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    /** Where on its way (0 to 1) a step goes through a thing, or null. off: metres from the middle. */
+    const meets = (t, from, to) => {
+      const r = t.size[1] / 2;
+      const mid = V.add(t.pos, [0, r, 0]);
+      const step = V.sub(to, from);
+      if (t.model === 'target') {
+        // A target counts from the front.
+        const n = V.dir(t.turn);
+        const [a, b] = [dot(V.sub(from, mid), n), dot(V.sub(to, mid), n)];
+        if (a <= 0 || b > 0) return null;
+        const u = a / (a - b);
+        const off = V.dist(V.add(from, V.scale(step, u)), mid);
+        return off <= r * 1.02 ? { t, u, off, ring: Math.max(1, 5 - Math.floor((off / r) * 5)) } : null;
+      }
+      const u = clamp(dot(V.sub(mid, from), step) / (dot(step, step) || 1), 0, 1);
+      const off = V.dist(V.add(from, V.scale(step, u)), mid);
+      return off <= r + 0.2 ? { t, u, off, ring: 0 } : null;
+    };
+    const land = (game, a) => {
+      a.done = true;
+      a.thing.remove(4);
+      if (!a.hits) game.hook('onMiss', { player: a.player });
+    };
+    const fly = (game, a, dt, all) => {
+      const from = a.thing.pos;
+      a.v = V.add(a.v, [0, -6 * dt, 0]);
+      const to = V.add(from, V.scale(a.v, dt));
+      const found = all
+        .filter((t) => Math.abs(t.pos[0] - to[0]) < 6 && Math.abs(t.pos[2] - to[2]) < 6 && t.exists && tags.includes(t.tag) && !t.hidden && !a.seen.has(t))
+        .map((t) => meets(t, from, to))
+        .filter(Boolean)
+        .sort((x, y) => x.u - y.u);
+      const wall = o.walls && game.raycast(from, a.v, V.dist(from, to), { solid: true });
+      a.thing.pos = wall ? wall.pos : to;
+      a.thing.turn = V.turn([0, 0, 0], [a.v[0], 0, a.v[2]]);
+      a.thing.tilt = [Math.atan2(a.v[1], Math.hypot(a.v[0], a.v[2])) * 57.3, 0, 0];
+      for (const { t, u, off, ring } of found) {
+        const pos = V.lerp(from, to, u);
+        a.seen.add(t);
+        if (game.hook('onArrow', { player: a.player, thing: t, pos, off, ring }) === false) continue;
+        a.hits++;
+        if (t.model !== 'target' || !t.exists) continue;
+        // It stays in the target, and goes where that goes.
+        a.done = true;
+        a.thing.pos = V.sub(pos, V.scale(V.norm(a.v), 0.3));
+        a.thing.on = t;
+        const stuck = (t.data.arrows ??= []);
+        if (stuck.push(a.thing) > 7) stuck.shift().remove();
+        return;
+      }
+      if (wall || to[1] < (o.floor ?? 0.05) || (a.age += dt) > 5) land(game, a);
+    };
+    return {
+      setup(game) {
+        // It lies along -z, like everything that looks somewhere.
+        game.model('arrow', {
+          size: [0.14, 0.14, 0.9],
+          parts: [
+            { at: [0, 0.07, 0], size: [0.03, 0.03, 0.8], color: '#d9b27c' },
+            { shape: 'cone', at: [0, 0.07, -0.44], size: [0.07, 0.12, 0.07], turn: [-90, 0, 0], color: '#4b5160' },
+            { at: [0, 0.07, 0.34], size: [0.14, 0.012, 0.16], color: 'A' },
+            { at: [0, 0.07, 0.34], size: [0.012, 0.14, 0.16], color: 'A' },
+          ],
+        });
+        game.model('target', {
+          size: [1.7, 1.7, 0.24],
+          parts: ['#f5efe6', '#30343f', '#3f8cff', '#ff5d5d', '#ffd23f'].map((color, i) => ({
+            ...{ shape: 'cyl', at: [0, 0.85, -i * 0.012], turn: [90, 0, 0], color },
+            size: [1.7 - i * 0.34, 0.2, 1.7 - i * 0.34],
+          })),
+        });
+        game.shoot = (p, to, pull = 1) => {
+          const from = V.add(p.pos, [0, 1.38, 0]);
+          const thing = game.spawn({ model: 'arrow', pos: from, color: pick(['#ffd23f', '#ff7a59', '#5fe0ff', '#ff8ad1', '#9be37a']) });
+          arrows.push({ player: p, thing, v: V.scale(V.norm(V.sub(to, from)), 16 + pull * 34), age: 0, hits: 0, seen: new Set() });
+          game.synth([{ from: 210, to: 90, secs: 0.16, volume: 0.35, type: 'triangle' }], p);
+          game.sound('whoosh', p, { volume: 0.7 });
+        };
+      },
+      onLoose: (game, { player, pull }) => game.shoot(player, player.aim(60).pos, pull),
+      tick(game, dt) {
+        if (!arrows.length) return;
+        const all = game.things.filter((t) => tags.includes(t.tag));
+        for (const a of arrows) fly(game, a, dt, all);
+        arrows = arrows.filter((a) => !a.done);
+      },
+    };
+  };
   /** Weapons that lie around. */
   kits.loot = (o = {}) => {
     const list = o.weapons ?? ['pistol', 'shotgun', 'rifle', 'club', 'sword'];
@@ -814,7 +941,7 @@
       },
       onRound(game, { round }) {
         if (round === 1) return;
-        for (const t of game.find(tag)) t.remove();
+        game.clear(tag);
         fill(game);
       },
       onDeath(game, { player }) {

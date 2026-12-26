@@ -112,6 +112,8 @@ export interface MeState {
   s: [number, number, number, number, number, number, number, number, number, number, number];
   params: CharParams;
   ammo: number | null;
+  /** The own health and how much there can be, in games that have it. */
+  hp: [number, number] | null;
   /** How far the held "use" is, 0 to 1. */
   using: number;
   /** The thing that "use" would take now. */

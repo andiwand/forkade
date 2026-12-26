@@ -281,7 +281,10 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
    *  every tick can't do. Parts with `on` come along. lean: how many degrees it leans for each m/s, forward and
    *  to the side, as a helicopter does. null, moveTo or a new `pos` set it free. */
   attach(player: Player | null, at?: Pos, o?: { lean?: [number, number] }): Thing;
-  remove(): void;
+  /** Is different for some seconds, and then as it was: box.during(4, { hidden: true }). */
+  during(seconds: number, props: Partial<ThingOptions>): Thing;
+  /** Now, or after some seconds. What is already gone does no harm. */
+  remove(after?: number): void;
   distance(to: Pos | Thing | Player): number;
 }
 
@@ -350,6 +353,8 @@ interface Player {
   readonly vel: Pos;
   readonly turn: number;
   readonly pitch: number;
+  /** Metres per second along the floor. */
+  readonly pace: number;
   readonly onGround: boolean;
   readonly moving: boolean;
   readonly running: boolean;
@@ -373,7 +378,7 @@ interface Player {
 
   team: number;
   score: number;
-  /** Set maxHp above 0 for a health bar. */
+  /** With maxHp above 0 the player sees their health, and the others see it over their head. */
   hp: number;
   maxHp: number;
   readonly alive: boolean;
@@ -395,6 +400,9 @@ interface Player {
    *  'fly' a helicopter (jump goes up, crouch goes down), 'glide' a parachute that brakes every
    *  fall. `speed` and the speed of the world count here too. Show it with a model: kart.attach(player). */
   ride: 'drive' | 'gallop' | 'sled' | 'fly' | 'glide' | null;
+  /** Sets `ride`, and fixes a new thing to the player to show it (at and o as in attach):
+   *  p.data.kart = p.mount('drive', { model: 'kart' }). */
+  mount(ride: Player['ride'], thing: ThingOptions, at?: Pos, o?: { lean?: [number, number] }): Thing;
   /** Colours over the normal clothes. */
   paint: { head?: Color; top?: Color; legs?: Color } | null;
   look: Look;
@@ -420,7 +428,9 @@ interface Player {
   }): boolean;
   /** For what one may do only every few seconds: true, and then false for so long. */
   ready(name: string, seconds?: number): boolean;
-  /** Seconds until ready(name) is true again; 0 when it is. */
+  /** Something that lasts for some seconds from now on, like a boost. 0 ends it. wait(name) is what is left. */
+  effect(name: string, seconds: number): void;
+  /** Seconds until ready(name) is true again, or an effect is over; 0 when it is. */
   wait(name: string): number;
   heal(amount: number): void;
   kill(by?: Player | null, how?: string): void;
@@ -537,6 +547,21 @@ interface Game {
     count: number,
     o?: { at?: Pos; radius?: number; inner?: number; gap?: number; avoid?: (Pos | Thing)[] } & Omit<ThingOptions, 'pos'>,
   ): Thing[];
+  /** A place on the floor in a circle or in `size` [width, depth], where nothing solid is. Not nearer than gap (2) to
+   *  what is in avoid, and only where `where` says yes. high: up to this height the top of something counts as
+   *  floor (0). up is added. null when nothing was found. */
+  freePlace(o?: {
+    at?: Pos | Thing | Player;
+    radius?: number;
+    inner?: number;
+    size?: [number, number];
+    gap?: number;
+    avoid?: (Pos | Thing | Player)[];
+    where?: (p: Pos) => boolean;
+    high?: number;
+    up?: number;
+    tries?: number;
+  }): Pos | null;
   npc(o?: { pos?: Pos; turn?: number; name?: string; look?: Partial<Look>; data?: any }): Player;
   randomLook(): any;
   /** Makes a model of your own out of simple parts; then use its name like any other. Do it in setup.
@@ -604,7 +629,8 @@ interface Game {
   every(seconds: number, f: () => void): () => void;
 
   canSee(a: Pos | Thing | Player, b: Pos | Thing | Player): boolean;
-  raycast(from: Pos, dir: Pos, range?: number): { pos: Pos; dist: number; thing: Thing | null; player: Player | null } | null;
+  /** The first thing or player on the way. solid: only what stops somebody. */
+  raycast(from: Pos, dir: Pos, range?: number, o?: { solid?: boolean }): { pos: Pos; dist: number; thing: Thing | null; player: Player | null } | null;
   /** Height of the highest floor at a point, or null over a hole. */
   floorAt(x: number, z: number): number | null;
   /** Players, best score first. */
@@ -652,6 +678,8 @@ interface Game {
   };
   /** Like after and every, but only until this round is over. */
   readonly inRound: { after(seconds: number, f: () => void): () => void; every(seconds: number, f: () => void): () => void };
+  /** With the archery kit: lets an arrow fly from a player towards a place. pull: 0 to 1. */
+  shoot(p: Player, to: Pos, pull?: number): void;
   // With the arcade kit: true when it was the last life. loseAll takes one from everybody.
   lose(p: Player): boolean;
   loseAll(): boolean;
@@ -673,6 +701,10 @@ interface Game {
     /** How far a place is from the road. */
     off(pos: Pos): number;
     order(game: Game): Player[];
+    /** Drives a bot along the road in a lane of its own, or to a place. false when it is not racing now. */
+    follow(bot: Player, to?: Pos): boolean;
+    /** Calls make for so many random places that are at least `far` metres from the road. */
+    land(count: number, far: number, make: (at: Pos, off: number) => void): void;
     /** Puts somebody back on the road. */
     back(p: Player): void;
     /** Who is through, in this order. */
@@ -714,8 +746,8 @@ interface GameDefinition {
   /** Not a match but a place to meet, where people come and go: an admin can make it the lobby of the server.
    *  It has no countdown, no end and no bots. Give it rating: 'everyone', because children are there too. */
   lobby?: boolean;
-  /** A small game for one or two that stands on an arcade machine in the lobby instead of behind a door. The
-   *  machine shows the best score, so give points generously. See the arcade kit. */
+  /** A small game for one or two about the best score, which its card shows, so give points generously. It gets no
+   *  door in the standard lobby; it is under "All games". See the arcade kit. */
   arcade?: boolean;
   /** Seconds until the dead come back by themselves; leave it out for no revival. */
   respawn?: number;
@@ -773,6 +805,11 @@ interface GameDefinition {
   onShot?(game: Game, e: { player: Player; pos: Pos; target: Player | null; thing: Thing | null }): void;
   /** Somebody has let go of the string of a bow. pull: how far it was drawn, 0.2 to 1. player.aim() says where to. */
   onLoose?(game: Game, e: { player: Player; pull: number }): void;
+  /** With the archery kit: an arrow has met a thing. ring: 5 is the middle of a target, 1 its edge, 0 anything else.
+   *  off: metres from its middle. false: it doesn't count, and the arrow flies on. */
+  onArrow?(game: Game, e: { player: Player; thing: Thing; pos: Pos; off: number; ring: number }): boolean | void;
+  /** With the archery kit: an arrow has hit nothing. */
+  onMiss?(game: Game, e: { player: Player }): void;
   onDeath?(game: Game, e: { player: Player; by: Player | null; how: string }): void;
   onRevive?(game: Game, e: { player: Player }): void;
   /** Below killY. Without this hook a player dies. */
@@ -799,6 +836,9 @@ interface GameDefinition {
   onLevel?(game: Game, e: { level: number }): void;
   /** With the race kit: a new track is there. Build what stands beside it; it goes away with the track. */
   onTrack?(game: Game, e: { track: any; road: Pos[]; round: number }): void;
+  /** With the race kit: every step, for everybody who is still racing. Set p.speed here, with p.race.help in it.
+   *  Without it the kit does that, slower beside the road. */
+  onDrive?(game: Game, e: { player: Player; dt: number }): void;
   onLap?(game: Game, e: { player: Player; lap: number }): void;
   /** With the race kit: over the last line. */
   onThrough?(game: Game, e: { player: Player; place: number; secs: number }): void;
@@ -920,13 +960,21 @@ declare function floor(o?: {
  *  player's lives are in player.data.lives, and game.state.level is yours to raise. */
 declare function arcade(o?: { size?: [number, number]; view?: 'side' | 'top'; lives?: number; color?: Color }): Kit;
 
+/** Arrows for the weapon 'bow': they fly in a curve from whoever lets go, and game.shoot(player, to, pull) shoots one for a
+ *  bot. hits: the tags of what they can hit. Those with the model 'target' (which comes with the kit) count from the
+ *  front, and the arrow stays in them; everything else is as round as it is high, and the arrow flies on through it.
+ *  walls: they stop at what is solid. floor: the height where they end. onArrow and onMiss say what happened. */
+declare function archery(o?: { hits?: string[]; walls?: boolean; floor?: number }): Kit;
+
 /** A parachute to see over everybody whose ride is 'glide'. With from it also opens by itself for who falls
  *  from so many metres. when says who may have one. */
 declare function parachutes(o?: { from?: number; color?: Color; when?: (p: Player, game: Game) => boolean }): Kit;
 
 /** A cup of races, one on each track: the road, the line, laps, places, points, a map, and the way back for who is
- *  lost. Players have player.race = { at, lap, place, near, end }: how far on the road they are, and how far
- *  beside it. Give them their ride in setup, and drive the bots with game.race. It brings the rounds kit. */
+ *  lost. Players have player.race = { at, lap, place, near, out, help, end }: how far on the road they are, how far from
+ *  its middle, whether that is beside it, and a factor for the speed that helps who is behind (for bots their skill is
+ *  in it). Give them their ride in setup. Bots drive by themselves; a bot() of your own calls game.race.follow(bot).
+ *  It brings the rounds kit. */
 declare function race(o: {
   /** way: the corners [x, z] in the order in which one drives. The road is a smooth curve through them. */
   tracks: { name: string; way: [number, number][]; [more: string]: any }[];
@@ -938,6 +986,10 @@ declare function race(o: {
   /** Its colour. false: you lay it yourself in onTrack. */
   road?: Color | false;
   line?: { color?: Color; poles?: Color };
+  /** For game.world, before each track; what the track has as `world` comes on top. */
+  world?: Parameters<Game['world']>[0];
+  /** How well bots drive: from, to. [0.86, 0.96] */
+  skill?: [number, number];
   /** So far beside the road one is lost, in metres. */
   far?: number;
   /** How they line up: how many in a row, and how many points of the road (5 m each) from row to row. [2, 1] */
@@ -971,6 +1023,8 @@ declare const V: {
   dir(turn: number): Pos;
   /** Point i of n on a circle. */
   circle(radius: number, i: number, n: number, y?: number): Pos;
+  /** All n points of a circle. from: which part of a step it begins with. */
+  ring(radius: number, n: number, y?: number, from?: number): Pos[];
   /** A smooth curve through points: at 1.5 it is halfway from the second to the third. closed (true): it goes round. */
   curve(points: Pos[], at: number, closed?: boolean): Pos;
 };

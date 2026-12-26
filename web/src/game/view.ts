@@ -9,6 +9,8 @@ import { StylePass } from './style.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DEFAULT_LOOK } from '../../../shared/look.ts';
 import {
+  RUNNERS,
+  SADDLE,
   CAMERA_BACK,
   EYE,
   STEP,
@@ -96,10 +98,6 @@ const around = (p: Vec3, from: Vec3, to: Vec3, turn: number): Vec3 => {
   return [to[0] + x * c + z * s, to[1] + p[1] - from[1], to[2] - x * s + z * c];
 };
 
-/** How much higher one sits on a horse. */
-const SADDLE = 0.98;
-/** How far behind the middle one stands on a sled. */
-const RUNNERS = 2.4;
 /** A place ahead (or behind, less than 0) of somebody who drives a curve, and to the side of it. bend: how much
  *  they turn with each metre. Returns x and z in the world, and how much farther that place has turned. */
 const onCurve = (p: Vec3, yaw: number, bend: number, x: number, ahead: number): [number, number, number] => {
@@ -851,7 +849,7 @@ export class View {
           e.body.quaternion.premultiply(q);
           for (const m of e.meshes) m.position.y = -size[1] / 2;
         }
-      } else if (v.tilt || v.spin || v.shake || lean) {
+      } else {
         const s = v.shake ? Math.sin(now * 55 + e.phase) * 0.06 * v.shake : 0;
         const [tx, ty, tz] = v.tilt ?? [0, 0, 0];
         const t: Vec3 = [tx + lean, ty, tz + side];

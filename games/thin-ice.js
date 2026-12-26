@@ -67,7 +67,7 @@ defineGame({
       size: [0.6, 1.15, 0.6],
     });
     this.shore(game);
-    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(9.5, i, 8, 0.2));
+    game.spawnPoints = V.ring(9.5, 8, 0.2);
     game.state = { balls: [] };
   },
 
@@ -119,7 +119,7 @@ defineGame({
 
   onRound(game) {
     for (const b of game.state.balls) b.thing.remove();
-    for (const t of game.find('out')) t.remove();
+    game.clear('out');
     game.state.balls = [];
     for (const [place, p] of game.players.entries()) {
       p.data = { ball: this.ball(game, p), dir: V.dir(p.turn), wait: 0, place };
@@ -212,8 +212,7 @@ defineGame({
     const s = game.state;
     if (!game.live) return;
     for (const p of game.alive) {
-      const v = [p.vel[0], 0, p.vel[2]];
-      const speed = V.len(v);
+      const speed = p.pace;
       p.data.dir = V.dir(p.turn);
       p.data.wait -= dt;
       if (!p.data.ball && p.data.wait <= 0) p.data.ball = this.ball(game, p);

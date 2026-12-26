@@ -82,7 +82,7 @@ defineGame({
   hud: (game) => ({ objective: 'Cyan ' + game.roundWins[0] + ' : ' + game.roundWins[1] + ' Magenta', crosshair: true }),
 
   onRound(game) {
-    for (const t of game.find('bullet')) t.remove();
+    game.clear('bullet');
     // Fewer hands get more bullets, taking turns.
     const sizes = game.teams.map((_, i) => game.team(i).length);
     const extra = (p) => {

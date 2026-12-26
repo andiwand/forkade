@@ -44,7 +44,7 @@ defineGame({
 
   setup(game) {
     game.killY = -7;
-    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(7, i + 0.5, 8, 0.1));
+    game.spawnPoints = V.ring(7, 8, 0.1, 0.5);
     // The rest of the house floats around the room.
     const edge = (N * TILE) / 2 + 2.2;
     for (let i = 0; i < 4; i++) {
@@ -80,7 +80,7 @@ defineGame({
 
   /** The table, and the chairs along it. */
   lay(game) {
-    for (const t of game.find('room')) t.remove();
+    game.clear('room');
     for (const z of [-5.6, 0, 5.6]) {
       const table = game.spawn({ model: 'table', pos: [0, 0, z], size: [2.2, 0.85, 3.6], color: '#f7f1e6', color2: '#5a3825', tag: 'room' });
       game.spawn({ model: 'candelabra', pos: [0, 0.85, z], on: table, light: { color: '#ffb35c', power: 2, range: 6 } });

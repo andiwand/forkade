@@ -238,6 +238,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
   }
 
   if (route === 'POST ideas') {
+    // Only ideas of people that one may meet.
+    if (path[1] && !lobbies.known(u).has(ai.ideas().find((i) => i.id === Number(path[1]))?.user ?? '')) throw new HttpError(404, 'This idea is gone');
     if (path[1] && (path[2] === 'pass' || path[2] === 'back')) ai.pass(u, Number(path[1]) || 0, path[2] === 'pass');
     else if (path[1]) await ai.decide(u, Number(path[1]) || 0, path[2] === 'take');
     else ai.suggest(u, text(o.text, 500), text(o.job, 20) || null, text(o.game, 80) || null);

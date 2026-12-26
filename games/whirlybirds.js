@@ -50,13 +50,10 @@ defineGame({
       const i = game.players.indexOf(p);
       const at = V.circle(5.4, i, game.players.length, 0.9);
       p.data = { start: [...at, V.turn([0, 0, 0], at)], load: [], hoist: null };
-      p.ride = 'fly';
       p.speed = p.isBot ? 0.72 : 1;
       const color = p.look.shirt;
-      p.data.heli = game.spawn({ model: 'helicopter', color, color2: '#fff3e0' });
-      p.data.heli.attach(p, [0, 0, 0], { lean: [1.1, 1.1] });
-      p.data.rotor = game.spawn({ model: 'rotor', spin: 3 });
-      p.data.rotor.attach(p, [0, 2.3, 0], { lean: [1.1, 1.1] });
+      p.data.heli = p.mount('fly', { model: 'helicopter', color, color2: '#fff3e0' }, [0, 0, 0], { lean: [1.1, 1.1] });
+      game.spawn({ model: 'rotor', spin: 3 }).attach(p, [0, 2.3, 0], { lean: [1.1, 1.1] });
       // Only the pilot sees who is next, and when it hangs right.
       p.data.mark = game.spawn({ shape: 'ring', size: [2.6, 0.1, 2.6], mat: 'glow', hidden: true, only: p });
       p.data.rope = game.spawn({ shape: 'cyl', size: [0.07, 1, 0.07], color: '#fff3e0', hidden: true });
@@ -185,7 +182,6 @@ defineGame({
 
   pilot(game, p, dt) {
     const d = p.data;
-    const pace = V.len([p.vel[0], 0, p.vel[2]]);
     // Beyond the town the wind turns everybody around.
     const far = V.flat(p, [0, 0, 0]);
     if (far > 54) p.push(V.scale([p.pos[0], 0, p.pos[2]], (-(far - 54) * 3 * dt) / far));
@@ -196,7 +192,7 @@ defineGame({
     if (!d.hoist && far < 7.5 && p.pos[1] - game.state.level < 7 && d.load.length) return this.unload(game, p, dt);
     d.wait = 0;
     this.point(game, p);
-    if (d.hoist || d.load.length >= SEATS || pace > 5) {
+    if (d.hoist || d.load.length >= SEATS || p.pace > 5) {
       if (!d.hoist) d.rope.hidden = true;
       return;
     }

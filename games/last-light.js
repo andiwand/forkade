@@ -35,8 +35,8 @@ defineGame({
       [-7, 9, 0.6, 4, 1.4],
     ])
       ruins.push(game.block([x, 0, z], [w, h, d], '#59636b', { pattern: 'bricks' }));
-    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(5.5, i, 8, 0.1));
-    const fires = [0, 1, 2, 3].map((i) => V.circle(16, i + 0.35, 4));
+    game.spawnPoints = V.ring(5.5, 8, 0.1);
+    const fires = V.ring(16, 4, 0, 0.35);
     const avoid = [...ruins, ...game.spawnPoints, ...fires];
     game.scatter(['pine', 'pine', 'deadtree'], 26, { radius: 21, inner: 5, gap: 3, avoid, color: '#2f5a45' });
     game.scatter(['pine', 'pine', 'rock'], 70, { radius: 36, inner: 23, gap: 1.9, color: '#264a3a' });
@@ -58,14 +58,12 @@ defineGame({
     for (const p of game.players) Object.assign(p, { maxHp: 100, hp: 100, speed: 0.92 });
   },
 
+  /** A free place so far from the lantern, not outside of the forest. */
+  near: (game, inner, radius) => game.freePlace({ at: game.state.lamp, inner, radius, up: 0.1, tries: 30, where: (p) => V.flat(p, [0, 0, 0]) < 21 }),
+
   // --- Wood lies in the dark, a few steps outside the light. ---
   wood(game) {
-    const { lamp } = game.state;
-    let pos = null;
-    for (let i = 0; i < 30 && !pos; i++) {
-      const p = V.add(lamp.pos, V.circle(game.zone.radius + rand(1.5, 6), rand(1), 1));
-      if (Math.hypot(p[0], p[2]) < 21 && game.floorAt(p[0], p[2]) === 0) pos = [p[0], 0.1, p[2]];
-    }
+    const pos = this.near(game, game.zone.radius + 1.5, game.zone.radius + 6);
     game.spawn({
       ...{ model: 'log', pos: pos ?? V.circle(12, rand(1), 1, 0.1), size: [0.8, 0.3, 0.3], carry: true, reach: 2.2, tag: 'wood', label: 'Wood' },
       light: { color: '#9be37a', power: 3, range: 3 },
@@ -151,12 +149,8 @@ defineGame({
 
   spawnPoint(game) {
     if (!game.playing) return null;
-    const c = game.state.lamp.pos;
-    for (let i = 0; i < 12; i++) {
-      const p = V.add([c[0], 0.1, c[2]], V.circle(rand(2.5, 5), rand(1), 1));
-      if (Math.hypot(p[0], p[2]) < 21 && game.floorAt(p[0], p[2]) === 0) return p;
-    }
-    return [c[0], 0.2, c[2]];
+    const [x, , z] = game.state.lamp.pos;
+    return this.near(game, 2.5, 5) ?? [x, 0.2, z];
   },
 
   tick(game, dt) {
@@ -183,7 +177,7 @@ defineGame({
       n.attack(null);
       return n.flee(game.state.lamp);
     }
-    const prey = game.alive.filter((p) => !game.inZone(p)).sort((a, b) => n.distance(a) - n.distance(b))[0];
+    const prey = n.nearest(game.alive.filter((p) => !game.inZone(p)));
     if (prey) {
       n.goTo(prey, { near: 1.2, run: true });
       n.attack(prey, { error: 5 });

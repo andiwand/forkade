@@ -141,7 +141,7 @@ defineGame({
     const s = game.state;
     game.world(SKIES[(round - 1) % SKIES.length]);
     for (const t of s.ledges) t.remove();
-    for (const t of game.find('star')) t.remove();
+    game.clear('star');
     s.ledges = [];
     s.level = -3.2;
     game.killY = s.level - 0.7;

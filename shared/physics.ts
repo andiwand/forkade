@@ -244,6 +244,9 @@ export const RIDE = {
   sled: { radius: 0.7, height: 1.8, back: 8.6, grip: 2.6 },
   fly: { radius: 1.1, height: 2.5, back: 9.5, grip: 0 },
 };
+/** How high one sits on a horse, and how far behind the middle one stands on the runners of a sled. */
+export const SADDLE = 0.98;
+export const RUNNERS = 2.4;
 /** What is steered: one turns the nose and not the eyes. */
 export const steers = (r: Ride | null | undefined): r is 'drive' | 'gallop' | 'sled' => r === 'drive' || r === 'gallop' || r === 'sled';
 /** The size of a ride. A parachute has none. */

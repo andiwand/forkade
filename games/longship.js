@@ -1,7 +1,7 @@
 // Longship: one ship, one crew, and always one job more than there are hands.
 const SIDE = 2.5;
 /** How an oar lies when nobody rows. */
-const OAR = [0, 0, 22];
+const OAR = [0, 0, 27];
 const FRONT = -7.2;
 const BACK = 7.2;
 /** How far from the middle one can stand: the ship gets narrow at both ends. */
@@ -54,6 +54,16 @@ defineGame({
       game.spawn({ model: pick(['barrel', 'crate']), pos: [x, 0, z], size: [0.7, 0.8, 0.7] });
     const s = (game.state = { bilge, gone: 0, speed: 1.5, water: 0, trouble: 8, ice: 30, iceHit: 0, sinking: false, level: 0 });
     s.hard = { calm: 0.75, rough: 1.5, furious: 3 }[game.settings.trouble];
+    // It turns where it goes through the side of the ship: the grip inside, the blade in the sea.
+    game.model('sweep', {
+      parts: [
+        { shape: 'cyl', at: [-1.2, 0, 0], size: [0.11, 5, 0.11], turn: [0, 0, 90], color: 'A' },
+        { shape: 'cyl', at: [1.15, 0, 0], size: [0.15, 0.5, 0.15], turn: [0, 0, 90], color: '#5c3f2a' },
+        { at: [-3.9, 0, 0], size: [1.25, 0.06, 0.36], color: 'A' },
+        { at: [-3.1, 0, 0], size: [0.5, 0.1, 0.2], color: 'A' },
+        { shape: 'cyl', at: [0, 0, 0], size: [0.34, 0.55, 0.34], turn: [0, 0, 90], color: '#3b2618' },
+      ],
+    });
     s.oars = [];
     for (const z of [-4.6, 1.6])
       for (const k of [-1, 1]) {
@@ -71,8 +81,15 @@ defineGame({
           }),
         );
         game.spawn({ model: 'bench', pos: [k * 1.7, 0, z + 0.75], size: [1.3, 0.42, 0.4], color: '#8a5a3c' });
-        // Over the rail and down into the sea.
-        game.spawn({ model: 'oar', pos: [k * 4, 0.15, z], turn: k > 0 ? 180 : 0, size: [5.2, 0.5, 0.45], tilt: OAR, tag: 'oar', data: { k, beat: 0 } });
+        game.spawn({
+          model: 'sweep',
+          pos: [k * (wide(z) + 0.1), 0.5, z],
+          turn: k > 0 ? 180 : 0,
+          tilt: OAR,
+          color: '#a06b48',
+          tag: 'oar',
+          data: { k, beat: 0 },
+        });
       }
     s.bails = [-1, 1].map((k) =>
       game.spawn({
@@ -199,7 +216,7 @@ defineGame({
     crest.moveTo([k * 6.6, -1.1, 0], 2.4);
     game.after(2.4, () => {
       crest.moveTo([k * 5.6, -6, 0], 0.9);
-      game.after(0.9, () => crest.remove());
+      crest.remove(0.9);
       for (let i = 0; i < 6; i++) game.after(i * 0.07, () => game.fx('splash', [k * (2.2 - i * 0.8), 0.3, rand(-6, 6)], { size: 1.8 }));
       game.sound('splash');
       game.shake(0.6);
@@ -270,7 +287,7 @@ defineGame({
       s.ice = rand(26, 42) / s.hard;
       if (s.steered) {
         b.moveTo([pick([-1, 1]) * 16, -1.8, 60], 11);
-        game.after(11, () => b.remove());
+        b.remove(11);
       } else {
         game.fx('explosion', [0, 0, -9], { size: 4, color: '#dff4ff' });
         game.sound('explosion');
@@ -285,10 +302,8 @@ defineGame({
     for (const t of game.find('tentacle')) {
       if (game.time < t.data.slam) continue;
       t.data.slam = game.time + 5.5;
-      t.tilt = [0, 0, 0];
       const x = t.data.k * 1.6;
-      t.tilt = [62, 0, 0];
-      game.after(0.5, () => t.exists && (t.tilt = null));
+      t.during(0.5, { tilt: [62, 0, 0] });
       game.after(0.25, () => {
         if (!t.exists) return;
         game.sound('punch', [x, 0, t.data.z]);
@@ -344,7 +359,7 @@ defineGame({
       d.beat += dt * 3.6;
       // The last stroke goes on to its end.
       if (d.beat > Math.PI * 2) d.beat = rower ? d.beat - Math.PI * 2 : 0;
-      o.tilt = d.beat ? [0, d.k * -20 * Math.sin(d.beat), 22 - 7 * (1 - Math.cos(d.beat))] : OAR;
+      o.tilt = d.beat ? [0, d.k * -20 * Math.sin(d.beat), OAR[2] - 9 * (1 - Math.cos(d.beat))] : OAR;
     }
     const held = game.alive.some((p) => p.busy && V.flat(p, s.rudder) < 1.6);
     const turn = held ? 16 : 0;
@@ -397,8 +412,7 @@ defineGame({
     t.data.hp--;
     game.sound('squish', p);
     game.fx('paint', [t.data.k * 2.9, 1, t.data.z], { color: '#6d3b6e' });
-    t.shake = 0.5;
-    game.after(0.3, () => t.exists && (t.shake = 0));
+    t.during(0.3, { shake: 0.5 });
     if (t.data.hp > 0) return;
     p.score += 4;
     game.feed(p.name + ' drove it off (+4)');
@@ -406,7 +420,7 @@ defineGame({
     t.data.slam = Infinity;
     t.tag = 'dying';
     t.moveTo([t.data.k * 4, -7, t.data.z], 1.2);
-    game.after(1.3, () => t.remove());
+    t.remove(1.3);
   },
 
   // Nobody hurts the crew.

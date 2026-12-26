@@ -40,7 +40,11 @@
       </p>
       <div class="row">
         {#if i.state === 'done'}{#if i.game}<button class="soft" onclick={() => (app.panel = { kind: 'game', id: i.game! })}>Look</button>{/if}
-        {:else if i.state === 'passed'}{#if i.taker === app.me?.id}<button class="soft" disabled={busy} onclick={() => run('ideas/' + i.id + '/back', {})}>
+        {:else if i.state === 'passed'}{#if i.taker === app.me?.id || app.me?.role === 'admin'}<button
+              class="soft"
+              disabled={busy}
+              onclick={() => run('ideas/' + i.id + '/back', {})}
+            >
               Take away
             </button>{/if}
         {:else}{#if decides}<button class:soft={takes} disabled={busy} onclick={() => run('ideas/' + i.id + '/pass', {})}>

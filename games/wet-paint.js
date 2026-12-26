@@ -36,7 +36,7 @@ defineGame({
     hide: { type: 'number', label: 'Seconds to hide', default: 35, min: 10, max: 90, step: 5 },
     seek: { type: 'number', label: 'Seconds to seek', default: 125, min: 40, max: 300, step: 10 },
     wet: { type: 'number', label: 'Seconds between two times of darkness', default: 28, min: 12, max: 90, step: 2 },
-    dummies: { type: 'number', label: 'Dummies', default: 6, min: 0, max: 14, step: 1 },
+    dummies: { type: 'number', label: 'Dummies', default: 9, min: 0, max: 14, step: 1 },
     whistle: { type: 'boolean', label: 'Hidden players whistle now and then', default: true },
   },
   controls: [
@@ -143,7 +143,7 @@ defineGame({
     s.nextDark = game.time + game.settings.hide + game.settings.wet;
     this.dress(game);
     for (const p of game.players) {
-      Object.assign(p.data, { seeks: false, part: 0, pose: 0, spot: null, painted: false, dare: 0, place: p.pos });
+      Object.assign(p.data, { seeks: false, blind: 0, part: 0, pose: 0, spot: null, painted: false, dare: 0, place: p.pos });
       if (p.role === 'critic') this.makeSeeker(game, p, true);
       else {
         p.nameHidden = true;
@@ -177,7 +177,7 @@ defineGame({
     for (const n of game.npcs) {
       const to = this.place(game);
       n.teleport(V.add(to.pos, [0, 0.05, 0]), to.turn);
-      n.paint = chance(0.6) ? to.paint : { ...to.paint, [pick(PARTS)]: pick(COLORS) };
+      n.paint = chance(0.8) ? to.paint : { ...to.paint, [pick(PARTS)]: pick(COLORS) };
       n.pose = pick(POSES);
       n.glow = null;
       n.data.known = false;
@@ -199,7 +199,7 @@ defineGame({
     p.paint = null;
     p.pose = 'stand';
     p.glow = '#ff2e88';
-    p.give({ ...WEAPONS.paintgun, damage: 0, ammo: 4, reload: 6, cooldown: 0.7, color: '#ff2e88' });
+    p.give({ ...WEAPONS.paintgun, damage: 0, ammo: 3, reload: 8, cooldown: 1, color: '#ff2e88' });
     if (game.state.dark) p.frozen = true;
     else if (first) {
       p.frozen = true;
@@ -211,12 +211,16 @@ defineGame({
     const d = p.data;
     const s = game.state;
     if (d.seeks)
-      return s.dark || s.phase === 'hide'
-        ? { objective: s.dark ? 'Lights out! They all find a new place.' : 'No peeking! They are painting themselves.', dark: 0.985 }
-        : {
-            objective: d.found ? 'Now help the critics. Splash the fakes, not the dummies.' : 'Splash who is alive. The dummies cost you points.',
-            crosshair: true,
-          };
+      return d.blind > game.time
+        ? { objective: 'Paint in your eyes! That was only a dummy.', dark: 0.985 }
+        : s.dark || s.phase === 'hide'
+          ? { objective: s.dark ? 'Lights out! They all find a new place.' : 'No peeking! They are painting themselves.', dark: 0.985 }
+          : {
+              objective: d.found
+                ? 'Now help the critics. Splash the fakes, not the dummies.'
+                : 'Splash who is alive. A dummy costs you points, and its paint gets into your eyes.',
+              crosshair: true,
+            };
     return {
       objective: s.dark
         ? 'Run! Be at least ' + AWAY + ' m from here when the lights come back.'
@@ -331,8 +335,9 @@ defineGame({
         if (s.phase === 'seek' && !s.dark) this.dare(game);
       });
       if (game.settings.whistle) {
-        game.inRound.every(20, () => {
-          for (const p of game.players)
+        // Some dummies whistle too.
+        game.inRound.every(24, () => {
+          for (const p of [...game.players, ...game.npcs.filter(() => chance(0.5))])
             if (!p.data.seeks) game.after(rand(3), () => s.phase === 'seek' && !p.data.seeks && game.sound('whistle', p, { volume: 0.5 }));
         });
       }
@@ -349,8 +354,10 @@ defineGame({
     if (player.isNpc) {
       player.data.known = true;
       player.glow = '#8d99ae';
-      by.score -= 2;
-      by.tip('Only a dummy. −2');
+      by.score -= 3;
+      by.data.blind = game.time + 4;
+      by.tip('Only a dummy. −3');
+      game.fx('paint', player, { color: player.paint.top, size: 1.5 });
       by.sound('error');
       return false;
     }
@@ -390,7 +397,7 @@ defineGame({
     const s = game.state;
     const d = p.data;
     if (d.seeks) {
-      if (s.phase !== 'seek' || s.dark) {
+      if (s.phase !== 'seek' || s.dark || d.blind > game.time) {
         d.target = null;
         return p.attack(null);
       }
@@ -403,7 +410,7 @@ defineGame({
           if (o.data.seeks || o.data.known || !p.canSee(o, 14)) continue;
           // The better the paint, the longer it takes to notice.
           const seen = this.misfit(game, o, p.pos) + (o.moving ? 0.7 : 0);
-          if (chance((0.0015 + seen * seen * 0.1) * (6 / Math.max(3, p.distance(o))))) {
+          if (chance((0.0001 + seen * seen * 0.016) * (6 / Math.max(3, p.distance(o))))) {
             d.target = o;
             d.until = game.time + 5;
           }
@@ -421,9 +428,10 @@ defineGame({
     if (p.arrived && !d.painted) {
       d.painted = true;
       p.lookAt(V.add(p.pos, V.dir(d.spot.turn)));
-      p.paint = chance(0.7) ? d.spot.paint : { ...d.spot.paint, [pick(PARTS)]: pick(COLORS) };
-      d.pose = 1;
-      p.pose = 'flat';
+      p.paint = chance(0.85) ? d.spot.paint : { ...d.spot.paint, [pick(PARTS)]: pick(COLORS) };
+      // Like the dummies, so that no pose gives anybody away.
+      d.pose = Math.floor(rand(POSES.length));
+      p.pose = POSES[d.pose];
     }
   },
 });

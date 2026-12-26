@@ -177,6 +177,7 @@ rule may depend on them.
 | `collect` | things to run over that come back |
 | `loot` | weapons that lie around, far from each other; with `drop: true` who dies leaves one |
 | `arcade` | the screen of an old arcade machine: a frame, a still camera, a big score and lives |
+| `archery` | arrows that fly in a curve, targets with rings, and arrows that stay where they hit |
 | `zone` | a circle that hurts outside; it shrinks, or your game moves it |
 | `race` | a cup of races: the road, laps, places, points, a map, and the way back for who is lost |
 | `parachutes` | a parachute over everybody who glides, or who falls from high up |
@@ -274,7 +275,10 @@ const TRACKS = [{ name: 'The Loop', way: [[-40, 30], [-50, 0], [-40, -30], [0, -
 
 - `onTrack(game, { track, road })` is the place for trees and fences. `game.race.beside(i, 7)` is seven metres
   to the right of point `i`, and there is a point every five metres. All of it goes away with the track.
-- Bots: `bot.goTo(game.race.at(bot.race.at + 3))`, and slower where `game.race.bend(i)` is large.
+  `game.race.land(80, 9, (at, far) => …)` calls you for 80 places that are at least nine metres from the road.
+- `onDrive(game, { player })` sets the speed: `player.speed = player.race.help * (player.race.out ? 0.6 : 1)`.
+- Bots drive by themselves. In a `bot` of your own, `game.race.follow(bot)` does it, and `game.race.bend(i)` says
+  how much the road turns.
 - `onGo`, `onLap` and `onThrough` say what happens.
 
 ## Make a lobby
@@ -330,15 +334,15 @@ defineGame({
 
 ## Make a game for the arcade machines
 
-With `arcade: true` a game stands on a machine in the lobby instead of behind a door, and the machine shows the
-best score of the people one can meet there. Look at [`games/long-worm.js`](../games/long-worm.js):
+With `arcade: true` a game is a small one for the best score, and its card says so. In a lobby of your own, `game.games`
+says which ones are `arcade` and what the best score there is, so you can put them on machines. Look at [`games/long-worm.js`](../games/long-worm.js):
 
 - The kit `arcade({ size: [w, h], view: 'side' })` builds the screen. `view: 'top'` looks down on it.
 - `game.lose(player)` takes a life. It answers true when that was the last one. `game.nextLevel({ points: 100 })`
   goes one level up and then calls `onLevel`.
 - One player is enough, and `fill: 1` keeps bots away. It ends when the lives are gone.
 
-The three small games that run on the screen of a machine are something else: they are part of the web app
+The three small games on the machines of the standard lobby are something else: they are part of the web app
 (`web/src/arcade/minis.ts`) and need no match.
 
 ## Phones, tablets and gamepads
@@ -385,6 +389,7 @@ each part is proven.
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`
 - `stay`, `reload` and `onWork`
 - `ride` and the kit `race`, with four games and the lobby
+- the kit `archery`, with Quiver River and the lobby
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
@@ -440,6 +445,7 @@ children don't see it.
 | [Dust Devils](../games/dust-devils.js) | `ride: 'drive'` and the kit `race` |
 | [Giddy Up](../games/giddy-up.js) | `ride: 'gallop'`, jumping at the right moment |
 | [Snow Paws](../games/snow-paws.js) | `ride: 'sled'`, many things that follow one player |
+| [Quiver River](../games/quiver-river.js) | the `archery` kit, the camera `first`, a raft that carries everybody |
 | [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |
 
 ## Versions, forks, and the standard games

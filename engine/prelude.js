@@ -81,6 +81,8 @@
       );
     },
     circle: (r, i, n, y = 0) => [Math.cos((i / n) * 2 * Math.PI) * r, y, Math.sin((i / n) * 2 * Math.PI) * r],
+    /** All n points of a circle. */
+    ring: (r, n, y = 0, from = 0) => Array.from({ length: n }, (_, i) => V.circle(r, i + from, n, y)),
   };
 
   // --- Things ---
@@ -202,6 +204,8 @@
       this._[k] = k === 'pos' || k === 'size' ? vec(v) : v;
       if (!this._patch) cmd('E=', this.id, (this._patch = {}));
       this._patch[k] = out(k, v);
+      // Another model has another size.
+      if (k === 'model' && v) this.size = ownModels.get(v) ?? ask('size', [this.id, v]);
     }
     /** What was fixed to somebody keeps looking where it looked. */
     _free() {
@@ -259,8 +263,26 @@
       }
       return this;
     }
-    remove() {
+    /** Is different for some seconds, and then as it was before. */
+    during(secs, props) {
+      const was = (this._was ??= {});
+      for (const [k, v] of Object.entries(props)) {
+        if (!(k in THING)) throw new TypeError('during: unknown property "' + k + '"');
+        const mark = { v: was[k] ? was[k].v : this[k] };
+        was[k] = mark;
+        this[k] = v;
+        game.after(secs, () => {
+          // Another one that began later is still going on.
+          if (was[k] !== mark) return;
+          delete was[k];
+          this[k] = mark.v;
+        });
+      }
+      return this;
+    }
+    remove(after = 0) {
       if (!this.exists) return;
+      if (after > 0) return void game.after(after, () => this.remove());
       this.exists = false;
       things.delete(this.id);
       this._on?._parts.delete(this);
@@ -361,6 +383,9 @@
       actors.set(this.id, this);
     }
     _set(k, v) {
+      const old = this._[k];
+      // What hardly changes from step to step is not worth a message.
+      if (Object.is(old, v) ? typeof v !== 'object' : (k === 'speed' || k === 'grip') && Math.abs(old - v) < 0.015 && v !== 1) return;
       this._[k] = v;
       if (!this._patch) cmd('A=', this.id, (this._patch = {}));
       this._patch[k] = v;
@@ -368,8 +393,17 @@
     get holding() {
       return this._hold;
     }
+    /** Metres per second along the floor. */
+    get pace() {
+      return Math.hypot(this.vel[0], this.vel[2]);
+    }
     get moving() {
-      return Math.hypot(this.vel[0], this.vel[2]) > 0.6;
+      return this.pace > 0.6;
+    }
+    /** Sits down in or on a new thing, and moves like it. */
+    mount(ride, o, at, how) {
+      this.ride = ride;
+      return new Thing(o).attach(this, at, how);
     }
     teleport(pos, turn) {
       this.pos = vec(pos);
@@ -404,6 +438,10 @@
       if (this.wait(name) > 0) return false;
       (this._cool ??= {})[name] = game.time + num(secs, 1);
       return true;
+    }
+    /** Something that lasts for some seconds from now: wait(name) is what is left of it. */
+    effect(name, secs = 1) {
+      (this._cool ??= {})[name] = game.time + num(secs, 1);
     }
     /** Seconds until ready(name) is true again. */
     wait(name) {
@@ -595,9 +633,17 @@
       Object.assign(this.saved, o);
       cmd('save', this.id, this.saved);
     }
+    /** What this one had is free again. */
+    _forget() {
+      if (this._hold) this._hold.holder = null;
+      this._hold = null;
+      this._respawn?.();
+      for (const t of things.values()) if (t._stuck === this) t._free();
+      actors.delete(this.id);
+    }
     removeNpc() {
       if (!this.isNpc) return;
-      actors.delete(this.id);
+      this._forget();
       cmd('N-', this.id);
     }
   }
@@ -715,6 +761,20 @@
       for (const t of [...things.values()]) if (tags.includes(t.tag)) t.remove();
     },
     spawn: (o) => new Thing(o),
+    /** A place on the floor where nothing stands, or null. */
+    freePlace(o = {}) {
+      const c = o.at ? vec(o.at) : [0, 0, 0];
+      const [r, inner] = [num(o.radius, 12), num(o.inner)];
+      for (let i = 0; i < num(o.tries, 20); i++) {
+        // Everywhere as likely, not more often near the middle.
+        const off = o.size ? [rand(-0.5, 0.5) * o.size[0], 0, rand(-0.5, 0.5) * o.size[1]] : V.circle(Math.sqrt(rand(inner * inner, r * r)), rand(1), 1);
+        const p = [c[0] + off[0], 0, c[2] + off[2]];
+        if (o.avoid?.some((a) => V.flat(a, p) < num(o.gap, 2)) || (o.where && !o.where(p))) continue;
+        const y = game.floorAt(p[0], p[2]);
+        if (y !== null && y <= num(o.high)) return [p[0], y + num(o.up), p[2]];
+      }
+      return null;
+    },
     npc(o = {}) {
       const id = nextId++;
       const pos = vec(o.pos ?? [0, 0, 0]);
@@ -786,8 +846,8 @@
         }
     },
     canSee: (a, b) => ask('line', [vec(a), vec(b)]),
-    raycast: (from, dir, range = 50) => {
-      const r = ask('ray', [vec(from), V.norm(vec(dir)), range]);
+    raycast: (from, dir, range = 50, o = {}) => {
+      const r = ask('ray', [vec(from), V.norm(vec(dir)), range, !!o.solid]);
       return r && { pos: r.pos, dist: r.dist, thing: r.e ? (things.get(r.e) ?? null) : null, player: r.a ? (actors.get(r.a) ?? null) : null };
     },
     /** Height of the floor at a point, or null over a hole. */
@@ -860,7 +920,8 @@
     ranking: () => [...game.players].sort((a, b) => b.score - a.score),
     /** Ends the match. Without winners, the best score wins (or the best team). */
     end(o = {}) {
-      if (game.ended) return;
+      // A lobby has no end.
+      if (game.ended || def.lobby) return;
       let w = o.winners;
       if (w === undefined && o.team !== undefined) w = game.team(o.team);
       if (w === undefined) {
@@ -1018,11 +1079,8 @@
       const a = A(p);
       if (!a) return;
       hook('onPart', { player: a });
-      if (a._hold) a._hold.holder = null;
-      a._respawn?.();
-      for (const t of things.values()) if (t._stuck === a) t._free();
+      a._forget();
       game.players = game.players.filter((x) => x !== a);
-      actors.delete(p);
     },
   };
 

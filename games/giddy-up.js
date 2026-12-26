@@ -94,7 +94,9 @@ defineGame({
   costume: 'racer',
   players: { min: 1, max: 8, fill: 6 },
   duration: 0,
-  use: [race({ tracks: TRACKS, laps: 2, wide: 8, road: '#d8b483', line: { color: '#3f8f5a' }, rounds: { reason: 'The last horse is in the stable' } })],
+  use: [
+    race({ tracks: TRACKS, world: DAY, laps: 2, wide: 8, road: '#d8b483', line: { color: '#3f8f5a' }, rounds: { reason: 'The last horse is in the stable' } }),
+  ],
   controls: [
     { key: 'W A S D', label: 'Ride and steer' },
     { key: 'Space', label: 'Jump: late, so that you are highest over the fence' },
@@ -135,17 +137,13 @@ defineGame({
     }
     game.players.forEach((p, i) => {
       const [color, color2] = COATS[i % COATS.length];
-      const horse = game.spawn({ model: 'horse', color, color2 });
-      horse.attach(p);
-      p.ride = 'gallop';
-      p.data = { horse, skill: rand(0.86, 0.96), lane: rand(-2, 2) };
+      p.mount('gallop', { model: 'horse', color, color2 });
     });
   },
 
-  onTrack(game, { track, road }) {
+  onTrack(game, { road }) {
     const { race } = game;
     const n = road.length;
-    game.world({ ...DAY, ...track.world });
     const add = (o) => game.spawn(o);
     // Fences where the road goes straight on, never two in one jump.
     const kinds = shuffle(Object.keys(FENCES));
@@ -178,18 +176,13 @@ defineGame({
       const turn = race.heading(i) + 90;
       if (race.off(race.beside(i, k * 7)) > 6 && chance(0.7)) add({ model: 'fence', pos: race.beside(i, k * 6.2), turn, color: '#fff6e6', solid: false });
     }
-    let left = 75;
-    for (let tries = 0; tries < 500 && left > 0; tries++) {
-      const at = [rand(-88, 88), 0, rand(-78, 78)];
-      const off = race.off(at);
-      if (off < 7.5) continue;
-      left--;
+    race.land(75, 7.5, (at, off) => {
       if (off > 16 && chance(0.09))
         add({ model: 'house', pos: at, turn: rand(360), size: [6, 5.5, 5], color: pick(['#fdf6e3', '#f4a261', '#e9c46a']), solid: true });
       else if (chance(0.45)) add({ model: pick(['tree', 'tree', 'pine']), pos: at, color: pick(['#5aa469', '#79b473', '#e9a94f']), solid: off > 9 });
       else if (chance(0.5)) add({ model: 'flower', pos: at, color: pick(['#ff8fab', '#ffd166', '#c77dff', '#ffffff']) });
       else add({ model: 'bush', pos: at, solid: false });
-    }
+    });
   },
 
   /** Builds one across the road, with a flag on each side. */
@@ -213,38 +206,28 @@ defineGame({
   onRound(game) {
     for (const p of game.players) {
       p.speed = 1;
-      Object.assign(p.data, { carrots: 1, row: 0, fast: 0, slow: 0, before: null, leap: null });
+      Object.assign(p.data, { carrots: 1, row: 0, before: null, leap: null });
+      p.effect('fast', 0);
+      p.effect('slow', 0);
     }
   },
 
-  tick(game) {
-    if (!game.live) return;
-    const lead = game.race.order(game).find((p) => !p.race.end)?.race.at ?? 0;
-    for (const p of game.players) if (!p.race.end) this.ride(game, p, lead);
-  },
-
-  ride(game, p, lead) {
+  onDrive(game, { player: p }) {
     const d = p.data;
-    const n = game.race.road.length;
     // The next fence, and how far it is along the road. Behind it, one is over it or through it.
     const [f, far] = this.next(game, p);
     const [old, was] = d.before ?? [];
     if (old && old === f && was > 0 && far <= 0) this.over(game, p, f);
     d.before = [f, far];
     if (p.isBot && f && p.onGround) {
-      const pace = Math.hypot(p.vel[0], p.vel[2]);
-      d.leap ??= RISE * (chance(d.skill) ? rand(0.8, 1.3) : rand(0.1, 0.45));
-      if (far > 0 && far < pace * d.leap) {
+      d.leap ??= RISE * (chance(p.race.skill) ? rand(0.8, 1.3) : rand(0.1, 0.45));
+      if (far > 0 && far < p.pace * d.leap) {
         p.press('jump');
         d.leap = null;
       }
     }
-    const off = p.race.near > game.race.wide / 2 + 0.6;
-    const help = 1 + clamp((lead - p.race.at) / n, 0, 0.5) * 0.3;
-    const run = d.slow > game.time ? 0.45 : d.fast > game.time ? 1.36 : 1 + d.row * 0.03;
-    const speed = (p.isBot ? d.skill : 1) * help * run * (off ? 0.6 : 1);
-    if (Math.abs(p.speed - speed) > 0.015) p.speed = speed;
-    if (d.fast > game.time && p.onGround && p.ready('dust', 0.15)) game.fx('dust', p, { color: '#d8b483', size: 0.9 });
+    p.speed = p.race.help * (p.wait('slow') ? 0.45 : p.wait('fast') ? 1.36 : 1 + d.row * 0.03) * (p.race.out ? 0.6 : 1);
+    if (p.wait('fast') && p.onGround && p.ready('dust', 0.15)) game.fx('dust', p, { color: '#d8b483', size: 0.9 });
   },
   /** The nearest fence, and the metres to it: less than 0 behind it. */
   next(game, p) {
@@ -262,21 +245,21 @@ defineGame({
     // Rails on the ground are in nobody's way.
     if (f.down > game.time) return;
     // Around it is no jump, and no fall.
-    if (p.race.near > game.race.wide / 2 + 0.6) return void (d.row = 0);
+    if (p.race.out) return void (d.row = 0);
     if (p.pos[1] < f.high * 0.72) return this.crash(game, p, f);
     // Near the top it goes neither up nor down.
     const top = Math.abs(p.vel[1]) < 3;
     if (!top) return void p.sound('ding', { volume: 0.5 });
     d.row = Math.min(6, d.row + 1);
-    d.fast = game.time + 0.7 + d.row * 0.1;
+    p.effect('fast', 0.7 + d.row * 0.1);
     game.fx('sparks', p, { color: '#ffd23f', size: 1 });
     p.sound('powerup');
     p.tip(d.row > 1 ? 'Perfect, ' + d.row + ' in a row!' : 'Perfect!');
   },
   crash(game, p, f) {
-    const d = p.data;
-    d.slow = game.time + 0.9;
-    d.fast = d.row = 0;
+    p.data.row = 0;
+    p.effect('slow', 0.9);
+    p.effect('fast', 0);
     p.tip(f.kind === 'brook' ? 'Splash! Jump a little later' : 'Ouch! Jump right before it');
     game.sound(f.kind === 'brook' ? 'splash' : 'neigh', p, { volume: 0.7 });
     game.fx(f.kind === 'brook' ? 'splash' : 'leaves', p, { color: f.kind === 'hedge' ? '#4ea35c' : '#ffffff', size: 1.4 });
@@ -294,16 +277,15 @@ defineGame({
     if (p.data.carrots >= 3) return false;
     p.data.carrots++;
     p.sound('coin');
-    t.hidden = true;
-    game.inRound.after(6, () => (t.hidden = false));
+    t.during(6, { hidden: true });
   },
 
   onAction(game, { player: p, action }) {
     const d = p.data;
     if (action !== 'primary' || !game.live || p.race.end || !d.carrots || !p.ready('spur', 1)) return;
     d.carrots--;
-    d.slow = 0;
-    d.fast = game.time + 1.6;
+    p.effect('slow', 0);
+    p.effect('fast', 1.6);
     game.sound('neigh', p, { volume: 0.5 });
   },
 
@@ -318,11 +300,6 @@ defineGame({
 
   bot(game, bot) {
     const { race } = game;
-    if (!game.live || bot.race.end) return bot.stop();
-    const d = bot.data;
-    if (chance(0.03)) d.lane = rand(-2.4, 2.4);
-    const i = bot.race.at + 3;
-    bot.goTo(race.beside(i, d.lane), { near: 0.5 });
-    if (d.carrots && chance(0.05) && Math.abs(race.bend(i)) < 8) bot.press('primary');
+    if (race.follow(bot) && bot.data.carrots && chance(0.05) && Math.abs(race.bend(bot.race.at + 3)) < 8) bot.press('primary');
   },
 });

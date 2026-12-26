@@ -50,7 +50,17 @@ export class Pictures {
     const data = Buffer.from(/^data:image\/(?:webp|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(image)?.[1] ?? '', 'base64');
     const type = kind(data);
     if (!type || data.length > LARGEST) throw new HttpError(400, 'A picture as WebP or JPEG, up to 400 kB');
-    this.db.run('INSERT INTO pictures (game, type, data, seen, at) VALUES (?, ?, ?, ?, ?)', game, type, data, u.role === 'admin' ? 1 : 0, Date.now());
+    // Browsers keep a picture by its number, so no number comes twice, also not after the newest one is gone.
+    const id = Math.max(Date.now(), (this.db.get<{ n: number | null }>('SELECT max(id) n FROM pictures')!.n ?? 0) + 1);
+    this.db.run(
+      'INSERT INTO pictures (id, game, type, data, seen, at) VALUES (?, ?, ?, ?, ?, ?)',
+      id,
+      game,
+      type,
+      data,
+      u.role === 'admin' ? 1 : 0,
+      Date.now(),
+    );
     this.db.run('DELETE FROM pictures WHERE game = ? AND id NOT IN (SELECT id FROM pictures WHERE game = ? ORDER BY id DESC LIMIT ?)', game, game, MOST);
   }
 

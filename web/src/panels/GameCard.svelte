@@ -72,14 +72,6 @@
             }}
           />
         </div>{/if}
-      <div class="row wrap actions">
-        {#if m.lobby}<button onclick={() => create(true)}>Look around</button>
-          {#if app.me?.role === 'admin' && app.here.game !== id && g.status === 'published'}<button class="soft" onclick={useAsLobby}>
-              Use for this lobby
-            </button>{/if}
-        {:else}<button onclick={() => create(true)}>Play now</button>
-          <button class="soft" onclick={() => create(false)}>Propose it to everybody</button>{/if}
-      </div>
       {#if records?.best.length || records?.wins.length}<div class="card records">
           {#if records.best.length}<div>
               <h3>Best scores</h3>
@@ -112,6 +104,14 @@
             </button>{/if}
         </div>
       {/if}
+      <div class="row wrap actions">
+        {#if m.lobby}<button onclick={() => create(true)}>Look around</button>
+          {#if app.me?.role === 'admin' && app.here.game !== id && g.status === 'published'}<button class="soft" onclick={useAsLobby}>
+              Use for this lobby
+            </button>{/if}
+        {:else}<button onclick={() => create(true)}>Play now</button>
+          <button class="soft" onclick={() => create(false)}>Propose it to everybody</button>{/if}
+      </div>
     </div>
   {:else if g}
     <p class="error">This version does not load. Look at its code.</p>

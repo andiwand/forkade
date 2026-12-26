@@ -448,6 +448,8 @@ export class Character {
   private wasGround = true;
   private back: THREE.Group | null = null;
   private faceMesh: THREE.Mesh | null = null;
+  private painted = false;
+  private hides = false;
   private faceName = 'smile';
   private faceNow = '';
   private life = Math.random() * 100;
@@ -476,7 +478,7 @@ export class Character {
   private fill(g: THREE.Object3D, b: Built, matte = 'matte') {
     for (const p of b) {
       const m = new THREE.Mesh(p.geometry, material(p.kind === 'matte' ? matte : p.kind));
-      m.castShadow = p.kind !== 'glow';
+      m.castShadow = m.userData.shadow = p.kind !== 'glow';
       m.receiveShadow = true;
       g.add(m);
     }
@@ -507,6 +509,8 @@ export class Character {
     }
     if (key === this.key) return;
     this.key = key;
+    this.painted = !!paint;
+    this.hides = false;
     const top = paint?.top ?? look.shirt;
     const low = paint?.legs ?? look.pants;
     const skin = paint?.head ?? look.skin;
@@ -775,6 +779,15 @@ export class Character {
     if (this.nextBlink < -0.12) this.nextBlink = 1.6 + Math.random() * 3.6;
     const mood = down ? 'dizzy' : (e && MOOD[e]) || this.faceName;
     const now = mood + (this.nextBlink < 0 && !down);
+    // Who is painted and holds a pose wants to be a piece of the wall.
+    const hides = this.painted && !!a.pose && a.pose !== 'stand' && !down;
+    if (hides !== this.hides) {
+      this.hides = hides;
+      if (this.faceMesh) this.faceMesh.visible = !hides;
+      this.root.traverse((o) => {
+        if (o instanceof THREE.Mesh) o.castShadow = hides ? false : (o.userData.shadow ?? o.castShadow);
+      });
+    }
     if (this.faceMesh && now !== this.faceNow) {
       this.faceNow = now;
       this.faceMesh.material = face(mood, this.nextBlink < 0 && !down);

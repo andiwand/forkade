@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { MiniId, MiniScore } from '../../../shared/minis.ts';
+  import type { MiniId, MiniScores } from '../../../shared/minis.ts';
   import { GAMES, H, W, type Pad, type Run } from '../arcade/minis.ts';
   import { api, app, say } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
@@ -9,8 +9,7 @@
   let canvas: HTMLCanvasElement;
   let phase = $state<'ready' | 'on' | 'over'>('ready');
   let score = $state(0);
-  let best = $state.raw<MiniScore[]>([]);
-  const mine = $derived(best.find((b) => b.name === app.me?.name)?.score ?? 0);
+  let list = $state.raw<MiniScores>({ best: [], mine: 0 });
   let run: Run;
   const pad: Pad = { x: 0, at: null, held: false, hit: false };
   const keys = new Set<string>();
@@ -28,7 +27,7 @@
     if (phase === 'ready' || (phase === 'over' && since > 0.7)) begin();
     else if (phase === 'on') pad.hit = true;
   }
-  const load = () => api<MiniScore[]>('mini/' + id).then((b) => (best = b), say);
+  const load = () => api<MiniScores>('mini/' + id).then((l) => (list = l), say);
   async function finish() {
     phase = 'over';
     since = 0;
@@ -113,14 +112,14 @@
       ></canvas>
       <b class="score">{score}</b>
       {#if phase !== 'on'}<div class="over">
-          {#if phase === 'over'}<h2>{score > 0 && score >= mine ? 'Your best!' : 'Over'}</h2>
+          {#if phase === 'over'}<h2>{score > 0 && score >= list.mine ? 'Your best!' : 'Over'}</h2>
             <p class="big">{score}</p>{:else}<h2>{mini.name}</h2>
             <p>{mini.how}</p>{/if}
           <p class="small">Press or tap to {phase === 'over' ? 'play again' : 'start'}</p>
         </div>{/if}
     </div>
     <ol>
-      {#each best as b, i (i)}<li class:me={b.name === app.me?.name}><span>{i + 1}. {b.name}</span><b>{b.score}</b></li>{:else}<li class="dim">
+      {#each list.best as b, i (i)}<li class:me={b.name === app.me?.name}><span>{i + 1}. {b.name}</span><b>{b.score}</b></li>{:else}<li class="dim">
           Nobody is on the list yet
         </li>{/each}
     </ol>

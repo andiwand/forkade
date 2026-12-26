@@ -10,10 +10,8 @@ const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const DESKS = 200;
 
 interface MyDesk extends Desk {
-  /** The games it was made from, with the version that was read: a newer one is a conflict. */
-  opened: Map<string, number>;
-  /** The game that the draft began with. */
-  from: string | null;
+  /** The game that the draft was made from, with the version that was read: a newer one is a conflict. */
+  from: { id: string; version: number } | null;
 }
 
 const text = (description: string) => ({ type: 'string' as const, description });
@@ -92,7 +90,7 @@ export class Mcp {
   }
 
   private desk(key: string): MyDesk {
-    const d = this.desks.get(key) ?? { draft: '', good: '', opened: new Map(), from: null };
+    const d = this.desks.get(key) ?? { draft: '', good: '', from: null };
     this.desks.delete(key);
     this.desks.set(key, d);
     if (this.desks.size > DESKS) this.desks.delete(this.desks.keys().next().value!);
@@ -139,8 +137,7 @@ export class Mcp {
       const v = this.games.library.latest(g.id);
       const code = await this.games.library.code(g.id, v);
       desk.draft = desk.good = code;
-      desk.opened.set(g.id, v);
-      desk.from = g.id;
+      desk.from = { id: g.id, version: v };
       const mine = this.games.edits(u, g);
       return { text: (mine ? '' : 'This game belongs to somebody else: save it without an id, as a game of its own.\n\n') + code };
     }
@@ -166,24 +163,27 @@ export class Mcp {
     const from = wish === undefined ? undefined : this.ai.passed(u).find((i) => i.id === wish);
     if (wish !== undefined && !from) return { text: 'This wish was not let through to you', error: true };
     const ideas = from && from.user !== u.id ? [from.userName] : [];
-    const told = (game: string, version: number) => from && this.ai.reply(u, from.id, note, true, { game, version });
+    /** The game is saved by now, whatever has happened to the wish. */
+    const told = (game: string, version: number) => {
+      desk.from = { id: game, version };
+      try {
+        if (from) this.ai.reply(u, from.id, note, true, { game, version });
+        return '';
+      } catch {
+        return 'The wish was taken back in the meantime, so nobody was told.\n';
+      }
+    };
     if (id) {
       const g = this.games.need(u, id);
       if (!this.games.edits(u, g)) return { text: 'You can’t change this game. Save it without an id, as a game of its own.', error: true };
-      const base = desk.opened.get(g.id);
-      if (!base) return { text: 'Open it first with open_game: the draft was not made from it', error: true };
-      const { version, report } = await this.games.save(u, g.id, code, note, base, false, ideas);
+      if (desk.from?.id !== g.id) return { text: 'Open it first with open_game: the draft was not made from it', error: true };
+      const { version, report } = await this.games.save(u, g.id, code, note, desk.from.version, false, ideas);
       if (!version) return { text: 'Not saved. ' + report!.text, error: true };
-      desk.opened.set(g.id, version);
-      told(g.id, version);
-      return { text: 'Saved as version ' + version + ' of ' + g.id + '.\n' + (report?.text ?? '') };
+      return { text: 'Saved as version ' + version + ' of ' + g.id + '.\n' + told(g.id, version) + (report?.text ?? '') };
     }
-    const origin = desk.from ? [desk.from + '/v' + desk.opened.get(desk.from)] : [];
+    const origin = desk.from ? [desk.from.id + '/v' + desk.from.version] : [];
     const made = await this.games.create(u, code, { from: origin, note, ideas });
     if (!made.id) return { text: 'Not saved. ' + made.report!.text, error: true };
-    desk.opened.set(made.id, 1);
-    desk.from = made.id;
-    told(made.id, 1);
-    return { text: 'Saved as the new game ' + made.id + '. To change it, save it with this id.\n' + (made.report?.text ?? '') };
+    return { text: 'Saved as the new game ' + made.id + '. To change it, save it with this id.\n' + told(made.id, 1) + (made.report?.text ?? '') };
   }
 }

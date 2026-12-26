@@ -21,9 +21,10 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Giddy Up | a green valley | Horse races over hedges, walls and water. Jump late, and the horse flies on faster. |
 | Snow Paws | a snowy valley | Dog sled races. Pick up stray dogs, brake before the bends, and don't lose your pack. |
 | Whirlybirds | a lagoon | Helicopters over a sinking town. Pick up whoever waves, and shake the passengers out of the others. |
+| Quiver River | a raft on a river | Everybody has a bow, and the targets drift by. Hit after hit counts more, and a miss begins again. |
 | Last Circle | a meadow | A small battle royale, with supplies that come down by parachute. |
-| Long Worm, Brick Brunch, Saucer Season | the arcade machines, 2D | Three small ones for one or two, all about the best score. |
-| Tall Order, Hot Air, Space Mop | the screen of a machine | Played right in the lobby while the others run around you. |
+| Long Worm, Brick Brunch, Saucer Season | the screen of an old machine, 2D | Three small ones for one or two, all about the best score. |
+| Tall Order, Hot Air, Space Mop | the arcade machines in the lobby | Played right there while the others run around you. |
 
 Bots fill the empty places, so each of them also works alone.
 

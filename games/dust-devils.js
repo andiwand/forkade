@@ -86,7 +86,7 @@ defineGame({
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },
   duration: 0,
-  use: [race({ tracks: TRACKS, rounds: { reason: 'The cup is over' } })],
+  use: [race({ tracks: TRACKS, world: DAY, skill: [0.82, 0.95], rounds: { reason: 'The cup is over' } })],
   controls: [
     { key: 'W A S D', label: 'Drive and steer' },
     { key: 'Space', label: 'Slide: let go for a boost' },
@@ -126,19 +126,15 @@ defineGame({
       });
     }
     for (const p of game.players) {
-      const kart = game.spawn({ model: 'kart', color: p.look.shirt, color2: pick(['#ffd23f', '#fff3e0', '#5fe0ff']) });
-      kart.attach(p);
-      p.data = { kart, skill: rand(0.82, 0.95), lane: rand(-2.4, 2.4) };
-      p.ride = 'drive';
+      p.data = { kart: p.mount('drive', { model: 'kart', color: p.look.shirt, color2: pick(['#ffd23f', '#fff3e0', '#5fe0ff']) }) };
     }
   },
 
   /** What stands on the road and around it. */
-  onTrack(game, { track, road }) {
+  onTrack(game, { road }) {
     const { race } = game;
     const n = road.length;
     game.clear('tar', 'box', 'pad');
-    game.world({ ...DAY, ...track.world });
     const add = (o) => game.spawn(o);
     road.forEach((p, i) => {
       // Kerbs on the outside of the curves, and a line in the middle.
@@ -178,13 +174,8 @@ defineGame({
       add({ model: 'arrow', pos: V.add(road[i], [0, 0.07, 0]), turn: race.heading(i), size: [4, 0.1, 3], color: '#5fe0ff', touch: true, tag: 'pad' });
     }
     // Nothing stands on the road.
-    let left = 70;
-    for (let tries = 0; tries < 500 && left > 0; tries++) {
-      const at = [rand(-86, 86), 0, rand(-76, 76)];
-      const clear = (far) => !road.some((p) => Math.abs(p[0] - at[0]) < far && V.flat(p, at) < far);
-      if (!clear(9.5)) continue;
-      left--;
-      if (chance(0.2) && clear(17)) {
+    race.land(70, 9.5, (at, off) => {
+      if (chance(0.2) && off > 17) {
         const w = rand(7, 12);
         add({ model: 'mesa', pos: at, size: [w, rand(5, 13), w], color: '#b8553a', color2: '#dd8c58', solid: true });
       } else if (chance(0.5)) add({ model: 'cactus', pos: at, size: [1.4, rand(1.8, 3), 0.8], turn: rand(360), solid: true });
@@ -192,28 +183,24 @@ defineGame({
         const w = rand(0.8, 2.6);
         add({ model: 'rock', pos: at, size: [w, w * 0.7, w], turn: rand(360), color: pick(['#b8653f', '#c97a4d', '#a45a40']), solid: w > 1.4 });
       }
-    }
+    });
   },
   onRound(game) {
     for (const p of game.players) {
       p.speed = 1;
-      Object.assign(p.data, { boost: 0, charge: 0, spun: 0, item: null });
+      p.effect('boost', 0);
+      p.effect('spun', 0);
+      Object.assign(p.data, { charge: 0, item: null });
     }
   },
   onRoundEnd(game) {
     for (const p of game.players) p.data.kart.shake = 0;
   },
 
-  tick(game, dt) {
-    if (!game.live) return;
-    const lead = game.race.order(game).find((p) => !p.race.end)?.race.at ?? 0;
-    for (const p of game.players) if (!p.race.end) this.drive(game, p, dt, lead);
-  },
-
-  drive(game, p, dt, lead) {
+  onDrive(game, { player: p, dt }) {
     const d = p.data;
-    const off = p.race.near > game.race.wide / 2 + 0.9;
-    const pace = V.len([p.vel[0], 0, p.vel[2]]);
+    const { out, help } = p.race;
+    const { pace } = p;
 
     // Sliding fills the boost, and letting go gives it.
     const dir = V.dir(p.turn);
@@ -226,28 +213,24 @@ defineGame({
       if (d.charge > 0.55) this.boost(game, p, d.charge > 1.3 ? 1.5 : 0.8);
       d.charge = 0;
     }
-    if (off && pace > 5 && p.ready('dust', 0.2)) game.fx('dust', p, { color: '#e0a070', size: 1.3 });
+    if (out && pace > 5 && p.ready('dust', 0.2)) game.fx('dust', p, { color: '#e0a070', size: 1.3 });
 
-    const boost = d.boost > game.time;
-    const help = 1 + clamp((lead - p.race.at) / game.race.road.length, 0, 0.5) * 0.3;
-    const speed = (p.isBot ? d.skill : 1) * help * (boost ? 1.45 : 1) * (off && !boost ? 0.5 : 1) * (d.spun > game.time ? 0.12 : 1);
-    if (Math.abs(p.speed - speed) > 0.015) p.speed = speed;
-    d.kart.shake = d.spun > game.time ? 0.8 : 0;
+    p.speed = help * (p.wait('spun') ? 0.12 : 1) * (p.wait('boost') ? 1.45 : out ? 0.5 : 1);
     const lean = clamp(Math.round(slips) * 1.2, 0, 7) * Math.sign(p.vel[0] * dir[2] - p.vel[2] * dir[0]);
     if (d.lean !== lean) d.kart.tilt = [0, 0, (d.lean = lean)];
   },
 
   boost(game, p, secs) {
-    p.data.boost = game.time + secs;
+    p.effect('boost', secs);
     p.push(V.scale(V.dir(p.turn), 5));
     game.sound('whoosh', p);
     game.fx('smoke', V.sub(p.pos, V.scale(V.dir(p.turn), 1.2)), { size: 0.8 });
   },
   spin(game, p, by) {
-    const d = p.data;
-    if (d.spun > game.time - 1.5 || p.race.end) return;
-    d.spun = game.time + 1.2;
-    d.boost = 0;
+    if (p.race.end || !p.ready('hurt', 2.7)) return;
+    p.effect('spun', 1.2);
+    p.effect('boost', 0);
+    p.data.kart.during(1.2, { shake: 0.8 });
     p.push(V.scale([p.vel[0], 0, p.vel[2]], -0.6));
     game.fx('sparks', V.add(p.pos, [0, 1.6, 0]));
     game.sound('punch', p);
@@ -262,8 +245,7 @@ defineGame({
       this.spin(game, p, t.data.by);
     }
     if (t.tag !== 'box' || t.hidden) return;
-    t.hidden = true;
-    game.after(4, () => t.exists && (t.hidden = false));
+    t.during(4, { hidden: true });
     game.fx('sparks', t, { color: '#ffd23f' });
     game.sound('coin', p);
     if (p.data.item) return;
@@ -279,7 +261,7 @@ defineGame({
   useItem(game, p) {
     const d = p.data;
     const item = d.item;
-    if (!item || !game.live || p.race.end || d.spun > game.time) return;
+    if (!item || !game.live || p.race.end || p.wait('spun')) return;
     d.item = null;
     if (item === 'turbo') this.boost(game, p, 1.7);
     if (item === 'tar') {
@@ -295,7 +277,7 @@ defineGame({
         data: { by: p, from: game.time + 0.5 },
       });
       game.sound('splash', p);
-      game.after(30, () => t.exists && t.remove());
+      t.remove(30);
     }
     if (item === 'horn') {
       game.synth(
@@ -316,11 +298,8 @@ defineGame({
   bot(game, bot) {
     const d = bot.data;
     const { race } = game;
-    if (!game.live || bot.race.end) return bot.stop();
-    if (chance(0.03)) d.lane = rand(-2.6, 2.6);
+    if (!race.follow(bot) || !d.item || game.time - d.got < 1.5 || !chance(0.12)) return;
     const i = bot.race.at + 3;
-    bot.goTo(race.beside(i, d.lane), { near: 0.5 });
-    if (!d.item || game.time - d.got < 1.5 || !chance(0.12)) return;
     const near = game.players.some((o) => o !== bot && bot.distance(o) < 9);
     if (d.item === 'turbo' ? Math.abs(race.bend(i)) < 9 : d.item === 'tar' || near) this.useItem(game, bot);
   },

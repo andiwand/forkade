@@ -29,6 +29,8 @@ import {
   STEP,
   STEER,
   RIDES,
+  RUNNERS,
+  SADDLE,
   rideSize,
   steers,
   type Ride,
@@ -181,6 +183,10 @@ interface Actor {
   frozen: boolean;
   /** Where the keys want to go. */
   wish: [number, number];
+  /** Where it has walked to, for those who must not know more. */
+  headed: number;
+  /** Pose and place for which there is room. */
+  posed: string;
   cursor: [number, number] | null;
   hidden: boolean;
   ghost: boolean;
@@ -200,6 +206,17 @@ interface Actor {
   press: number;
 }
 
+/** How far a pose reaches ahead and to the sides, in metres. */
+const POSE_ROOM: Record<string, readonly [number, number] | undefined> = {
+  crouch: [0.75, 0.4],
+  curl: [0.95, 0.4],
+  star: [0.4, 0.8],
+  tpose: [0.4, 0.8],
+  lean: [0.4, 0.85],
+  statue: [0.6, 0.5],
+  sit: [0.75, 0.4],
+};
+
 interface Ent {
   id: number;
   v: EntView;
@@ -208,6 +225,8 @@ interface Ent {
   yaw: number;
   solidKind: 'box' | 'cyl' | null;
   only: Set<number> | null;
+  /** What the script says about solid. What only some can see has no body at all. */
+  firm: boolean | 'top';
   reach: number;
   touch: boolean;
   inside: Set<number>;
@@ -416,6 +435,8 @@ export class Room {
       grip: 1,
       frozen: false,
       wish: [0, 0],
+      headed: 0,
+      posed: '',
       cursor: null,
       hidden: false,
       ghost: false,
@@ -683,6 +704,7 @@ export class Room {
       a.buttons = pressed || a.buttons;
       if (a.silent > 0.5) {
         a.buttons = 0;
+        a.wish = [0, 0];
         for (let i = 0; i < 2; i++) step({ mx: 0, mz: 0, jump: false, sprint: false });
       }
     } else {
@@ -693,6 +715,34 @@ export class Room {
       step({ ...i, jump: i.jump && !!a.ride });
     }
     if (p.frozen) a.buttons &= ~(BTN.use | BTN.primary | BTN.secondary);
+    this.roomFor(a);
+  }
+
+  /** Who bends or stretches in a pose needs more room than somebody who stands, so walls push them away. */
+  private roomFor(a: Actor) {
+    const pose = a.dead ? undefined : POSE_ROOM[String(a.view.pose)];
+    const now = pose ? [a.view.pose, a.yaw, a.c.x, a.c.z].join() : '';
+    if (now === a.posed) return;
+    if (pose)
+      for (const [turn, far] of [
+        [0, pose[0]],
+        [Math.PI / 2, pose[1]],
+        [-Math.PI / 2, pose[1]],
+      ] as const) {
+        const d = lookDir(a.yaw + turn, 0);
+        const back: Vec3 = [-d[0], 0, -d[2]];
+        for (const y of [0.3, 1.1]) {
+          const o: Vec3 = [a.c.x, a.c.y + y, a.c.z];
+          const wall = this.world.raycast(o, d, far);
+          if (!wall) continue;
+          // Not into what is on the other side.
+          const free = (this.world.raycast(o, back, far + RADIUS)?.t ?? Infinity) - RADIUS;
+          const by = Math.max(0, Math.min(far - wall.t, free));
+          a.c.x += back[0] * by;
+          a.c.z += back[2] * by;
+        }
+      }
+    a.posed = pose ? [a.view.pose, a.yaw, a.c.x, a.c.z].join() : '';
   }
 
   /** Whoever walks stops sitting or dancing; one can still wave. */
@@ -774,9 +824,7 @@ export class Room {
             // As near as one can get.
             if (g.p && far > g.near + 0.5) a.gaveUp = { p: g.p, at: this.ticks };
             if (g.p || far < g.near + 1) {
-              if (a.useEnt !== null) {
-                a.useEnt = null;
-              }
+              a.useEnt = null;
               this.arrive(a);
             }
           } else {
@@ -889,6 +937,7 @@ export class Room {
   private idle(a: Actor) {
     a.go = a.path = a.lookTo = a.useEnt = a.attack = null;
     a.press = 0;
+    a.wish = [0, 0];
     a.inputs = [];
   }
 
@@ -896,7 +945,7 @@ export class Room {
   private reach(a: Actor): [Point, Point] {
     const [s, c] = [Math.sin(a.yaw), Math.cos(a.yaw)];
     const at = (z: number): Point => (a.ride === 'sled' ? [a.c.x + s * z, a.c.z + c * z] : [a.c.x, a.c.z]);
-    return [at(-4.2), at(2.4)];
+    return [at(-4.2), at(RUNNERS)];
   }
 
   /** Characters don't stand in each other. Fast contact is a bump. */
@@ -1149,13 +1198,15 @@ export class Room {
     }
     if (a.ammo > 0) a.ammo--;
     let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.camera) : 'first', a.ride);
+    // On a ride the camera looks somewhere else than the head.
+    const pitch = Math.asin(Math.max(-1, Math.min(1, ray.d[1])));
     const eye: Vec3 = [a.c.x, a.c.y + (this.camera === 'top' ? 0.95 : EYE), a.c.z];
     if (!this.clear(eye, ray.o)) ray = { o: eye, d: ray.d };
     const muzzle: Vec3 = [a.c.x - Math.sin(a.yaw) * 0.5 + Math.cos(a.yaw) * 0.25, a.c.y + 1.05, a.c.z - Math.cos(a.yaw) * 0.5 - Math.sin(a.yaw) * 0.25];
     this.at(w.damage > 60 ? 'bigshot' : 'shot', muzzle, 1);
     for (let n = 0; n < w.pellets; n++) {
       const s = w.spread / 57.3;
-      const d = lookDir(a.yaw + gauss() * s, (this.camera === 'top' ? 0 : a.pitch) + gauss() * s);
+      const d = lookDir(a.yaw + gauss() * s, pitch + gauss() * s);
       const h = this.trace(ray.o, d, w.range, a, spot);
       const end: Vec3 = [ray.o[0] + d[0] * h.t, ray.o[1] + d[1] * h.t, ray.o[2] + d[2] * h.t];
       const pos = end.map(r2);
@@ -1180,8 +1231,20 @@ export class Room {
     const miss = !s;
     for (const x of this.actors.values()) {
       if (x === self || x.dead || x.ghost || x.hidden) continue;
-      const p = spot ? spot(x) : ([x.c.x, x.c.y, x.c.z] as Vec3);
-      const h = rayCylinder(o, d, p[0], p[1], p[2], RADIUS + 0.05, (x.buttons & BTN.crouch ? 1.2 : HEIGHT + 0.05) * x.scale);
+      const [px, py, pz] = spot ? spot(x) : ([x.c.x, x.c.y, x.c.z] as Vec3);
+      // Where one sees them: high on a horse, or behind the sled.
+      const back = rideOf(x) === 'sled' ? RUNNERS : 0;
+      const up = rideOf(x) === 'gallop' ? SADDLE : 0;
+      const p = [px + Math.sin(x.yaw) * back, py, pz + Math.cos(x.yaw) * back] as const;
+      const h = rayCylinder(
+        o,
+        d,
+        p[0],
+        p[1],
+        p[2],
+        (up ? rideSize(x.ride)!.radius : RADIUS) + 0.05,
+        up + (x.buttons & BTN.crouch ? 1.2 : HEIGHT + 0.05) * x.scale,
+      );
       if (h !== null && h < t) {
         t = h;
         a = x;
@@ -1510,6 +1573,10 @@ export class Room {
           if (!self) return { pos: [0, 0, 0], dist: 0, color: '#ffffff' };
           ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first', self.ride));
         } else [o, d] = [vec(args[0]), vec(args[1])];
+        if (what === 'ray' && args[3]) {
+          const s = this.world.raycast(o, d, range);
+          return s && { pos: [0, 1, 2].map((i) => r3(o[i]! + d[i]! * s.t)), dist: r3(s.t), e: s.id || null, a: null };
+        }
         const h = this.trace(o, d, range, self);
         if (what === 'ray' && h.miss) return null;
         const e = this.ents.get(h.e);
@@ -1722,6 +1789,7 @@ export class Room {
       yaw: 0,
       solidKind: def ? (def.solid ?? null) : 'box',
       only: null,
+      firm: false,
       reach: 2,
       touch: false,
       inside: new Set(),
@@ -1787,7 +1855,8 @@ export class Room {
           break;
         case 'solid':
           e.fence = v === 'things';
-          this.patch(e, 'solid', v === 'top' ? 'top' : !!v && !e.fence);
+          e.firm = v === 'top' ? 'top' : !!v && !e.fence;
+          this.patch(e, 'solid', !e.only && e.firm);
           body = true;
           break;
         case 'hidden':
@@ -1808,6 +1877,7 @@ export class Room {
           break;
         case 'only':
           e.only = Array.isArray(v) ? new Set(v.map(count)) : null;
+          this.patch(e, 'solid', !e.only && e.firm);
           body = true;
           break;
         case 'reach':
@@ -2048,11 +2118,17 @@ export class Room {
     return this.players.map((p) => this.scoreRow(p)).sort((a, b) => b.score - a.score);
   }
 
+  private heading(a: Actor): number {
+    if (Math.hypot(a.c.vx, a.c.vz) > 0.7) a.headed = Math.atan2(-a.c.vx, -a.c.vz);
+    return a.headed;
+  }
+
   private actorView(a: Actor): Record<string, unknown> {
     const secret = this.anonymous;
     return {
       p: [r2(a.c.x), r2(a.c.y), r2(a.c.z)],
-      r: r2(a.yaw),
+      // Who stands and looks around is a person, so then it stays as they walked. Nobody would see it anyway.
+      r: r2(secret && !a.weapon && (a.view.pose ?? 'stand') === 'stand' ? this.heading(a) : a.yaw),
       // Bots look straight ahead when they walk, so this would tell who is no bot.
       pitch: secret ? 0 : r2(a.pitch),
       name: a.nameHidden || secret ? null : a.name || null,
@@ -2159,6 +2235,7 @@ export class Room {
           ack: me.ack,
           s: [r3(c.x), r3(c.y), r3(c.z), r3(c.vx), r3(c.vy), r3(c.vz), c.ground ? 1 : 0, r3(c.air), c.on, r3(c.fx), r3(c.fz)],
           params: this.params(me),
+          hp: me.maxHp > 0 ? [Math.ceil(me.hp), me.maxHp] : null,
           ammo: me.weapon && me.weapon.kind !== 'melee' && me.ammo >= 0 ? me.ammo : null,
           using: r2(using),
           near: me.using?.id ?? (me.dead || me.frozen || this.phase !== 'play' ? null : (this.findUse(me)?.id ?? null)),

@@ -170,6 +170,11 @@ export class Games {
   version(u: User, g: Row): number {
     return u.kid ? g.approved : this.library.latest(g.id);
   }
+  /** The name of a game as this person may know it. */
+  title(u: User, id: string): string | null {
+    const g = this.row(id);
+    return g && this.sees(u, g) ? (this.manifests.get(id + '/v' + this.version(u, g))?.name ?? null) : null;
+  }
 
   sees(u: User, g: Row): boolean {
     // Children meet in the lobby that an admin has chosen, and don't try others.

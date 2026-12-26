@@ -107,7 +107,7 @@ defineGame({
 
   onRound(game, { round }) {
     const s = game.state;
-    for (const t of game.find('mark')) t.remove();
+    game.clear('mark');
     for (const n of game.npcs) if (!n.alive) n.removeNpc();
     this.crowd(game);
     s.hunters = game.players.filter((p) => p.role === 'hunter');

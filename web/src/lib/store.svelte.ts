@@ -79,6 +79,10 @@ class Store {
     phase: 'play',
   });
   ammo = $state<number | null>(null);
+  hp = $state.raw<[number, number] | null>(null);
+  /** Goes up when something hurts. */
+  hurt = $state(0);
+  private hurtAt = 0;
   chat = $state.raw<ChatLine[]>([]);
   feed = $state.raw<{ id: number; text: string; match?: string }[]>([]);
   banner = $state.raw<{ id: number; text: string; sub?: string; color?: string } | null>(null);
@@ -230,7 +234,8 @@ class Store {
         this.scene = m.scene;
         this.hud = {};
         this.top = { time: null, scores: null, you: null, phase: 'play' };
-        this.ammo = null;
+        this.ammo = this.hp = null;
+        this.hurt = 0;
         this.banner = this.tip = null;
         // What happened in the last match is over; invitations stay.
         this.feed = this.feed.filter((f) => f.match);
@@ -241,7 +246,16 @@ class Store {
       case 's':
         if (m.hud) this.hud = m.hud;
         if (m.top) this.top = m.top;
-        if (m.me) this.ammo = m.me.ammo;
+        if (m.me) {
+          this.ammo = m.me.ammo;
+          const [old, now] = [this.hp, m.me.hp];
+          if (old?.[0] !== now?.[0] || old?.[1] !== now?.[1]) this.hp = now;
+          // What hurts all the time shows as a pulse.
+          if (old && now && now[0] < old[0] && performance.now() - this.hurtAt > 450) {
+            this.hurtAt = performance.now();
+            this.hurt++;
+          }
+        }
         this.onWorld(m);
         break;
     }

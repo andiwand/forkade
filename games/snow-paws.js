@@ -93,6 +93,7 @@ defineGame({
   use: [
     race({
       tracks: TRACKS,
+      world: DAY,
       laps: 2,
       wide: 10,
       road: '#b4cce4',
@@ -131,25 +132,22 @@ defineGame({
       game.spawn({ shape: 'cone', pos: V.add(at, [0, h * 0.55, 0]), size: [w * 0.47, h * 0.47, w * 0.47], color: '#ffffff' });
     }
     for (const p of game.players) {
-      const sled = game.spawn({ model: 'sled', color: '#a9673c', color2: p.look.shirt });
       // One stands behind it on the runners, and it turns where the dogs are tied to it.
-      sled.attach(p, [0, 0, 1.4]);
+      p.mount('sled', { model: 'sled', color: '#a9673c', color2: p.look.shirt }, [0, 0, 1.4]);
       const ropes = [0, 1, 2].map((i) => {
         const rope = game.spawn({ size: [0.05, 0.05, PAIR + 0.1], color: '#e4572e' });
         rope.attach(p, [0, 0.42, -0.05 - (i + 0.5) * PAIR]);
         return rope;
       });
-      p.ride = 'sled';
-      p.data = { sled, ropes, dogs: [], skill: rand(0.86, 0.96), lane: rand(-2.4, 2.4) };
+      p.data = { ropes, dogs: [] };
       for (let i = 0; i < START; i++) this.join(game, p);
     }
   },
 
-  onTrack(game, { track, road }) {
+  onTrack(game, { road }) {
     const { race } = game;
     const n = road.length;
     game.clear('stray');
-    game.world({ ...DAY, ...track.world });
     const add = (o) => game.spawn(o);
     // Snow walls outside of the curves, and ice where it is hard already.
     road.forEach((p, i) => {
@@ -165,12 +163,7 @@ defineGame({
     }
     // Dogs without a sled wait beside the middle of the road.
     for (let i = 7; i < n; i += Math.floor(n / 6)) this.stray(game, race.beside(i, pick([-3.2, 3.2])), race.heading(i) + 180);
-    let left = 80;
-    for (let tries = 0; tries < 500 && left > 0; tries++) {
-      const at = [rand(-88, 88), 0, rand(-78, 78)];
-      const off = race.off(at);
-      if (off < 9.5) continue;
-      left--;
+    race.land(80, 9.5, (at, off) => {
       if (chance(0.75)) {
         const s = rand(0.8, 1.5);
         const t = add({ model: 'pine', pos: at, color: pick(['#3f7a5a', '#4b8a66', '#dfeaf2', '#f2f7fb']), solid: true });
@@ -188,7 +181,7 @@ defineGame({
           light: { color: '#ffb454', power: 8, range: 9 },
         });
       else add({ model: 'rock', pos: at, size: [1.8, 1.2, 1.8], color: '#b9c9da', solid: true });
-    }
+    });
   },
   stray(game, at, turn) {
     const [color, color2] = pick(COATS);
@@ -237,41 +230,31 @@ defineGame({
       while (d.dogs.length < START) this.join(game, p);
       this.harness(game, p);
       p.speed = p.grip = 1;
-      // First straight on, each on their own side, and then where there is room.
-      const from = V.sub(p.race.start, game.race.at(p.race.from));
-      const right = V.dir(game.race.heading(p.race.from) - 90);
-      Object.assign(d, { fast: 0, ice: 0, pace: 0, lane: from[0] * right[0] + from[2] * right[2], keep: game.time + 9 });
+      p.effect('fast', 0);
+      p.effect('ice', 0);
+      d.pace = 0;
     }
   },
 
-  tick(game) {
-    if (!game.live) return;
-    const lead = game.race.order(game).find((p) => !p.race.end)?.race.at ?? 0;
-    for (const p of game.players) if (!p.race.end) this.drive(game, p, lead);
-  },
-  drive(game, p, lead) {
+  onDrive(game, { player: p }) {
     const d = p.data;
-    const pace = Math.hypot(p.vel[0], p.vel[2]);
+    const { pace } = p;
+    const { out, help } = p.race;
     // From fast to slow in a moment: that was a tree.
     if (d.pace > 8 && pace < d.pace * 0.55 && !p.input.jump) this.lose(game, p);
     d.pace = Math.max(pace, d.pace - 1);
-    const off = p.race.near > game.race.wide / 2 + 0.6;
-    const fast = d.fast > game.time;
-    const help = 1 + clamp((lead - p.race.at) / game.race.road.length, 0, 0.5) * 0.3;
-    const speed = (0.82 + d.dogs.length * 0.09) * (p.isBot ? d.skill : 1) * help * (fast ? 1.35 : 1) * (off ? 0.62 : 1);
-    if (Math.abs(p.speed - speed) > 0.015) p.speed = speed;
+    p.speed = help * (0.82 + d.dogs.length * 0.09) * (p.wait('fast') ? 1.35 : 1) * (out ? 0.62 : 1);
     // Many dogs hold the curve worse, and nobody holds it on ice.
-    const grip = d.ice > game.time ? 0.25 : 1.35 - d.dogs.length * 0.08;
-    if (Math.abs(p.grip - grip) > 0.02) p.grip = grip;
+    p.grip = p.wait('ice') ? 0.25 : 1.35 - d.dogs.length * 0.08;
     const dir = V.dir(p.turn);
     const slips = Math.abs(p.vel[0] * dir[2] - p.vel[2] * dir[0]);
-    if ((slips > 2.4 || (off && pace > 5) || (p.input.jump && pace > 4)) && p.ready('spray', 0.12))
+    if ((slips > 2.4 || (out && pace > 5) || (p.input.jump && pace > 4)) && p.ready('spray', 0.12))
       game.fx('dust', V.sub(p.pos, V.scale(dir, 0.6)), { color: '#ffffff', size: 1.1 });
   },
 
   onTouch(game, { player: p, thing: t }) {
     if (!game.live) return false;
-    if (t.tag === 'ice') p.data.ice = game.time + 0.7;
+    if (t.tag === 'ice') p.effect('ice', 0.7);
     if (t.tag !== 'stray') return;
     if (p.data.dogs.length >= PACK || game.time < t.data.from) return false;
     t.remove();
@@ -287,7 +270,7 @@ defineGame({
   onAction(game, { player: p, action }) {
     if (action !== 'primary' || !game.live || p.race.end) return;
     if (!p.ready('mush', 7)) return p.tip('They need a breath: ' + Math.ceil(p.wait('mush')) + ' s');
-    p.data.fast = game.time + 1.7;
+    p.effect('fast', 1.7);
     p.say('Mush!');
     game.sound('bark', p);
   },
@@ -305,12 +288,10 @@ defineGame({
 
   bot(game, bot) {
     const { race } = game;
-    if (!game.live || bot.race.end) return bot.stop();
     const d = bot.data;
-    if (game.time > d.keep && chance(0.03)) d.lane = rand(-3, 3);
     const i = bot.race.at + 3;
     const near = d.dogs.length < PACK && game.find('stray').find((t) => bot.distance(t) < 16 && V.flat(t, race.at(i)) < bot.distance(t));
-    bot.goTo(near ? near.pos : race.beside(i, d.lane), { near: 0.5 });
+    if (!race.follow(bot, near?.pos)) return;
     if (!bot.wait('mush') && chance(0.08) && Math.abs(race.bend(i)) < 7) bot.press('primary');
     if (Math.abs(race.bend(i)) > 24 && d.pace > 12) bot.press('jump');
   },

@@ -133,9 +133,12 @@ defineGame({
       : fork();
   const fork = () =>
     run('Bots are playing …', async () => {
-      const r = await api<{ id: string; report: Report | null }>(id ? 'games/' + id + '/fork' : 'new', { code: ed!.getValue(), note, version: shown });
+      const code = ed!.getValue();
+      const r = await api<{ id: string; report: Report | null }>(id ? 'games/' + id + '/fork' : 'new', { code, note, version: shown });
       report = r.report;
       if (!r.id) return;
+      // What was typed in the meantime goes along.
+      if (ed && ed.getValue() !== code) drafts.set(r.id, { code: ed.getValue(), note: '', base: 1 });
       changed = false;
       app.note('Saved as your own game');
       app.panel = { kind: 'code', id: r.id };

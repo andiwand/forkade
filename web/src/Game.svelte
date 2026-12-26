@@ -236,6 +236,7 @@
 </script>
 
 <canvas bind:this={canvas}></canvas>
+{#if app.hurt}{#key app.hurt}<div class="hurt"></div>{/key}{/if}
 {#if app.hud.dark}<div class="dark" style:opacity={app.hud.dark}></div>{/if}
 
 <div class="hud">
@@ -327,6 +328,11 @@
   {/if}
 
   <div class="bottom">
+    {#if app.hp && inMatch}<div class="bar health" class:low={app.hp[0] < app.hp[1] * 0.35}>
+        <span>Health</span>
+        <div><i style:width={Math.max(0, Math.min(1, app.hp[0] / app.hp[1])) * 100 + '%'}></i></div>
+        <b>{app.hp[0]}</b>
+      </div>{/if}
     {#each app.hud.bars ?? [] as b, i (i)}<div class="bar">
         <span>{b.label}</span>
         <div><i style:width={Math.max(0, Math.min(1, b.value / b.max)) * 100 + '%'} style:background={b.color}></i></div>
@@ -559,6 +565,18 @@
     height: 100%;
     display: block;
   }
+  .hurt {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    background: radial-gradient(circle, transparent 55%, #ff2a3cb0 115%);
+    animation: hurt 0.5s ease-out forwards;
+  }
+  @keyframes hurt {
+    to {
+      opacity: 0;
+    }
+  }
   .dark {
     position: fixed;
     inset: 0;
@@ -782,6 +800,8 @@
     align-items: center;
   }
   .bar span {
+    white-space: nowrap;
+    justify-self: end;
     text-align: right;
   }
   .bar div {
@@ -794,6 +814,12 @@
     display: block;
     height: 100%;
     transition: width 0.15s;
+  }
+  .health i {
+    background: #63c74d;
+  }
+  .health.low i {
+    background: #ff4d5e;
   }
   .slots div {
     position: relative;
@@ -1042,6 +1068,12 @@
     }
   }
   @media (max-width: 600px) {
+    /* Above the keys of the menu, over the whole width. */
+    .bottom {
+      bottom: 64px;
+      max-width: 92vw;
+    }
+
     .count,
     .banner {
       inset: 27% 0 auto;

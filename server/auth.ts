@@ -106,7 +106,8 @@ export class Auth {
     const user = k && this.user(k.user);
     if (!user || user.kid) return undefined;
     this.db.run('UPDATE keys SET used = ? WHERE id = ? AND used < ?', Date.now(), k.id, Date.now() - 60_000);
-    return { user, id: String(k.id) };
+    // Not its number: that can be given out again after a key is gone.
+    return { user, id: hash(key) };
   }
 
   /** Slows down guessing: ten wrong tries for a name or an address, then a pause. */

@@ -193,9 +193,15 @@ export class Ai {
   /** A dev lets an idea through to their own Claude, or takes it back from there. Nobody else's Claude reads it. */
   pass(u: User, id: number, on: boolean) {
     if (u.kid || rank(u.role) < 1) throw new HttpError(403, 'Only for devs');
+    // An admin helps when that dev is gone.
     const done = on
       ? this.db.run("UPDATE ideas SET state = 'passed', taker = ? WHERE id = ? AND state = 'open'", u.id, id)
-      : this.db.run("UPDATE ideas SET state = 'open', taker = NULL WHERE id = ? AND state = 'passed' AND taker = ?", id, u.id);
+      : this.db.run(
+          "UPDATE ideas SET state = 'open', taker = NULL WHERE id = ? AND state = 'passed' AND (taker = ? OR ?)",
+          id,
+          u.id,
+          rank(u.role) >= 2 ? 1 : 0,
+        );
     if (!done) throw new HttpError(404, 'This idea is gone');
     this.onChange();
   }
@@ -212,7 +218,8 @@ export class Ai {
         { kind: 'you', text: idea.text, by: idea.userName },
         { kind: 'say', text },
       ];
-      this.db.run('INSERT OR REPLACE INTO talks VALUES (?, ?, ?)', made.game, made.version, JSON.stringify(log));
+      // The same code again is the same version, and keeps the talk that led to it.
+      this.db.run('INSERT OR IGNORE INTO talks VALUES (?, ?, ?)', made.game, made.version, JSON.stringify(log));
     }
     this.onChange();
     const about = made?.game ?? idea.game;
@@ -415,6 +422,7 @@ export class Ai {
         job.messages.push({ role: 'user', content: late });
         return await this.work(job, u);
       }
+      if (job.abort.signal.aborted) throw new Error('Stopped');
       const note = job.note.slice(0, 200);
       const saved = job.target ? await this.change(job, u, note) : 0;
       if (job.target && saved) {
@@ -437,10 +445,10 @@ export class Ai {
       this.onDone(job);
     } catch (e) {
       job.state = 'failed';
-      // What Claude has not heard yet can be taken again.
-      for (const i of job.queue.splice(0)) this.db.run("UPDATE ideas SET state = 'open' WHERE id = ?", i.id);
       this.say(job, 'error', explain(e));
     }
+    // What Claude has not heard, also because it came while the game was saved, can be taken again.
+    for (const i of job.queue.splice(0)) this.db.run("UPDATE ideas SET state = 'open' WHERE id = ?", i.id);
     this.onChange();
   }
 

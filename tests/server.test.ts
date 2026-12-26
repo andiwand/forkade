@@ -666,11 +666,11 @@ test('everybody sees what is proposed, and on what the others play', async () =>
 });
 
 test('the small machines keep the best of each, and nothing strange', async () => {
-  expect((await user.api('mini/hot-air', { score: 12 })).v).toMatchObject([{ name: 'Uwe', score: 12 }]);
+  expect((await user.api('mini/hot-air', { score: 12 })).v).toMatchObject({ best: [{ name: 'Uwe', score: 12 }], mine: 12 });
   await user.api('mini/hot-air', { score: 5 });
-  expect((await user.api('mini/hot-air')).v[0].score).toBe(12);
+  expect((await user.api('mini/hot-air')).v.mine).toBe(12);
   for (const score of [-1, 1.5, 1e9, 'x', null]) expect((await user.api('mini/hot-air', { score })).status).toBe(400);
-  expect((await kid.api('mini/hot-air', { score: 20 })).v[0].score).toBe(20);
+  expect((await kid.api('mini/hot-air', { score: 20 })).v.mine).toBe(20);
   expect((await user.api('mini/nothing')).status).toBe(404);
 });
 
@@ -796,7 +796,17 @@ describe('the Claude of a player', () => {
     await tool(key, 'edit_game', { old: 'count: 5', new: 'count: 7' });
     expect((await tool(key, 'save_game', { id: 'kite-race', note: 'More of them' })).text).toContain('version 2');
     expect((await user.api('games/kite-race/code')).v.history.map((h: { author: string }) => h.author)).toEqual(['Uwe', 'Uwe']);
-    // Not theirs, so it can only become a game of its own.
+    // The draft of one game never lands in another one.
+    await tool(key, 'open_game', { id: 'kite-race' });
+    await tool(key, 'open_game', { id: 'longship' });
+    expect((await tool(key, 'save_game', { id: 'kite-race', note: 'Mixed up' })).text).toContain('Open it first');
+    // A new key begins with an empty draft, whatever number it gets.
+    for (const k of (await user.api('keys')).v as { id: number }[]) await user.api('keys/' + k.id, {});
+    expect((await tool(await keyOf(user), 'save_game', { note: 'Whose?' })).text).toContain('no draft');
+  });
+
+  test('can change only the games of its owner', { timeout: 60_000 }, async () => {
+    const key = await keyOf(user);
     await tool(key, 'open_game', { id: 'longship' });
     expect((await tool(key, 'save_game', { id: 'longship', note: 'Mine now' })).text).toContain('can’t change');
   });
