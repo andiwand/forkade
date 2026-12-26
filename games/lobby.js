@@ -699,45 +699,49 @@ defineGame({
     const bar = wall(-1.3, 0.75, 0, [0.12, 0.12, 2.5], { shape: 'box', color: '#ffd23f', solid: false, hidden: true });
     Object.assign(game.state, { car, bar, lift: { at: 0, k: 0, wait: 0, going: 0 } });
 
-    // A few planks to step in from, and up there a deck on a shoulder of the mountain.
-    const deck = (p, y) => V.add([p[0], y, p[2]], V.scale(LEFT, 4.75));
-    const at0 = (x, y, z) => V.add(V.add(a, V.scale(LEFT, x)), V.add([0, y - a[1], 0], V.scale(AHEAD, z)));
-    game.spawn({ pos: at0(4.43, 0, 0), turn, size: [6, 0.16, 6.4], color: '#cf9d6c', pattern: 'planks', solid: true });
+    // Planks to step in from, seen from the floor of the car: to the left, up, and ahead.
+    const by = (p) => (left, y, ahead) => V.add(V.add(p, V.scale(LEFT, left)), V.add([0, y, 0], V.scale(AHEAD, ahead)));
+    const [here, there] = [by(a), by(b)];
+    const planks = { turn, color: '#cf9d6c', pattern: 'planks', solid: true };
+    game.spawn({ ...planks, pos: here(4.43, -0.1, 0), size: [6, 0.16, 6.4] });
     game.model('shelter', {
       parts: [
         ...[-2.7, 2.7].flatMap((x) => [-2.8, 2.8].map((z) => ({ at: [x, 1.6, z], size: [0.2, 3.2, 0.2], color: '#6b4630' }))),
         ...[-1, 1].map((k) => ({ at: [k * 1.5, 3.55, 0], size: [3.3, 0.16, 6.8], turn: [0, 0, k * -16], color: 'A' })),
         ...[-2.8, 2.8].map((z) => ({ at: [0, 3.15, z], size: [5.6, 0.18, 0.18], color: '#6b4630' })),
-        // A fence at the end, where the car leaves.
-        ...[0.55, 1].map((y) => ({ at: [0, y, -3], size: [5.6, 0.1, 0.1], color: '#fff3e0' })),
-        ...[-1.4, 0, 1.4].map((x) => ({ at: [x, 0.55, -3], size: [0.12, 1.1, 0.12], color: '#fff3e0' })),
       ],
     });
-    game.spawn({ model: 'shelter', pos: at0(4.5, 0.16, 0), turn, color: '#e8604c' });
-    game.spawn({ shape: 'none', pos: at0(4.5, 0.16, 3), turn, size: [5.6, 1.1, 0.2], solid: true });
-    game.spawn({ model: 'bench', pos: at0(4.5, 0.16, 2.4), turn: turn + 180, use: 'Sit', reach: 1.6, tag: 'seat' });
-    game.spawn({ model: 'lantern', pos: at0(6.9, 0.16, 2.5), light: { color: '#ffb454', power: 4, range: 6 } });
-    const top = b[1];
-    this.mountain(game, deck(b, 0), top);
-    game.spawn({ shape: 'cyl', pos: deck(b, top - 0.3), size: [6.8, 0.42, 6.8], color: '#cf9d6c', pattern: 'planks', solid: true });
-    // A fence around it, but not where one gets in, and not where one jumps.
-    for (let i = 0; i < 20; i++) {
-      const a = (i * 18 + 9) / 57.3;
-      if (Math.sin(a) < -0.6 || Math.cos(a) < -0.9 || Math.cos(a) > 0.75) continue;
-      const side = turn + i * 18 + 9;
-      const pos = V.add(deck(b, top + 0.12), V.scale(V.dir(side), 3.25));
-      game.spawn({ pos: V.add(pos, [0, 0.85, 0]), turn: side, size: [1.05, 0.1, 0.1], color: '#fff3e0' });
-      game.spawn({ pos, turn: side, size: [0.12, 0.9, 0.12], color: '#fff3e0' });
-      game.spawn({ shape: 'none', pos, turn: side, size: [1.05, 0.95, 0.12], solid: true });
-    }
+    game.spawn({ model: 'shelter', pos: here(4.5, 0.06, 0), turn, color: '#e8604c' });
+    this.fence(game, here(1.7, 0.06, 3), here(7.3, 0.06, 3));
+    const seat = { model: 'bench', turn: turn + 180, use: 'Sit', reach: 1.6, tag: 'seat' };
+    game.spawn({ ...seat, pos: here(4.5, 0.06, 2.4) });
+    const lamp = { model: 'lantern', light: { color: '#ffb454', power: 4, range: 6 } };
+    game.spawn({ ...lamp, pos: here(6.9, 0.06, 2.5) });
+
+    // Up there the deck is as wide as the house, on a shoulder of the mountain.
+    this.mountain(game, V.add(there(4.75, 0, 0), [0, -b[1], 0]), b[1]);
+    game.spawn({ ...planks, pos: there(4.43, -0.3, 0), size: [6, 0.42, 6.6] });
+    this.fence(game, there(7.3, 0.12, 3.2), there(7.3, 0.12, -3.15));
+    this.fence(game, there(7.3, 0.12, -3.15), there(5.5, 0.12, -3.15));
+    this.fence(game, there(4, 0.12, -3.15), there(1.6, 0.12, -3.15));
+    game.spawn({ ...seat, pos: there(5.7, 0.12, 2.75) });
+    game.spawn({ ...lamp, pos: there(2.1, 0.12, 2.9) });
+    game.spawn({ model: 'flag', pos: there(6.9, 0.12, -2.7), color: '#ffd23f', solid: false });
     // One jumps back towards the lobby.
-    const at = V.add(deck(b, top + 0.12), V.scale(AHEAD, -4.4));
-    game.spawn({ pos: V.add(at, [0, -0.13, 0]), turn, size: [1.2, 0.14, 3.4], color: '#e8604c', solid: true });
-    game.spawn({ shape: 'none', pos: V.add(at, [0, 1.9, 0]), size: [0.1, 0.1, 0.1], label: 'Jump! You have a parachute' });
-    game.spawn({ model: 'flag', pos: V.add(deck(b, top + 0.12), V.scale(LEFT, 2.6)), color: '#ffd23f', solid: false });
-    const seat = V.add(deck(b, top + 0.12), V.scale(AHEAD, 2.2));
-    game.spawn({ model: 'log', pos: seat, turn: turn + 180, use: 'Sit', reach: 1.6, tag: 'seat' });
+    game.spawn({ pos: there(4.75, 0, -4.7), turn, size: [1.2, 0.13, 3.2], color: '#e8604c', solid: true });
+    game.spawn({ shape: 'none', pos: there(4.75, 2, -4.4), size: [0.1, 0.1, 0.1], label: 'Jump! You have a parachute' });
   },
+  /** A white fence from one place to another. */
+  fence(game, from, to) {
+    const long = V.dist(from, to);
+    const turn = V.turn(from, to);
+    const mid = V.lerp(from, to, 0.5);
+    for (const y of [0.45, 0.9]) game.spawn({ pos: V.add(mid, [0, y, 0]), turn, size: [0.09, 0.09, long], color: '#fff3e0' });
+    const n = Math.round(long / 1.4);
+    for (let i = 0; i <= n; i++) game.spawn({ pos: V.lerp(from, to, i / n), turn, size: [0.13, 1.05, 0.13], color: '#fff3e0' });
+    game.spawn({ shape: 'none', pos: mid, turn, size: [0.14, 1.05, long], solid: true });
+  },
+
   /** The house at an end of the rope, with its wheel in a tower. k: 1 behind the car, -1 ahead of it. rope: how high it
    *  comes in. Returns the place of the wheel. */
   station(game, at, k, rope) {
@@ -757,24 +761,32 @@ defineGame({
       { at: [x, y, front - k * 0.03], size: [0.8, 0.75, 0.08], color: '#ffe08a', mat: 'glow' },
     ];
     const door = (x, z, out) => [
-      { at: [x, 1.15, z], size: [1.1, 2.1, 0.08], color: wood },
-      { at: [x, 1.1, z + out * 0.03], size: [0.9, 1.95, 0.08], color: '#5d5ab4' },
+      // Further out than the stone base.
+      { at: [x, 1.15, z + out * 0.04], size: [1.1, 2.1, 0.24], color: wood },
+      { at: [x, 1.1, z + out * 0.04], size: [0.9, 1.95, 0.32], color: '#5d5ab4' },
+      { shape: 'sphere', at: [x + 0.32, 1.1, z + out * 0.21], size: [0.09, 0.09, 0.09], color: '#ffd23f' },
     ];
     const name = k > 0 ? 'valley' : 'peak';
     // Down here only the tower, so that the platform is open to the square.
+    // Up there it is one house with the deck: the same stone below both, and a porch.
     const wing = [
-      { at: [-3.35, 0.3 - deep / 2, z], size: [4.1, deep + 0.6, 3.2], color: '#8d86a3' },
-      { at: [-3.35, 1.5, z], size: [3.9, 3, 3], color: cream },
-      ...roof(-3.35, 3, 3.9),
-      ...window(-4.4, 1.8),
-      ...door(-2.6, front, -k),
+      { at: [-4.5, 0.3 - deep / 2, z], size: [6, deep + 0.6, 3.2], color: '#8d86a3' },
+      { at: [-4.43, -0.25 - deep / 2, 0], size: [5.8, deep, 6.5], color: '#8d86a3' },
+      { at: [-4.43, 1.7, z], size: [6, 3.4, 3], color: cream },
+      ...roof(-4.43, 3.4, 6),
+      ...window(-4.9, 1.8),
+      ...window(-6.4, 1.8),
+      ...door(-3, k * HOUSE, -k),
+      { at: [-4.6, 3.02, -2.1], size: [6, 0.14, 2.1], turn: [10, 0, 0], color: red },
+      { at: [-4.6, 2.74, -1.4], size: [5.6, 0.18, 0.18], color: wood },
+      ...[-7.2, -2].map((x) => ({ at: [x, 1.4, -1.4], size: [0.18, 2.7, 0.18], color: wood })),
     ];
     game.model(name, {
       parts: [
         { at: [0, 0.3 - deep / 2, z], size: [3, deep + 0.6, 3.2], color: '#8d86a3' },
         { at: [0, tall / 2, z], size: [2.8, tall, 3], color: cream },
         ...roof(0, tall, 2.8),
-        ...(k > 0 ? door(0, k * (HOUSE + 3.03), k) : wing),
+        ...(k > 0 ? [...door(0, HOUSE + 3, 1), { at: [0, 0, HOUSE + 3.4], size: [1.4, 0.2, 0.5], color: '#a9a2bd' }] : wing),
         // Where the rope goes in, around the wheel.
         { at: [0, rope, front], size: [1.5, 1.9, 0.08], color: '#30343f' },
         ...[-1, 1].map((x) => ({ at: [x * 0.8, rope, front - k * 0.1], size: [0.16, 2.1, 0.3], color: wood })),
@@ -784,7 +796,7 @@ defineGame({
     });
     game.spawn({ model: name, pos: at, turn });
     const to = (x, y, z) => V.add(V.add(at, V.scale(LEFT, -x)), V.add([0, y, 0], V.scale(AHEAD, -z)));
-    game.spawn({ shape: 'none', pos: to(k > 0 ? 0 : -1.9, 0, z), turn, size: [k > 0 ? 3 : 7, 3.2, 3.2], solid: true });
+    game.spawn({ shape: 'none', pos: to(k > 0 ? 0 : -3, 0, z), turn, size: [k > 0 ? 3 : 9, 3.2, 3.2], solid: true });
     return to(0, rope, front);
   },
 
