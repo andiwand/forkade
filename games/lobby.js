@@ -30,6 +30,9 @@ const DANCE = [5.4, 0.14, 7];
 /** The archery range: one stands here and shoots to +z. */
 const RANGE = [-12, 0, 19];
 const ARROWS = 10;
+/** The carousel, with a horse for each of these colours. */
+const ROUND = [11.5, 0, 22.5];
+const HORSES = ['#f5efe6', '#ff8ad1', '#5fe0ff', '#ffd23f', '#9be37a', '#b79bff'];
 /** Where the balloon waits, and its way around the place: angle, distance, height. */
 const DOCK = [-19.5, 0.1, -9];
 const RIDE = [
@@ -146,9 +149,11 @@ defineGame({
     game.state.mark = game.spawn({ shape: 'none', pos: V.add(JUMP, [0, 2.2, 0]), size: [0.1, 0.1, 0.1], label: 'Jump, and jump again' });
     this.range(game);
     this.balloon(game);
+    this.carousel(game);
 
     // Nothing grows where one plays.
     const keep = [JUMP, DOCK];
+    for (let x = -5; x <= 5; x += 2) for (let z = -5; z <= 5; z += 2) keep.push(V.add(ROUND, [x, 0, z]));
     for (let x = -7; x <= 7; x += 2) for (let z = -3; z <= 27; z += 2) keep.push(V.add(RANGE, [x, 0, z]));
     for (let x = -4; x <= 4; x += 2) for (let z = -4; z <= 4; z += 2) keep.push(V.add(DOCK, [x, 0, z]));
     for (let x = -4; x <= 4; x += 2) for (let z = -8; z <= 8; z += 2) keep.push(V.add(FIELD, [x, 0, z]));
@@ -524,6 +529,77 @@ defineGame({
     s.arrows = s.arrows.filter((a) => !a.done);
   },
 
+  // --- The carousel ---
+
+  carousel(game) {
+    const poles = HORSES.map((_, i) => V.circle(2.7, i, HORSES.length));
+    game.model('carousel', {
+      size: [8, 5.6, 8],
+      parts: [
+        { shape: 'cyl', at: [0, 0.12, 0], size: [7.8, 0.24, 7.8], color: '#cf9d6c' },
+        { shape: 'cyl', at: [0, 0.13, 0], size: [8, 0.14, 8], color: '#e8604c' },
+        { shape: 'cyl', at: [0, 1.9, 0], size: [1.3, 3.4, 1.3], color: '#f5ead8' },
+        { shape: 'cyl', at: [0, 1.9, 0], size: [1.4, 0.5, 1.4], color: '#ffd23f' },
+        { shape: 'cyl', at: [0, 3.65, 0], size: [8, 0.35, 8], color: '#ffd23f' },
+        { shape: 'cone', at: [0, 4.6, 0], size: [8, 1.6, 8], color: '#e8604c' },
+        { shape: 'sphere', at: [0, 5.45, 0], size: [0.4, 0.4, 0.4], color: '#ffd23f', mat: 'glow' },
+        ...poles.map((p) => ({ shape: 'cyl', at: [p[0], 1.9, p[2]], size: [0.07, 3.4, 0.07], color: '#ffd23f' })),
+        ...Array.from({ length: 16 }, (_, i) => V.circle(4, i, 16)).map((p, i) => ({
+          shape: 'sphere',
+          at: [p[0], 3.65, p[2]],
+          size: [0.2, 0.2, 0.2],
+          color: LIGHTS[i % 5],
+          mat: 'glow',
+        })),
+      ],
+    });
+    game.model('horse', {
+      size: [0.5, 1, 1.3],
+      parts: [
+        { shape: 'sphere', at: [0, 0.78, 0.05], size: [0.42, 0.44, 0.95], color: 'A' },
+        { at: [0, 1.08, -0.42], size: [0.2, 0.55, 0.24], turn: [25, 0, 0], color: 'A' },
+        { at: [0, 1.3, -0.6], size: [0.2, 0.2, 0.4], color: 'A' },
+        { at: [0, 1.16, -0.3], size: [0.07, 0.5, 0.18], turn: [25, 0, 0], color: '#8a5a3c' },
+        { at: [0, 0.98, 0.08], size: [0.44, 0.08, 0.4], color: '#e8604c' },
+        { at: [0, 0.75, 0.55], size: [0.09, 0.4, 0.09], turn: [-25, 0, 0], color: '#8a5a3c' },
+        ...[-0.12, 0.12].flatMap((x) => [
+          { at: [x, 0.42, -0.28], size: [0.1, 0.5, 0.1], turn: [35, 0, 0], color: 'A' },
+          { at: [x, 0.42, 0.36], size: [0.1, 0.5, 0.1], turn: [-35, 0, 0], color: 'A' },
+        ]),
+      ],
+    });
+    const s = game.state;
+    s.round = game.spawn({ model: 'carousel', pos: ROUND, label: 'Carousel', light: { color: '#ffd98a', power: 10, range: 12 } });
+    // One stands on this and holds on to the middle: the roof is only to look at.
+    game.spawn({ on: s.round, shape: 'none', pos: ROUND, size: [7, 0.24, 7], solid: true });
+    game.spawn({ on: s.round, shape: 'none', pos: ROUND, size: [1, 3.4, 1], solid: true });
+    HORSES.forEach((color, i) => {
+      const p = poles[i];
+      game.spawn({
+        on: s.round,
+        model: 'horse',
+        pos: V.add(ROUND, [p[0], 0.24, p[2]]),
+        turn: V.turn([0, 0, 0], [p[2], 0, -p[0]]),
+        color,
+        solid: true,
+        use: 'Ride',
+        reach: 1.9,
+        tag: 'horse',
+      });
+    });
+    Object.assign(s, { angle: 0, pace: 0 });
+  },
+  /** It turns while somebody is on it, and comes to rest softly. */
+  turnRound(game, dt) {
+    const s = game.state;
+    const on = game.players.some((p) => V.flat(p, ROUND) < 3.9 && p.pos[1] < 3);
+    if (on && s.pace === 0) game.sound('bell', s.round);
+    s.pace += clamp((on ? 42 : 0) - s.pace, -14 * dt, 10 * dt);
+    if (!s.pace) return;
+    s.angle += s.pace * dt;
+    s.round.moveTo(ROUND, dt, s.angle);
+  },
+
   // --- The balloon ---
 
   balloon(game) {
@@ -663,6 +739,10 @@ defineGame({
       game.sound('fanfare', thing);
       for (const p of game.players) if (p.distance(thing) < 9) p.emote('dance', 6);
     }
+    if (thing.tag === 'horse') {
+      player.teleport(V.add(thing.pos, [0, thing.size[1] + 0.05, 0]), thing.turn);
+      player.emote('sit', 3600);
+    }
     if (thing.tag === 'seat') {
       player.teleport([thing.pos[0], thing.pos[1] + 0.5, thing.pos[2]], thing.turn);
       player.emote('sit', 3600);
@@ -706,6 +786,7 @@ defineGame({
     this.archers(game, dt);
     this.fly(game, dt);
     this.sail(game, dt);
+    this.turnRound(game, dt);
     this.jumpers(game);
     for (const p of game.players) {
       if (!p.moving || V.flat(p, DANCE) > 3.2) continue;

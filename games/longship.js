@@ -19,6 +19,7 @@ defineGame({
   controls: [
     { key: 'Hold E', label: 'Row, bail, mend, stamp, steer' },
     { key: 'Click', label: 'Swing the axe at tentacles' },
+    { key: 'C', label: 'Duck when a big wave comes' },
     { key: 'Q', label: 'Drill a hole (saboteur only)' },
   ],
   tags: ['co-op', 'survival'],
@@ -41,7 +42,7 @@ defineGame({
     ])
       game.spawn({ model: pick(['barrel', 'crate']), pos: [x, 0, z], size: [0.7, 0.8, 0.7] });
     const s = (game.state = { gone: 0, speed: 1.5, water: 0, trouble: 8, ice: 30, iceHit: 0, sinking: false, level: 0 });
-    s.hard = { calm: 0.65, rough: 1, furious: 1.5 }[game.settings.trouble];
+    s.hard = { calm: 0.75, rough: 1.5, furious: 3 }[game.settings.trouble];
     s.oars = [];
     for (const z of [-4.6, 1.6])
       for (const k of [-1, 1]) {
@@ -159,6 +160,29 @@ defineGame({
     });
   },
 
+  /** Who doesn't duck goes for a swim, and lets the water in. */
+  wave(game) {
+    const k = pick([-1, 1]);
+    game.banner('Big wave!', { sub: 'Hold C to duck', color: '#5fb7e5', secs: 2 });
+    game.sound('horn', null, { volume: 0.6 });
+    const crest = game.spawn({ shape: 'sphere', pos: [k * 26, -3.4, 0], size: [7, 6.5, 26], color: '#3f8fb5' });
+    crest.moveTo([k * 4, -2.4, 0], 2.4);
+    game.after(2.4, () => {
+      crest.moveTo([-k * 22, -7, 0], 2);
+      game.after(2, () => crest.remove());
+      game.sound('splash');
+      game.shake(0.6);
+      for (let z = FRONT; z < BACK; z += 3) game.fx('splash', [k * 2.6, 0.4, z], { size: 2 });
+      let wet = 0;
+      for (const p of game.alive) {
+        if (p.isBot ? chance(0.7) : p.crouching) continue;
+        wet++;
+        p.hit({ dir: [-k, 0, 0], push: 9, up: 4, stun: 0.9 });
+      }
+      game.state.water = Math.min(99, game.state.water + 4 + (wet / game.players.length) * 16);
+    });
+  },
+
   monster(game) {
     const k = pick([-1, 1]);
     const z = rand(FRONT + 1, BACK - 3);
@@ -184,15 +208,16 @@ defineGame({
     const drag = 1 - s.water / 200;
     s.gone += s.speed * drag * dt;
     const leaks = game.find('leak').length;
-    s.water = clamp(s.water + (leaks * 0.95 * s.hard + 0.12) * dt, 0, 100);
+    s.water = clamp(s.water + (leaks * 1.15 * s.hard + 0.15) * dt, 0, 100);
 
     s.trouble -= dt;
     if (s.trouble <= 0) {
       const way = s.gone / game.settings.distance;
-      s.trouble = (rand(6, 10) * (1.15 - way * 0.4)) / s.hard / (0.6 + game.players.length * 0.09);
+      s.trouble = (rand(6, 10) * (1.1 - way * 0.55)) / s.hard / (0.66 + game.players.length * 0.1);
       const r = rand(1);
-      if (r < 0.45) this.leak(game);
-      else if (r < 0.7) this.fire(game);
+      if (r < 0.36) this.leak(game);
+      else if (r < 0.58) this.fire(game);
+      else if (r < 0.78) this.wave(game);
       else if (game.find('tentacle').length < 2) this.monster(game);
     }
 

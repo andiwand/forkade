@@ -1,8 +1,10 @@
 // Last Light: only the lantern keeps the dark away. Whoever carries it scores, but can't fight.
+const GOAL = 'Stay in the light. Carry the lantern to score, best to the blue fire.';
+
 defineGame({
   name: 'Last Light',
   about:
-    'It is a very dark night, and there is one lantern. Outside its light you do not last long. Carry it to score, but then your hands are full, and everybody else has a club. On the ground the flame shrinks, so somebody has to.',
+    'It is a very dark night, and there is one lantern. Outside its light you do not last long. Carry it to score, but then your hands are full, and everybody else has a club. On the ground the flame shrinks, so somebody has to. Bring the light to the fire that calls, and everybody in it scores.',
   realm: 'nightwood',
   players: { min: 1, max: 8, fill: 6 },
   duration: 160,
@@ -31,7 +33,8 @@ defineGame({
     ])
       ruins.push(game.block([x, 0, z], [w, h, d], '#59636b', { pattern: 'bricks' }));
     game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(5.5, i, 8, 0.1));
-    const avoid = [...ruins, ...game.spawnPoints];
+    const fires = [0, 1, 2, 3].map((i) => V.circle(16, i + 0.35, 4));
+    const avoid = [...ruins, ...game.spawnPoints, ...fires];
     game.scatter(['pine', 'pine', 'deadtree'], 26, { radius: 21, inner: 5, gap: 3, avoid, color: '#2f5a45' });
     game.scatter(['pine', 'pine', 'rock'], 70, { radius: 36, inner: 23, gap: 1.9, color: '#264a3a' });
     game.scatter(['rock', 'stump', 'log'], 12, { radius: 19, inner: 4, gap: 3, avoid });
@@ -48,13 +51,51 @@ defineGame({
         light: { color: '#ffb454', power: 40, range: 17 },
       }),
     };
+    this.fires(game, fires);
     for (const p of game.players) p.maxHp = p.hp = 100;
+  },
+
+  // --- Four cold fires far out in the dark. One of them calls, and wants the lantern. ---
+  fires(game, places) {
+    const s = game.state;
+    s.fires = places.map((pos) => ({
+      logs: game.spawn({ model: 'campfire', pos, solid: false }),
+      beam: game.spawn({ shape: 'cyl', pos, size: [0.5, 14, 0.5], color: '#5fe0ff', mat: 'ghost', hidden: true }),
+    }));
+  },
+  call(game) {
+    const s = game.state;
+    s.fire = s.burnt = pick(s.fires.filter((f) => f !== s.burnt));
+    s.fire.beam.hidden = false;
+    s.fire.logs.label = 'Bring the light';
+    s.fire.logs.light = { color: '#5fe0ff', power: 14, range: 8 };
+    game.sound('bell', s.fire.logs);
+  },
+  kindle(game, p) {
+    const s = game.state;
+    const f = s.fire;
+    s.fire = null;
+    f.beam.hidden = true;
+    f.logs.label = null;
+    f.logs.light = { color: '#ff9b42', power: 26, range: 13 };
+    p.score += 8;
+    for (const o of game.alive) if (o !== p && game.inZone(o)) o.score += 2;
+    game.zone.radius = game.settings.radius;
+    game.fx('sparks', f.logs, { size: 2, color: '#ff9b42' });
+    game.fx('ring', f.logs, { size: 3, color: '#ffb454' });
+    game.sound('powerup', f.logs);
+    game.banner(p.name + ' lights the fire', { sub: 'Everybody in the light scores', color: '#ffb454', secs: 2.5 });
+    game.after(6, () => {
+      this.call(game);
+      f.logs.light = null;
+    });
   },
 
   start(game) {
     for (const p of game.players) p.give({ ...WEAPONS.club, damage: 26, push: 9 });
     for (let i = 0; i < game.settings.wraiths; i++) this.wraith(game);
-    game.hud({ objective: 'Stay in the light. Carry the lantern to score.' });
+    game.hud({ objective: GOAL });
+    game.after(8, () => this.call(game));
     game.every(0.2, () => game.npcs.forEach((n) => this.haunt(game, n)));
     game.every(1, () => {
       const p = game.state.lamp.holder;
@@ -91,6 +132,8 @@ defineGame({
     const { zone } = game;
     zone.at = lamp.pos;
     zone.radius = clamp(zone.radius + (lamp.holder ? 2.5 : -0.55) * dt, 3, game.settings.radius);
+    const { fire } = game.state;
+    if (fire && lamp.holder && !lamp.holder.isNpc && V.flat(lamp.holder, fire.logs) < 2.4) this.kindle(game, lamp.holder);
     const range = Math.round(zone.radius * 5) / 5;
     if (range !== game.state.range) {
       game.state.range = range;
@@ -99,7 +142,7 @@ defineGame({
   },
 
   onZone(game, { player, inside }) {
-    player.hud({ objective: inside ? 'Stay in the light. Carry the lantern to score.' : 'Back into the light!', dark: inside ? 0 : 0.35 });
+    player.hud({ objective: inside ? GOAL : 'Back into the light!', dark: inside ? 0 : 0.35 });
   },
 
   /** A wraith goes for who has left the light, and doesn't dare to go in. */
@@ -174,7 +217,8 @@ defineGame({
       if (near && p.distance(near) < 5 && chance(0.6)) {
         if (V.len(p.pos) > 15) p.goTo([0, 0, 0], { run: true });
         else p.flee(near);
-      } else p.wander({ around: [0, 0, 0], radius: 11 });
+      } else if (game.state.fire) p.goTo(game.state.fire.logs, { near: 1.5 });
+      else p.wander({ around: [0, 0, 0], radius: 11 });
       return;
     }
     if (!lamp.holder) {

@@ -36,12 +36,13 @@ defineGame({
   duration: 0,
   music: { style: 'bouncy' },
   use: [
-    rounds({ count: 3, last: true, points: 5, sub: ['Up!', 'Heads are steps', "Don't look down"] }),
+    rounds({ count: 3, last: true, points: 5, sub: ['Up! Heads are steps', 'Mind the wind', 'Thunder breaks the ledges'] }),
     shove({ button: 'primary', every: 0.7, range: 1.7, push: 11, up: 4, stun: 0.3 }),
     collect({ tag: 'star', count: 0 }),
     credit({ points: 2, within: 4, text: (by, who) => by + ' left ' + who + ' to the fish', alone: (who) => who + ' got wet' }),
   ],
   settings: {
+    weather: { type: 'boolean', label: 'Wind and thunder in the later rounds', default: true },
     speed: { type: 'choice', label: 'The sea rises', default: 'briskly', options: ['gently', 'briskly', 'madly'] },
   },
   controls: [
@@ -131,7 +132,7 @@ defineGame({
   },
   onRound(game, { round }) {
     if (round > 1) this.build(game, round);
-    game.state.began = game.time;
+    Object.assign(game.state, { began: game.time, wind: 0, next: game.time + 7 });
     for (const p of game.players) p.data = {};
   },
 
@@ -175,9 +176,45 @@ defineGame({
     this.ledge(game, 0, TOP, 9, 'plain');
   },
 
+  /** The second round has gusts of wind, the third has lightning, and then again. */
+  weather(game, dt) {
+    const s = game.state;
+    const kind = game.settings.weather ? (game.round - 1) % 3 : 0;
+    // In the air it carries one away, on the ground one can stand against it.
+    if (s.wind && game.time < s.calm) for (const p of game.alive) p.push([s.wind * (p.onGround ? 7 : 11) * dt, 0, 0]);
+    if (!kind || game.time < s.next) return;
+    if (kind === 1) {
+      const to = pick([-1, 1]);
+      s.next = game.time + rand(5, 8);
+      for (const p of game.alive) p.tip(to < 0 ? '← Wind' : 'Wind →');
+      game.sound('whoosh', null, { volume: 0.7 });
+      game.after(0.8, () => Object.assign(s, { wind: to, calm: game.time + 1.6 }));
+      return;
+    }
+    s.next = game.time + rand(2.5, 4.5);
+    const top = Math.max(...game.alive.map((p) => p.pos[1]));
+    const whole = s.ledges.filter((l) => !l.falling && !l.shake && l.data.y > 1 && l.data.y < TOP - 1);
+    // Only where there is another way up.
+    const near = whole.filter((l) => l.data.y > s.level + 2 && l.data.y < top + 6 && whole.some((o) => o !== l && Math.abs(o.data.y - l.data.y) < 1.3));
+    if (!near.length) return;
+    const t = pick(near);
+    t.shake = 0.35;
+    game.sound('crack', t);
+    game.after(1.3, () => {
+      if (!t.exists || t.falling) return;
+      game.fx('lightning', V.add(t.pos, [0, 0.5, 0]));
+      game.sound('thunder', t);
+      for (const p of game.alive)
+        if (Math.abs(p.pos[0] - t.pos[0]) < t.data.w / 2 + 0.3 && Math.abs(p.pos[1] - t.data.y) < 1)
+          p.hit({ dir: [p.pos[0] - t.pos[0], 0, 0], push: 6, up: 9, stun: 0.5 });
+      t.collapse({ after: 0.1, secs: 1.2 });
+    });
+  },
+
   tick(game, dt) {
     const s = game.state;
     if (!game.live) return;
+    this.weather(game, dt);
     const age = game.time - s.began;
     const pace = { gently: 0.7, briskly: 1, madly: 1.45 }[game.settings.speed];
     // The sea hurries when everybody is far ahead of it.
