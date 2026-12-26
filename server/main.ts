@@ -13,6 +13,7 @@ import { Games } from './games.ts';
 import { HttpError, asset, body, cookie, json } from './http.ts';
 import { Hub } from './hub.ts';
 import { Conflict, Library } from './library.ts';
+import { Lobbies } from './lobbies.ts';
 import { Records } from './records.ts';
 import { playtestOf } from './rooms.ts';
 import { Sync } from './sync.ts';
@@ -33,7 +34,8 @@ const games = new Games(db, new Library(join(DATA, 'games')));
 await games.open(join(ROOT, 'games'));
 const records = new Records(db, games);
 const ai = new Ai(db, games);
-const hub = new Hub(db, auth, games, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
+const lobbies = new Lobbies(db, games);
+const hub = new Hub(db, auth, games, lobbies, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
 hub.aiReady = ai.ready;
 // The page names its files by what is in them, so it says itself whether it is another one.
 hub.build = createHash('sha256')
@@ -49,7 +51,7 @@ ai.onDone = (job) => {
   if (job.game) hub.toast('The computer has finished “' + job.game + '” for ' + job.userName, [job.game]);
 };
 
-await hub.checkLobby();
+await hub.checkLobbies();
 
 const sync = new Sync(db, games, join(DATA, 'sync'));
 sync.onNews = (t) => hub.toast(t);
@@ -233,9 +235,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     need('admin');
     if (route === 'GET admin')
       return {
-        users: db.all('SELECT id, name, role, kid, stars, created FROM users ORDER BY created'),
-        invites: db.all('SELECT code, role, kid, uses, expires FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
+        users: db.all('SELECT id, name, role, kid, stars, created, lobbies FROM users ORDER BY created'),
+        invites: db.all('SELECT code, role, kid, uses, expires, lobby FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
         ai: { ...ai.settings(), models: ai.models, spent: ai.spent(), ready: ai.ready, source: ai.source },
+        lobbies: lobbies.list(),
         proxy,
         sync: sync.state,
       };
@@ -246,12 +249,23 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       return { ok: true };
     }
     if (path[1] === 'lobby') {
-      await games.setLobby(u, o.id);
+      const id = await lobbies.save(u, text(o.id, 20), text(o.name, 24), o.game);
+      hub.lobbiesChanged();
+      return { id };
+    }
+    if (path[1] === 'unlobby') {
+      lobbies.remove(text(o.id, 20));
+      hub.lobbiesChanged();
+      return { ok: true };
+    }
+    if (path[1] === 'lobbies') {
+      lobbies.assign(text(o.id, 40), o.lobbies);
+      hub.lobbiesChanged();
       return { ok: true };
     }
     if (path[1] === 'invite') {
       if (!isRole(o.role)) throw new HttpError(400, 'Which role?');
-      return { code: auth.invite(u, o.role, o.kid === true, Math.max(1, Math.min(50, Number(o.uses) || 1)), 14) };
+      return { code: auth.invite(u, o.role, o.kid === true, Math.max(1, Math.min(50, Number(o.uses) || 1)), 14, lobbies.get(text(o.lobby, 20))?.id) };
     }
     if (path[1] === 'uninvite') return { ok: db.run('DELETE FROM invites WHERE code = ?', text(o.code, 40)) > 0 };
     if (path[1] === 'reset') return { code: auth.resetCode(text(o.id, 40)) };

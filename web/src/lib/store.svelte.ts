@@ -1,6 +1,19 @@
 // Everything the page knows from the server, and the connection to it.
-import type { Plays } from '../../../shared/devices.ts';
-import type { AiJob, Idea, ClientMsg, GameEvent, GameInfo, Hud, MatchInfo, Me, Role, SceneInfo, ScoreRow, ServerMsg } from '../../../shared/protocol.ts';
+import type {
+  AiJob,
+  Idea,
+  ClientMsg,
+  GameEvent,
+  GameInfo,
+  Hud,
+  MatchInfo,
+  Me,
+  Online,
+  Role,
+  SceneInfo,
+  ScoreRow,
+  ServerMsg,
+} from '../../../shared/protocol.ts';
 
 export async function api<T = { ok: boolean }>(path: string, data?: unknown): Promise<T> {
   const r = await fetch(
@@ -44,11 +57,14 @@ class Store {
   replaced = $state(false);
   ai = $state(false);
   games = $state.raw<GameInfo[]>([]);
-  /** The game that is the lobby. */
-  lobby = $state('lobby');
+  /** Where one may go, each with the game that is its world. */
+  lobbies = $state.raw<{ id: string; name: string; game: string }[]>([]);
+  private at = $state('');
+  /** The lobby one is in, also during a match. */
+  here = $derived(this.lobbies.find((l) => l.id === this.at) ?? { id: this.at, name: 'Forkade', game: '' });
   matches = $state.raw<MatchInfo[]>([]);
   mine = $state<string | null>(null);
-  online = $state.raw<{ id: string; name: string; role: Role; where: string; plays: Plays }[]>([]);
+  online = $state.raw<Online[]>([]);
   jobs = $state.raw<AiJob[]>([]);
   ideas = $state.raw<Idea[]>([]);
   aiRole = $state<Role>('dev');
@@ -151,7 +167,10 @@ class Store {
         break;
       case 'games':
         this.games = m.games;
-        this.lobby = m.lobby;
+        break;
+      case 'lobbies':
+        this.lobbies = m.list;
+        this.at = m.now;
         break;
       case 'matches': {
         const before = this.match;

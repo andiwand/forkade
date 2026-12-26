@@ -242,13 +242,13 @@
       {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
       {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
     {:else}
-      <h3>Forkade</h3>
+      <h3>{app.here.name}</h3>
       <button class="who small dim" onclick={() => (app.panel = { kind: 'players' })}>
         {app.online.length} online{app.me ? ' · ★ ' + app.me.stars : ''}{touch ? ' ›' : ''}
       </button>
       {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
       {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
-      {#each app.online.filter((o) => o.id !== app.me?.id).slice(0, 8) as o (o.id)}<p class="small who2">
+      {#each app.online.filter((o) => o.id !== app.me?.id && o.lobby === app.here.id).slice(0, 8) as o (o.id)}<p class="small who2">
           <Devices plays={o.plays} />
           {o.name} <span class="dim">{o.where}</span>
         </p>{/each}
@@ -501,7 +501,7 @@
       </div>
     </Panel>
   {:else}
-    <Panel title={inMatch ? (app.scene?.title ?? '') : 'Forkade'}>
+    <Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name}>
       <div class="col">
         <div class="menu">
           <button onclick={() => (app.panel = null)}>Keep playing</button>
@@ -519,7 +519,7 @@
           {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'make' })}>Make a game</button>{/if}
           <button class="soft" onclick={() => (app.panel = { kind: 'wardrobe' })}>Wardrobe</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'records' })}>Records</button>
-          <button class="soft" onclick={() => (app.panel = { kind: 'players' })}>Who is here</button>
+          <button class="soft" onclick={() => (app.panel = { kind: 'players' })}>{app.lobbies.length > 1 ? 'Lobbies and people' : 'Who is here'}</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
           {#if fullscreen.can}<button class="soft" onclick={() => void fullscreen.toggle()}>{fullscreen.on ? 'Leave fullscreen' : 'Fullscreen'}</button>{/if}
           {#if app.me?.role === 'admin'}<button class="soft" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}

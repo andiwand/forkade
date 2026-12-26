@@ -71,6 +71,10 @@ class Player {
       await new Promise((r) => setTimeout(r, 20));
     }
   }
+  /** Forgets what came so far, except for the list of games: it comes only when something has changed. */
+  fresh() {
+    this.got = this.got.filter((m) => m.t === 'games').slice(-1);
+  }
   games = async (): Promise<GameInfo[]> => (await this.wait('games')).games;
 }
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -377,13 +381,13 @@ describe('settings that count at once', () => {
       `defineGame({ name: 'Den', about: 'x', realm: 'plaza', ${more} players: { min: 1, max: 32, fill: 0 }, duration: 0, setup(game) { game.spawn({ model: 'sign', pos: [0, 0, 3], label: '${word}' }); this.show(game); }, onData(game) { this.show(game); }, show(game) { game.hud({ lines: game.games.map((g) => 'Try ' + g.title) }); } });`;
     const sees = (p: Player, text: string) => p.wait('s', (m) => JSON.stringify(m).includes(text), 15_000);
     const { id } = (await admin.api('new', { code: place('first words') })).v;
-    const lobby = (p: Player, to = id) => p.api('admin/lobby', { id: to });
+    const lobby = (p: Player, to = id) => p.api('admin/lobby', { id: 'main', game: to });
     const publish = (version: number) => admin.api('games/' + id + '/status', { status: 'published', version });
     expect((await lobby(admin)).status).toBe(400);
     await publish(1);
     expect((await lobby(user)).status).toBe(403);
     expect((await lobby(admin, 'last-circle')).status).toBe(400);
-    for (const p of [admin, kid]) p.got = [];
+    for (const p of [admin, kid]) p.fresh();
     expect((await lobby(admin)).status).toBe(200);
     await sees(admin, 'first words');
     await sees(admin, 'Try Last Circle');
@@ -395,19 +399,88 @@ describe('settings that count at once', () => {
     expect((await admin.games()).find((g) => g.id === id)!.manifest!.lobby).toBe(true);
     expect((await kid.games()).some((g) => g.id === id)).toBe(false);
     // A new version waits for the admin.
-    admin.got = [];
+    admin.fresh();
     expect((await admin.api('games/' + id + '/code', { code: place('second words'), note: '', base: 1 })).v.version).toBe(2);
     await pause(600);
     expect(JSON.stringify(admin.got)).not.toContain('second words');
     await publish(2);
     await sees(admin, 'second words');
     // One that crashes gives its place to the lobby that comes with Forkade.
-    admin.got = [];
+    admin.fresh();
     const loops = place('third words').replace('setup(game) {', 'tick(game) { if (game.players.some((p) => !p.isBot)) for (;;); }, setup(game) {');
     await admin.api('games/' + id + '/code', { code: loops, note: '', base: 2 });
     await publish(3);
     await sees(admin, 'Balloon ride');
     expect((await lobby(admin, 'lobby')).status).toBe(200);
+  });
+  test('there are several lobbies, and an admin says who may go where', { timeout: 60_000 }, async () => {
+    const olaf = await Player.join('Olaf', (await admin.api('admin/invite', { role: 'user', uses: 1 })).v.code);
+    const make = async (name: string) => (await admin.api('admin/lobby', { name })).v.id as string;
+    expect((await olaf.api('admin/lobby', { name: 'Mine' })).status).toBe(403);
+    const kids = await make('Kids');
+    expect((await admin.api('admin/lobby', { name: 'kids' })).status).toBe(409);
+    const where = async (p: Player) => (await p.wait('lobbies')).now;
+    const names = async (p: Player) => (await p.wait('lobbies')).list.map((l) => l.name);
+    expect(await names(olaf)).toEqual(['Forkade']);
+    expect(await names(admin)).toEqual(['Forkade', 'Kids']);
+    const assign = (p: Player, lobbies: string[]) => admin.api('admin/lobbies', { id: p.me.id, lobbies });
+    expect((await olaf.api('admin/lobbies', { id: olaf.me.id, lobbies: [kids] })).status).toBe(403);
+
+    // The child is moved at once, and its lobby runs.
+    for (const p of [admin, olaf, kid]) p.fresh();
+    await assign(kid, [kids]);
+    await kid.wait('lobbies', (m) => m.now === kids);
+    await kid.wait('scene', () => true, 15_000);
+    await kid.wait('s', () => true, 15_000);
+    // Who may not go there doesn't see it, nor what is said and played there.
+    await olaf.wait('online', (m) => !m.users.some((o) => o.name === 'Kim'));
+    await admin.wait('online', (m) => m.users.some((o) => o.name === 'Kim' && o.lobby === kids));
+    for (const p of [admin, olaf, kid]) p.fresh();
+    olaf.send({ t: 'lobby', id: kids });
+    await olaf.wait('toast', (m) => m.text.includes('not open'));
+    kid.send({ t: 'phrase', n: 3 });
+    kid.send({ t: 'match.create', game: 'longship', settings: {}, bots: 2 });
+    const match = (await kid.wait('matches', (m) => m.mine !== null)).mine!;
+    await pause(200);
+    for (const p of [admin, olaf]) {
+      expect(p.got.some((m) => m.t === 'chat')).toBe(false);
+      expect(p.got.some((m) => m.t === 'matches' && m.matches.some((x) => x.id === match))).toBe(false);
+    }
+    olaf.send({ t: 'match.join', id: match });
+    await olaf.wait('toast', (m) => m.text.includes('over'));
+
+    // The admin goes there, and is there with everything that was said.
+    admin.send({ t: 'lobby', id: kids });
+    await admin.wait('lobbies', (m) => m.now === kids);
+    expect((await admin.wait('chats')).list.map((l) => l.from)).toEqual(['Kim']);
+    await admin.wait('matches', (m) => m.matches.some((x) => x.id === match));
+    admin.send({ t: 'match.join', id: match });
+    await admin.wait('matches', (m) => m.mine === match);
+    // Going away leaves the match, and the next time one is where one was.
+    admin.send({ t: 'lobby', id: 'main' });
+    await admin.wait('matches', (m) => m.mine === null && !m.matches.some((x) => x.id === match));
+    kid.ws.close();
+    await pause(100);
+    await kid.connect();
+    expect(await where(kid)).toBe(kids);
+    kid.send({ t: 'match.leave' });
+
+    // An invite can lead there.
+    const { code } = (await admin.api('admin/invite', { role: 'user', uses: 1, lobby: kids })).v;
+    const guest = await Player.join('Gina', code);
+    expect(await where(guest)).toBe(kids);
+    expect(await names(guest)).toEqual(['Kids']);
+
+    // Nobody is thrown together with others only because a lobby is gone.
+    expect((await admin.api('admin/unlobby', { id: kids })).status).toBe(409);
+    expect((await admin.api('admin/unlobby', { id: 'main' })).status).toBe(400);
+    await assign(guest, []);
+    await guest.wait('lobbies', (m) => m.now === 'main');
+    await assign(kid, ['main', kids, 'nowhere']);
+    expect(await names(kid)).toContain('Forkade');
+    expect((await admin.api('admin/unlobby', { id: kids })).status).toBe(200);
+    await kid.wait('lobbies', (m) => m.now === 'main' && m.list.length === 1);
+    for (const p of [guest, olaf]) p.ws.terminate();
   });
   test('games say how long they take', async () => {
     const until = Date.now() + 50_000;

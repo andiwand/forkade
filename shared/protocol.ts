@@ -363,6 +363,8 @@ export type ClientMsg =
   | { t: 'phrase'; n: number }
   /** What one plays on right now. */
   | { t: 'plays'; on: Plays['on']; with: Plays['with'] }
+  /** Goes to another lobby. */
+  | { t: 'lobby'; id: string }
   | { t: 'match.create'; game: string; settings: Settings; bots: number; version?: number }
   | { t: 'match.set'; settings?: Settings; bots?: number }
   /** Another game for the same people. */
@@ -373,6 +375,17 @@ export type ClientMsg =
   | { t: 'match.leave' }
   | { t: 'match.start' }
   | { t: 'ping'; n: number };
+
+export interface Online {
+  id: string;
+  name: string;
+  role: Role;
+  /** The lobby they are in, or came from. */
+  lobby: string;
+  /** What they do: "Lobby", or the name of a game. */
+  where: string;
+  plays: Plays;
+}
 
 export type ServerMsg =
   /** build: which pages the server has. A page from before a new one starts again. */
@@ -390,9 +403,11 @@ export type ServerMsg =
       hud?: Hud;
       top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: string };
     }
-  | { t: 'games'; games: GameInfo[]; lobby: string }
+  | { t: 'games'; games: GameInfo[] }
+  /** Where one may go, and where one is. */
+  | { t: 'lobbies'; now: string; list: { id: string; name: string; game: string }[] }
   | { t: 'matches'; matches: MatchInfo[]; mine: string | null }
-  | { t: 'online'; users: { id: string; name: string; role: Role; where: string; plays: Plays }[] }
+  | { t: 'online'; users: Online[] }
   | { t: 'chat'; from: string; text: string; at: number }
   | { t: 'chats'; list: { from: string; text: string; at: number }[] }
   | { t: 'toast'; text: string; match?: string }

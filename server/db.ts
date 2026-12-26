@@ -33,11 +33,16 @@ export class Db {
         code TEXT PRIMARY KEY, user TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS pictures (
         id INTEGER PRIMARY KEY, game TEXT NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, seen INTEGER NOT NULL, at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS lobbies (
+        id TEXT PRIMARY KEY, name TEXT NOT NULL, game TEXT NOT NULL, created INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
     this.column('users', 'kid', 'INTEGER NOT NULL DEFAULT 0');
     this.column('users', 'outfits', "TEXT NOT NULL DEFAULT '[]'");
+    this.column('users', 'lobbies', "TEXT NOT NULL DEFAULT '[]'");
+    this.column('users', 'lobby', "TEXT NOT NULL DEFAULT ''");
     this.column('invites', 'kid', 'INTEGER NOT NULL DEFAULT 0');
+    this.column('invites', 'lobby', "TEXT NOT NULL DEFAULT ''");
     this.column('games', 'approved', 'INTEGER NOT NULL DEFAULT 0');
     this.column('results', 'secs', 'REAL NOT NULL DEFAULT 0');
   }

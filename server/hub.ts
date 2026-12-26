@@ -19,11 +19,14 @@ import { cleanSettings } from '../engine/manifest.ts';
 import type { Auth, User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
+import { MAIN, type Lobbies } from './lobbies.ts';
 import { RoomProcess } from './rooms.ts';
 
 interface Client {
   ws: WebSocket;
   user: User;
+  /** The lobby it is in, also while it plays. */
+  lobby: string;
   /** The match it plays, or null for the lobby. */
   match: Match | null;
   /** The match it has signed up for. */
@@ -37,6 +40,8 @@ interface Client {
 
 interface Match {
   id: string;
+  /** Where it was proposed. Only people there hear of it. */
+  lobby: string;
   game: string;
   version: number;
   title: string;
@@ -55,6 +60,18 @@ interface Match {
   room: RoomProcess | null;
 }
 
+/** A lobby that runs. */
+interface Place {
+  room: RoomProcess;
+  key: string;
+  code: string;
+  crashes: number[];
+  /** When the last one left. */
+  empty: number;
+}
+/** An empty lobby stays open for a while: people come back. */
+const LINGER = 300_000;
+
 /** Fields that are names for the engine, not words for people. */
 const INNER = new Set(['t', 'e', 'n', 'model', 'shape', 'mat', 'color', 'color2', 'name']);
 
@@ -64,73 +81,132 @@ export class Hub {
   private games: Games;
   private clients = new Map<string, Client>();
   private matches = new Map<string, Match>();
-  private lobby!: RoomProcess;
+  private lobbies: Lobbies;
+  private places = new Map<string, Place>();
   /** The lobby that comes with Forkade, for when the chosen one doesn't work. */
   private shipped: string;
-  /** What runs as the lobby now. */
-  private running = { key: '', code: '' };
   /** Versions that crashed. They get no second chance until the server starts again. */
   private broken = new Set<string>();
-  private crashes: number[] = [];
   private changing: Promise<void> = Promise.resolve();
   aiReady = false;
   build = '';
   /** What the computer does, and what people suggest. */
   jobs: () => { jobs: AiJob[]; ideas: Idea[]; role: Role } = () => ({ jobs: [], ideas: [], role: 'dev' });
   /** The last things that were said, for whoever comes in later. */
-  private chats: { from: string; text: string; at: number; kids: boolean }[] = [];
+  private chats: { from: string; text: string; at: number; kids: boolean; lobby: string }[] = [];
   /** When each person has said something lately, also over a new connection. */
   private said = new Map<string, number[]>();
   private jobsTimer: NodeJS.Timeout | null = null;
 
-  constructor(db: Db, auth: Auth, games: Games, shipped: string) {
+  constructor(db: Db, auth: Auth, games: Games, lobbies: Lobbies, shipped: string) {
     this.db = db;
     this.auth = auth;
     this.games = games;
+    this.lobbies = lobbies;
     this.shipped = shipped;
     setInterval(() => {
       for (const c of this.clients.values()) c.burst = 0;
     }, 1000).unref();
+    setInterval(() => this.closeEmpty(), 20_000).unref();
   }
 
-  /** Opens the lobby that an admin has chosen, and moves everybody over when it is another one now. */
-  checkLobby(): Promise<void> {
+  /** Every lobby in which somebody is runs the world that an admin has chosen for it. */
+  checkLobbies(): Promise<void> {
     return (this.changing = this.changing.then(async () => {
-      const own = await this.games.lobby().catch(() => null);
-      const next = own && !this.broken.has(own.key) ? own : { key: 'shipped', code: this.shipped };
-      if (next.key === this.running.key) return;
-      const old = this.lobby as RoomProcess | undefined;
-      this.running = next;
-      this.crashes = [];
-      this.openLobby();
-      old?.stop();
+      const wanted = new Set([MAIN, ...[...this.clients.values()].map((c) => c.lobby)]);
+      for (const l of this.lobbies.list()) {
+        if (!wanted.has(l.id) && !this.places.has(l.id)) continue;
+        const own = await this.games.lobby(l.game).catch(() => null);
+        const next = own && !this.broken.has(own.key) ? own : { key: 'shipped', code: this.shipped };
+        const old = this.places.get(l.id);
+        if (next.key === old?.key) continue;
+        this.openLobby(l.id, { ...next, crashes: [] });
+        old?.room.stop();
+      }
     }));
   }
 
-  private openLobby() {
+  private openLobby(id: string, o: Pick<Place, 'key' | 'code' | 'crashes'>) {
     const started = Date.now();
     const room: RoomProcess = new RoomProcess((m) => {
-      if (this.lobby !== room) return;
-      if (m.t === 'send') this.raw(m.pid, m.json, null);
+      if (this.places.get(id) !== place) return;
+      if (m.t === 'send') this.raw(m.pid, m.json, null, id);
       else if (m.t === 'log' && m.kind === 'error') console.error('lobby:', m.text);
       else if (m.t === 'failed' || m.t === 'end') {
         console.error('The lobby has stopped:', m.t === 'failed' ? m.error : m.result.error);
         room.stop();
-        const { key } = this.running;
         const quick = Date.now() - started < 5000;
-        this.crashes = [...this.crashes.filter((t) => t > Date.now() - 600_000), Date.now()];
-        if (key !== 'shipped' && (quick || this.crashes.length > 2)) {
-          this.broken.add(key);
-          this.toast('The lobby ' + key + ' has crashed. Here is the one that comes with Forkade.');
-          void this.checkLobby();
+        place.crashes = [...place.crashes.filter((t) => t > Date.now() - 600_000), Date.now()];
+        if (place.key !== 'shipped' && (quick || place.crashes.length > 2)) {
+          this.broken.add(place.key);
+          this.toast('The lobby ' + place.key + ' has crashed. Here is the one that comes with Forkade.');
+          void this.checkLobbies();
           return;
         }
-        setTimeout(() => this.lobby === room && this.openLobby(), quick ? 5000 : 200);
+        setTimeout(() => this.places.get(id) === place && this.openLobby(id, place), quick ? 5000 : 200);
       }
     });
-    this.lobby = room;
-    room.send({ t: 'open', code: this.running.code, match: null, settings: {}, seats: [], lobby: true, games: this.games.doors() });
-    for (const c of this.clients.values()) if (!c.match) this.enter(c, null);
+    const place: Place = { ...o, room, empty: Date.now() };
+    this.places.set(id, place);
+    room.send({ t: 'open', code: o.code, match: null, settings: {}, seats: [], lobby: true, games: this.games.doors() });
+    for (const c of this.clients.values()) if (!c.match && c.lobby === id) this.enter(c, null);
+  }
+
+  private closeEmpty() {
+    const now = Date.now();
+    for (const c of this.clients.values()) {
+      const p = this.places.get(c.lobby);
+      if (p) p.empty = now;
+    }
+    for (const [id, p] of this.places) {
+      if (id === MAIN || now - p.empty < LINGER) continue;
+      this.places.delete(id);
+      p.room.stop();
+    }
+  }
+
+  /** The process that this person is in: a match, or the lobby. */
+  private room(c: Client): RoomProcess | null | undefined {
+    return c.match ? c.match.room : this.places.get(c.lobby)?.room;
+  }
+
+  /** Goes to another lobby. A match belongs to the one that it was proposed in. */
+  private move(c: Client, id: string) {
+    if (c.lobby === id) return;
+    if (c.party) this.quit(c.party, c.user.id);
+    this.leaveRoom(c);
+    c.lobby = id;
+    this.lobbies.stay(c.user, id);
+    this.arrive(c);
+    this.enter(c, null);
+    void this.checkLobbies();
+    this.everyoneChanged();
+  }
+
+  /** What one needs to know about the lobby one is in. */
+  private arrive(c: Client) {
+    this.send(c, { t: 'lobbies', now: c.lobby, list: this.lobbies.of(c.user).map(({ id, name, game }) => ({ id, name, game })) });
+    const lines = this.chats.filter((l) => l.lobby === c.lobby && (!c.user.kid || l.kids));
+    this.send(c, { t: 'chats', list: lines.map(({ from, text, at }) => ({ from, text, at })) });
+  }
+
+  /** An admin has changed the lobbies, or who may go where. Nobody stays where they may not be. */
+  lobbiesChanged() {
+    for (const c of this.clients.values()) {
+      const u = this.auth.user(c.user.id);
+      if (!u) continue;
+      c.user = u;
+      if (this.lobbies.of(u).some((l) => l.id === c.lobby)) this.arrive(c);
+      else this.move(c, this.lobbies.home(u));
+    }
+    const all = new Set(this.lobbies.list().map((l) => l.id));
+    for (const [id, p] of this.places) {
+      if (all.has(id)) continue;
+      this.places.delete(id);
+      p.room.stop();
+    }
+    void this.checkLobbies();
+    this.everyoneChanged();
   }
 
   // --- Connections ---
@@ -142,14 +218,17 @@ export class Hub {
       old.ws.close(4001, 'You came in from somewhere else');
     }
     const party = [...this.matches.values()].find((m) => m.members.includes(user.id)) ?? null;
-    const c: Client = { ws, user, match: null, party, plays: old?.plays ?? { on: 'pc', with: 'keys' }, burst: 0, queue: Promise.resolve() };
+    const may = this.lobbies.of(user).map((l) => l.id);
+    const lobby = party && may.includes(party.lobby) ? party.lobby : this.lobbies.home(user);
+    const c: Client = { ws, user, lobby, match: null, party, plays: old?.plays ?? { on: 'pc', with: 'keys' }, burst: 0, queue: Promise.resolve() };
     this.clients.set(user.id, c);
     this.send(c, { t: 'hello', me: this.auth.me(user), ai: this.aiReady && !user.kid, build: this.build });
     this.send(c, this.gameList(user));
     this.send(c, { t: 'ai', ...this.visible(user) });
-    this.send(c, { t: 'chats', list: this.chats.filter((l) => !user.kid || l.kids).map(({ from, text, at }) => ({ from, text, at })) });
+    this.arrive(c);
     // After a lost connection one goes on where one was.
     this.enter(c, party?.state === 'playing' ? party : null);
+    void this.checkLobbies();
     this.everyoneChanged();
     ws.on('message', (data, binary) => {
       if (binary || this.clients.get(user.id) !== c || ++c.burst > 240) return;
@@ -182,10 +261,10 @@ export class Hub {
     if (c.ws.readyState === 1) c.ws.send(JSON.stringify(m));
   }
 
-  private raw(pid: string, json: string, from: Match | null) {
+  private raw(pid: string, json: string, from: Match | null, lobby = '') {
     const c = this.clients.get(pid);
     // Whoever can't keep up closes and comes back, instead of falling behind more and more.
-    if (!c || c.match !== from || c.ws.readyState !== 1) return;
+    if (!c || c.match !== from || (!from && c.lobby !== lobby) || c.ws.readyState !== 1) return;
     if (c.ws.bufferedAmount > 4_000_000) c.ws.close(4002, 'Too slow');
     else c.ws.send(!from && c.user.kid ? this.forKid(json) : json);
   }
@@ -221,6 +300,10 @@ export class Hub {
     return true;
   }
 
+  /** A match is for the people of its lobby. */
+  private sees(c: Client, m: Match): boolean {
+    return m.lobby === c.lobby && this.plays(c.user, m);
+  }
   private plays(u: User, m: Match): boolean {
     return !u.kid || this.games.forKids(m.game, m.version);
   }
@@ -228,15 +311,18 @@ export class Hub {
   /** Children say and read phrases only. */
   private chat(c: Client, text: string, kids: boolean) {
     const line = { from: c.user.name, text, at: Date.now() };
-    this.chats = [...this.chats.slice(-49), { ...line, kids }];
-    for (const o of this.clients.values()) if (kids || !o.user.kid) this.send(o, { t: 'chat', ...line });
+    // The last fifty of each lobby: a busy one takes no lines from the others.
+    const here = this.chats.filter((l) => l.lobby === c.lobby);
+    const old = here.length >= 50 ? here[0] : null;
+    this.chats = [...this.chats.filter((l) => l !== old), { ...line, kids, lobby: c.lobby }];
+    for (const o of this.clients.values()) if (o.lobby === c.lobby && (kids || !o.user.kid)) this.send(o, { t: 'chat', ...line });
   }
 
   private enter(c: Client, m: Match | null) {
     c.match = m;
     const u = c.user;
     const saved = m ? this.db.get<{ data: string }>('SELECT data FROM saves WHERE game = ? AND user = ?', m.game, u.id) : undefined;
-    (m ? m.room : this.lobby)?.send({
+    this.room(c)?.send({
       t: 'connect',
       pid: u.id,
       name: u.name,
@@ -246,7 +332,7 @@ export class Hub {
   }
 
   private leaveRoom(c: Client) {
-    (c.match ? c.match.room : this.lobby)?.send({ t: 'disconnect', pid: c.user.id });
+    this.room(c)?.send({ t: 'disconnect', pid: c.user.id });
   }
 
   private go(c: Client, m: Match | null) {
@@ -257,13 +343,13 @@ export class Hub {
   // --- What everybody sees in the panels ---
 
   private gameList(u: User): ServerMsg {
-    return { t: 'games', games: this.games.list(u), lobby: this.games.lobbyId };
+    return { t: 'games', games: this.games.list(u) };
   }
 
   gamesChanged() {
     for (const c of this.clients.values()) this.send(c, this.gameList(c.user));
-    void this.checkLobby();
-    this.lobby.send({ t: 'tell', what: 'games', value: this.games.doors() });
+    void this.checkLobbies();
+    for (const p of this.places.values()) p.room.send({ t: 'tell', what: 'games', value: this.games.doors() });
   }
 
   /** Nothing for children, and nothing about drafts that this person can't open. */
@@ -299,8 +385,11 @@ export class Hub {
       return;
     }
     this.send(c, { t: 'me', me: this.auth.me(u) });
-    (c.match ? c.match.room : this.lobby)?.send({ t: 'look', pid: id, look: cleanLook(JSON.parse(u.look)), name: u.name });
-    if (role !== u.role) this.send(c, this.gameList(u));
+    this.room(c)?.send({ t: 'look', pid: id, look: cleanLook(JSON.parse(u.look)), name: u.name });
+    if (role !== u.role) {
+      this.send(c, this.gameList(u));
+      this.lobbiesChanged();
+    }
   }
 
   /** The computer has got a key, or lost it. */
@@ -315,19 +404,24 @@ export class Hub {
   private everyoneChanged() {
     const all = [...this.clients.values()];
     for (const c of all) {
+      // People in a lobby that is closed to somebody are nobody to them.
+      const may = new Set(this.lobbies.of(c.user).map((l) => l.id));
       this.send(c, {
         t: 'online',
-        users: all.map((o) => ({
-          id: o.user.id,
-          name: o.user.name,
-          role: o.user.role,
-          plays: o.plays,
-          where: !o.match ? 'Lobby' : this.plays(c.user, o.match) ? o.match.title : 'In a game',
-        })),
+        users: all
+          .filter((o) => may.has(o.lobby))
+          .map((o) => ({
+            id: o.user.id,
+            name: o.user.name,
+            role: o.user.role,
+            plays: o.plays,
+            lobby: o.lobby,
+            where: !o.match ? 'Lobby' : this.plays(c.user, o.match) ? o.match.title : 'In a game',
+          })),
       });
       this.send(c, {
         t: 'matches',
-        matches: [...this.matches.values()].filter((m) => this.plays(c.user, m)).map((m) => this.info(m)),
+        matches: [...this.matches.values()].filter((m) => m === c.party || this.sees(c, m)).map((m) => this.info(m)),
         mine: c.party?.id ?? null,
       });
     }
@@ -366,7 +460,7 @@ export class Hub {
       case 'in':
       case 'act':
       case 'emote':
-        (c.match ? c.match.room : this.lobby)?.send({ t: 'msg', pid: c.user.id, m });
+        this.room(c)?.send({ t: 'msg', pid: c.user.id, m });
         return;
       case 'ping':
         this.send(c, { t: 'pong', n: Number(m.n) || 0 });
@@ -387,12 +481,15 @@ export class Hub {
         c.plays = plays;
         return this.everyoneChanged();
       }
+      case 'lobby':
+        if (!this.lobbies.of(c.user).some((l) => l.id === m.id)) throw new Error('This lobby is not open for you');
+        return this.move(c, m.id);
       case 'match.create':
         return this.create(c, m);
       case 'match.join': {
         const match = typeof m.id === 'string' ? this.matches.get(m.id) : undefined;
         // Who is in it already may come back, also when a newer version was published since.
-        if (!match || (c.party !== match && !this.plays(c.user, match))) throw new Error('This match is over');
+        if (!match || (c.party !== match && !this.sees(c, match))) throw new Error('This match is over');
         if (c.party === match) {
           if (match.state === 'playing' && c.match !== match) this.go(c, match);
           return this.everyoneChanged();
@@ -430,7 +527,7 @@ export class Hub {
       case 'match.game': {
         const p = c.party;
         if (!p || p.host !== c.user.id || p.state === 'playing') return;
-        const next = await this.choose(c, m.game);
+        const { meeting: _, ...next } = await this.choose(c, m.game);
         // Things may have changed while the game was loading.
         if (c.party !== p || p.host !== c.user.id || (p.state as Match['state']) === 'playing') return;
         if (next.max < p.members.length) throw new Error(next.title + ' is for ' + next.max + ' players at most');
@@ -462,18 +559,19 @@ export class Hub {
       min: man.players.min,
       max: man.players.max,
       teams: man.teams,
-      lobby: man.lobby,
+      meeting: man.lobby,
     };
   }
 
   private async create(c: Client, m: Extract<ClientMsg, { t: 'match.create' }>) {
-    const { lobby, ...what } = await this.choose(c, m.game, m.version, m.settings, m.bots);
+    const { meeting, ...what } = await this.choose(c, m.game, m.version, m.settings, m.bots);
     // Gone, or here again over a new connection, while the game was loading.
     if (this.clients.get(c.user.id) !== c) return;
     if (c.party) this.quit(c.party, c.user.id);
     const match: Match = {
       ...what,
       id: randomUUID().slice(0, 8),
+      lobby: c.lobby,
       host: c.user.id,
       state: 'gathering',
       picks: new Map(),
@@ -485,7 +583,7 @@ export class Hub {
     this.matches.set(match.id, match);
     c.party = match;
     for (const o of this.clients.values())
-      if (o !== c && !lobby && this.plays(o.user, match)) this.send(o, { t: 'toast', text: c.user.name + ' proposes ' + what.title, match: match.id });
+      if (o !== c && !meeting && this.sees(o, match)) this.send(o, { t: 'toast', text: c.user.name + ' proposes ' + what.title, match: match.id });
     this.everyoneChanged();
   }
 
@@ -593,7 +691,7 @@ export class Hub {
   }
 
   stop() {
-    this.lobby.stop();
+    for (const p of this.places.values()) p.room.stop();
     for (const m of this.matches.values()) m.room?.stop();
   }
 }

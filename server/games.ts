@@ -286,27 +286,22 @@ export class Games {
     this.onChange();
   }
 
-  /** The game that is the lobby. */
-  get lobbyId(): string {
-    return this.db.config('lobby', 'lobby');
-  }
-  /** Its code in the version that an admin has published, or null when it can't be one (any more). */
-  async lobby(): Promise<{ key: string; code: string } | null> {
-    const id = this.lobbyId;
+  /** The code of a lobby's world in the version that an admin has published, or null when it can't be one (any more). */
+  async lobby(id: string): Promise<{ key: string; code: string } | null> {
     const g = this.row(id);
     if (!g || g.status !== 'published' || !g.approved) return null;
     const m = await this.manifest(id, g.approved);
     if (!m?.lobby || m.rating !== 'everyone') return null;
     return { key: id + '/v' + g.approved, code: await this.library.code(id, g.approved) };
   }
-  async setLobby(u: User, id: unknown) {
+  /** The id of a game that can be the world of a lobby, or an error. */
+  async world(u: User, id: unknown): Promise<string> {
     const g = this.need(u, id);
     const m = await this.manifest(g.id, g.approved || undefined);
     if (!m?.lobby) throw new HttpError(400, 'A lobby says so in its script: lobby: true');
-    if (m.rating !== 'everyone') throw new HttpError(400, "Children are in the lobby too: it needs rating: 'everyone'");
+    if (m.rating !== 'everyone') throw new HttpError(400, "Children are in lobbies too: it needs rating: 'everyone'");
     if (g.status !== 'published' || !g.approved) throw new HttpError(400, 'Publish it first');
-    this.db.setConfig('lobby', g.id);
-    this.onChange();
+    return g.id;
   }
 
   like(u: User, id: string) {

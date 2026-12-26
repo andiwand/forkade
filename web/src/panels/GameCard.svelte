@@ -21,7 +21,8 @@
     (r) => (records = r),
     () => undefined,
   );
-  const useAsLobby = () => api('admin/lobby', { id }).then(() => ((app.panel = null), say('This is the lobby now')), say);
+  const useAsLobby = () =>
+    api('admin/lobby', { id: app.here.id, game: id }).then(() => ((app.panel = null), say('This is the lobby “' + app.here.name + '” now')), say);
   function create(start: boolean) {
     app.send({ t: 'match.create', game: id, settings, bots: m?.lobby ? 0 : fill });
     if (start) app.send({ t: 'match.start' });
@@ -53,7 +54,7 @@
       {/each}
       {#if m.lobby}
         <p class="small dim">
-          {app.lobby === id ? 'This is the lobby now.' : 'A place to meet. An admin can make it the lobby for everybody.'} Fork it in the code to build your own.
+          {app.here.game === id ? 'You are in it now.' : 'A place to meet. An admin can make it the world of a lobby.'} Fork it in the code to build your own.
         </p>
       {:else}<div class="card">
           <Settings
@@ -68,7 +69,9 @@
         </div>{/if}
       <div class="row wrap actions">
         {#if m.lobby}<button onclick={() => create(true)}>Look around</button>
-          {#if app.me?.role === 'admin' && app.lobby !== id && g.status === 'published'}<button class="soft" onclick={useAsLobby}>Use as the lobby</button>{/if}
+          {#if app.me?.role === 'admin' && app.here.game !== id && g.status === 'published'}<button class="soft" onclick={useAsLobby}>
+              Use for this lobby
+            </button>{/if}
         {:else}<button onclick={() => create(true)}>Play now</button>
           <button class="soft" onclick={() => create(false)}>Propose it to everybody</button>{/if}
         <span class="grow"></span>

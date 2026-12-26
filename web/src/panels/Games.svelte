@@ -14,7 +14,7 @@
   const devices = $derived(choose && app.match ? [...new Set(app.match.members.map((m) => deviceOf(m.plays)))] : [playing.device]);
   // svelte-ignore state_referenced_locally
   let fits = $state(!!choose);
-  const people = $derived(app.match?.members.length ?? Math.max(1, app.online.filter((o) => o.where === 'Lobby').length));
+  const people = $derived(app.match?.members.length ?? Math.max(1, app.online.filter((o) => o.where === 'Lobby' && o.lobby === app.here.id).length));
   const list = $derived(
     app.games
       .filter((g) => {

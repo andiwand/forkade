@@ -39,6 +39,10 @@ export interface User {
   outfits: string;
   stars: number;
   kid: number;
+  /** The lobbies they may go to, as JSON. Empty: the first one. */
+  lobbies: string;
+  /** The one they were in last. */
+  lobby: string;
 }
 
 export const rank = (r: Role) => ({ user: 0, dev: 1, admin: 2 })[r];
@@ -113,7 +117,11 @@ export class Auth {
     const first = this.setupCode !== null && code === this.setupCode;
     const invite = first
       ? null
-      : this.db.get<{ role: Role; uses: number; kid: number }>('SELECT * FROM invites WHERE code = ? AND uses > 0 AND expires > ?', code, Date.now());
+      : this.db.get<{ role: Role; uses: number; kid: number; lobby: string }>(
+          'SELECT * FROM invites WHERE code = ? AND uses > 0 AND expires > ?',
+          code,
+          Date.now(),
+        );
     if (!first && !invite) {
       this.miss('i:' + ip);
       throw new HttpError(403, 'This invite is not valid (any more)');
@@ -125,7 +133,7 @@ export class Auth {
       throw new HttpError(403, 'This invite is not valid (any more)');
     const id = randomUUID();
     this.db.run(
-      'INSERT INTO users (id, name, password, role, look, created, kid) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO users (id, name, password, role, look, created, kid, lobbies) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       id,
       name,
       stored,
@@ -133,6 +141,7 @@ export class Auth {
       JSON.stringify(randomLook()),
       Date.now(),
       invite?.kid ?? 0,
+      JSON.stringify(invite?.lobby ? [invite.lobby] : []),
     );
     if (first) this.setupCode = null;
     return this.open(id);
@@ -178,16 +187,17 @@ export class Auth {
     return { user, token: await this.renew(user, password, () => valid() === user) };
   }
 
-  invite(by: User, role: Role, kid: boolean, uses: number, days: number): string {
+  invite(by: User, role: Role, kid: boolean, uses: number, days: number, lobby = ''): string {
     const code = randomBytes(6).toString('base64url');
     this.db.run(
-      'INSERT INTO invites (code, role, uses, expires, by_user, kid) VALUES (?, ?, ?, ?, ?, ?)',
+      'INSERT INTO invites (code, role, uses, expires, by_user, kid, lobby) VALUES (?, ?, ?, ?, ?, ?, ?)',
       code,
       kid ? 'user' : role,
       uses,
       Date.now() + days * DAY,
       by.id,
       kid ? 1 : 0,
+      lobby,
     );
     return code;
   }

@@ -3,8 +3,9 @@
   import { api, app, say } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
   interface Data {
-    users: { id: string; name: string; role: Role; kid: number; stars: number }[];
-    invites: { code: string; role: Role; kid: number; uses: number; expires: number }[];
+    users: { id: string; name: string; role: Role; kid: number; stars: number; lobbies: string }[];
+    lobbies: { id: string; name: string; game: string }[];
+    invites: { code: string; role: Role; kid: number; uses: number; expires: number; lobby: string }[];
     ai: { budget: number; role: Role; spent: number; ready: boolean; source: 'game' | 'server' | null; model: string; effort: string; models: string[] };
     proxy: boolean;
     sync: { url: string; at: number; commit: string; notes: string[]; error: string };
@@ -12,6 +13,9 @@
   let d = $state<Data | null>(null);
   let role = $state('user');
   let uses = $state(1);
+  /** Where whoever takes the invite may go. Empty: the first lobby. */
+  let into = $state('');
+  let fresh = $state('');
   let link = $state('');
   /** Reads again only what has changed, so that what is being typed elsewhere stays. */
   const load = (...parts: (keyof Data)[]) =>
@@ -29,7 +33,7 @@
   }
   async function invite() {
     try {
-      const { code } = await api<{ code: string }>('admin/invite', { ...who(role), uses });
+      const { code } = await api<{ code: string }>('admin/invite', { ...who(role), uses, lobby: into });
       link = location.origin + '/?invite=' + code;
       await navigator.clipboard?.writeText(link).catch(() => undefined);
       await load('invites');
@@ -43,6 +47,27 @@
       const { code } = await api<{ code: string }>('admin/reset', { id });
       reset = { id, link: location.origin + '/?reset=' + code };
       await navigator.clipboard?.writeText(reset.link).catch(() => undefined);
+    } catch (e) {
+      say(e);
+    }
+  }
+  const lobbyName = (id: string) => d?.lobbies.find((l) => l.id === id)?.name ?? '';
+  const worlds = $derived(app.games.filter((g) => g.manifest?.lobby && g.status === 'published'));
+  /** Nothing ticked is the first lobby. */
+  const may = (u: Data['users'][0]) => {
+    const own = JSON.parse(u.lobbies) as string[];
+    return own.length ? own : ['main'];
+  };
+  async function allow(u: Data['users'][0], id: string, on: boolean) {
+    const next = on ? [...may(u), id] : may(u).filter((x) => x !== id);
+    if (!next.length) say(u.name + ' is in the first lobby then');
+    await run('admin/lobbies', { id: u.id, lobbies: next }, 'users');
+  }
+  async function newLobby() {
+    try {
+      await api('admin/lobby', { name: fresh });
+      fresh = '';
+      await load('lobbies');
     } catch (e) {
       say(e);
     }
@@ -95,7 +120,9 @@
             max="50"
             bind:value={uses}
             aria-label="How many people"
-          /><button onclick={invite}> Make&nbsp;a&nbsp;link </button>
+          />{#if d.lobbies.length > 1}<select bind:value={into} style="width: 30%" aria-label="Lobby">
+              {#each d.lobbies as l (l.id)}<option value={l.id === 'main' ? '' : l.id}>{l.name}</option>{/each}
+            </select>{/if}<button onclick={invite}> Make&nbsp;a&nbsp;link </button>
         </div>
         {#if link}<input
             data-bwignore
@@ -107,13 +134,52 @@
             aria-label="Invite link"
           />{/if}
         {#each d.invites as i (i.code)}<div class="row small">
-            <span class="grow dim">{i.code} · {i.kid ? 'child' : i.role} · {i.uses} left · until {new Date(i.expires).toLocaleDateString()}</span><button
-              class="plain"
-              onclick={() => run('admin/uninvite', { code: i.code }, 'invites')}
-            >
-              Take back
-            </button>
+            <span class="grow dim">
+              {i.code} · {i.kid ? 'child' : i.role}{i.lobby ? ' · ' + lobbyName(i.lobby) : ''} · {i.uses} left · until {new Date(
+                i.expires,
+              ).toLocaleDateString()}
+            </span><button class="plain" onclick={() => run('admin/uninvite', { code: i.code }, 'invites')}> Take back </button>
           </div>{/each}
+      </section>
+      <section class="card col">
+        <h3>Lobbies</h3>
+        <p class="small dim">
+          People in one lobby don’t see the chat, the matches or the players of another one that is closed to them. Under “Players” you choose who may go where.
+          The world of a lobby is a game too: fork “Forkade” in its code, change it, publish it, and choose it here.
+        </p>
+        {#each d.lobbies as l (l.id)}<div class="row">
+            <input
+              data-bwignore
+              data-1p-ignore
+              data-lpignore="true"
+              style="flex: 1; min-width: 0"
+              maxlength="24"
+              value={l.name}
+              aria-label="Name of the lobby"
+              onchange={(e) => void run('admin/lobby', { id: l.id, name: e.currentTarget.value }, 'lobbies')}
+            /><select
+              style="width: 42%"
+              aria-label="The world of {l.name}"
+              value={l.game}
+              onchange={(e) => void run('admin/lobby', { id: l.id, game: e.currentTarget.value }, 'lobbies')}
+            >
+              {#each worlds as g (g.id)}<option value={g.id}>{g.title}{g.ownerName ? ', by ' + g.ownerName : ''}</option>{/each}
+            </select>{#if l.id !== 'main'}<button class="plain small" onclick={() => void run('admin/unlobby', { id: l.id }, 'lobbies', 'users', 'invites')}>
+                Remove
+              </button>{/if}
+          </div>{/each}
+        <div class="row">
+          <input
+            data-bwignore
+            data-1p-ignore
+            data-lpignore="true"
+            style="flex: 1; min-width: 0"
+            maxlength="24"
+            placeholder="Another lobby, for example Kids"
+            bind:value={fresh}
+            aria-label="Name of a new lobby"
+          /><button disabled={!fresh.trim()} onclick={() => void newLobby()}>Add</button>
+        </div>
       </section>
       <section class="card col">
         <h3>Players</h3>
@@ -136,6 +202,12 @@
               {#each PEOPLE as r (r)}<option>{r}</option>{/each}
             </select>
           </div>
+          {#if d.lobbies.length > 1}<div class="row small may">
+              {#if u.role === 'admin'}<span class="dim">An admin may go to every lobby</span>{:else}{#each d.lobbies as l (l.id)}<label>
+                    <input type="checkbox" checked={may(u).includes(l.id)} onchange={(e) => void allow(u, l.id, e.currentTarget.checked)} />
+                    {l.name}
+                  </label>{/each}{/if}
+            </div>{/if}
           {#if reset?.id === u.id}<p class="small dim">Send this to {u.name}, and to nobody else. It works once, for a day:</p>
             <input
               data-bwignore
@@ -223,24 +295,6 @@
         <p class="small dim">Turn it on only when every visitor comes through the proxy. Otherwise people can fake their address.</p>
       </section>
       <section class="card col">
-        <h3>The lobby</h3>
-        <p class="small dim">
-          The lobby is a game too. Fork “Forkade” in its code, change it, publish it, and choose it here. It runs in the version that an admin has published.
-        </p>
-        <select
-          aria-label="The lobby"
-          value={app.lobby}
-          onchange={(e) => {
-            const el = e.currentTarget;
-            void api('admin/lobby', { id: el.value }).catch((x) => (say(x), (el.value = app.lobby)));
-          }}
-        >
-          {#each app.games.filter((g) => g.manifest?.lobby && g.status === 'published') as g (g.id)}<option value={g.id}>
-              {g.title}{g.ownerName ? ', by ' + g.ownerName : ''}
-            </option>{/each}
-        </select>
-      </section>
-      <section class="card col">
         <h3>Games from GitHub</h3>
         <p class="small dim">
           Every five minutes the server looks for new versions in the folder games/ of this repository. They must pass the playtest. A game that was changed on
@@ -265,3 +319,16 @@
     </div>
   {/if}
 </Panel>
+
+<style>
+  .may {
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    margin: -4px 0 6px;
+  }
+  .may label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+</style>

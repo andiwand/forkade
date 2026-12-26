@@ -592,14 +592,16 @@ defineGame({
   // --- The balloon ---
 
   balloon(game) {
-    const post = (x, z) => ({ at: [x, 1.9, z], size: [0.06, 2.6, 0.06], color: '#5a3825' });
+    // From a corner of the basket up to the ring under the balloon.
+    const rope = (x, z) => ({ at: [x * 1.04, 2.1, z * 1.04], size: [0.06, 2.4, 0.06], turn: [-13 * z, 0, 13 * x], color: '#5a3825' });
     game.model('bigballoon', {
       size: [7, 11, 7],
       parts: [
         { shape: 'sphere', at: [0, 7.2, 0], size: [7, 7.4, 7], color: 'A' },
         { shape: 'sphere', at: [0, 7.2, 0], size: [7.1, 2.4, 7.1], color: 'B' },
         { shape: 'sphere', at: [0, 9.9, 0], size: [3.9, 1.9, 3.9], color: 'B' },
-        { shape: 'cone', at: [0, 3.5, 0], size: [3, 2, 3], color: 'A', turn: [180, 0, 0] },
+        { shape: 'cyl', at: [0, 3.6, 0], size: [2.2, 0.8, 2.2], color: 'A' },
+        { shape: 'cyl', at: [0, 3.22, 0], size: [2.4, 0.14, 2.4], color: '#6b4630' },
         { at: [0, 0.08, 0], size: [2.8, 0.16, 2.8], color: '#8a5a3c' },
         ...[-1.35, 1.35].flatMap((k) => [
           { at: [k, 0.55, 0], size: [0.12, 0.9, 2.8], color: '#b98352' },
@@ -607,9 +609,11 @@ defineGame({
         ]),
         { at: [0, 0.55, -1.35], size: [2.8, 0.9, 0.12], color: '#b98352' },
         { at: [0, 1, -1.35], size: [2.9, 0.12, 0.2], color: '#6b4630' },
-        ...[-1.25, 1.25].flatMap((x) => [post(x, -1.25), post(x, 1.25)]),
-        { shape: 'cyl', at: [0, 2.7, 0], size: [0.5, 0.35, 0.5], color: '#4b5160', mat: 'metal' },
-        { shape: 'cone', at: [0, 3.2, 0], size: [0.34, 0.8, 0.34], color: '#ffb347', mat: 'glow' },
+        ...[-1, 1].flatMap((x) => [rope(x, -1), rope(x, 1)]),
+        // The burner hangs between the ropes.
+        ...[-45, 45].map((t) => ({ at: [0, 2.45, 0], size: [2.7, 0.07, 0.07], turn: [0, t, 0], color: '#4b5160', mat: 'metal' })),
+        { shape: 'cyl', at: [0, 2.55, 0], size: [0.5, 0.3, 0.5], color: '#4b5160', mat: 'metal' },
+        { shape: 'cone', at: [0, 2.93, 0], size: [0.34, 0.5, 0.34], color: '#ffb347', mat: 'glow' },
       ],
     });
     const at = (x, y, z) => V.add(DOCK, [x, y, z]);
