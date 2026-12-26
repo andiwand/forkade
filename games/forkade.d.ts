@@ -121,6 +121,7 @@ type ModelName =
   | 'sled'
   | 'horse' // horses and dogs move their legs by themselves, as fast as they go
   | 'dog'
+  | 'husky'
   | 'ship'
   | 'mast'
   | 'oar'

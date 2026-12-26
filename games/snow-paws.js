@@ -186,7 +186,7 @@ defineGame({
   stray(game, at, turn) {
     const [color, color2] = pick(COATS);
     return game.spawn({
-      model: 'dog',
+      model: 'husky',
       pos: [at[0], 0, at[2]],
       turn,
       color,
@@ -209,7 +209,7 @@ defineGame({
   },
   join(game, p) {
     const [color, color2] = pick(COATS);
-    p.data.dogs.push(game.spawn({ model: 'dog', color, color2 }));
+    p.data.dogs.push(game.spawn({ model: 'husky', color, color2 }));
     this.harness(game, p);
   },
   lose(game, p) {

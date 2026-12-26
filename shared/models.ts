@@ -109,6 +109,7 @@ export const MODELS: Record<string, ModelDef> = {
   // These two walk by themselves when they move. The rider sits on the horse
   horse: m('ride', 0.75, 2.4, 2.7),
   dog: m('ride', 0.42, 1, 1.2),
+  husky: m('ride', 0.42, 1, 1.2),
   helicopter: m('ride', 2.2, 2.4, 5.6),
   rotor: m('ride', 5.6, 0.2, 5.6),
   parachute: m('ride', 4, 4.2, 1.5),

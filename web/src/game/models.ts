@@ -1357,7 +1357,12 @@ export function ownModels(list: Record<string, OwnModel>) {
 export const modelDef = (name: string): ModelDef | null =>
   MODELS[name] ?? (own[name] ? { size: own[name].size, group: 'own', ...(own[name].solid ? { solid: own[name].solid } : {}) } : null);
 /** The colours of a horse and a dog, when a game says none. */
-export const COATS: Record<string, [string, string]> = { horse: ['#a9673c', '#f3e2c0'], dog: ['#5f6b7d', '#f6f4ee'], sled: ['#a9673c', '#e4572e'] };
+export const COATS: Record<string, [string, string]> = {
+  horse: ['#a9673c', '#f3e2c0'],
+  dog: ['#c98a4b', '#fff3e0'],
+  husky: ['#5f6b7d', '#f6f4ee'],
+  sled: ['#a9673c', '#e4572e'],
+};
 const shapeOf = (name: string): [Part[], string, string] =>
   (BEASTS.has(name) ? [standing(name), ...COATS[name]!] : null) ??
   SHAPES[name] ??

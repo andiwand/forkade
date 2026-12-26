@@ -64,9 +64,9 @@ const HORSE = [
   ['#4a3a40', '#e8604c'],
 ];
 const DOGS = [
-  ['#5f6b7d', '#f6f4ee'],
-  ['#c98a4b', '#fff3e0'],
-  ['#3a3340', '#f0e6da'],
+  ['husky', '#5f6b7d', '#f6f4ee'],
+  ['dog', '#c98a4b', '#fff3e0'],
+  ['dog', '#5b4038', '#f0dcc0'],
 ];
 /** Where the balloon waits, and its way around the place: angle, distance, height. */
 const DOCK = [-19.5, 0.1, -9];
@@ -1037,10 +1037,10 @@ defineGame({
     });
     game.spawn({ shape: 'none', pos: at(0, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Horses' });
     // A dog is somebody who can't be seen, with a dog on them: so it finds its way like everybody.
-    DOGS.forEach(([color, color2], i) => {
+    DOGS.forEach(([model, color, color2], i) => {
       const n = game.npc({ pos: V.circle(9 + i * 3, i + 0.4, 3, 0.2), name: ' ' });
       n.hidden = n.ghost = n.nameHidden = true;
-      const dog = game.spawn({ model: 'dog', color, color2, use: 'Pet', reach: 1.6, tag: 'dog', data: { friend: null, until: 0 } });
+      const dog = game.spawn({ model, color, color2, use: 'Pet', reach: 1.6, tag: 'dog', data: { friend: null, until: 0 } });
       dog.attach(n);
       game.state.dogs.push({ n, dog });
     });
@@ -1050,10 +1050,16 @@ defineGame({
       if (!n.ready('think', 0.5)) continue;
       const d = dog.data;
       if (d.friend && (game.time > d.until || !game.players.includes(d.friend))) d.friend = null;
+      const close = n.nearest(game.players);
       const far = d.friend ? V.flat(n, d.friend) : 0;
-      if (d.friend) {
-        if (far > 2) n.goTo(d.friend, { near: 1.5, run: far > 3.5 });
-      } else if (n.ready('walk', 7)) n.wander({ around: [0, 0, 0], radius: 24, run: chance(0.4) });
+      if (close && V.flat(n, close) < 1.1) {
+        // Never in the way of somebody.
+        const away = V.flat(n, close) > 0.1 ? V.norm(V.sub(n.pos, close.pos)) : V.dir(rand(360));
+        n.goTo(V.add(close.pos, V.scale([away[0], 0, away[2]], 1.8)), { near: 0.3 });
+      } else if (d.friend) {
+        if (far > 2.6) n.goTo(d.friend, { near: 1.7, run: far > 4 });
+        else if (!n.moving) n.lookAt(d.friend);
+      } else if (n.ready('walk', 11)) n.wander({ around: [0, 0, 0], radius: 24, run: chance(0.4) });
       if (chance(0.015)) game.sound('bark', dog, { volume: 0.6 });
     }
   },
