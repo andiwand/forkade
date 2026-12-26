@@ -23,15 +23,20 @@
     <header class="hero">
       <img
         class="view"
-        src="img/hero.jpg"
+        src="img/hero-1600.webp"
+        srcset="img/hero-1600.webp 1600w, img/hero-3200.webp 3200w"
+        sizes="max(100vw, 1600px)"
         width="1600"
         height="900"
-        alt="The lobby at dusk: ten doors in a half circle, a lit sign that says Forkade, and a hot-air balloon"
+        alt="The lobby at dusk: doors in a half circle, a lit sign that says Forkade, and a hot-air balloon"
         fetchpriority="high"
       />
       <nav>
         <a class="brand" href="./"><img src="icon.svg" width="34" height="34" alt="" />Forkade</a>
-        <span class="links"><a href="#worlds">Worlds</a><a href="#make">Make a game</a><a href="https://github.com/andiwand/forkade">Source</a></span>
+        <span class="links"
+          ><a href="#worlds">Worlds</a><a href="#computer">The computer</a><a href="#make">Make a game</a
+          ><a href="https://github.com/andiwand/forkade">Source</a></span
+        >
       </nav>
       <div class="say">
         <h1>Every door is another world.</h1>
@@ -49,50 +54,177 @@
         <p class="lead">You build one character. Each world dresses it for the place and draws it in its own way, but your face and your colours stay.</p>
         <ul class="doors">
           <li style="--a: #c44536; --b: #8a5a3c; --at: 24%">
-            <img src="img/longship.jpg" width="1100" height="619" alt="Vikings on a longship in the rain, drawn like a comic" loading="lazy" />
-            <h3>Longship</h3>
-            <p>A crew of vikings in a comic. Row, bail and patch together until you are home.</p>
+            <a href="https://github.com/andiwand/forkade/blob/main/games/longship.js"
+              ><img
+                src="img/longship-1000.webp"
+                srcset="img/longship-1000.webp 1000w, img/longship-2000.webp 2000w"
+                sizes="676px"
+                width="1100"
+                height="619"
+                alt="Vikings on a longship in the rain, drawn like a comic"
+                loading="lazy"
+              />
+              <h3>Longship</h3>
+              <p>A crew of vikings in a comic. Row, bail and patch together until you are home.</p>
+              <span class="more">Open its code</span></a
+            >
           </li>
-          <li style="--a: #00c8e6; --b: #ff2e88; --at: 88%">
-            <img src="img/neon.jpg" width="1100" height="619" alt="A robot with a pistol between glowing outlines of buildings" loading="lazy" />
-            <h3>One Bullet</h3>
-            <p>Robots on a roof made of light. Everybody has one bullet. Pick it up again.</p>
+          <li style="--a: #00c8e6; --b: #ff2e88; --at: 62%">
+            <a href="https://github.com/andiwand/forkade/blob/main/games/one-bullet.js"
+              ><img
+                src="img/neon-1000.webp"
+                srcset="img/neon-1000.webp 1000w, img/neon-2000.webp 2000w"
+                sizes="676px"
+                width="1100"
+                height="619"
+                alt="A robot with a pistol between glowing outlines of buildings"
+                loading="lazy"
+              />
+              <h3>One Bullet</h3>
+              <p>Robots on a roof made of light. Everybody has one bullet. Pick it up again.</p>
+              <span class="more">Open its code</span></a
+            >
           </li>
           <li style="--a: #ffc914; --b: #17bebb">
-            <img src="img/factory.jpg" width="1100" height="619" alt="Two kitchens with conveyor belts from above, in big pixels" loading="lazy" />
-            <h3>Spaghetti Factory</h3>
-            <p>Workers in an old console game. Lay belts, and turn those of the others.</p>
+            <a href="https://github.com/andiwand/forkade/blob/main/games/spaghetti-factory.js"
+              ><img
+                src="img/factory-1000.webp"
+                srcset="img/factory-1000.webp 1000w, img/factory-2000.webp 2000w"
+                sizes="676px"
+                width="1100"
+                height="619"
+                alt="Two kitchens with conveyor belts from above, in big pixels"
+                loading="lazy"
+              />
+              <h3>Spaghetti Factory</h3>
+              <p>Workers in an old console game. Lay belts, and turn those of the others.</p>
+              <span class="more">Open its code</span></a
+            >
           </li>
           <li style="--a: #7b2d3b; --b: #c9a227">
-            <img src="img/manor.jpg" width="1100" height="619" alt="Guests between long tables in a hall, like an oil painting" loading="lazy" />
-            <h3>Bad Manners</h3>
-            <p>Guests in an oil painting. Bow politely, then throw the furniture.</p>
+            <a href="https://github.com/andiwand/forkade/blob/main/games/bad-manners.js"
+              ><img
+                src="img/manor-1000.webp"
+                srcset="img/manor-1000.webp 1000w, img/manor-2000.webp 2000w"
+                sizes="676px"
+                width="1100"
+                height="619"
+                alt="Guests between long tables in a hall, like an oil painting"
+                loading="lazy"
+              />
+              <h3>Bad Manners</h3>
+              <p>Guests in an oil painting. Bow politely, then throw the furniture.</p>
+              <span class="more">Open its code</span></a
+            >
           </li>
           <li style="--a: #ffb347; --b: #2c5a43">
-            <img src="img/forest.jpg" width="1100" height="619" alt="People in hoods around a lantern in a dark forest" loading="lazy" />
-            <h3>Last Light</h3>
-            <p>Rangers in a dark forest with one lantern. Somebody doesn’t want to share it.</p>
+            <a href="https://github.com/andiwand/forkade/blob/main/games/last-light.js"
+              ><img
+                src="img/forest-1000.webp"
+                srcset="img/forest-1000.webp 1000w, img/forest-2000.webp 2000w"
+                sizes="676px"
+                width="1100"
+                height="619"
+                alt="People in hoods around a lantern in a dark forest"
+                loading="lazy"
+              />
+              <h3>Last Light</h3>
+              <p>Rangers in a dark forest with one lantern. Somebody doesn’t want to share it.</p>
+              <span class="more">Open its code</span></a
+            >
           </li>
           <li style="--a: #e76f51; --b: #2a9d8f">
-            <img src="img/town.jpg" width="1100" height="619" alt="A busy town square with two hunters in top hats" loading="lazy" />
-            <h3>Odd One Out</h3>
-            <p>Act like the townspeople, or the hunter in the top hat finds you.</p>
+            <a href="https://github.com/andiwand/forkade/blob/main/games/odd-one-out.js"
+              ><img
+                src="img/town-1000.webp"
+                srcset="img/town-1000.webp 1000w, img/town-2000.webp 2000w"
+                sizes="676px"
+                width="1100"
+                height="619"
+                alt="A busy town square with two hunters in top hats"
+                loading="lazy"
+              />
+              <h3>Odd One Out</h3>
+              <p>Act like the townspeople, or the hunter in the top hat finds you.</p>
+              <span class="more">Open its code</span></a
+            >
           </li>
         </ul>
       </section>
 
       <section class="feature">
-        <img src="img/thin-ice.jpg" width="1500" height="844" alt="Players roll snowballs over ice floes under northern lights" loading="lazy" />
+        <img
+          src="img/thin-ice-1600.webp"
+          srcset="img/thin-ice-1600.webp 1600w, img/thin-ice-3200.webp 3200w"
+          sizes="max(100vw, 1350px)"
+          width="1500"
+          height="844"
+          alt="Players roll snowballs over ice floes under northern lights"
+          loading="lazy"
+        />
         <div class="note">
           <h2>Thin Ice</h2>
           <p>Roll a snowball until it is bigger than you, then let go. The ice melts, and the biggest balls break it.</p>
+          <p><a href="https://github.com/andiwand/forkade/blob/main/games/thin-ice.js">Open its code</a></p>
         </div>
       </section>
       <section class="feature right">
-        <img src="img/high-tide.jpg" width="1500" height="844" alt="Vikings jump from ledge to ledge above a rising sea at sunset" loading="lazy" />
+        <img
+          src="img/high-tide-1600.webp"
+          srcset="img/high-tide-1600.webp 1600w, img/high-tide-3200.webp 3200w"
+          sizes="max(100vw, 1350px)"
+          width="1500"
+          height="844"
+          alt="Vikings jump from ledge to ledge above a rising sea at sunset"
+          loading="lazy"
+        />
         <div class="note">
           <h2>High Tide</h2>
           <p>The sea rises, and the only way is up. Your friends’ heads make good steps.</p>
+          <p><a href="https://github.com/andiwand/forkade/blob/main/games/high-tide.js">Open its code</a></p>
+        </div>
+      </section>
+
+      <section class="computer" id="computer">
+        <img
+          src="img/computer-1600.webp"
+          srcset="img/computer-1600.webp 1600w, img/computer-3200.webp 3200w"
+          sizes="max(100vw, 1350px)"
+          width="1600"
+          height="900"
+          alt="A player stands at the computer in the middle of the lobby, under the lit Forkade sign"
+          loading="lazy"
+        />
+        <div class="wrap two">
+          <div>
+            <h2>Ask the computer for a game.</h2>
+            <p>
+              There is one in the middle of the lobby, and Claude lives in it. Say in a sentence what you want to play. It writes the game, lets bots play it,
+              repairs what went wrong and hands it over.
+            </p>
+            <p>
+              It can also change a game you have, or mix up to three into one. The talk stays with every version, so you can read later how a rule came to be.
+            </p>
+            <p>Friends watch it work and send in ideas. Whoever looks after the games takes them or turns them down.</p>
+            <p>
+              This part needs an Anthropic API key of your own, and what it writes costs money. You set a limit for each day. Everything else in Forkade works
+              without it.
+            </p>
+          </div>
+          <figure>
+            <ol class="talk">
+              <li class="you"><b>You</b>Tag, but whoever is caught becomes furniture.</li>
+              <li class="claude"><b>Claude</b>One of you is the decorator. If they touch you, you are a chair, and the others can hide behind you.</li>
+              <li class="did">Wrote “Furniture Tag”</li>
+              <li class="did">Bots try it</li>
+              <li class="did">The bots found 1 problem</li>
+              <li class="did">Changed “Furniture Tag”</li>
+              <li class="did">The bots found nothing wrong</li>
+              <li class="you"><b>An idea from a friend</b>Chairs should be able to hop a little.</li>
+              <li class="did">Saved as furniture-tag/v1</li>
+            </ol>
+            <figcaption>How it can go. This talk is an example.</figcaption>
+          </figure>
         </div>
       </section>
 
@@ -104,10 +236,7 @@
             Open any game in the browser, change it, and play it a minute later. Every save is a version in git, so nothing gets lost and everything can be
             forked.
           </p>
-          <p>
-            Or tell the computer in the lobby what you want. Claude writes the game, tries it with bots, and your friends can watch and send ideas. That part
-            needs an API key of your own.
-          </p>
+          <p>Prefer your own editor? The server can follow a git repository and takes in new versions while people play.</p>
           <p><a href="https://github.com/andiwand/forkade/blob/main/docs/making-games.md">How to make a game</a></p>
         </div>
         <pre tabindex="0"><code>defineGame({
@@ -128,7 +257,16 @@
       </section>
 
       <section class="wrap two flip">
-        <img class="arch" src="img/range.jpg" width="1100" height="619" alt="The archery range in the lobby, with targets and small balloons" loading="lazy" />
+        <img
+          class="arch"
+          src="img/range-1000.webp"
+          srcset="img/range-1000.webp 1000w, img/range-2000.webp 2000w"
+          sizes="925px"
+          width="1100"
+          height="619"
+          alt="The archery range in the lobby, with targets and small balloons"
+          loading="lazy"
+        />
         <div>
           <h2>Your place, your people.</h2>
           <p>Forkade runs on your own server. Friends join with an invite link, and bots fill the empty places, so it also works alone.</p>
