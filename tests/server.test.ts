@@ -444,6 +444,14 @@ describe('teams', () => {
     user.got = [];
     user.send({ t: 'match.team', id: guest.me.id, team: 0 });
     expect((await user.wait('toast')).text).toContain('An admin');
+    // An admin who was moved has the last word about that too.
+    user.send({ t: 'match.team', id: admin.me.id, team: 0 });
+    await is(admin, 0, 1);
+    admin.send({ t: 'match.team', id: admin.me.id, team: 1 });
+    await is(admin, 1, 2);
+    admin.send({ t: 'match.team', id: admin.me.id, team: null });
+    await is(admin, null, 0);
+
     // Nobody moves other people without being the host, nor to a team that isn't there.
     guest.send({ t: 'match.team', id: user.me.id, team: 1 });
     admin.send({ t: 'match.team', id: admin.me.id, team: 7 });

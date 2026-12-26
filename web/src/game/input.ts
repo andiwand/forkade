@@ -62,6 +62,8 @@ export class Input {
   private pad = new Gamepads();
   private menu = new PadMenu();
   private padHeld = 0;
+  /** Buttons that were pressed in a panel do nothing in the game until they are up again. */
+  private padStale = new Set<number>();
   private down = new Set<string>();
   private mouse = 0;
   /** Presses that were shorter than a step still count once. */
@@ -164,13 +166,15 @@ export class Input {
     if (!this.padded || document.hidden) return;
     if (this.blocked) {
       this.onPoint(null);
+      this.padStale = new Set(pad.down);
       this.menu.update(pad, dt, () => this.onKey('Escape', ''));
       return;
     }
+    for (const b of this.padStale) if (!pad.down.has(b)) this.padStale.delete(b);
     if (pad.pressed.has(PAD.start)) return void this.onKey('Escape', '');
     if (pad.pressed.has(PAD.back)) return void this.onKey('', 'b');
     for (const [b, to] of PAD_HOLD) {
-      if (pad.down.has(b)) this.padHeld |= to;
+      if (pad.down.has(b) && !this.padStale.has(b)) this.padHeld |= to;
       if (pad.pressed.has(b)) this.tapped |= to;
     }
     if (pad.pressed.has(PAD.rt)) this.clicks = true;
@@ -243,7 +247,7 @@ export class Input {
     const len = Math.hypot(x, z) || 1;
     x /= len;
     z /= len;
-    if (this.padded && !x && !z) [x, z] = this.pad.left;
+    if (this.padded && !this.blocked && !x && !z) [x, z] = this.pad.left;
     const up = this.mode === 'side' && z < 0 && !this.padded;
     if (this.mode === 'side') z = 0;
     else if (this.needsLock) {

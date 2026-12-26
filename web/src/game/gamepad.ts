@@ -17,7 +17,7 @@ export class Gamepads {
   down = new Set<number>();
   pressed = new Set<number>();
 
-  /** Reads the pad that is used. Returns whether anything moves on it. */
+  /** Reads the pad that is used. Returns whether somebody uses it: a worn stick that rests a little off doesn't count. */
   read(): boolean {
     const was = this.down;
     this.down = new Set();
@@ -30,7 +30,7 @@ export class Gamepads {
       if (Math.hypot(...r) > Math.hypot(...this.right)) this.right = r;
     }
     this.pressed = new Set([...this.down].filter((b) => !was.has(b)));
-    return this.down.size > 0 || this.left.some(Boolean) || this.right.some(Boolean);
+    return this.down.size > 0 || Math.hypot(...this.left) > 0.4 || Math.hypot(...this.right) > 0.4;
   }
 }
 

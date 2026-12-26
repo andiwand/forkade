@@ -43,8 +43,10 @@ defineGame({
   /** A box with something good. The smoke tells everybody. */
   supply(game) {
     if (!game.live) return;
-    const pos = V.add([game.zone.at[0], 0, game.zone.at[2]], V.circle(rand(game.zone.radius * 0.6), rand(1), 1));
-    if (game.floorAt(pos[0], pos[2]) !== 0) return this.supply(game);
+    // Not onto a roof.
+    const place = () => V.add([game.zone.at[0], 0, game.zone.at[2]], V.circle(rand(game.zone.radius * 0.6), rand(1), 1));
+    const pos = Array.from({ length: 12 }, place).find((p) => game.floorAt(p[0], p[2]) === 0);
+    if (!pos) return;
     const weapon = pick(['rifle', 'shotgun']);
     const box = game.spawn({ model: 'crate', pos: V.add(pos, [0, 24, 0]), size: [1.1, 0.9, 1.1], color: '#ffd23f', tag: 'supply', data: { weapon } });
     game.spawn({ on: box, shape: 'sphere', pos: V.add(pos, [0, 26, 0]), size: [3, 1.5, 3], color: '#ff5d5d' });

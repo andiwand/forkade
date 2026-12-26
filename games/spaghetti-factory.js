@@ -1,4 +1,4 @@
-// Spaghetti Factory: two teams build belts from three hoppers to a pot, and from the pot to the
+// Spaghetti Factory: two teams build belts from four hoppers to a pot, and from the pot to the
 // window. The dish changes all the time, and what is not in it spoils the pot. Belts are easy to turn, also
 // those of the others.
 const C = 1.3; // size of a cell
@@ -83,7 +83,7 @@ defineGame({
         game.spawn({ model: 'hopper', pos: at(0, r), turn: 0, color: ['#ffc914', '#e4572e', '#ffe9a3', '#a9745b'][i], size: [1.1, 1.6, 1.1] });
         game.spawn({ ...ITEM[kind], pos: at(0, r, 1.65), spin: 0.15, size: [0.7, 0.45, 0.7] });
       });
-      const pot = { type: 'pot', team: t, has: { noodles: 0, sauce: 0, cheese: 0, mushrooms: 0 }, spoiled: 0, cooking: 0, ready: 0, x: 8, z: t ? 12 : 3 };
+      const pot = { type: 'pot', team: t, has: { noodles: 0, sauce: 0, cheese: 0, mushrooms: 0 }, spoiled: 0, cooking: 0, ready: [], x: 8, z: t ? 12 : 3 };
       s.pots.push(pot);
       for (const x of [8, 9]) for (const r of [3, 4]) s.fixed.set(key(x, row(r)), pot);
       pot.thing = game.spawn({ model: 'pot', pos: at(8.5, t ? 12.5 : 3.5), size: [2.4, 1.6, 2.4], color: game.teams[t].color });
@@ -375,12 +375,12 @@ defineGame({
     if (pot.cooking > 0) {
       pot.cooking -= dt;
       if (pot.cooking <= 0) {
-        pot.ready++;
+        pot.ready.push(pot.worth);
         pot.thing.shake = 0;
         game.sound('ding', pot.thing);
         game.fx('smoke', V.add(pot.thing.pos, [0, 1.8, 0]), { size: 1, color: '#ffffff' });
       }
-    } else if (pot.ready < 3 && game.time > pot.spoiled && of.every((k) => pot.has[k] > 0)) {
+    } else if (pot.ready.length < 3 && game.time > pot.spoiled && of.every((k) => pot.has[k] > 0)) {
       for (const k of of) pot.has[k]--;
       pot.worth = game.state.dish.worth ?? 1;
       pot.cooking = 1.4;
@@ -391,13 +391,13 @@ defineGame({
         ? 'Cooking …'
         : pot.spoiled > game.time
           ? 'Yuck, ' + pot.yuck + '! Rinsing …'
-          : pot.ready
-            ? 'Ready: ' + pot.ready
+          : pot.ready.length
+            ? 'Ready: ' + pot.ready.length
             : of.some((k) => !pot.has[k])
               ? 'Needs ' + of.filter((k) => !pot.has[k]).join(', ')
               : '';
     if (label !== pot.label) pot.thing.label = pot.label = label;
-    if (!pot.ready) return;
+    if (!pot.ready.length) return;
     // Out on any belt next to the pot that leads away from it.
     for (let i = 0; i < 2; i++)
       for (const [x, z] of [
@@ -411,8 +411,7 @@ defineGame({
         const [dx, dz] = DIRS[b.d];
         if (game.state.fixed.get(key(x + dx, z + dz)) === pot) continue;
         if (this.feed(game, 'spaghetti', x, z, at(x, z))) {
-          b.item.worth = pot.worth;
-          pot.ready--;
+          b.item.worth = pot.ready.shift();
           return;
         }
       }

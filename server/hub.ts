@@ -402,7 +402,7 @@ export class Hub {
         const old = p.picks.get(m.id);
         if (old && old.by > by) throw new Error((old.by === 2 ? 'An admin' : 'The host') + ' has set this team');
         if (m.team === null) p.picks.delete(m.id);
-        else if (Number.isInteger(m.team) && p.teams[m.team]) p.picks.set(m.id, { team: m.team, by: mine ? 0 : by });
+        else if (Number.isInteger(m.team) && p.teams[m.team]) p.picks.set(m.id, { team: m.team, by: mine && !old?.by ? 0 : by });
         return this.everyoneChanged();
       }
       case 'match.game': {
