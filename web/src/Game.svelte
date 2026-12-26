@@ -6,6 +6,7 @@
   import { CHOICES, loadGraphics, type Graphics } from './game/graphics.ts';
   import { Input } from './game/input.ts';
   import { View } from './game/view.ts';
+  import { fullscreen } from './lib/fullscreen.svelte.ts';
   import { api, app, say } from './lib/store.svelte.ts';
   import Admin from './panels/Admin.svelte';
   import Code from './panels/Code.svelte';
@@ -13,6 +14,8 @@
   import GameCard from './panels/GameCard.svelte';
   import Panel from './panels/Panel.svelte';
   import Party from './panels/Party.svelte';
+  import Password from './panels/Password.svelte';
+  import Records from './panels/Records.svelte';
   import Story from './panels/Story.svelte';
   import Wardrobe from './panels/Wardrobe.svelte';
 
@@ -20,6 +23,8 @@
   let view: View | null = null;
   let input = $state.raw<Input | null>(null);
   let locked = $state(false);
+  let pad = $state(false);
+  let point = $state.raw<{ x: number; y: number } | null>(null);
   let prompt = $state.raw<{ text: string; using: number; at: { x: number; y: number } | null } | null>(null);
   let stats = $state.raw({ fps: 0, ping: 0, calls: 0 });
   let showStats = $state(localStorage.getItem('forkade.stats') === '1');
@@ -47,6 +52,20 @@
     ['F G H J', 'Bow, wave, laugh, dance'],
     ['T', 'Chat'],
     ['B', 'All emotes'],
+    ['O', 'The whole screen'],
+  ];
+  const PAD_KEYS = [
+    ['Left', 'Walk'],
+    ['Right', 'Look, aim'],
+    ['A', 'Jump'],
+    ['B', 'Crouch'],
+    ['X', 'Use, pick up (E)'],
+    ['Y', 'Special (Q)'],
+    ['RT LT', 'Left and right click'],
+    ['RB', 'Run'],
+    ['LB', 'Reload (R)'],
+    ['Cross', '1 2 3 4, clockwise from the top'],
+    ['Back Start', 'Emotes, menu'],
   ];
 
   const inMatch = $derived(!!app.scene?.match);
@@ -81,6 +100,8 @@
     app.onWorld = (m) => v.message(m);
     app.onChat = (from, t) => v.said(from, t);
     app.onPing = (ms) => (v.ping = Math.round(v.ping ? v.ping * 0.8 + ms * 0.2 : ms));
+    i.onPad = (on) => (pad = on);
+    i.onPoint = (at) => (at || point) && (point = at);
     i.onLock = (l) => (locked = l);
     i.onAct = (n) => app.send({ t: 'act', n });
     i.onEmote = (n) => app.send({ t: 'emote', n });
@@ -134,6 +155,7 @@
       if (app.me?.kid) app.panel = { kind: 'phrases' };
       else app.typing = true;
     } else if (letter === 'b') app.panel = { kind: 'emotes' };
+    else if (letter === 'o' && fullscreen.can) void fullscreen.toggle();
     else if (letter === 'm') app.panel = { kind: 'menu' };
     else if (letter === 'p' && app.match && app.match.state !== 'playing') app.panel = { kind: 'party' };
     else if (letter === 'y' && invited?.match) app.send({ t: 'match.join', id: invited.match });
@@ -224,9 +246,9 @@
   {#if app.tip}<div class="tip">{app.tip.text}</div>{/if}
   {#if inMatch ? needsLock : app.hud.crosshair}<div class="cross"></div>{/if}
 
-  {#if prompt && !app.panel && (locked || !needsLock)}
+  {#if prompt && !app.panel && (locked || pad || !needsLock)}
     <div class="prompt" class:free={!prompt.at} style:left={prompt.at ? prompt.at.x + 'px' : null} style:top={prompt.at ? prompt.at.y + 'px' : null}>
-      <kbd>E</kbd>
+      <kbd>{pad ? 'X' : 'E'}</kbd>
       {prompt.text}{#if prompt.using > 0}<i style:width={prompt.using * 100 + '%'}></i>{/if}
     </div>
   {/if}
@@ -284,7 +306,8 @@
   {#if showStats}<div class="stats">{stats.fps} fps · {stats.ping} ms · {stats.calls} draws</div>{/if}
 </div>
 
-{#if needsLock && !locked && !app.panel && !app.typing && app.connected}<div class="click"><p>Click to play</p></div>{/if}
+{#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}vw" style:top="{(1 - point.y) * 50}vh"></div>{/if}
+{#if needsLock && !locked && !pad && !app.panel && !app.typing && app.connected}<div class="click"><p>Click to play</p></div>{/if}
 {#if failed}<div class="lost"><p>{failed}</p></div>
 {:else if app.replaced}<div class="lost">
     <p>You are playing in another window.</p>
@@ -309,6 +332,7 @@
   {:else if p.kind === 'code'}{#key p.id}<Code id={p.id} />{/key}
   {:else if p.kind === 'wardrobe'}<Wardrobe />
   {:else if p.kind === 'admin'}<Admin />
+  {:else if p.kind === 'records'}<Records />
   {:else if p.kind === 'phrases'}
     <Panel title="Say something">
       <div class="phrases">
@@ -384,6 +408,7 @@
             />
           </label>
         </div>
+        <Password />
         <button class="soft" onclick={() => (app.panel = { kind: 'menu' })}>Back</button>
       </div>
     </Panel>
@@ -404,7 +429,9 @@
           <button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'games' })}>Games</button>
           {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'make' })}>Make a game</button>{/if}
           <button class="soft" onclick={() => (app.panel = { kind: 'wardrobe' })}>Wardrobe</button>
+          <button class="soft" onclick={() => (app.panel = { kind: 'records' })}>Records</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
+          {#if fullscreen.can}<button class="soft" onclick={() => void fullscreen.toggle()}>{fullscreen.on ? 'Leave fullscreen' : 'Fullscreen'}</button>{/if}
           {#if app.me?.role === 'admin'}<button class="soft" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}
         </div>
         {#if inMatch && app.scene?.controls.length}<div class="card">
@@ -415,9 +442,9 @@
             </dl>
           </div>{/if}
         <div class="card">
-          <h3>Everywhere</h3>
+          <h3>{pad ? 'With the gamepad' : 'Everywhere'}</h3>
           <dl class="keylist">
-            {#each KEYS as [k, what] (k)}<dt><kbd>{k}</kbd></dt>
+            {#each pad ? PAD_KEYS : KEYS as [k, what] (k)}<dt><kbd>{k}</kbd></dt>
               <dd>{what}</dd>{/each}
           </dl>
         </div>
@@ -441,6 +468,16 @@
     pointer-events: none;
     background: radial-gradient(circle, transparent 8%, #02040a 62%);
     transition: opacity 0.4s;
+  }
+  .point {
+    position: fixed;
+    width: 22px;
+    height: 22px;
+    margin: -11px 0 0 -11px;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    box-shadow: 0 0 0 2px #0007;
+    pointer-events: none;
   }
   .hud {
     position: fixed;

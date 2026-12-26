@@ -42,6 +42,10 @@ interface Match {
   settings: Settings;
   bots: number;
   max: number;
+  min: number;
+  teams: { name: string; color: string }[];
+  /** The team of a person, and who has said so: 0 they themselves, 1 the host, 2 an admin. */
+  picks: Map<string, { team: number; by: number }>;
   members: string[];
   results: MatchResult | null;
   began: number;
@@ -333,7 +337,8 @@ export class Hub {
       state: m.state,
       settings: m.settings,
       bots: m.bots,
-      members: m.members.map((id) => ({ id, name: this.name(id) })),
+      teams: m.teams,
+      members: m.members.map((id) => ({ id, name: this.name(id), team: m.picks.get(id)?.team ?? null, fixed: m.picks.get(id)?.by ?? 0 })),
       results: m.results,
     };
   }
@@ -388,6 +393,29 @@ export class Hub {
         if (m.bots !== undefined) p.bots = Math.max(0, Math.min(p.max, Math.round(Number(m.bots) || 0)));
         return this.everyoneChanged();
       }
+      case 'match.team': {
+        const p = c.party;
+        if (!p || p.state === 'playing' || typeof m.id !== 'string' || !p.members.includes(m.id)) return;
+        const by = c.user.role === 'admin' ? 2 : p.host === c.user.id ? 1 : 0;
+        const mine = m.id === c.user.id;
+        if (!mine && !by) return;
+        const old = p.picks.get(m.id);
+        if (old && old.by > by) throw new Error((old.by === 2 ? 'An admin' : 'The host') + ' has set this team');
+        if (m.team === null) p.picks.delete(m.id);
+        else if (Number.isInteger(m.team) && p.teams[m.team]) p.picks.set(m.id, { team: m.team, by: mine ? 0 : by });
+        return this.everyoneChanged();
+      }
+      case 'match.game': {
+        const p = c.party;
+        if (!p || p.host !== c.user.id || p.state === 'playing') return;
+        const next = await this.choose(c, m.game);
+        // Things may have changed while the game was loading.
+        if (c.party !== p || p.host !== c.user.id || (p.state as Match['state']) === 'playing') return;
+        if (next.max < p.members.length) throw new Error(next.title + ' is for ' + next.max + ' players at most');
+        if (p.members.some((id) => !this.plays(this.auth.user(id)!, { ...p, ...next }))) throw new Error('Not everybody here may play ' + next.title);
+        Object.assign(p, next, { state: 'gathering', results: null, picks: new Map() });
+        return this.everyoneChanged();
+      }
       case 'match.start': {
         const p = c.party;
         if (!p || p.host !== c.user.id || p.state === 'playing') return;
@@ -396,25 +424,37 @@ export class Hub {
     }
   }
 
-  private async create(c: Client, m: Extract<ClientMsg, { t: 'match.create' }>) {
-    const g = this.games.need(c.user, m.game);
+  /** What a match has to know about a game. */
+  private async choose(c: Client, game: string, want?: number, settings: Settings = {}, bots?: number) {
+    const g = this.games.need(c.user, game);
     const latest = this.games.version(c.user, g);
-    const version = c.user.kid ? latest : Number.isInteger(m.version) && m.version! > 0 && m.version! <= latest ? m.version! : latest;
+    const version = !c.user.kid && Number.isInteger(want) && want! > 0 && want! <= latest ? want! : latest;
     const man = await this.games.manifest(g.id, version);
     if (!man) throw new Error('This version does not load');
+    return {
+      game: g.id,
+      version,
+      title: man.name,
+      settings: cleanSettings(man, settings),
+      bots: Math.max(0, Math.min(man.players.max, Math.round(Number(bots ?? man.players.fill) || 0))),
+      min: man.players.min,
+      max: man.players.max,
+      teams: man.teams,
+      lobby: man.lobby,
+    };
+  }
+
+  private async create(c: Client, m: Extract<ClientMsg, { t: 'match.create' }>) {
+    const { lobby, ...what } = await this.choose(c, m.game, m.version, m.settings, m.bots);
     // Gone, or here again over a new connection, while the game was loading.
     if (this.clients.get(c.user.id) !== c) return;
     if (c.party) this.quit(c.party, c.user.id);
     const match: Match = {
+      ...what,
       id: randomUUID().slice(0, 8),
-      game: g.id,
-      version,
-      title: man.name,
       host: c.user.id,
       state: 'gathering',
-      settings: cleanSettings(man, m.settings),
-      bots: Math.max(0, Math.min(man.players.max, Math.round(Number(m.bots ?? man.players.fill) || 0))),
-      max: man.players.max,
+      picks: new Map(),
       members: [c.user.id],
       results: null,
       began: 0,
@@ -423,11 +463,22 @@ export class Hub {
     this.matches.set(match.id, match);
     c.party = match;
     for (const o of this.clients.values())
-      if (o !== c && !man.lobby && this.plays(o.user, match)) this.send(o, { t: 'toast', text: c.user.name + ' wants to play ' + man.name, match: match.id });
+      if (o !== c && !lobby && this.plays(o.user, match)) this.send(o, { t: 'toast', text: c.user.name + ' wants to play ' + what.title, match: match.id });
     this.everyoneChanged();
   }
 
+  /** How many players it takes until nobody has chosen a team that plays against nobody. */
+  private sides(m: Match): number {
+    const chosen = new Set(m.members.flatMap((id) => m.picks.get(id)?.team ?? []));
+    if (!chosen.size) return 0;
+    const free = m.members.filter((id) => !m.picks.has(id)).length;
+    const need = m.members.length + Math.max(0, m.teams.length - chosen.size - free);
+    if (need > m.max) throw new Error('Nobody is left for ' + m.teams.find((_, i) => !chosen.has(i))!.name + '. Somebody has to change the team.');
+    return need;
+  }
+
   private async start(m: Match) {
+    this.sides(m);
     m.state = 'playing';
     m.results = null;
     let code: string;
@@ -446,13 +497,14 @@ export class Hub {
         name: u.name,
         look: cleanLook(JSON.parse(u.look)),
         saved: saved ? (JSON.parse(saved.data) as Record<string, unknown>) : {},
+        team: m.picks.get(id)?.team ?? null,
       };
     });
     // m.bots is the number of players that bots fill up to. A game for more people gets at least that many.
     const man = await this.games.manifest(m.game, m.version);
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
-    while (seats.length < Math.max(m.bots, man?.players.min ?? 1))
-      seats.push({ pid: null, name: names[seats.length % names.length]!, look: randomLook(), saved: {} });
+    while (seats.length < Math.max(m.bots, m.min, this.sides(m)))
+      seats.push({ pid: null, name: names[seats.length % names.length]!, look: randomLook(), saved: {}, team: null });
     // People don't always start, or always play for the first team.
     seats.sort(() => Math.random() - 0.5);
     const room: RoomProcess = new RoomProcess((msg) => {
@@ -507,6 +559,7 @@ export class Hub {
   private quit(m: Match, id: string) {
     const c = this.clients.get(id);
     m.members = m.members.filter((x) => x !== id);
+    m.picks.delete(id);
     if (c?.party === m) c.party = null;
     if (c?.match === m) this.go(c, null);
     if (!m.members.length) {

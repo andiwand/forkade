@@ -224,6 +224,19 @@ export interface GameInfo {
   builtin: boolean;
   /** The version that an admin has published. Children play this one. */
   approved: number;
+  created: number;
+}
+
+/** What people have done in a game so far. */
+export interface GameRecords {
+  matches: number;
+  best: { name: string; score: number; at: number }[];
+  wins: { name: string; wins: number; played: number }[];
+}
+export interface PlayerRecords {
+  players: { id: string; name: string; played: number; wins: number; favourite: string | null }[];
+  /** Everybody that one has played with: who won, or both. */
+  against: { name: string; ahead: number; behind: number; together: number }[];
 }
 
 export interface MatchInfo {
@@ -235,7 +248,10 @@ export interface MatchInfo {
   state: 'gathering' | 'playing' | 'results';
   settings: Settings;
   bots: number;
-  members: { id: string; name: string }[];
+  /** Empty for a game without teams. */
+  teams: { name: string; color: string }[];
+  /** The team that somebody has chosen, or null. Fixed: by the host (1) or an admin (2), who can change it. */
+  members: { id: string; name: string; team: number | null; fixed: number }[];
   results: MatchResult | null;
 }
 
@@ -339,6 +355,10 @@ export type ClientMsg =
   | { t: 'phrase'; n: number }
   | { t: 'match.create'; game: string; settings: Settings; bots: number; version?: number }
   | { t: 'match.set'; settings?: Settings; bots?: number }
+  /** Another game for the same people. */
+  | { t: 'match.game'; game: string }
+  /** For oneself, or as the host or an admin for somebody else. null: any team. */
+  | { t: 'match.team'; id: string; team: number | null }
   | { t: 'match.join'; id: string }
   | { t: 'match.leave' }
   | { t: 'match.start' }

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { REALMS } from '../../../shared/realms.ts';
-  import type { Settings as S } from '../../../shared/protocol.ts';
+  import type { GameRecords, Settings as S } from '../../../shared/protocol.ts';
   import { app, rank, say, api, about, STATUS } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
   import Settings from './Settings.svelte';
@@ -14,6 +14,12 @@
   const open = $derived(app.matches.filter((x) => x.game === id && x.id !== app.mine));
   const canEdit = $derived(!!g && !!app.me && (app.me.role === 'admin' || g.owner === app.me.id || (app.me.role === 'dev' && g.status !== 'draft')));
 
+  let records = $state.raw<GameRecords | null>(null);
+  // svelte-ignore state_referenced_locally
+  api<GameRecords>('records/' + id).then(
+    (r) => (records = r),
+    () => undefined,
+  );
   const useAsLobby = () => api('admin/lobby', { id }).then(() => ((app.panel = null), say('This is the lobby now')), say);
   function create(start: boolean) {
     app.send({ t: 'match.create', game: id, settings, bots: m?.lobby ? 0 : fill });
@@ -79,6 +85,18 @@
             Code
           </button>{/if}
       </div>
+      {#if records?.best.length || records?.wins.length}<div class="card records">
+          {#if records.best.length}<div>
+              <h3>Best scores</h3>
+              {#each records.best as r (r.name)}<p class="row"><span class="grow">{r.name}</span><b>{r.score}</b></p>{/each}
+            </div>{/if}
+          {#if records.wins.length}<div>
+              <h3>Most wins</h3>
+              {#each records.wins as r (r.name)}<p class="row">
+                  <span class="grow">{r.name}</span><b>{r.wins}</b><span class="small dim">of {r.played}</span>
+                </p>{/each}
+            </div>{/if}
+        </div>{/if}
       {#if m.controls.length}<dl class="keylist">
           {#each m.controls as c, i (i)}<dt><kbd>{c.key}</kbd></dt>
             <dd>{c.label}</dd>{/each}
@@ -109,3 +127,11 @@
     <button class="soft" onclick={() => (app.panel = { kind: 'code', id })}>Code</button>
   {/if}
 </Panel>
+
+<style>
+  .records {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+  }
+</style>

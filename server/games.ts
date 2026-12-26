@@ -15,6 +15,7 @@ interface Row {
   plays: number;
   /** The version that an admin has published, or 0. */
   approved: number;
+  created: number;
 }
 
 export class Games {
@@ -195,6 +196,7 @@ export class Games {
           liked: mine.has(g.id),
           builtin: !!history[0]?.builtin,
           approved: g.approved,
+          created: g.created,
         };
       });
   }

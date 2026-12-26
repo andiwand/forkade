@@ -557,6 +557,7 @@ export class View {
     const real = now - this.last;
     const dt = Math.min(0.1, Math.max(0.0001, real));
     this.last = now;
+    this.input.poll(dt);
     if (!this.info) return;
     this.quality(real);
     this.behind += (Math.max(BEHIND, this.uneven) - this.behind) * (1 - Math.exp(-dt * 4));

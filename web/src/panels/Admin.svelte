@@ -37,6 +37,16 @@
       say(e);
     }
   }
+  let reset = $state.raw<{ id: string; link: string } | null>(null);
+  async function forgot(id: string) {
+    try {
+      const { code } = await api<{ code: string }>('admin/reset', { id });
+      reset = { id, link: location.origin + '/?reset=' + code };
+      await navigator.clipboard?.writeText(reset.link).catch(() => undefined);
+    } catch (e) {
+      say(e);
+    }
+  }
   const save = (path: string, o: unknown, part: keyof Data) => api(path, o).then(() => (say('Saved'), load(part)), say);
   let looking = $state(false);
   async function look() {
@@ -95,7 +105,12 @@
           computer.
         </p>
         {#each d.users as u (u.id)}<div class="row">
-            <span class="grow">{u.name} <span class="dim small">★ {u.stars}</span></span><select
+            <span class="grow">{u.name} <span class="dim small">★ {u.stars}</span></span>{#if u.id !== app.me?.id}<button
+                class="plain small"
+                onclick={() => void forgot(u.id)}
+              >
+                Password forgotten
+              </button>{/if}<select
               style="width: 110px"
               value={u.kid ? 'child' : u.role}
               disabled={u.id === app.me?.id}
@@ -103,7 +118,17 @@
             >
               {#each PEOPLE as r (r)}<option>{r}</option>{/each}
             </select>
-          </div>{/each}
+          </div>
+          {#if reset?.id === u.id}<p class="small dim">Send this to {u.name}, and to nobody else. It works once, for a day:</p>
+            <input
+              data-bwignore
+              data-1p-ignore
+              data-lpignore="true"
+              readonly
+              value={reset.link}
+              onfocus={(e) => e.currentTarget.select()}
+              aria-label="Link for a new password"
+            />{/if}{/each}
       </section>
       <section class="card col">
         <h3>The computer {d.ai.ready ? '' : '(off: no key)'}</h3>

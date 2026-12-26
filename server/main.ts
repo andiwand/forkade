@@ -11,6 +11,7 @@ import { Games } from './games.ts';
 import { HttpError, asset, body, cookie, json } from './http.ts';
 import { Hub } from './hub.ts';
 import { Conflict, Library } from './library.ts';
+import { Records } from './records.ts';
 import { playtestOf } from './rooms.ts';
 import { Sync } from './sync.ts';
 
@@ -28,6 +29,7 @@ let proxy = db.config('proxy', process.env.FORKADE_TRUST_PROXY === '1');
 const auth = new Auth(db);
 const games = new Games(db, new Library(join(DATA, 'games')));
 await games.open(join(ROOT, 'games'));
+const records = new Records(db, games);
 const ai = new Ai(db, games);
 const hub = new Hub(db, auth, games, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
 hub.aiReady = ai.ready;
@@ -108,6 +110,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     signIn(req, res, await auth.register(text(o.code, 40), text(o.name, 40), String(o.password ?? ''), ip(req)));
     return { ok: true };
   }
+  if (route === 'POST reset') {
+    const { user, token: fresh } = await auth.reset(text(o.code, 60), String(o.password ?? ''), ip(req));
+    signIn(req, res, fresh);
+    hub.drop(user);
+    return { ok: true };
+  }
   if (!u) throw new HttpError(401, 'Please sign in');
   const need = (r: Role) => {
     if (rank(u.role) < rank(r)) throw new HttpError(403, 'Only for ' + r + 's');
@@ -119,6 +127,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     hub.drop(u.id);
     return { ok: true };
   }
+  if (route === 'POST password') {
+    signIn(req, res, await auth.changePassword(u, String(o.old ?? '').slice(0, 200), String(o.password ?? '')));
+    hub.drop(u.id);
+    return { ok: true };
+  }
+  if (route === 'GET records') return path[1] ? records.game(games.need(u, path[1]).id) : records.players(u);
   if (route === 'POST look') {
     auth.setLook(u.id, o.look);
     hub.userChanged(u.id);
@@ -222,6 +236,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       return { code: auth.invite(u, o.role, o.kid === true, Math.max(1, Math.min(50, Number(o.uses) || 1)), 14) };
     }
     if (path[1] === 'uninvite') return { ok: db.run('DELETE FROM invites WHERE code = ?', text(o.code, 40)) > 0 };
+    if (path[1] === 'reset') return { code: auth.resetCode(text(o.id, 40)) };
     if (path[1] === 'role') {
       if (!isRole(o.role)) throw new HttpError(400, 'Which role?');
       if (o.id === u.id) throw new HttpError(400, 'Somebody else has to change your role');

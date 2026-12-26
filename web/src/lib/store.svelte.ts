@@ -21,6 +21,7 @@ export type Panel =
   | { kind: 'code'; id: string | null }
   | { kind: 'wardrobe' }
   | { kind: 'admin' }
+  | { kind: 'records' }
   | { kind: 'emotes' }
   | { kind: 'phrases' };
 

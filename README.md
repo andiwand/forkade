@@ -12,12 +12,12 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Odd One Out | a sunny town | Behave like the townspeople, or a hunter finds you. |
 | Wet Paint | a gallery | Paint yourself like the wall, and hold still. |
 | One Bullet | a rooftop at night | Two teams, one bullet each. Pick it up again. |
-| Last Light | a dark forest | Keep the fire alive, until somebody doesn't want to share it. |
-| Spaghetti Factory | a toy factory from above | Two teams lay belts from the hoppers to the pot. You can turn the belts of the others. |
-| Longship | a ship at sea | Row, bail and patch together, all the way home. |
+| Last Light | a dark forest | Everybody wants the lantern. Carry it to the fire that burns blue, before somebody clubs you. |
+| Spaghetti Factory | a toy factory from above | Two teams lay belts from the hoppers to the pot. The dish changes, crates fall on the belts, and you can turn those of the others. |
+| Longship | a ship at sea | Row, bail and patch together, duck under the big waves, all the way home. |
 | Thin Ice | a frozen bay, 3D | Roll a snowball until it is huge, let go, and knock the others off the melting ice. |
-| High Tide | a stack of ledges, 2D | The sea rises. Climb, use the heads of the others as steps, and shove. |
-| Last Circle | a meadow | A small battle royale, made almost only of kits. |
+| High Tide | a stack of ledges, 2D | The sea rises. Climb, use the heads of the others as steps, and shove. Then come wind and lightning. |
+| Last Circle | a meadow | A small battle royale, with supplies that come down by parachute. |
 
 Bots fill the empty places, so each of them also works alone.
 
@@ -27,7 +27,7 @@ the big pixels of the Toy Factory, a guest in a painted Manor.
 
 The lobby is a game too, so you can [build your own](docs/making-games.md#make-a-lobby). The one that comes
 with Forkade has things to do: an archery range, a hot-air balloon to ride, a football pitch, a
-trampoline that sends you higher with every jump, and a dance floor.
+trampoline that sends you higher with every jump, a carousel, and a dance floor.
 
 ## Run it
 
@@ -96,6 +96,22 @@ Accounts are by invite link, from the admin panel.
 - **Children** see only games for everyone, in the version that an admin has published. They say
   phrases instead of using the chat, and have no code and no computer.
 
+Who forgets the password asks an admin: *Password forgotten* in the admin panel makes a link that works once,
+for a day. An admin who is locked out makes one on the server, with
+`docker compose exec forkade node server/reset.ts <name>` (or `node server/reset.ts <name>` without Docker).
+Everybody can change their own password in the settings. That ends all their other sessions.
+
+## Play together
+
+- **Teams.** In a game with teams everybody can pick a side before the start. The host may move people, and an
+  admin has the last word. Whoever doesn't care, and the bots, even it out.
+- **Play something else.** After a match, or before it starts, the host can change to another game, or let
+  chance pick one. Everybody stays together.
+- **Records.** Best scores are on the card of each game. *Records* in the menu shows who has won how often, and how
+  you do against each of the others.
+- **Fullscreen.** `O`, or the button in the menu.
+- **Gamepad.** Press any button on it. It walks, looks, and works in the menus too; the menu shows which button does what.
+
 ## Make a game
 
 ```js
@@ -125,4 +141,4 @@ takes an idea or declines it. A taken idea goes to Claude, and its author is nam
 ## Settings
 
 Esc, then *Settings*: glow, shadows, sharpness, smooth edges, the drawing styles of the realms, camera shake and the volume. They are kept
-in the browser.
+in the browser. Your password is changed there too.

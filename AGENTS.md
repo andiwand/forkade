@@ -51,5 +51,5 @@ README.md for what it is, PLAN.md for what comes next.
 - What an admin can set counts without a restart, and wins over the environment (`Db.config`).
 - Games from the repository (`sync.ts`) pass a playtest first, never replace what was changed on the
   server, and reach children only after an admin has published them.
-- Never print a session, an invite or the setup code in logs or tests.
+- Never print a session, an invite, a reset link or the setup code in logs or tests.
 - Plain technical English.

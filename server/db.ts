@@ -29,6 +29,8 @@ export class Db {
       CREATE TABLE IF NOT EXISTS ideas (
         id INTEGER PRIMARY KEY, job TEXT, game TEXT, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS resets (
+        code TEXT PRIMARY KEY, user TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
     this.column('users', 'kid', 'INTEGER NOT NULL DEFAULT 0');

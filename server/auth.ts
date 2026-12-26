@@ -18,6 +18,18 @@ const DAY = 86_400_000;
 const SESSION = 60 * DAY;
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 
+async function lock(password: string): Promise<string> {
+  const salt = randomBytes(16);
+  return salt.toString('hex') + ':' + (await derive(password, salt, 64)).toString('hex');
+}
+async function fits(password: string, stored: string): Promise<boolean> {
+  const [salt, want] = stored.split(':');
+  return timingSafeEqual(await derive(password, Buffer.from(salt!, 'hex'), 64), Buffer.from(want!, 'hex'));
+}
+function longEnough(password: string) {
+  if (password.length < 8 || password.length > 200) throw new HttpError(400, 'The password needs at least 8 characters');
+}
+
 export interface User {
   id: string;
   name: string;
@@ -86,9 +98,7 @@ export class Auth {
     keys.forEach((k) => this.miss(k));
     const u = this.db.get<User>('SELECT * FROM users WHERE name = ?', name);
     // The same work with an unknown name, so the time says nothing.
-    const [salt, want] = (u?.password ?? '00:' + '00'.repeat(64)).split(':');
-    const got = await derive(password, Buffer.from(salt!, 'hex'), 64);
-    if (!u || !timingSafeEqual(got, Buffer.from(want!, 'hex'))) throw new HttpError(403, 'Wrong name or password');
+    if (!(await fits(password, u?.password ?? '00:' + '00'.repeat(64))) || !u) throw new HttpError(403, 'Wrong name or password');
     // The own name is free again. The address only loses this one try: it may belong to somebody who guesses names.
     this.tries.delete(keys[0]!);
     const t = this.tries.get(keys[1]!);
@@ -99,7 +109,7 @@ export class Auth {
   async register(code: string, name: string, password: string, ip: string): Promise<string> {
     this.guard('i:' + ip);
     if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,19}$/u.test(name)) throw new HttpError(400, 'A name has 2 to 20 letters or digits');
-    if (password.length < 8 || password.length > 200) throw new HttpError(400, 'The password needs at least 8 characters');
+    longEnough(password);
     const first = this.setupCode !== null && code === this.setupCode;
     const invite = first
       ? null
@@ -108,8 +118,7 @@ export class Auth {
       this.miss('i:' + ip);
       throw new HttpError(403, 'This invite is not valid (any more)');
     }
-    const salt = randomBytes(16);
-    const stored = salt.toString('hex') + ':' + (await derive(password, salt, 64)).toString('hex');
+    const stored = await lock(password);
     if (this.db.get('SELECT 1 FROM users WHERE name = ?', name)) throw new HttpError(409, 'This name is taken');
     // Checked again after the wait above: two people may use the last invite at once.
     if (first ? this.setupCode === null : !this.db.run('UPDATE invites SET uses = uses - 1 WHERE code = ? AND uses > 0', code))
@@ -127,6 +136,46 @@ export class Auth {
     );
     if (first) this.setupCode = null;
     return this.open(id);
+  }
+
+  /** A new password ends every session, also the ones of whoever knew the old one. Returns a new session. */
+  private async renew(id: string, password: string, still: () => boolean): Promise<string> {
+    const stored = await lock(password);
+    if (!still()) throw new HttpError(403, 'This is not valid any more');
+    this.db.run('UPDATE users SET password = ? WHERE id = ?', stored, id);
+    this.db.run('DELETE FROM sessions WHERE user = ?', id);
+    this.db.run('DELETE FROM resets WHERE user = ?', id);
+    return this.open(id);
+  }
+
+  async changePassword(u: User, old: string, password: string): Promise<string> {
+    longEnough(password);
+    const key = 'p:' + u.id;
+    this.guard(key);
+    this.miss(key);
+    if (!(await fits(old, u.password))) throw new HttpError(403, 'This is not your password now');
+    this.tries.delete(key);
+    return this.renew(u.id, password, () => this.user(u.id)?.password === u.password);
+  }
+
+  /** A code to set a new password once, for who has forgotten theirs. A newer one replaces it. */
+  resetCode(id: string): string {
+    if (!this.user(id)) throw new HttpError(404, 'There is no such player');
+    const code = randomBytes(18).toString('base64url');
+    this.db.run('INSERT OR REPLACE INTO resets VALUES (?, ?, ?)', hash(code), id, Date.now() + DAY);
+    return code;
+  }
+
+  async reset(code: string, password: string, ip: string): Promise<{ user: string; token: string }> {
+    this.guard('i:' + ip);
+    longEnough(password);
+    const valid = () => this.db.get<{ user: string }>('SELECT user FROM resets WHERE code = ? AND expires > ?', hash(code), Date.now())?.user;
+    const user = valid();
+    if (!user) {
+      this.miss('i:' + ip);
+      throw new HttpError(403, 'This link is not valid (any more). Ask for a new one.');
+    }
+    return { user, token: await this.renew(user, password, () => valid() === user) };
   }
 
   invite(by: User, role: Role, kid: boolean, uses: number, days: number): string {

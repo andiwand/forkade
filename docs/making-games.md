@@ -299,12 +299,14 @@ each part is proven.
 - `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`
 - `stay`, `reload` and `onWork`
+- a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
+  Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - `game.model`, `game.synth`, `game.music`, `game.explode`, `hud.draw`, `player.camera`, the camera `first`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 
 **Not there yet:**
 
-- No gamepad, no touch screen, no voice.
+- No touch screen, no voice.
 - No things that stay in the world between matches. `player.save` is the only memory.
 - No pictures, sound files or 3D files. Models are made of shapes (`game.model`), sounds of tones.
 

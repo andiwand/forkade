@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, app } from '../lib/store.svelte.ts';
 
+  const reset = new URL(location.href).searchParams.get('reset') ?? '';
   const invite = new URL(location.href).searchParams.get('invite') ?? '';
   let fresh = $state(!!invite || app.setup);
   let code = $state(invite);
@@ -14,8 +15,9 @@
     busy = true;
     error = '';
     try {
-      await api(fresh ? 'register' : 'login', { code, name, password });
-      if (invite) history.replaceState(null, '', '/');
+      if (reset) await api('reset', { code: reset, password });
+      else await api(fresh ? 'register' : 'login', { code, name, password });
+      if (invite || reset) history.replaceState(null, '', '/');
       await app.load();
     } catch (err) {
       error = (err as Error).message;
@@ -33,23 +35,25 @@
         <p class="dim">Play it. Fork it. Play that.</p>
       </div>
     </div>
-    {#if fresh}
+    {#if reset}<p>Choose a new password. Then you are signed in here, and signed out everywhere else.</p>
+    {:else if fresh}
       <label>{app.setup ? 'Setup code (from the log of the server)' : 'Invite'}<input bind:value={code} required autocomplete="off" /></label>
     {/if}
-    <label>Name<input bind:value={name} required minlength="2" maxlength="20" name="username" autocomplete="username" /></label>
+    {#if !reset}<label>Name<input bind:value={name} required minlength="2" maxlength="20" name="username" autocomplete="username" /></label>{/if}
     <label>
-      Password<input
+      {reset ? 'New password' : 'Password'}<input
         type="password"
         name="password"
         bind:value={password}
         required
-        minlength={fresh ? 8 : 1}
-        autocomplete={fresh ? 'new-password' : 'current-password'}
+        minlength={fresh || reset ? 8 : 1}
+        autocomplete={fresh || reset ? 'new-password' : 'current-password'}
       />
     </label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button disabled={busy}>{fresh ? 'Come in' : 'Sign in'}</button>
-    <button type="button" class="plain" onclick={() => (fresh = !fresh)}>{fresh ? 'I have an account' : 'I have an invite'}</button>
+    <button disabled={busy}>{reset ? 'Save and sign in' : fresh ? 'Come in' : 'Sign in'}</button>
+    {#if !reset}<button type="button" class="plain" onclick={() => (fresh = !fresh)}>{fresh ? 'I have an account' : 'I have an invite'}</button>
+      {#if !fresh}<p class="small dim">Password forgotten? An admin can make you a link for a new one.</p>{/if}{/if}
   </form>
 </main>
 

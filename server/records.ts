@@ -1,0 +1,75 @@
+// What the results of all matches say: the best of a game, and who beats whom.
+import type { GameRecords, PlayerRecords } from '../shared/protocol.ts';
+import type { User } from './auth.ts';
+import type { Db } from './db.ts';
+import type { Games } from './games.ts';
+
+/** People only: bots have no user. */
+const ROWS = `FROM results r, json_each(r.rows) j JOIN users u ON u.id = json_extract(j.value, '$.user')`;
+
+export class Records {
+  private db: Db;
+  private games: Games;
+  constructor(db: Db, games: Games) {
+    this.db = db;
+    this.games = games;
+  }
+
+  game(id: string): GameRecords {
+    return {
+      matches: this.db.get<{ n: number }>('SELECT count(*) n FROM results WHERE game = ?', id)!.n,
+      best: this.db.all(
+        `SELECT u.name, max(json_extract(j.value, '$.score')) score, r.at ${ROWS} WHERE r.game = ? GROUP BY u.id HAVING score > 0 ORDER BY score DESC, r.at LIMIT 5`,
+        id,
+      ),
+      wins: this.db.all(
+        `SELECT u.name, sum(json_extract(j.value, '$.won')) wins, count(*) played ${ROWS} WHERE r.game = ? GROUP BY u.id HAVING wins > 0 ORDER BY wins DESC, played LIMIT 5`,
+        id,
+      ),
+    };
+  }
+
+  players(me: User): PlayerRecords {
+    const rows = this.db.all<{ id: number; game: string; user: string; name: string; won: number }>(
+      `SELECT r.id id, r.game, u.id user, u.name, json_extract(j.value, '$.won') won ${ROWS} ORDER BY r.id`,
+    );
+    const seen = new Map<string, string | null>();
+    /** The name of a game that this person may know. */
+    const title = (id: string) => {
+      if (!seen.has(id)) {
+        const g = this.games.row(id);
+        seen.set(id, g && this.games.sees(me, g) ? (this.games.manifestNow(id)?.name ?? null) : null);
+      }
+      return seen.get(id) ?? null;
+    };
+    const people = new Map<string, { id: string; name: string; played: number; wins: number; games: Map<string, number> }>();
+    const matches = new Map<number, typeof rows>();
+    for (const r of rows) {
+      const p = people.get(r.user) ?? { id: r.user, name: r.name, played: 0, wins: 0, games: new Map<string, number>() };
+      people.set(r.user, p);
+      p.played++;
+      p.wins += r.won ? 1 : 0;
+      if (title(r.game)) p.games.set(title(r.game)!, (p.games.get(title(r.game)!) ?? 0) + 1);
+      matches.set(r.id, [...(matches.get(r.id) ?? []), r]);
+    }
+    const against = new Map<string, { name: string; ahead: number; behind: number; together: number }>();
+    for (const list of matches.values()) {
+      const mine = list.find((r) => r.user === me.id);
+      if (!mine) continue;
+      for (const o of list) {
+        if (o === mine) continue;
+        const a = against.get(o.user) ?? { name: o.name, ahead: 0, behind: 0, together: 0 };
+        against.set(o.user, a);
+        if (mine.won && o.won) a.together++;
+        else if (mine.won) a.ahead++;
+        else if (o.won) a.behind++;
+      }
+    }
+    return {
+      players: [...people.values()]
+        .map(({ games, ...p }) => ({ ...p, favourite: [...games].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null }))
+        .sort((a, b) => b.wins - a.wins || a.played - b.played),
+      against: [...against.values()].sort((a, b) => b.ahead + b.behind + b.together - (a.ahead + a.behind + a.together)),
+    };
+  }
+}

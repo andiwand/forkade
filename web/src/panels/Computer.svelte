@@ -1,5 +1,6 @@
 <script lang="ts">
   import { api, app, rank, say, about, STATUS } from '../lib/store.svelte.ts';
+  import Games from './Games.svelte';
   import Ideas from './Ideas.svelte';
   import Panel from './Panel.svelte';
   import Talk from './Talk.svelte';
@@ -62,27 +63,7 @@
       </div>{/if}
   {/snippet}
   {#if now === 'games'}
-    <div class="games">
-      {#each app.games as g (g.id)}
-        <article class="card">
-          <h3>{g.title}</h3>
-          <p class="small dim">{g.manifest?.about ?? 'Does not load'}</p>
-          <p class="small dim">
-            {g.secs ? about(g.secs) + ' · ' : ''}v{g.version} · {STATUS[g.status]}{g.ownerName ? ' · ' + g.ownerName : ''}{g.manifest?.rating === '12'
-              ? ' · 12+'
-              : ''}
-          </p>
-          <div class="row">
-            <button onclick={() => (app.panel = { kind: 'game', id: g.id })}>{g.manifest?.lobby ? 'Look' : 'Play'}</button>{#if !app.me?.kid}<button
-                class="soft"
-                onclick={() => (app.panel = { kind: 'code', id: g.id })}
-              >
-                Code
-              </button>{/if}
-          </div>
-        </article>
-      {/each}
-    </div>
+    <Games />
   {:else if now === 'ideas'}<Ideas />
   {:else if !app.ai}
     <div class="card col">
@@ -162,20 +143,6 @@
 </Panel>
 
 <style>
-  .games {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
-    gap: 14px;
-  }
-  article {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-  article .row {
-    margin-top: auto;
-    padding-top: 6px;
-  }
   .make {
     height: 100%;
     display: grid;

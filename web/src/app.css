@@ -93,6 +93,10 @@ button.plain:hover {
   outline: 3px solid var(--sky);
   outline-offset: 2px;
 }
+.pad :focus {
+  outline: 3px solid var(--sky);
+  outline-offset: 2px;
+}
 input,
 textarea,
 select {

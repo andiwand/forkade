@@ -46,6 +46,7 @@ import {
 } from '../shared/protocol.ts';
 import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/look.ts';
 import { MODELS, type ModelDef } from '../shared/models.ts';
+import { fillTeams } from '../shared/teams.ts';
 import { REALMS, type Realm } from '../shared/realms.ts';
 import { cleanEvent, cleanWorld, count, finite, vec, words } from './clean.ts';
 import { cleanManifest, cleanSettings, modelSize } from './manifest.ts';
@@ -68,6 +69,8 @@ export interface Seat {
   pid: string | null;
   name: string;
   look: Look;
+  /** The team that was chosen before the match. */
+  team?: number | null;
   saved?: Record<string, unknown>;
 }
 
@@ -291,7 +294,12 @@ export class Room {
     this.world.ground = this.realm.ground.on ? 0 : null;
     this.timeLeft = this.manifest.duration || null;
     for (const s of this.o.seats) this.players.push(this.makeActor(this.nextSeat++, s));
-    if (this.manifest.teams.length) this.players.forEach((p, i) => (p.team = i % this.manifest.teams.length));
+    const teams = this.manifest.teams.length;
+    if (teams)
+      fillTeams(
+        this.o.seats.map((s) => s.team),
+        teams,
+      ).forEach((t, i) => (this.players[i]!.team = t));
     if (this.o.lobby) this.phase = 'play';
     const out = this.box.call(
       '__setup',

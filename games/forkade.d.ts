@@ -467,7 +467,8 @@ interface Game {
   /** Your own notes. */
   state: any;
   readonly teams: { name: string; color: Color }[];
-  /** Players of a team, by its number from 0. Teams are filled in turn before setup. */
+  /** Players of a team, by its number from 0. People choose before the match, and the others are spread
+   *  evenly, before setup. So teams may differ in size, but none is empty when there are enough players. */
   team(n: number): Player[];
   teamScore(n: number): number;
   /** Where players start and revive. Set it in setup. */

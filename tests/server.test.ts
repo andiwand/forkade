@@ -1,12 +1,13 @@
 // The whole server as a process of its own, with a new data folder: accounts, children, matches, code.
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
 import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 import { WebSocket } from 'ws';
-import type { ClientMsg, GameInfo, Me, ServerMsg } from '../shared/protocol.ts';
+import type { ClientMsg, GameInfo, MatchInfo, Me, ServerMsg } from '../shared/protocol.ts';
 
 const PORT = 8300 + Math.floor(Math.random() * 600);
 const BASE = 'http://127.0.0.1:' + PORT;
@@ -378,6 +379,131 @@ describe('settings that count at once', () => {
 });
 
 // The last one: afterwards this address has to wait.
+describe('accounts', () => {
+  test('a password can be changed, and an admin helps who has forgotten it', async () => {
+    const { code } = (await admin.api('admin/invite', { role: 'user', uses: 1 })).v;
+    const p = await Player.join('Forgetful', code);
+    const other = new Player();
+    const sign = (password: string) => other.api('login', { name: 'Forgetful', password });
+    expect((await sign('only for this test')).status).toBe(200);
+    expect((await p.api('password', { old: 'wrong one', password: 'a second one' })).status).toBe(403);
+    expect((await p.api('password', { old: 'only for this test', password: 'short' })).status).toBe(400);
+    expect((await p.api('password', { old: 'only for this test', password: 'a second one' })).status).toBe(200);
+    // This one goes on, every other session is over.
+    expect((await p.api('session')).v.me.name).toBe('Forgetful');
+    expect((await other.api('session')).v.me).toBeNull();
+    expect((await sign('only for this test')).status).toBe(403);
+    expect((await sign('a second one')).status).toBe(200);
+
+    expect((await user.api('admin/reset', { id: p.me.id })).status).toBe(403);
+    const first = (await admin.api('admin/reset', { id: p.me.id })).v.code as string;
+    const second = (await admin.api('admin/reset', { id: p.me.id })).v.code as string;
+    const fresh = new Player();
+    expect((await fresh.api('reset', { code: first, password: 'a third one' })).status).toBe(403);
+    expect((await fresh.api('reset', { code: second, password: 'tiny' })).status).toBe(400);
+    expect((await fresh.api('reset', { code: second, password: 'a third one' })).status).toBe(200);
+    expect((await fresh.api('session')).v.me.name).toBe('Forgetful');
+    expect((await other.api('session')).v.me).toBeNull();
+    expect((await fresh.api('reset', { code: second, password: 'a fourth one' })).status).toBe(403);
+    expect((await sign('a third one')).status).toBe(200);
+  });
+});
+
+describe('teams', () => {
+  beforeAll(async () => {
+    await admin.api('admin/role', { id: user.me.id, role: 'user', kid: false });
+    await pause(200);
+    await user.connect();
+  });
+  const party = async (p: Player, f: (m: MatchInfo) => boolean) => {
+    const m = await p.wait('matches', (x) => x.matches.some((y) => y.id === x.mine && f(y)));
+    return m.matches.find((y) => y.id === m.mine)!;
+  };
+  test('people choose, the host and above them an admin overrule, and bots even it out', { timeout: 40_000 }, async () => {
+    const { code } = (await admin.api('admin/invite', { role: 'user', uses: 1 })).v;
+    const guest = await Player.join('Guest', code);
+    user.got = [];
+    user.send({ t: 'match.create', game: 'one-bullet', settings: {}, bots: 0 });
+    const { id, teams } = await party(user, (m) => m.game === 'one-bullet');
+    expect(teams.length).toBe(2);
+    guest.send({ t: 'match.join', id });
+    admin.send({ t: 'match.join', id });
+    await party(user, (m) => m.members.length === 3);
+    const is = (who: Player, team: number | null, fixed: number) =>
+      party(user, (m) => m.members.some((x) => x.id === who.me.id && x.team === team && x.fixed === fixed));
+
+    guest.send({ t: 'match.team', id: guest.me.id, team: 1 });
+    await is(guest, 1, 0);
+    user.send({ t: 'match.team', id: guest.me.id, team: 0 });
+    await is(guest, 0, 1);
+    guest.got = [];
+    guest.send({ t: 'match.team', id: guest.me.id, team: 1 });
+    expect((await guest.wait('toast')).text).toContain('The host');
+    admin.send({ t: 'match.team', id: guest.me.id, team: 1 });
+    await is(guest, 1, 2);
+    user.got = [];
+    user.send({ t: 'match.team', id: guest.me.id, team: 0 });
+    expect((await user.wait('toast')).text).toContain('An admin');
+    // Nobody moves other people without being the host, nor to a team that isn't there.
+    guest.send({ t: 'match.team', id: user.me.id, team: 1 });
+    admin.send({ t: 'match.team', id: admin.me.id, team: 7 });
+
+    // All three on one side: a bot comes for the other.
+    user.send({ t: 'match.team', id: user.me.id, team: 1 });
+    admin.send({ t: 'match.team', id: admin.me.id, team: 1 });
+    await is(admin, 1, 0);
+    user.got = [];
+    user.send({ t: 'match.start' });
+    const top = await user.wait('s', (m) => !!m.top?.scores?.length, 20_000);
+    const rows = top.top!.scores!;
+    expect(rows.filter((r) => r.pid).map((r) => r.team)).toEqual([1, 1, 1]);
+    expect(rows.filter((r) => !r.pid).map((r) => r.team)).toEqual([0]);
+    for (const p of [guest, admin, user]) p.send({ t: 'match.leave' });
+    await user.wait('matches', (m) => m.mine === null);
+  });
+
+  test('the same people go on with another game', { timeout: 40_000 }, async () => {
+    user.got = [];
+    user.send({ t: 'match.create', game: 'one-bullet', settings: {}, bots: 0 });
+    const { id } = await party(user, (m) => m.game === 'one-bullet');
+    kid.got = [];
+    kid.send({ t: 'match.join', id });
+    await kid.wait('toast');
+    admin.send({ t: 'match.join', id });
+    await party(user, (m) => m.members.length === 2);
+    user.send({ t: 'match.team', id: user.me.id, team: 1 });
+    admin.send({ t: 'match.game', game: 'thin-ice' });
+    user.send({ t: 'match.game', game: 'high-tide' });
+    const m = await party(user, (x) => x.game === 'high-tide');
+    expect([m.id, m.state, m.teams.length, m.members.length]).toEqual([id, 'gathering', 0, 2]);
+    expect(m.members.every((x) => x.team === null)).toBe(true);
+    for (const p of [admin, user]) p.send({ t: 'match.leave' });
+  });
+});
+
+test('records count people, and tell nobody about games they do not see', async () => {
+  const db = new DatabaseSync(join(data, 'forkade.db'));
+  const add = (game: string, rows: unknown[]) =>
+    db.prepare('INSERT INTO results (game, version, at, rows, secs) VALUES (?, 1, 1, ?, 60)').run(game, JSON.stringify(rows));
+  const row = (p: Player | null, score: number, won: boolean) => ({ user: p?.me.id ?? null, name: 'x', score, won });
+  add('high-tide', [row(user, 40, true), row(admin, 10, false), row(null, 99, false)]);
+  add('high-tide', [row(user, 5, false), row(admin, 30, true)]);
+  add('last-light', [row(user, 5, true), row(admin, 30, true)]);
+  add('last-light', [row(user, 5, true)]);
+  db.close();
+  const g = (await kid.api('records/high-tide')).v;
+  expect(g.best.map((b: { name: string; score: number }) => [b.name, b.score]).slice(0, 2)).toEqual([
+    [user.me.name, 40],
+    [admin.me.name, 30],
+  ]);
+  expect((await kid.api('records/last-light')).status).toBe(404);
+  const all = (await user.api('records')).v;
+  const vs = all.against.find((a: { name: string }) => a.name === admin.me.name);
+  expect([vs.ahead, vs.behind, vs.together]).toEqual([1, 1, 1]);
+  const favourites = (await kid.api('records')).v.players.map((p: { favourite: string }) => p.favourite);
+  expect(favourites).not.toContain('Last Light');
+});
+
 test('many tries at once are many tries', async () => {
   const r = await Promise.all(Array.from({ length: 25 }, () => new Player().api('login', { name: 'Nobody', password: 'wrong one' })));
   expect(r.filter((x) => x.status === 429).length).toBeGreaterThan(12);

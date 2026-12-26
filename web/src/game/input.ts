@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { CameraMode, Vec3 } from '../../../shared/physics.ts';
 import { BTN, type InputStep } from '../../../shared/protocol.ts';
+import { Gamepads, PAD, PadMenu } from './gamepad.ts';
 
 const MOVE: Record<string, [number, number]> = {
   KeyW: [0, -1],
@@ -13,6 +14,23 @@ const MOVE: Record<string, [number, number]> = {
   KeyD: [1, 0],
   ArrowRight: [1, 0],
 };
+const PAD_HOLD: [number, number][] = [
+  [PAD.a, BTN.jump],
+  [PAD.b, BTN.crouch],
+  [PAD.x, BTN.use],
+  [PAD.rb, BTN.sprint],
+  [PAD.l3, BTN.sprint],
+  [PAD.lt, BTN.secondary],
+  [PAD.rt, BTN.primary],
+];
+const PAD_ACT: [number, string][] = [
+  [PAD.y, 'ability'],
+  [PAD.lb, 'reload'],
+  [PAD.up, '1'],
+  [PAD.right, '2'],
+  [PAD.down, '3'],
+  [PAD.left, '4'],
+];
 const HOLD: Record<string, number> = {
   Space: BTN.jump,
   ShiftLeft: BTN.sprint,
@@ -36,6 +54,14 @@ export class Input {
   onAct: (n: string) => void = () => undefined;
   onEmote: (n: string) => void = () => undefined;
   onLock: (locked: boolean) => void = () => undefined;
+  /** Plays with a gamepad right now, until the mouse or a key is used again. */
+  onPad: (on: boolean) => void = () => undefined;
+  /** Where the gamepad points, from -1 to 1, or null when it doesn't. */
+  onPoint: (at: { x: number; y: number } | null) => void = () => undefined;
+  padded = false;
+  private pad = new Gamepads();
+  private menu = new PadMenu();
+  private padHeld = 0;
   private down = new Set<string>();
   private mouse = 0;
   /** Presses that were shorter than a step still count once. */
@@ -63,6 +89,7 @@ export class Input {
     el.addEventListener(
       'mousedown',
       (e) => {
+        this.usesPad(false);
         if (this.blocked) return;
         e.preventDefault();
         if (this.needsLock && !this.locked) {
@@ -118,10 +145,55 @@ export class Input {
 
   release() {
     this.down.clear();
-    this.mouse = this.tapped = 0;
+    this.mouse = this.tapped = this.padHeld = 0;
+  }
+
+  private usesPad(on: boolean) {
+    if (this.padded === on) return;
+    this.padded = on;
+    document.body.classList.toggle('pad', on);
+    this.onPad(on);
+    if (!on) this.onPoint(null);
+  }
+
+  /** Once a frame: what the gamepad does, in the game or in a panel. */
+  poll(dt: number) {
+    const { pad } = this;
+    if (pad.read()) this.usesPad(true);
+    this.padHeld = 0;
+    if (!this.padded || document.hidden) return;
+    if (this.blocked) {
+      this.onPoint(null);
+      this.menu.update(pad, dt, () => this.onKey('Escape', ''));
+      return;
+    }
+    if (pad.pressed.has(PAD.start)) return void this.onKey('Escape', '');
+    if (pad.pressed.has(PAD.back)) return void this.onKey('', 'b');
+    for (const [b, to] of PAD_HOLD) {
+      if (pad.down.has(b)) this.padHeld |= to;
+      if (pad.pressed.has(b)) this.tapped |= to;
+    }
+    if (pad.pressed.has(PAD.rt)) this.clicks = true;
+    for (const [b, n] of PAD_ACT) if (pad.pressed.has(b)) this.onAct(n);
+    const [x, y] = pad.right;
+    if (this.needsLock) {
+      // A little is for aiming, a lot for looking around.
+      const k = dt * 3.4 * this.speed * this.zoom;
+      this.yaw -= x * Math.abs(x) * k;
+      this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch - y * Math.abs(y) * k * 0.7));
+      return;
+    }
+    const at = this.cursor;
+    if (this.mode === 'side') at.x = pad.left[0] ? Math.sign(pad.left[0]) : at.x;
+    else {
+      at.x = Math.max(-1, Math.min(1, at.x + x * dt * 1.3));
+      at.y = Math.max(-1, Math.min(1, at.y - y * dt * 1.3 * (innerWidth / innerHeight)));
+      this.onPoint({ ...at });
+    }
   }
 
   private key(e: KeyboardEvent) {
+    this.usesPad(false);
     const t = e.target as HTMLElement;
     if (t.closest?.('input, textarea, select, .monaco-editor')) return;
     // Shortcuts of the browser are not for the game.
@@ -145,7 +217,7 @@ export class Input {
   }
 
   get buttons(): number {
-    let b = this.mouse;
+    let b = this.mouse | this.padHeld;
     for (const k of this.down) b |= HOLD[k] ?? 0;
     return b;
   }
@@ -171,7 +243,8 @@ export class Input {
     const len = Math.hypot(x, z) || 1;
     x /= len;
     z /= len;
-    const up = this.mode === 'side' && z < 0;
+    if (this.padded && !x && !z) [x, z] = this.pad.left;
+    const up = this.mode === 'side' && z < 0 && !this.padded;
     if (this.mode === 'side') z = 0;
     else if (this.needsLock) {
       const c = Math.cos(this.yaw);
