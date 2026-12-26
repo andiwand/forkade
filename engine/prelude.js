@@ -100,6 +100,7 @@
     color: '#cccccc',
     color2: null,
     color3: null,
+    style: null,
     mat: 'matte',
     pattern: 'none',
     solid: false,

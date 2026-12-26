@@ -56,17 +56,18 @@ const ARROWS = 10;
 /** The carousel, with a horse for each of these colours. */
 const ROUND = [11.5, 0, 22.5];
 const HORSES = ['#f5efe6', '#ff8ad1', '#5fe0ff', '#ffd23f', '#9be37a', '#b79bff'];
-/** Where the horses stand, and the dogs that live here. */
+/** Where the horses stand, and the dogs and cats that live here. */
 const STABLE = [-30, 0, 6];
 const HORSE = [
   ['#a9673c', '#f3e2c0'],
   ['#f1ece2', '#c9b48f'],
   ['#4a3a40', '#e8604c'],
 ];
-const DOGS = [
-  ['husky', '#5f6b7d', '#f6f4ee'],
-  ['dog', '#c98a4b', '#fff3e0'],
-  ['dog', '#5b4038', '#f0dcc0'],
+const PETS = [
+  { model: 'husky', color: '#5f6b7d', color2: '#f6f4ee' },
+  { model: 'dog', color: '#c98a4b', color2: '#fff3e0' },
+  { model: 'cat', color: '#e8893c', color2: '#fff3e0' },
+  { model: 'cat', color: '#3a3340', color2: '#f1ece2', color3: '#ffd23f' },
 ];
 /** Where the balloon waits, and its way around the place: angle, distance, height. */
 const DOCK = [-19.5, 0.1, -9];
@@ -1008,7 +1009,7 @@ defineGame({
     p.push([p.pos[0] * back, p.pos[1] > 62 ? -30 * dt : 0, p.pos[2] * back]);
   },
 
-  // --- Horses to ride, and dogs that run around ---
+  // --- Horses to ride, and dogs and cats that run around ---
 
   animals(game) {
     const at = (x, y, z) => V.add(STABLE, [x, y, z]);
@@ -1026,7 +1027,7 @@ defineGame({
     });
     game.spawn({ shape: 'none', pos: at(0, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Horses' });
     game.spawn({ model: 'sign', pos: at(6, 0, 2.6), turn: 180, use: 'Your own horse', tag: 'groom' });
-    DOGS.forEach(([model, color, color2], i) => this.dog(game, V.circle(9 + i * 3, i + 0.4, 3, 0.2), { model, color, color2 }));
+    PETS.forEach((look, i) => this.dog(game, V.circle(9 + i * 3, i + 0.4, PETS.length, 0.2), look));
   },
   /** An animal is somebody who can't be seen, with a dog on them: so it finds its way like everybody. */
   dog(game, pos, look, owner = null) {
@@ -1037,11 +1038,11 @@ defineGame({
     dog.attach(n);
     game.state.dogs.push({ n, dog });
   },
-  /** The pet that somebody has chosen comes along with them. */
-  ownPet(game, p, pet = p.pet) {
+  /** The pet that somebody has chosen comes along with them, if they want that. */
+  ownPet(game, p, pet = p.pet?.follows ? p.pet : null) {
     const s = game.state;
     const old = s.dogs.find(({ dog }) => dog.data.owner === p);
-    if (old && pet) return void Object.assign(old.dog, { color3: null, ...pet.look, use: 'Pet ' + pet.name });
+    if (old && pet) return void Object.assign(old.dog, { ...pet.look, use: 'Pet ' + pet.name });
     if (pet) return this.dog(game, V.add(p.pos, V.scale(V.dir(p.turn + 90), 1.6)), pet.look, p);
     if (!old) return;
     s.dogs = s.dogs.filter((d) => d !== old);

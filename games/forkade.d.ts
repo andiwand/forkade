@@ -121,7 +121,7 @@ type ModelName =
   | 'sled'
   | 'horse' // horses and dogs move their legs by themselves, as fast as they go
   | 'dog'
-  | 'husky'
+  | 'husky' // a dog with pointed ears, a curled tail and a harness
   | 'cat'
   | 'ship'
   | 'mast'
@@ -201,9 +201,15 @@ type EmoteName =
 type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit' | 'hang';
 type Pattern = 'none' | 'checker' | 'tiles' | 'planks' | 'bricks' | 'grass' | 'grid' | 'stripes' | 'dots' | 'carpet';
 
+/** Ears and tail are only for dogs: a cat has its own. */
+interface AnimalStyle {
+  ears?: 'hanging' | 'pointed';
+  tail?: 'straight' | 'curled';
+  wears?: 'collar' | 'harness' | 'nothing';
+}
 interface Animal {
   name: string;
-  look: { model: ModelName; color: Color; color2: Color; color3: Color };
+  look: { model: ModelName; color: Color; color2: Color; color3: Color; style: AnimalStyle };
 }
 
 interface ThingOptions {
@@ -218,8 +224,10 @@ interface ThingOptions {
   color?: Color;
   /** The second colour of a model. */
   color2?: Color | null;
-  /** The third colour of an animal: the blanket of a horse, the collar of a dog or a cat, the harness of a husky. */
+  /** The third colour of an animal: the blanket of a horse, the collar or the harness of a dog or a cat. */
   color3?: Color | null;
+  /** The ears and the tail of a dog, and what a dog or a cat wears. */
+  style?: AnimalStyle | null;
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: Pattern;
   /** A part of another thing: it goes along when you move that one, falls with it and is removed with it. */
@@ -421,7 +429,8 @@ interface Player {
   look: Look;
   /** The animals of this person from the wardrobe, or null: bots have none, and nobody in an anonymous game.
    *  spawn({ ...p.pet.look, pos }), p.mount('gallop', { model: 'horse', ...p.horse?.look }). */
-  readonly pet: Animal | null;
+  /** follows: whether this person wants it to run behind them. */
+  readonly pet: (Animal & { follows: boolean }) | null;
   readonly horse: Animal | null;
   /** An outline of light in this colour. */
   glow: Color | null;

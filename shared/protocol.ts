@@ -1,7 +1,7 @@
 // The messages between the browser and the server, as JSON over one WebSocket.
 import type { Fits, Plays } from './devices.ts';
 import type { CameraMode, CharParams, Ride, Vec3 } from './physics.ts';
-import type { Animals } from './animals.ts';
+import type { Animals, Style } from './animals.ts';
 import type { Costume, Look, Outfit } from './look.ts';
 import type { Realm, RealmId } from './realms.ts';
 
@@ -19,6 +19,8 @@ export interface EntView {
   color?: string;
   color2?: string;
   color3?: string;
+  /** How a dog or a cat looks: what is left out is as usual for its model. */
+  style?: Partial<Style> | null;
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: string;
   /** 'top': one can jump up through it. */

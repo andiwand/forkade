@@ -414,7 +414,17 @@ export class View {
         e.track.list = [];
       }
       if (v.p || v.r !== undefined) e.track.push(m.k, v.p, v.r);
-      if (v.shape !== undefined || v.model !== undefined || v.size || v.color || v.color2 !== undefined || v.color3 !== undefined || v.mat || v.pattern)
+      if (
+        v.shape !== undefined ||
+        v.model !== undefined ||
+        v.size ||
+        v.color ||
+        v.color2 !== undefined ||
+        v.color3 !== undefined ||
+        v.style !== undefined ||
+        v.mat ||
+        v.pattern
+      )
         this.shape(e, old);
       if (v.p || v.r !== undefined || v.size || v.solid !== undefined || v.hidden !== undefined || v.by !== undefined || v.loose !== undefined) {
         const was = this.world.solids.get(id);
@@ -459,7 +469,7 @@ export class View {
   private shape(e: Ent, old: EntView) {
     const v = e.v;
     const size = v.size ?? [1, 1, 1];
-    if (e.beast && v.model === old.model && v.color === old.color && v.color2 === old.color2 && v.color3 === old.color3) {
+    if (e.beast && v.model === old.model && v.color === old.color && v.color2 === old.color2 && v.color3 === old.color3 && v.style === old.style) {
       const n = normalSize(v.model!);
       e.beast.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
       return;
@@ -487,7 +497,7 @@ export class View {
     if (v.model && BEASTS.has(v.model)) {
       const n = normalSize(v.model);
       const coat = COATS[v.model]!;
-      e.beast = new Beast(v.model, v.color === '#cccccc' || !v.color ? coat[0] : v.color, v.color2 ?? coat[1], v.color3 ?? coat[2]);
+      e.beast = new Beast(v.model, v.color === '#cccccc' || !v.color ? coat[0] : v.color, v.color2 ?? coat[1], v.color3 ?? coat[2], v.style);
       e.beast.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
       e.beast.onStep = () => this.sound.play(v.model === 'horse' ? 'hoof' : 'step', e.p, v.model === 'horse' ? 0.8 : 0.35);
       e.body.add(e.beast.root);

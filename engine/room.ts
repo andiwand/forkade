@@ -51,7 +51,7 @@ import {
   type Settings,
   type WorldView,
 } from '../shared/protocol.ts';
-import type { Animals } from '../shared/animals.ts';
+import { STYLE, type Animals } from '../shared/animals.ts';
 import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/look.ts';
 import { FX, MODELS, PATTERNS, SOUNDS, type ModelDef } from '../shared/models.ts';
 import { fillTeams } from '../shared/teams.ts';
@@ -1896,6 +1896,16 @@ export class Room {
           }
           this.patch(e, k, v);
           break;
+        case 'style': {
+          const own: Record<string, string> = {};
+          for (const [part, list] of Object.entries(STYLE)) {
+            const word = words((v as Record<string, unknown> | null)?.[part], 16);
+            if (word) this.known('style', list, word);
+            if ((list as readonly string[]).includes(word)) own[part] = word;
+          }
+          this.patch(e, 'style', v ? own : null);
+          break;
+        }
         case 'solid':
           e.fence = v === 'things';
           e.firm = v === 'top' ? 'top' : !!v && !e.fence;

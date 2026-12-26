@@ -1,10 +1,10 @@
 <script module lang="ts">
-  import type { Animal } from '../../../shared/animals.ts';
+  import type { Animal, Pet } from '../../../shared/animals.ts';
   import type { Look } from '../../../shared/look.ts';
   /** What was changed and not saved yet. It stays while one looks at the other tabs. */
   export interface Kept {
     you?: Look;
-    pet?: Animal;
+    pet?: Pet;
     horse?: Animal;
   }
 </script>

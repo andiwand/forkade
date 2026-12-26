@@ -333,6 +333,8 @@ defineGame({
 - People have a pet and a horse in the wardrobe: `player.pet` and `player.horse`, or null. Bots have none, and nobody in
   an anonymous game. `game.spawn({ ...player.pet.look, pos })` shows it, `player.mount('gallop', { model: 'horse',
   ...player.horse?.look })` rides it, and `onDress` tells when somebody has changed something.
+  `player.pet.follows` is false when they don't want the pet to run behind them.
+- Dogs and cats have a `style`: `{ ears: 'pointed', tail: 'curled', wears: 'harness' }`. A `husky` is a dog with exactly this one.
 - The menu (Esc) always leads to the games, the wardrobe and the admin panel, also when a lobby has no doors.
 
 ## Make a game for the arcade machines
@@ -367,7 +369,7 @@ The card also has pictures. Play a match, open the menu and choose "Picture for 
 
 ## What you can rely on
 
-Forkade is young (0.7). There is no promise yet that a name never changes. What we can say is how well
+Forkade is young (0.8). There is no promise yet that a name never changes. What we can say is how well
 each part is proven.
 
 **Solid.** Several of the built-in games are made of these, and bots play all of them in the tests:

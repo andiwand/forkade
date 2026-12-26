@@ -103,7 +103,7 @@ defineGame({
         return rope;
       });
       const [color, color2] = pick(COATS);
-      p.data = { sled, ropes, dogs: [], coat: { model: 'husky', color, color2, color3: null } };
+      p.data = { sled, ropes, dogs: [], coat: { model: 'husky', color, color2, color3: null, style: null } };
       for (let i = 0; i < START; i++) this.join(game, p);
       this.onDress(game, { player: p });
     }

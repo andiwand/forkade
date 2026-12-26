@@ -71,7 +71,7 @@ export class Auth {
 
   /** How somebody comes into a room. */
   appearance(u: User) {
-    return { name: u.name, look: cleanLook(JSON.parse(u.look)), animals: cleanAnimals(JSON.parse(u.animals)) };
+    return { name: u.name, look: cleanLook(JSON.parse(u.look)), animals: cleanAnimals(JSON.parse(u.animals), !u.kid) };
   }
 
   me(u: User): Me {
@@ -288,8 +288,9 @@ export class Auth {
     this.db.run('UPDATE users SET outfits = ? WHERE id = ?', JSON.stringify(list), u.id);
   }
 
-  setAnimals(id: string, animals: unknown) {
-    this.db.run('UPDATE users SET animals = ? WHERE id = ?', JSON.stringify(cleanAnimals(animals)), id);
+  /** A child picks a name for its animals from the list. */
+  setAnimals(u: User, animals: unknown) {
+    this.db.run('UPDATE users SET animals = ? WHERE id = ?', JSON.stringify(cleanAnimals(animals, !u.kid)), u.id);
   }
 
   setLook(id: string, look: unknown): Look {

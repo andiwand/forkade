@@ -166,7 +166,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     return { ok: true };
   }
   if (route === 'POST animals') {
-    auth.setAnimals(u.id, o.animals);
+    auth.setAnimals(u, o.animals);
     hub.userChanged(u.id);
     return { ok: true };
   }

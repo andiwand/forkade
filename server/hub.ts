@@ -73,7 +73,7 @@ interface Place {
 const LINGER = 300_000;
 
 /** Fields that are names for the engine, not words for people. */
-const INNER = new Set(['t', 'e', 'n', 'model', 'shape', 'mat', 'color', 'color2', 'color3', 'name']);
+const INNER = new Set(['t', 'e', 'n', 'model', 'shape', 'mat', 'color', 'color2', 'color3', 'name', 'ears', 'tail', 'wears']);
 
 export class Hub {
   private db: Db;

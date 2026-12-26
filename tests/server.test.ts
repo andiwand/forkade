@@ -150,16 +150,23 @@ describe('accounts', () => {
     expect((await user.api('outfit', { name: 'one more', look })).status).toBe(400);
     expect((await kid.api('outfit', { name: 'Star', look })).status).toBe(200);
   });
-  test('animals are kept, and nobody types a name for them', async () => {
+  test('animals are kept, and a child does not type a name for them', async () => {
     const mine = async (p: Player) => (await p.api('session')).v.me.animals as Me['animals'];
     expect(await mine(user)).toEqual({ pet: null, horse: null });
     const look = { model: 'cat', color: '#112233', color2: 'red', color3: '#445566' };
-    await user.api('animals', { animals: { pet: { name: 'Tofu', look }, horse: { name: 'something rude', look } } });
+    await user.api('animals', { animals: { pet: { name: 'Tofu', look }, horse: { name: '  Sir <b>Älfred</b> 123 of the long name', look } } });
     const { pet, horse } = await mine(user);
     expect(pet).toMatchObject({ name: 'Tofu', look: { model: 'cat', color: '#112233', color2: '#fff3e0' } });
-    expect(horse).toMatchObject({ name: 'Comet', look: { model: 'horse', color3: '#445566' } });
+    expect(horse).toMatchObject({ name: 'Sir bÄlfredb of', look: { model: 'horse', color3: '#445566' } });
     expect((await kid.api('animals', { animals: { pet: { name: 'Luna' } } })).status).toBe(200);
     expect((await mine(kid)).pet!.name).toBe('Luna');
+    await kid.api('animals', { animals: { pet: { name: 'typed' } } });
+    expect((await mine(kid)).pet!.name).toBe('Biscuit');
+    // A husky of an older version is a dog, and one can keep it at home.
+    await user.api('animals', { animals: { pet: { look: { model: 'husky' } } } });
+    expect((await mine(user)).pet).toMatchObject({ follows: true, look: { model: 'dog', style: { ears: 'pointed', tail: 'curled', wears: 'harness' } } });
+    await user.api('animals', { animals: { pet: { follows: false } } });
+    expect((await mine(user)).pet!.follows).toBe(false);
     await user.api('animals', { animals: {} });
     expect(await mine(user)).toEqual({ pet: null, horse: null });
   });

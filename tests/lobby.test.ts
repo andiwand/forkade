@@ -18,17 +18,36 @@ test('a pet comes, changes and goes with its person', async () => {
   });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const inside = room as any;
-  const cats = () => [...inside.ents.values()].filter((e) => e.v.model === 'cat').map((e) => e.v.color);
+  const cats = () => [...inside.ents.values()].filter((e) => e.v.use === 'Pet Tofu').map((e) => e.v.color);
   const npcs = () => [...inside.actors.values()].filter((a) => a.npc).length;
   const tick = () => {
     for (let i = 0; i < 40; i++) room.tick();
   };
-  const pet = (color: string) => ({ horse: null, pet: { name: 'Tofu', look: { model: 'cat' as const, color, color2: '#ffffff', color3: '#ff0000' } } });
+  const pet = (color: string, follows = true) => ({
+    horse: null,
+    pet: {
+      name: 'Tofu',
+      follows,
+      look: {
+        model: 'cat' as const,
+        color,
+        color2: '#ffffff',
+        color3: '#ff0000',
+        style: { ears: 'pointed' as const, tail: 'straight' as const, wears: 'nothing' as const },
+      },
+    },
+  });
   tick();
   const before = npcs();
   room.connect('p', 'Ada', DEFAULT_LOOK, {}, false, pet('#111111'));
   tick();
   expect([cats(), npcs()]).toEqual([['#111111'], before + 1]);
+  room.setLook('p', DEFAULT_LOOK, 'Ada', pet('#222222'));
+  tick();
+  expect([cats(), npcs()]).toEqual([['#222222'], before + 1]);
+  room.setLook('p', DEFAULT_LOOK, 'Ada', pet('#222222', false));
+  tick();
+  expect([cats(), npcs()]).toEqual([[], before]);
   room.setLook('p', DEFAULT_LOOK, 'Ada', pet('#222222'));
   tick();
   expect([cats(), npcs()]).toEqual([['#222222'], before + 1]);

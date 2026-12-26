@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { Room } from '../engine/room.ts';
-import type { Animals } from '../shared/animals.ts';
+import { DEFAULT_ANIMALS, type Animals } from '../shared/animals.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 import { BTN, type ClientMsg } from '../shared/protocol.ts';
 
@@ -388,15 +388,16 @@ test('there is one countdown: that of the engine, or that of the rounds', async 
 });
 
 test('a game sees the animals of a person, and when they change', async () => {
-  const horse = { name: 'Comet', look: { model: 'horse' as const, color: '#112233', color2: '#445566', color3: '#778899' } };
-  const pet = { name: 'Tofu', look: { model: 'cat' as const, color: '#112233', color2: '#445566', color3: '#778899' } };
+  const { style } = DEFAULT_ANIMALS.pet.look;
+  const horse = { name: 'Comet', look: { model: 'horse' as const, color: '#112233', color2: '#445566', color3: '#778899', style } };
+  const pet = { name: 'Tofu', follows: true, look: { model: 'cat' as const, color: '#112233', color2: '#445566', color3: '#778899', style } };
   const body = `setup(g) { g.sign = g.spawn({ label: 'none' }); }, onDress(g, { player }) { g.sign.label = (player.pet?.name ?? '-') + ' ' + (player.horse?.look.color ?? '-'); g.spawn({ ...player.pet?.look }); }`;
   const { room, tick, inside, errors } = await play(body);
   const label = () => [...inside.ents.values()][0].v.label;
   room.setLook('p', DEFAULT_LOOK, 'p', { pet, horse });
   tick(2);
   expect(label()).toBe('Tofu #112233');
-  expect([...inside.ents.values()].at(-1).v).toMatchObject({ model: 'cat', color3: '#778899' });
+  expect([...inside.ents.values()].at(-1).v).toMatchObject({ model: 'cat', color3: '#778899', style });
   room.setLook('p', DEFAULT_LOOK, 'p', { pet: null, horse: null });
   tick(2);
   expect(label()).toBe('- -');
@@ -406,6 +407,14 @@ test('a game sees the animals of a person, and when they change', async () => {
   secret.room.setLook('p', DEFAULT_LOOK, 'p', { pet, horse });
   secret.tick(2);
   expect([...secret.inside.ents.values()][0].v.label).toBe('none');
+});
+
+test('a dog has a style, and only words that exist', async () => {
+  const { inside, errors } = await play(
+    `setup(g) { g.spawn({ model: 'dog', style: { ears: 'pointed', wears: 'hat', other: 'x' } }); g.spawn({ model: 'dog', style: 'odd' }); g.spawn({ model: 'cat', style: null }); }`,
+  );
+  expect([...inside.ents.values()].map((e) => e.v.style)).toEqual([{ ears: 'pointed' }, {}, null]);
+  expect(errors.join()).toContain('there is no "hat"');
 });
 
 test('what a race needs: a flat way, a clean start, and how far one slides', async () => {
@@ -490,7 +499,7 @@ const real = async (name: string, seats: ({ team?: number; pet?: Animals['pet'] 
 };
 
 test('the first dog of a sled is the own pet', async () => {
-  const pet = { name: 'Tofu', look: { model: 'cat' as const, color: '#123456', color2: '#ffffff', color3: '#ff0000' } };
+  const pet = { ...DEFAULT_ANIMALS.pet, look: { ...DEFAULT_ANIMALS.pet.look, model: 'cat' as const, color: '#123456' } };
   const { errors, inside, run } = await real('snow-paws', [{ pet }, null]);
   run(2);
   const cats = [...inside.ents.values()].filter((e) => e.v.model === 'cat');
