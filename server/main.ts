@@ -1,5 +1,4 @@
 // Forkade's server: accounts, games, the LLM, and one WebSocket per player.
-import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -39,11 +38,8 @@ const lobbies = new Lobbies(db, games);
 const records = new Records(db, games, lobbies);
 const hub = new Hub(db, auth, games, lobbies, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
 hub.aiReady = ai.ready;
-// The page names its files by what is in them, so it says itself whether it is another one.
-hub.build = createHash('sha256')
-  .update(await readFile(join(WEB, 'index.html')).catch(() => ''))
-  .digest('hex')
-  .slice(0, 12);
+// The files of a page are named by what is in them, so their names say whether it is another one.
+hub.build = ((await readFile(join(WEB, 'index.html'), 'utf8').catch(() => '')).match(/\/assets\/[^"]+/g) ?? []).join();
 hub.jobs = () => ({ jobs: ai.list(), ideas: ai.ideas(), role: ai.settings().role });
 games.onChange = () => hub.gamesChanged();
 ai.onChange = () => hub.jobsChanged();

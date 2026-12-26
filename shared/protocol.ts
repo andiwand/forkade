@@ -419,7 +419,7 @@ export interface Online {
 }
 
 export type ServerMsg =
-  /** build: which pages the server has. A page from before a new one starts again. */
+  /** build: the files of the page that the server has now. A page made of others starts again. */
   | { t: 'hello'; me: Me; ai: boolean; build: string }
   | { t: 'me'; me: Me }
   | { t: 'scene'; scene: SceneInfo }

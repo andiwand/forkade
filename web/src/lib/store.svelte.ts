@@ -118,7 +118,11 @@ class Store {
   onPing: (ms: number) => void = () => undefined;
   private ws: WebSocket | null = null;
   private n = 0;
-  private build = '';
+  /** The files that this page is made of. A browser may bring back a page from before an update. */
+  private build = [...document.querySelectorAll('script[src], link[href]')]
+    .map((e) => e.getAttribute('src') ?? e.getAttribute('href')!)
+    .filter((f) => f.startsWith('/assets/'))
+    .join();
   private waited = 0;
 
   async load() {
@@ -195,8 +199,7 @@ class Store {
     switch (m.t) {
       case 'hello':
         // The server is a newer one than this page. Code that isn't saved yet outlives this.
-        if (this.build && m.build !== this.build) return location.reload();
-        this.build = m.build;
+        if (this.build && m.build && m.build !== this.build && old.once(m.build)) return location.reload();
         this.me = m.me;
         this.ai = m.ai;
         break;
@@ -273,6 +276,19 @@ class Store {
     }
   }
 }
+
+const old = {
+  /** A page that is still the old one after a new start stays, instead of starting again for ever. */
+  once(build: string) {
+    try {
+      if (sessionStorage.getItem('forkade.build') === build) return false;
+      sessionStorage.setItem('forkade.build', build);
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
 
 /** Code that is not saved yet, for each game. It outlives the editor, and a reload of the page. */
 export interface Draft {
