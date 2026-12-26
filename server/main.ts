@@ -45,10 +45,10 @@ hub.build = createHash('sha256')
 hub.jobs = () => ({ jobs: ai.list(), ideas: ai.ideas(), role: ai.settings().role });
 games.onChange = () => hub.gamesChanged();
 ai.onChange = () => hub.jobsChanged();
-ai.onIdea = (t, about) => hub.toast(t, about);
+ai.onIdea = (t, about, from) => hub.toast(t, about, from);
 ai.onDone = (job) => {
   void games.measure();
-  if (job.game) hub.toast('The computer has finished “' + job.game + '” for ' + job.userName, [job.game]);
+  if (job.game) hub.toast('The computer has finished “' + job.game + '” for ' + job.userName, [job.game], [job.user]);
 };
 
 await hub.checkLobbies();
@@ -265,7 +265,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     }
     if (path[1] === 'invite') {
       if (!isRole(o.role)) throw new HttpError(400, 'Which role?');
-      return { code: auth.invite(u, o.role, o.kid === true, Math.max(1, Math.min(50, Number(o.uses) || 1)), 14, lobbies.get(text(o.lobby, 20))?.id) };
+      const lobby = text(o.lobby, 20);
+      // Somebody may have removed it a moment ago: the invite must not lead to another one.
+      if (lobby && !lobbies.get(lobby)) throw new HttpError(404, 'This lobby is gone');
+      return { code: auth.invite(u, o.role, o.kid === true, Math.max(1, Math.min(50, Number(o.uses) || 1)), 14, lobby || undefined) };
     }
     if (path[1] === 'uninvite') return { ok: db.run('DELETE FROM invites WHERE code = ?', text(o.code, 40)) > 0 };
     if (path[1] === 'reset') return { code: auth.resetCode(text(o.id, 40)) };

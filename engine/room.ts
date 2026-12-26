@@ -79,7 +79,7 @@ export interface Seat {
 }
 
 export interface Weapon {
-  kind: 'melee' | 'gun';
+  kind: 'melee' | 'gun' | 'bow';
   model: string | null;
   damage: number;
   range: number;
@@ -134,6 +134,8 @@ interface Actor {
   weapon: Weapon | null;
   ammo: number;
   cool: number;
+  /** How far the bow is drawn, 0 to 1. */
+  draw: number;
   using: Ent | null;
   used: number;
   usedUp: boolean;
@@ -207,6 +209,9 @@ interface Ent {
   glided: number;
 }
 
+/** The dead have left their car. */
+const rideOf = (a: Actor) => (a.dead ? null : a.ride);
+
 interface Viewer {
   pid: string;
   actor: Actor | null;
@@ -215,6 +220,7 @@ interface Viewer {
   fresh: boolean;
   events: GameEvent[];
   hud: string;
+  top: string;
   me: string;
 }
 
@@ -263,7 +269,8 @@ export class Room {
   private bumps = new Map<string, number>();
   private view: WorldView = {};
   private ownModels = new Map<string, ModelDef>();
-  private viewDirty = false;
+  /** What has changed in the view since the last message. */
+  private viewNews: WorldView | null = null;
   private move!: Realm['move'];
   private camera: CameraMode = 'third';
   private hudAll: Hud = {};
@@ -276,12 +283,10 @@ export class Room {
   private phaseT = 0;
   private startPending = false;
   private result: MatchResult | null = null;
-  private topSent = '';
   private nextSeat = 1;
   private pubs = new Set<number>();
   /** Public numbers by id, also of characters that have left. */
   private pubOf = new Map<number, number>();
-  private topNext = '';
 
   private constructor(o: RoomOptions) {
     this.o = o;
@@ -368,6 +373,7 @@ export class Room {
       weapon: null,
       ammo: 0,
       cool: 0,
+      draw: 0,
       using: null,
       used: 0,
       usedUp: false,
@@ -442,7 +448,7 @@ export class Room {
       a.ack = 0;
       a.silent = 99;
     }
-    this.viewers.set(pid, { pid, actor: a, things: new Set(), actors: new Set(), fresh: true, events: [], hud: '', me: '' });
+    this.viewers.set(pid, { pid, actor: a, things: new Set(), actors: new Set(), fresh: true, events: [], hud: '', top: '', me: '' });
     this.o.send(pid, { t: 'scene', scene: this.scene(a) });
     // The game may have set it before anybody was here, or before a connection broke.
     if (a?.shot) this.viewers.get(pid)!.events.push({ e: 'camera', cam: a.shot });
@@ -619,7 +625,7 @@ export class Room {
       frozen: a.frozen || a.stun > 0 || a.dead || this.phase === 'countdown',
       height: HEIGHT,
       line: this.camera === 'side',
-      ...(a.ride && { ride: a.ride, ...(a.ride !== 'glide' && RIDE_SIZE[a.ride]) }),
+      ...(rideOf(a) && { ride: a.ride, ...(a.ride !== 'glide' && RIDE_SIZE[a.ride!]) }),
     };
   }
 
@@ -972,7 +978,10 @@ export class Room {
         }
       }
     }
-    if (!live) return;
+    if (!live) {
+      a.draw = 0;
+      return;
+    }
     if (down & BTN.secondary) this.events.push(['action', a.id, 'secondary']);
     if (down & BTN.primary) {
       this.events.push(['action', a.id, 'primary']);
@@ -984,6 +993,18 @@ export class Room {
       }
     }
     const w = a.weapon;
+    if (w?.kind === 'bow') {
+      // Drawn while the button is held; letting go shoots.
+      if (a.buttons & BTN.primary && a.ammo !== 0 && !a.hold) a.draw = Math.min(1, a.draw + dt / w.cooldown);
+      else if (a.draw) {
+        if (a.draw > 0.2) {
+          if (a.ammo > 0) a.ammo--;
+          this.events.push(['loose', a.id, r2(a.draw)]);
+        }
+        a.draw = 0;
+      }
+      return;
+    }
     if (w && !a.hold && a.cool <= 0 && (down & BTN.primary || (w.auto && a.buttons & BTN.primary))) this.fire(a, w);
   }
 
@@ -1092,7 +1113,7 @@ export class Room {
       return;
     }
     if (a.ammo > 0) a.ammo--;
-    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.camera) : 'first');
+    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.camera) : 'first', a.ride);
     const eye: Vec3 = [a.c.x, a.c.y + (this.camera === 'top' ? 0.95 : EYE), a.c.z];
     if (!this.clear(eye, ray.o)) ray = { o: eye, d: ray.d };
     const muzzle: Vec3 = [a.c.x - Math.sin(a.yaw) * 0.5 + Math.cos(a.yaw) * 0.25, a.c.y + 1.05, a.c.z - Math.cos(a.yaw) * 0.5 - Math.sin(a.yaw) * 0.25];
@@ -1234,7 +1255,8 @@ export class Room {
   private body(e: Ent) {
     this.world.remove(e.id);
     this.fences.remove(e.id);
-    if (!(e.v.solid || e.fence) || e.holder || e.stuck || e.loose || e.v.hidden) return;
+    // What only some can see stops nobody: the others would run into nothing.
+    if (!(e.v.solid || e.fence) || e.holder || e.stuck || e.loose || e.v.hidden || e.only) return;
     const s = makeSolid(e.id, e.solidKind ?? 'box', e.pos, e.size, e.yaw, e.v.solid === 'top');
     (e.fence ? this.fences : this.world).set(s);
   }
@@ -1321,7 +1343,7 @@ export class Room {
       for (const a of this.actors.values()) {
         const dx = a.c.x - e.pos[0];
         const dz = a.c.z - e.pos[2];
-        let inside = !a.dead && !e.v.hidden && !e.holder && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT > e.pos[1];
+        let inside = !a.dead && !e.v.hidden && !e.holder && !(e.only && !e.only.has(a.id)) && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT > e.pos[1];
         if (inside)
           inside =
             e.solidKind === 'cyl' || e.v.shape === 'cyl' || e.v.shape === 'sphere' || e.v.shape === 'ring'
@@ -1451,7 +1473,7 @@ export class Room {
         if (what === 'aim') {
           self = this.actors.get(finite(args[0])) ?? null;
           if (!self) return { pos: [0, 0, 0], dist: 0, color: '#ffffff' };
-          ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first'));
+          ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first', self.ride));
         } else [o, d] = [vec(args[0]), vec(args[1])];
         const h = this.trace(o, d, range, self);
         if (what === 'ray' && h.miss) return null;
@@ -1750,6 +1772,7 @@ export class Room {
           break;
         case 'only':
           e.only = Array.isArray(v) ? new Set(v.map(count)) : null;
+          body = true;
           break;
         case 'reach':
           e.reach = Math.max(0.8, Math.min(8, finite(v, 2)));
@@ -1807,8 +1830,11 @@ export class Room {
         const p = (v ?? null) as Record<string, unknown> | null;
         a.view.paint = p && Object.fromEntries(['head', 'top', 'legs'].filter((x) => isColor(p[x])).map((x) => [x, p[x]]));
       } else if (k === 'ride') a.ride = RIDES.find((r) => r === v) ?? null;
-      else if (k === 'pose') a.view.pose = typeof v === 'string' ? v.slice(0, 16) : 'stand';
-      else if (k === 'glow') a.view.glow = isColor(v) ? v : null;
+      else if (k === 'pose') {
+        // Standing is no pose of its own: who has a ride sits in it.
+        if (typeof v === 'string' && v !== 'stand') a.view.pose = v.slice(0, 16);
+        else delete a.view.pose;
+      } else if (k === 'glow') a.view.glow = isColor(v) ? v : null;
     }
   }
 
@@ -1828,7 +1854,8 @@ export class Room {
       case 'push': {
         const v = vec(x);
         a.c.vx += v[0];
-        a.c.vy = Math.max(a.c.vy, 0) + v[1];
+        // Only a push upwards stops a fall.
+        a.c.vy = (v[1] > 0 ? Math.max(a.c.vy, 0) : a.c.vy) + v[1];
         a.c.vz += v[2];
         if (v[1] > 0) {
           a.c.ground = false;
@@ -1940,8 +1967,7 @@ export class Room {
     const solid = o.solid === 'cyl' ? 'cyl' : o.solid ? 'box' : null;
     const size = abs(o.size);
     this.ownModels.set(name, { size, group: 'own', ...(solid ? { solid } : {}) });
-    this.view.models = { ...this.view.models, [name]: { size, solid, parts } };
-    this.viewDirty = true;
+    this.show('models', { ...this.view.models, [name]: { size, solid, parts } });
   }
 
   private changeWorld(o: Record<string, unknown>) {
@@ -1957,10 +1983,15 @@ export class Room {
     const { camera, ...clean } = cleanWorld(rest, (text) => this.error('world', text));
     for (const [k, v] of Object.entries(clean)) {
       const base = (this.view as Record<string, unknown>)[k] ?? (this.realm as unknown as Record<string, unknown>)[k];
-      (this.view as Record<string, unknown>)[k] = v && typeof v === 'object' && base && typeof base === 'object' ? { ...base, ...v } : v;
+      this.show(k, v && typeof v === 'object' && base && typeof base === 'object' ? { ...base, ...v } : v);
     }
-    if (camera) this.view.camera = this.camera = camera;
-    this.viewDirty = true;
+    if (camera) this.show('camera', (this.camera = camera));
+  }
+  private show(k: string, v: unknown) {
+    const view = this.view as Record<string, unknown>;
+    if (JSON.stringify(view[k]) === JSON.stringify(v)) return;
+    view[k] = v;
+    this.viewNews = { ...this.viewNews, [k]: v };
   }
 
   // --- What the players see ---
@@ -1986,7 +2017,8 @@ export class Room {
     return {
       p: [r2(a.c.x), r2(a.c.y), r2(a.c.z)],
       r: r2(a.yaw),
-      pitch: r2(a.pitch),
+      // Bots look straight ahead when they walk, so this would tell who is no bot.
+      pitch: secret ? 0 : r2(a.pitch),
       name: a.nameHidden || secret ? null : a.name || null,
       look: a.look,
       team: secret ? -1 : a.team,
@@ -1995,10 +2027,11 @@ export class Room {
       hp: a.maxHp > 0 && !secret ? Math.round(a.hp) : null,
       maxHp: secret ? 0 : a.maxHp,
       emote: a.emote,
-      pose: a.ride === 'glide' ? (a.c.ground ? 'stand' : 'hang') : a.ride ? 'sit' : 'stand',
-      ride: a.ride,
+      pose: rideOf(a) === 'glide' ? (a.c.ground ? 'stand' : 'hang') : rideOf(a) ? 'sit' : 'stand',
+      ride: rideOf(a),
       paint: null,
       weapon: a.weapon?.model ?? null,
+      draw: Math.round(a.draw * 20) / 20,
       hidden: a.hidden,
       say: a.say,
       scale: a.scale,
@@ -2090,7 +2123,7 @@ export class Room {
           ack: me.ack,
           s: [r3(c.x), r3(c.y), r3(c.z), r3(c.vx), r3(c.vy), r3(c.vz), c.ground ? 1 : 0, r3(c.air), c.on, r3(c.fx), r3(c.fz)],
           params: this.params(me),
-          ammo: me.weapon?.kind === 'gun' && me.ammo >= 0 ? me.ammo : null,
+          ammo: me.weapon && me.weapon.kind !== 'melee' && me.ammo >= 0 ? me.ammo : null,
           using: r2(using),
           near: me.using?.id ?? (me.dead || me.frozen || this.phase !== 'play' ? null : (this.findUse(me)?.id ?? null)),
         });
@@ -2101,21 +2134,23 @@ export class Room {
       }
       if (v.events.length) out += ',"ev":' + JSON.stringify(v.events);
       v.events = [];
-      if (this.viewDirty || (v.fresh && Object.keys(this.view).length)) out += ',"w":' + JSON.stringify(this.view);
+      const news = v.fresh ? this.view : this.viewNews;
+      if (news && Object.keys(news).length) out += ',"w":' + JSON.stringify(news);
       const hud = JSON.stringify({ ...this.hudAll, ...(me ? this.hudOne.get(me.id) : {}) });
       if (hud !== v.hud) {
         v.hud = hud;
         out += ',"hud":' + hud;
       }
       const top = JSON.stringify({ time: this.phase === 'countdown' ? begins : time, scores: rows, you: me?.pub ?? null, phase: this.phase });
-      if (v.fresh || this.topSent !== top || this.ticks % 60 === 0) out += ',"top":' + top;
-      this.topNext = top;
+      if (v.top !== top) {
+        v.top = top;
+        out += ',"top":' + top;
+      }
       v.fresh = false;
       this.o.send(v.pid, new Raw(out + '}') as unknown as ServerMsg);
     }
     for (const id of this.left.splice(0)) this.pubOf.delete(id);
-    this.topSent = this.topNext;
-    this.viewDirty = false;
+    this.viewNews = null;
   }
 }
 
@@ -2141,7 +2176,7 @@ function cleanWeapon(v: unknown): Weapon | null {
   const o = v as Record<string, unknown>;
   return {
     ...o,
-    kind: o.kind === 'gun' ? 'gun' : 'melee',
+    kind: o.kind === 'gun' || o.kind === 'bow' ? o.kind : 'melee',
     model: typeof o.model === 'string' ? o.model.slice(0, 40) : null,
     damage: finite(o.damage),
     range: Math.max(0.5, Math.min(200, finite(o.range, 2))),

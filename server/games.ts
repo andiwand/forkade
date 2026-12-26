@@ -154,6 +154,18 @@ export class Games {
     const g = this.row(id);
     return g?.status === 'published' && g.approved === version && this.manifests.get(id + '/v' + version)?.rating === 'everyone';
   }
+  /** A game for children, and no lobby: that would show them the doors of all the others. */
+  kidsPlay(id: string, version: number): boolean {
+    return this.forKids(id, version) && !this.manifests.get(id + '/v' + version)?.lobby;
+  }
+  /** The games of the doors that a child must not read about, and the name that it may read instead, if any. */
+  veiled(): { title: string; known: string | null }[] {
+    return this.doors().flatMap(({ id, title }) => {
+      const g = this.row(id);
+      const known = g && this.forKids(id, g.approved) ? this.manifests.get(id + '/v' + g.approved)!.name : null;
+      return known === title ? [] : [{ title, known }];
+    });
+  }
   /** The version that somebody gets. */
   version(u: User, g: Row): number {
     return u.kid ? g.approved : this.library.latest(g.id);
@@ -161,7 +173,7 @@ export class Games {
 
   sees(u: User, g: Row): boolean {
     // Children meet in the lobby that an admin has chosen, and don't try others.
-    if (u.kid) return this.forKids(g.id, g.approved) && !this.manifests.get(g.id + '/v' + g.approved)?.lobby;
+    if (u.kid) return this.kidsPlay(g.id, g.approved);
     return g.status === 'published' || g.status === 'beta' || g.owner === u.id || rank(u.role) >= 1;
   }
   edits(u: User, g: Row): boolean {
@@ -213,7 +225,7 @@ export class Games {
       const m = this.manifests.get(g.id + '/v' + this.library.latest(g.id));
       if (!m || m.lobby) return [];
       const p = REALMS[m.realm].palette;
-      const best = m.arcade ? (this.best(g.id).find((b) => people.has(b.user)) ?? null) : null;
+      const best = m.arcade && people.size ? (this.best(g.id).find((b) => people.has(b.user)) ?? null) : null;
       return [
         {
           id: g.id,

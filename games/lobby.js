@@ -39,7 +39,7 @@ const JUMP = [-21, 0, 6];
 const DANCE = [5.4, 0.14, 7];
 /** The archery range: one stands here and shoots to +z. */
 const RANGE = [-12, 0, 19];
-const ARROWS = 5;
+const ARROWS = 10;
 /** The carousel, with a horse for each of these colours. */
 const ROUND = [11.5, 0, 22.5];
 const HORSES = ['#f5efe6', '#ff8ad1', '#5fe0ff', '#ffd23f', '#9be37a', '#b79bff'];
@@ -139,7 +139,7 @@ defineGame({
       game.spawn({ model: 'log', pos: [d[0] * 2.3, 0.14, 10 + d[2] * 2.3], turn: t, use: 'Sit', reach: 1.6, tag: 'seat' });
     }
     // A ball, two goals and a trampoline.
-    game.state = { goals: [0, 0], dance: [], arrows: [], best: 0, high: 0, fly: null };
+    game.state = { goals: [0, 0], dance: [], arrows: [], targets: [], best: 0, high: 0, fly: null };
     game.state.ball = game.spawn({ model: 'ball', pos: [FIELD[0], 1, FIELD[2]], loose: true, stay: 10, bounce: 0.82, color: '#f5efe6', color2: '#ff5d5d' });
     game.spawn({ pos: [FIELD[0], 0.01, FIELD[2]], size: [9, 0.03, 15], color: '#6fa866', pattern: 'stripes' });
     this.boards(game);
@@ -304,45 +304,32 @@ defineGame({
     for (const x of [-4.2, 4.2]) game.spawn({ model: 'plant', pos: [x, 0.14, -2.6], solid: true });
   },
 
-  // --- Archery: one rides along with the arrow and steers it, through the hoops and into the sun. ---
+  // --- Archery ---
 
   range(game) {
-    // A slim bow, bent twice, that leans a little in the hand.
-    const bend = (k) => [0, 0.6 + k * 0.6, 0.02 - 0.2 * Math.cos(k * 2.5) - Math.abs(k) ** 4 * 0.12];
-    game.model('bow', {
-      size: [0.12, 1.2, 0.5],
-      parts: Array.from({ length: 13 }, (_, i) => {
-        const k = (i - 6) / 6;
-        const w = 0.075 - Math.abs(k) * 0.035;
-        return { shape: 'sphere', at: bend(k), size: [w, 0.14, w], color: Math.abs(k) < 0.2 ? '#ff7a59' : Math.abs(k) > 0.8 ? '#ffd23f' : '#fff6e6' };
-      }).concat({ at: [0, 0.6, 0.06], size: [0.012, 1.14, 0.012], color: '#5fe0ff', mat: 'glow' }),
-    });
     // It lies along -z, like everything that looks somewhere.
     game.model('arrow', {
-      size: [0.3, 0.3, 1],
+      size: [0.14, 0.14, 0.9],
       parts: [
-        { at: [0, 0.15, 0], size: [0.05, 0.05, 0.8], color: '#fff6e6' },
-        { shape: 'cone', at: [0, 0.15, -0.46], size: [0.14, 0.2, 0.14], turn: [-90, 0, 0], color: 'A', mat: 'glow' },
-        ...[0, 60, 120].map((t) => ({ at: [0, 0.15, 0.36], size: [0.3, 0.014, 0.22], turn: [0, 0, t], color: 'A' })),
+        { at: [0, 0.07, 0], size: [0.03, 0.03, 0.8], color: '#d9b27c' },
+        { shape: 'cone', at: [0, 0.07, -0.44], size: [0.07, 0.12, 0.07], turn: [-90, 0, 0], color: '#4b5160' },
+        { at: [0, 0.07, 0.34], size: [0.14, 0.012, 0.16], color: 'A' },
+        { at: [0, 0.07, 0.34], size: [0.012, 0.14, 0.16], color: 'A' },
       ],
     });
-    const circle = (n, r, part) =>
-      Array.from({ length: n }, (_, i) => ({ at: [Math.cos((i * 6.283) / n) * r, 1 + Math.sin((i * 6.283) / n) * r, 0], ...part }));
-    game.model('hoop', { size: [2.2, 2.2, 0.2], parts: circle(18, 0.95, { shape: 'sphere', size: [0.19, 0.19, 0.19], color: 'A', mat: 'glow' }) });
-    game.model('sun', {
-      size: [2.6, 2.6, 0.3],
-      parts: [
-        ...circle(12, 1.05, { shape: 'sphere', size: [0.46, 0.46, 0.14], color: '#ff7a59' }),
-        ...['#ffd23f', '#fff6e6', '#ff8ad1', '#fff6e6', '#ff7a59'].map((color, i) => ({
-          ...{ shape: 'cyl', at: [0, 1, -i * 0.012], size: [2 - i * 0.4, 0.2, 2 - i * 0.4], turn: [90, 0, 0], color },
-        })),
-      ],
+    const rings = ['#f5efe6', '#30343f', '#3f8cff', '#ff5d5d', '#ffd23f'];
+    game.model('target', {
+      size: [1.7, 1.7, 0.24],
+      parts: rings.map((color, i) => ({ shape: 'cyl', at: [0, 0.85, -i * 0.012], size: [1.7 - i * 0.34, 0.2, 1.7 - i * 0.34], turn: [90, 0, 0], color })),
     });
-    game.spawn({ pos: RANGE, size: [12, 0.12, 3.4], color: '#5d5ab4', pattern: 'carpet', solid: true });
-    for (const x of [-5.9, 5.9])
-      for (const z of [-1.5, 1.5]) game.spawn({ shape: 'cyl', pos: V.add(RANGE, [x, 0, z]), size: [0.18, 2.9, 0.18], color: '#fff6e6', solid: true });
+    game.spawn({ pos: V.add(RANGE, [0, 0, 0]), size: [12, 0.12, 3.4], color: '#a9764b', pattern: 'planks', solid: true });
+    for (const x of [-5.9, 5.9]) {
+      game.spawn({ shape: 'cyl', pos: V.add(RANGE, [x, 0, 1.5]), size: [0.2, 3.2, 0.2], color: '#6b4630', solid: true });
+      game.spawn({ shape: 'cyl', pos: V.add(RANGE, [x, 0, -1.5]), size: [0.2, 2.7, 0.2], color: '#6b4630', solid: true });
+    }
     for (let i = 0; i < 6; i++)
-      game.spawn({ pos: V.add(RANGE, [-5 + i * 2, 2.9, 0]), size: [2, 0.1, 3.8], tilt: [-8, 0, 0], color: i % 2 ? '#fff6e6' : '#ff7a59' });
+      game.spawn({ pos: V.add(RANGE, [-5 + i * 2, 2.9, 0]), size: [2, 0.1, 3.8], tilt: [-8, 0, 0], color: i % 2 ? '#f5ead8' : '#e8604c' });
+    game.block(V.add(RANGE, [0, 0.12, 1.55]), [11.6, 0.75, 0.14], '#8a5a3c');
     game.state.stand = game.spawn({
       model: 'barrel',
       pos: V.add(RANGE, [-4.6, 0.12, -0.7]),
@@ -351,186 +338,164 @@ defineGame({
       reach: 2.4,
       tag: 'bow',
       label: 'Archery',
-      color: '#5d5ab4',
+      color: '#8a5a3c',
     });
     for (let i = 0; i < 5; i++)
-      game.spawn({ model: 'arrow', pos: V.add(RANGE, [-4.8 + i * 0.1, 0.9, -0.8 + (i % 2) * 0.2]), tilt: [80, 0, i * 5 - 10], color: LIGHTS[i] });
-    game.state.hoops = [
-      [-3.4, 1.2, 8, 1.2],
-      [3.2, 2.6, 14, 1.5],
-      [-2.4, 1.9, 20, 1.6],
-    ].map(([x, y, z, wide], i) => ({ x, wide, t: game.spawn({ model: 'hoop', pos: V.add(RANGE, [x, y, z]), color: LIGHTS[i] }) }));
-    game.state.sun = game.spawn({ model: 'sun', pos: V.add(RANGE, [0, 0.7, 27]) });
-    for (let i = 0; i < 6; i++) this.toy(game);
+      game.spawn({ model: 'arrow', pos: V.add(RANGE, [-4.75 + i * 0.08, 0.9, -0.8 + (i % 2) * 0.2]), tilt: [80, 0, i * 5 - 10], color: LIGHTS[i] });
+    for (const [x, y, z, points, slide] of [
+      [-3.6, 0.5, 10, 1, 0],
+      [2.4, 0.8, 16, 2, 2.6],
+      [-1, 1.5, 24, 3, 0.9],
+    ]) {
+      const pos = V.add(RANGE, [x, y, z]);
+      const t = game.spawn({ model: 'target', pos, turn: 0 });
+      const legs = [-0.5, 0.5].map((k) => game.spawn({ pos: [pos[0] + k, 0, pos[2] + 0.2], size: [0.1, y + 0.9, 0.1], color: '#6b4630' }));
+      game.state.targets.push({ t, legs, x: pos[0], points, slide, stuck: [] });
+    }
+    for (let i = 0; i < 4; i++) this.toy(game);
   },
-  /** A small balloon that floats up between the hoops. */
+  /** A small balloon that floats up behind the targets. */
   toy(game) {
     const gold = chance(0.2);
     game.spawn({
       shape: 'sphere',
-      pos: V.add(RANGE, [rand(-5, 5), rand(-1, 3), rand(6, 25)]),
-      size: gold ? [0.6, 0.72, 0.6] : [0.8, 0.96, 0.8],
+      pos: V.add(RANGE, [rand(-5.5, 5.5), rand(-1, 3), rand(9, 22)]),
+      size: gold ? [0.45, 0.54, 0.45] : [0.6, 0.72, 0.6],
       color: gold ? '#ffd23f' : pick(LIGHTS.slice(1)),
       mat: gold ? 'glow' : 'matte',
       tag: 'toy',
-      data: { up: gold ? 0.9 : rand(0.3, 0.7), sway: rand(6), gold },
+      data: { up: gold ? 1.7 : rand(0.5, 1.1), sway: rand(6), gold },
     });
   },
   takeBow(game, p) {
     if (p.data?.bow) return this.leaveBow(p);
-    p.data = { ...p.data, bow: { left: ARROWS, sum: 0, flies: false, down: true } };
-    p.teleport(V.add(RANGE, [rand(-2.5, 2.5), 0.15, 0.2]), 180);
-    p.give({ kind: 'gun', model: 'bow', ammo: 0, damage: 0, push: 0, range: 1, cooldown: 0.4 });
-    p.tip('You fly with the arrow: look where it should go');
+    p.data = { ...p.data, bow: { left: ARROWS, sum: 0, row: 0 } };
+    p.give({ ...WEAPONS.bow, ammo: ARROWS });
+    p.camera({ mode: 'first' });
+    p.tip('Hold the button to draw the bow, let go to shoot');
     game.sound('reload', p);
     this.bowHud(p);
   },
   leaveBow(p) {
     p.data.bow = null;
-    p.frozen = false;
     p.give(null);
     p.camera(null);
     p.hud({});
   },
-  bowHud(p, arrow) {
+  bowHud(p) {
     const b = p.data.bow;
     p.hud({
       crosshair: true,
       objective: b.sum + ' points',
-      lines: arrow ? ['Through a hoop: everything counts ×' + (arrow.hoops + 2)] : [b.left + (b.left === 1 ? ' arrow' : ' arrows') + ' left'],
-      keys: arrow ? [] : [{ key: 'Click', label: 'Shoot' }],
+      lines: [
+        b.left + (b.left === 1 ? ' arrow' : ' arrows') + ' left',
+        b.row > 1 ? b.row + ' hits in a row: points ×' + Math.min(5, b.row) : 'Hit after hit counts more and more',
+      ],
     });
   },
   archers(game) {
-    for (const p of game.players) {
-      const b = p.data?.bow;
-      if (!b) continue;
-      if (Math.abs(p.pos[0] - RANGE[0]) > 8 || Math.abs(p.pos[2] - RANGE[2]) > 4) {
-        this.leaveBow(p);
-        continue;
-      }
-      const down = p.input.primary;
-      if (down && !b.down && !b.flies && b.left > 0) this.shoot(game, p, b);
-      b.down = down;
-    }
+    for (const p of game.players) if (p.data?.bow && (Math.abs(p.pos[0] - RANGE[0]) > 8 || Math.abs(p.pos[2] - RANGE[2]) > 4)) this.leaveBow(p);
   },
-  /** Where somebody looks. */
-  gaze: (p) => {
-    const up = p.pitch / 57.3;
-    const d = V.dir(p.turn);
-    return [d[0] * Math.cos(up), Math.sin(up), d[2] * Math.cos(up)];
-  },
-  shoot(game, p, b) {
+  /** An arrow leaves the bow: the further it was drawn, the faster. */
+  onLoose(game, { player: p, pull }) {
+    const b = p.data?.bow;
+    if (!b?.left) return;
     b.left--;
-    b.flies = true;
-    const look = this.gaze(p);
-    const d = V.norm([look[0], Math.max(0, look[1]), look[2]]);
-    const color = pick(LIGHTS);
-    const thing = game.spawn({ model: 'arrow', pos: V.add(p.pos, V.add([0, 1.2, 0], d)), color });
-    const a = { p, b, d, thing, color, age: 0, hoops: 0, pops: 0, trail: 0, through: new Set() };
-    game.state.arrows.push(a);
-    p.frozen = true;
-    p.camera({ follow: thing, back: 2.6, fov: 72 });
-    this.bowHud(p, a);
+    const from = V.add(p.pos, [0, 1.38, 0]);
+    const d = V.norm(V.sub(p.aim(60).pos, from));
+    const thing = game.spawn({ model: 'arrow', pos: from, color: pick(LIGHTS) });
+    game.state.arrows.push({ p, b, thing, v: V.scale(d, 16 + pull * 34), age: 0 });
+    game.synth([{ from: 210, to: 90, secs: 0.16, volume: 0.35, type: 'triangle' }], p);
     game.sound('whoosh', p);
-  },
-  /** The flight is over, and everything of it is counted. */
-  land(game, a, ring) {
-    const { p, b } = a;
-    a.done = true;
-    const gain = (ring * 2 + a.pops) * (a.hoops + 1);
-    b.sum += gain;
-    if (ring) {
-      game.fx(ring === 5 ? 'confetti' : 'sparks', a.thing, { color: '#ffd23f' });
-      game.sound(ring === 5 ? 'fanfare' : 'punch', a.thing);
-    } else game.fx('dust', a.thing);
-    game.after(5, () => a.thing.remove());
-    const here = () => game.players.includes(p) && p.data?.bow === b;
-    if (!here()) return;
-    p.banner(ring === 5 ? 'Bullseye!' : ring ? 'Hit!' : gain ? 'Pop!' : 'Missed', {
-      sub: a.hoops && gain ? gain / (a.hoops + 1) + ' × ' + (a.hoops + 1) + ' = ' + gain : '+' + gain,
-      secs: 1.5,
-    });
-    game.after(1.1, () => {
-      if (!here()) return;
-      b.flies = false;
-      p.frozen = false;
-      p.camera(null);
-      p.teleport(p.pos, 180);
-      this.bowHud(p);
-      if (!b.left) this.tally(game, p, b);
-    });
-  },
-  tally(game, p, b) {
-    const s = game.state;
-    const best = b.sum > s.best;
-    if (best) {
-      s.best = b.sum;
-      s.stand.label = 'Archery. Best: ' + b.sum + ', ' + p.name;
-      game.fx('confetti', p);
-      game.sound('fanfare', p);
-    }
-    p.banner(b.sum + ' points', { sub: best ? 'The best so far!' : 'The best so far: ' + s.best, secs: 3 });
-    Object.assign(b, { left: ARROWS, sum: 0 });
     this.bowHud(p);
+    if (b.left) return;
+    game.after(2.5, () => {
+      const s = game.state;
+      const best = b.sum > s.best;
+      if (best) {
+        s.best = b.sum;
+        s.stand.label = 'Archery. Best: ' + b.sum + ', ' + p.name;
+        game.fx('confetti', p);
+        game.sound('fanfare', p);
+      }
+      p.banner(b.sum + ' points', { sub: best ? 'The best so far!' : 'The best so far: ' + s.best, secs: 3 });
+      if (p.data.bow !== b) return;
+      Object.assign(b, { left: ARROWS, sum: 0, row: 0 });
+      p.setAmmo(ARROWS);
+      this.bowHud(p);
+    });
+  },
+  points(game, a, n, what) {
+    a.b.row++;
+    n *= Math.min(5, a.b.row);
+    a.b.sum += n;
+    a.p.tip(what + ' +' + n);
+    a.p.sound(a.b.row > 2 ? 'coin' : 'ding');
+    if (a.p.data?.bow === a.b) this.bowHud(a.p);
   },
   fly(game, dt) {
     const s = game.state;
-    s.hoops.forEach((h, i) => h.t.moveTo([RANGE[0] + h.x + Math.sin(game.time * 0.5 + i * 2) * h.wide, h.t.pos[1], h.t.pos[2]], dt));
-    s.sun.moveTo([RANGE[0] + Math.sin(game.time * 0.4) * 3, s.sun.pos[1], s.sun.pos[2]], dt);
+    for (const g of s.targets) {
+      if (!g.slide) continue;
+      const x = g.x + Math.sin(game.time * 0.7) * g.slide;
+      const by = x - g.t.pos[0];
+      for (const t of [g.t, ...g.legs, ...g.stuck]) if (t.exists) t.moveTo([t.pos[0] + by, t.pos[1], t.pos[2]], dt);
+    }
     for (const t of game.find('toy')) {
       const y = t.pos[1] + t.data.up * dt;
-      if (y > 7) {
+      if (y > 9) {
         t.remove();
         this.toy(game);
       } else t.pos = [t.pos[0] + Math.sin(game.time + t.data.sway) * 0.008, y, t.pos[2]];
     }
-    for (const a of s.arrows) this.steer(game, a, dt);
+    for (const a of s.arrows) {
+      const from = a.thing.pos;
+      a.age += dt;
+      a.v = V.add(a.v, [0, -6 * dt, 0]);
+      const to = V.add(from, V.scale(a.v, dt));
+      const flat = Math.hypot(a.v[0], a.v[2]);
+      a.thing.pos = to;
+      a.thing.turn = V.turn([0, 0, 0], [a.v[0], 0, a.v[2]]);
+      a.thing.tilt = [Math.atan2(a.v[1], flat) * 57.3, 0, 0];
+      const near = (t) => {
+        const c = V.add(t.pos, [0, t.size[1] / 2, 0]);
+        const u = clamp(V.sub(c, from).reduce((n, v, i) => n + v * (to[i] - from[i]), 0) / (V.len(V.sub(to, from)) ** 2 || 1), 0, 1);
+        return V.dist(V.lerp(from, to, u), c);
+      };
+      for (const t of game.find('toy'))
+        if (near(t) < 0.5) {
+          game.fx('paint', t, { color: t.color });
+          game.sound('pop', t);
+          t.remove();
+          game.after(1, () => this.toy(game));
+          this.points(game, a, t.data.gold ? 10 : 4, t.data.gold ? 'Gold!' : 'Pop!');
+          a.hit = true;
+        }
+      // Where the arrow goes through the face of a target, not where it is at the end of the step.
+      const through = (t) => V.lerp(from, to, clamp((t.pos[2] - from[2]) / (to[2] - from[2] || 1), 0, 1));
+      const away = (t) => Math.hypot(through(t)[0] - t.pos[0], through(t)[1] - t.pos[1] - 0.85);
+      const g = s.targets.find(({ t }) => from[2] < t.pos[2] && to[2] >= t.pos[2] && away(t) < 0.87);
+      if (g) {
+        const off = away(g.t);
+        const at = through(g.t);
+        const ring = Math.max(1, 5 - Math.floor(off / 0.17));
+        this.points(game, a, ring * g.points, ring === 5 ? 'Bullseye!' : 'Hit!');
+        game.sound('punch', a.thing);
+        if (ring === 5) game.fx('sparks', a.thing, { color: '#ffd23f' });
+        a.thing.pos = [at[0], at[1], g.t.pos[2] - 0.3];
+        g.stuck.push(a.thing);
+        if (g.stuck.length > 7) g.stuck.shift().remove();
+        a.done = true;
+      } else if (to[1] < 0.05 || a.age > 5) {
+        a.done = true;
+        if (!a.hit && a.b.row) {
+          a.b.row = 0;
+          if (a.p.data?.bow === a.b) this.bowHud(a.p);
+        }
+        game.after(4, () => a.thing.remove());
+      }
+    }
     s.arrows = s.arrows.filter((a) => !a.done);
-  },
-  steer(game, a, dt) {
-    const s = game.state;
-    const { p, thing } = a;
-    const from = thing.pos;
-    a.age += dt;
-    // Who has gone home steers no more.
-    const want = game.players.includes(p) && p.data?.bow === a.b ? this.gaze(p) : V.add(a.d, [0, -0.3, 0]);
-    // It leaves the stand level, wherever one looked after the last one.
-    if (a.age < 0.8) want[1] = Math.max(0, want[1]);
-    a.d = V.norm(V.lerp(a.d, want, Math.min(1, dt * 4.5)));
-    const to = V.add(from, V.scale(a.d, 8 * dt));
-    thing.moveTo(to, dt, V.turn([0, 0, 0], [a.d[0], 0, a.d[2]]));
-    thing.tilt = [Math.asin(clamp(a.d[1], -1, 1)) * 57.3, 0, 0];
-    if ((a.trail -= dt) <= 0) {
-      a.trail = 0.09;
-      const dot = game.spawn({ shape: 'sphere', pos: V.sub(from, V.scale(a.d, 0.5)), size: [0.11, 0.11, 0.11], color: a.color, mat: 'glow' });
-      game.after(0.8, () => dot.remove());
-    }
-    for (const t of game.find('toy')) {
-      if (V.dist(V.add(t.pos, [0, 0.4, 0]), to) > 0.75) continue;
-      game.fx('paint', t, { color: t.color });
-      game.sound('pop', t);
-      a.pops += t.data.gold ? 6 : 2;
-      t.remove();
-      game.after(1, () => this.toy(game));
-    }
-    /** How far from the middle it goes through something that stands upright. null: not in this step. */
-    const off = (t, mid) => {
-      if (Math.min(from[2], to[2]) > t.pos[2] || Math.max(from[2], to[2]) <= t.pos[2]) return null;
-      return Math.hypot(to[0] - t.pos[0], to[1] + 0.15 - t.pos[1] - mid);
-    };
-    for (const h of s.hoops) {
-      const o = off(h.t, 1);
-      if (o === null || o > 1 || a.through.has(h)) continue;
-      a.through.add(h);
-      a.hoops++;
-      game.sound('coin', h.t);
-      game.fx('ring', h.t, { color: h.t.color, size: 1.5 });
-      if (p.data?.bow === a.b) this.bowHud(p, a);
-    }
-    const o = off(s.sun, 1);
-    if (o !== null && o < 1.3) return this.land(game, a, Math.max(1, 5 - Math.floor(o / 0.2)));
-    if (to[1] < 0.05 || a.age > 8 || Math.abs(to[0] - RANGE[0]) > 14 || Math.abs(to[2] - RANGE[2]) > 34) this.land(game, a, 0);
   },
 
   // --- The carousel ---

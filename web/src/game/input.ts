@@ -295,7 +295,7 @@ export class Input {
     }
     const up = this.mode === 'side' && z < 0 && this.how === 'keys';
     if (this.mode === 'side') z = 0;
-    else if (this.needsLock) {
+    else if (this.needsLock || this.wheels !== null) {
       const c = Math.cos(this.yaw);
       const n = Math.sin(this.yaw);
       [x, z] = [x * c + z * n, -x * n + z * c];
@@ -318,6 +318,8 @@ export class Input {
     this.touch.aimed();
     const plane = this.mode === 'top' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -at[1]) : new THREE.Plane(new THREE.Vector3(0, 0, 1), -at[2]);
     if (!this.ray.ray.intersectPlane(plane, p)) return;
+    // A car is steered, whatever one points at.
+    if (this.wheels !== null) return;
     if (this.mode === 'side') this.yaw = p.x < at[0] ? Math.PI / 2 : -Math.PI / 2;
     else if (Math.hypot(p.x - at[0], p.z - at[2]) > 0.2) this.yaw = Math.atan2(at[0] - p.x, at[2] - p.z);
     this.pitch = 0;

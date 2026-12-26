@@ -277,16 +277,27 @@ describe('children', () => {
     expect((await kid.wait('toast')).text).toBe('This match is over');
     kid.send({ t: 'match.create', game: 'one-bullet', settings: {}, bots: 4 });
     await kid.wait('toast', (m) => m.text === 'There is no such game');
+    // A lobby as a game would show the doors of all the others.
+    user.send({ t: 'match.create', game: 'lobby', settings: {}, bots: 0 });
+    const inside = (await user.wait('matches', (m) => !!m.mine && m.mine !== id)).mine!;
+    kid.fresh();
+    kid.send({ t: 'match.join', id: inside });
+    expect((await kid.wait('toast')).text).toBe('This match is over');
     user.send({ t: 'match.leave' });
   });
   test('get a new version only after an admin has published it', { timeout: 30_000 }, async () => {
     await admin.api('games/mine/status', { status: 'published', version: 2 });
     expect((await kid.wait('games', (m) => m.games.some((g) => g.id === 'mine'))).games.find((g) => g.id === 'mine')!.version).toBe(2);
     const { code } = (await user.api('games/mine/code')).v;
-    await user.api('games/mine/code', { code: code + '\n// three', base: 2 });
+    kid.fresh();
+    await user.api('games/mine/code', { code: code.replace(/name: '[^']*'/, "name: 'Rude Words'"), base: 2 });
     await user.wait('games', (m) => m.games.some((g) => g.id === 'mine' && g.version === 3));
     await pause(100);
     expect((await kid.games()).find((g) => g.id === 'mine')!.version).toBe(2);
+    // Not on its door either, whatever the new version is called.
+    await admin.wait('s', (m) => JSON.stringify(m).includes('Rude Words'));
+    await pause(100);
+    expect(JSON.stringify(kid.got)).not.toContain('Rude Words');
     // What the admin has seen was version 2.
     expect((await admin.api('games/mine/status', { status: 'published', version: 2 })).status).toBe(409);
     await admin.api('games/mine/status', { status: 'published', version: 3 });
@@ -301,7 +312,7 @@ describe('matches', () => {
     user.send({ t: 'match.join', id });
     await kid.wait('matches', (m) => m.matches.some((x) => x.id === id && x.members.length === 2));
     kid.send({ t: 'match.start' });
-    expect((await user.wait('scene', (m) => m.scene.match === id)).scene.title).toBe('Mine');
+    expect((await user.wait('scene', (m) => m.scene.match === id)).scene.title).toBe('Rude Words');
     await kid.wait('scene', (m) => m.scene.match === id);
     user.ws.terminate();
     await user.connect();
@@ -487,10 +498,23 @@ describe('settings that count at once', () => {
     expect((await admin.api('admin/unlobby', { id: 'main' })).status).toBe(400);
     await assign(guest, []);
     await guest.wait('lobbies', (m) => m.now === 'main');
+    // Who was away when their lobby was closed to them doesn't come back into its match.
+    await assign(olaf, ['main', kids]);
+    olaf.send({ t: 'lobby', id: kids });
+    await olaf.wait('lobbies', (m) => m.now === kids);
+    olaf.send({ t: 'match.create', game: 'longship', settings: {}, bots: 2 });
+    await olaf.wait('matches', (m) => m.mine !== null);
+    olaf.ws.terminate();
+    await pause(100);
+    await assign(olaf, ['main']);
+    await olaf.connect();
+    expect(await where(olaf)).toBe('main');
+    expect((await olaf.wait('matches')).mine).toBe(null);
     await assign(kid, ['main', kids, 'nowhere']);
     expect(await names(kid)).toContain('Forkade');
     expect((await admin.api('admin/unlobby', { id: kids })).status).toBe(200);
     await kid.wait('lobbies', (m) => m.now === 'main' && m.list.length === 1);
+    expect((await admin.api('admin/invite', { role: 'user', uses: 1, lobby: kids })).status).toBe(404);
     for (const p of [guest, olaf]) p.ws.terminate();
   });
   test('games say how long they take', async () => {
@@ -689,6 +713,16 @@ test('records count people, and tell nobody about games they do not see', async 
   expect(favourites).not.toContain('Last Light');
 });
 
+test('nobody can fill the list with proposals', async () => {
+  const eve = await Player.join('Eve', (await admin.api('admin/invite', { role: 'user', uses: 1 })).v.code);
+  admin.fresh();
+  for (let i = 0; i < 16; i++) eve.send({ t: 'match.create', game: 'longship', settings: {}, bots: 2 });
+  await eve.wait('toast', (m) => m.text.includes('propose'));
+  await pause(200);
+  expect(admin.got.filter((m) => m.t === 'toast' && m.text.includes('proposes')).length).toBeLessThan(11);
+  eve.send({ t: 'match.leave' });
+  eve.ws.terminate();
+});
 test('many tries at once are many tries', async () => {
   const r = await Promise.all(Array.from({ length: 25 }, () => new Player().api('login', { name: 'Nobody', password: 'wrong one' })));
   expect(r.filter((x) => x.status === 429).length).toBeGreaterThan(12);

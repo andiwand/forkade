@@ -187,20 +187,33 @@
       if (!this.exists) return;
       if (k === 'pos') this._lead(vec(v), this.turn, (t, p) => (t.pos = p));
       if (k === 'turn') this._lead(this.pos, num(v), (t, p, turn) => ((t.pos = p), (t.turn = turn)));
+      if (k === 'pos') this._free();
       this._[k] = k === 'pos' || k === 'size' ? vec(v) : v;
       if (!this._patch) cmd('E=', this.id, (this._patch = {}));
       this._patch[k] = out(k, v);
+    }
+    /** What was fixed to somebody keeps looking where it looked. */
+    _free() {
+      const a = this._stuck;
+      if (!a) return;
+      this._stuck = null;
+      this._patch = null;
+      this.turn += a.turn;
+      this._patch = null;
     }
     /** Glides to a place in some seconds, and to a turn; a solid thing carries who stands on it. */
     moveTo(pos, secs = 1, turn) {
       if (!this.exists) return this;
       const to = vec(pos);
       const time = Math.max(0.03, num(secs, 1));
+      this._free();
+      this._patch = null;
       const by = turn === undefined ? 0 : num(turn, this.turn) - this.turn;
       cmd('glide', this.id, to, time, by ? (this.turn + by) / DEG : null);
       // The parts of the parts too, each around the middle of the whole.
       const lead = (whole, place, look) =>
         whole._lead(place, look, (t, p, own) => {
+          t._patch = null;
           cmd('glide', t.id, to, time, by ? own / DEG : null, V.sub(p, to), by / DEG);
           lead(t, p, own);
         });
@@ -208,12 +221,16 @@
       return this;
     }
     push(v) {
+      this._patch = null;
       if (this.exists) cmd('push', this.id, vec(v));
       return this;
     }
     attach(player, at = [0, 0, 0]) {
       if (player !== null && !(player instanceof Actor)) throw new TypeError('attach: a player, or null to set it free');
       this._goal = this._goalTurn = null;
+      if (!player) this._free();
+      this._stuck = player;
+      this._patch = null;
       if (this.exists) cmd('stick', this.id, player ? player.id : -1, vec(at));
       return this;
     }
@@ -377,6 +394,7 @@
     kill(by = null, how = '') {
       if (!this.alive) return;
       this.alive = false;
+      this.arrived = true;
       cmd('A!', this.id, 'die');
       hook('onDeath', { player: this, by, how });
       if (def.respawn && !this.alive && !this.isNpc && !this._respawn)
@@ -391,8 +409,8 @@
       this.alive = true;
       this.hp = this.maxHp || 100;
       cmd('A!', this.id, 'revive');
-      const at = pos ?? spawnPoint(this);
-      this.teleport(at, Array.isArray(at) ? at[3] : undefined);
+      if (pos) this.teleport(pos, Array.isArray(pos) ? pos[3] : undefined);
+      else toSpawn(this);
       if (!this.isNpc) hook('onRevive', { player: this });
     }
     give(weapon) {
@@ -561,11 +579,14 @@
     pistol: { kind: 'gun', model: 'pistol', damage: 34, range: 60, cooldown: 0.3, spread: 0.6, ammo: 12, push: 2 },
     rifle: { kind: 'gun', model: 'rifle', damage: 22, range: 80, cooldown: 0.11, spread: 1.4, ammo: 30, push: 1, auto: true },
     shotgun: { kind: 'gun', model: 'shotgun', damage: 14, range: 22, cooldown: 0.9, spread: 6, pellets: 8, ammo: 6, push: 5 },
+    bow: { kind: 'bow', model: 'bow', damage: 40, cooldown: 0.75, push: 3 },
     paintgun: { kind: 'gun', model: 'paintgun', damage: 100, range: 45, cooldown: 0.9, spread: 0.2, push: 0 },
   };
 
   /** A place to start at. A fourth number is the turn. */
   const spot = (v) => (typeof v[3] === 'number' ? [...vec(v), num(v[3])] : vec(v));
+  /** Without a turn of its own one looks to the middle. */
+  const toSpawn = (p, at = spawnPoint(p)) => p.teleport(at, at[3] ?? V.turn(at, [0, 0, 0]));
   const spawnPoint = (p) => {
     for (const k of [def, ...kits]) {
       const own =
@@ -870,6 +891,12 @@
     emote(p, name) {
       if (A(p)) hook('onEmote', { player: A(p), emote: name });
     },
+    loose(p, pull) {
+      const a = A(p);
+      if (!a) return;
+      if (a.ammo > 0) a.ammo--;
+      hook('onLoose', { player: a, pull });
+    },
     land(p, speed) {
       if (A(p)) hook('onLand', { player: A(p), speed });
     },
@@ -878,7 +905,7 @@
       if (!a || !a.alive) return;
       if (has('onFall') || kits.some((k) => k.onFall)) hook('onFall', { player: a });
       else if (game.playing && !a.isNpc) a.kill(null, 'fall');
-      if (a.alive && a.pos[1] < game.killY) a.teleport(spawnPoint(a));
+      if (a.alive && a.pos[1] < game.killY) toSpawn(a);
     },
     pickup(p, t) {
       const a = A(p);
@@ -921,14 +948,16 @@
       if (!a) return;
       a.name = name;
       a.isBot = bot;
-      if (def.keepLook !== true && look) a._.look = look;
+      // Its last order is forgotten.
+      a.arrived = true;
+      if (look) a._.look = look;
       if (saved) a.saved = saved;
       hook('onSwap', { player: a });
     },
     join(row) {
       const a = new Actor(row);
       game.players.push(a);
-      a.teleport(spawnPoint(a));
+      toSpawn(a);
       hook('onJoin', { player: a });
     },
     part(p) {
@@ -936,6 +965,8 @@
       if (!a) return;
       hook('onPart', { player: a });
       if (a._hold) a._hold.holder = null;
+      a._respawn?.();
+      for (const t of things.values()) if (t._stuck === a) t._free();
       game.players = game.players.filter((x) => x !== a);
       actors.delete(p);
     },
@@ -981,7 +1012,7 @@
     hook('setup');
     for (const p of game.players) {
       p.spawn = spawnPoint(p);
-      p.teleport(p.spawn, p.spawn[3] ?? V.turn(p.spawn, [0, 0, 0]));
+      toSpawn(p, p.spawn);
     }
     return flush();
   };

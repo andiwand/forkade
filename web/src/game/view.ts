@@ -16,6 +16,7 @@ import {
   TICK,
   TICK_HZ,
   aimRay,
+  RIDE_BACK,
   lookDir,
   makeSolid,
   moving,
@@ -40,6 +41,7 @@ import {
   type ServerMsg,
   type WorldView,
 } from '../../../shared/protocol.ts';
+import { Archer } from './bow.ts';
 import { Character, forgetCharacters, heldAt, pointed } from './character.ts';
 import { Environment } from './environment.ts';
 import { Fx } from './fx.ts';
@@ -163,6 +165,7 @@ export class View {
   private prev: CharState = newCharState(0, 0, 0);
   /** The weapon in the picture, when one sees through the own eyes. */
   private hands = new THREE.Group();
+  private archer: Archer | null = null;
   private inHands: string | null = null;
   private slip = new THREE.Vector3();
   /** How far the picture of the floor under the character is behind the real one. */
@@ -535,16 +538,20 @@ export class View {
     if (weapon === this.inHands) return;
     this.inHands = weapon;
     this.hands.clear();
+    this.archer?.dispose();
+    this.archer = null;
     if (!weapon) return;
+    if (weapon === 'bow') {
+      this.archer = new Archer(this.actors.get(String(this.info?.you))?.v.look);
+      this.hands.position.set(0, 0, 0);
+      this.hands.rotation.set(0, 0, 0);
+      this.hands.add(this.archer.root);
+      return;
+    }
     for (const p of model(weapon)) this.hands.add(new THREE.Mesh(p.geometry, material(p.kind)));
     const h = normalSize(weapon)[1];
-    if (weapon.startsWith('bow')) {
-      this.hands.position.set(0.2, -h / 2 - 0.12, -0.72);
-      this.hands.rotation.set(0, 0.06, -0.3);
-    } else {
-      this.hands.position.set(0.3, pointed(weapon) ? -h - 0.14 : -h * 0.6, -0.62);
-      this.hands.rotation.set(pointed(weapon) ? 0 : -0.5, 0.05, 0);
-    }
+    this.hands.position.set(0.3, pointed(weapon) ? -h - 0.14 : -h * 0.6, -0.62);
+    this.hands.rotation.set(pointed(weapon) ? 0 : -0.5, 0.05, 0);
   }
 
   private step(i: InputStep) {
@@ -857,27 +864,27 @@ export class View {
     } else if (this.mode === 'first' && f === own) {
       cam.position.set(c.x, c.y + EYE + 0.1, c.z);
       cam.rotation.set(pitch, yaw, 0, 'YXZ');
-      fov = 74;
+      this.archer?.move(own?.v.draw ?? 0, dt, yaw, pitch, own?.speed ?? 0);
+      // A drawn bow looks closer.
+      fov = 74 - 16 * (this.archer?.bow.pull ?? 0);
     } else {
       // Behind a car or a helicopter it stays in the middle, and swings after the turns.
       const ride = f?.v.ride && f.v.ride !== 'glide' ? f.v.ride : null;
       this.trail = ride ? this.trail + angle(yaw - this.trail) * (1 - Math.exp(-dt * (ride === 'drive' ? 5 : 14))) : yaw;
-      const look = ride === 'drive' ? -0.26 : ride === 'fly' ? Math.max(-1.35, pitch - 0.22) : pitch;
-      const { o, d } = aimRay(c, this.trail, look, 'third');
-      if (ride) [o[0], o[2]] = [c.x + (o[0] - c.x) * 0.001, c.z + (o[2] - c.z) * 0.001];
+      const { o, d } = aimRay(c, this.trail, pitch, 'third', ride);
       // The shoulder point may be inside a wall next to the character.
       const side: Vec3 = [o[0] - c.x, 0, o[2] - c.z];
-      const sl = Math.hypot(side[0], side[2]);
+      const sl = Math.hypot(side[0], side[2]) || 0.001;
       const wall = this.world.raycast([c.x, o[1], c.z], [side[0] / sl, 0, side[2] / sl], sl + 0.2);
       const free = wall ? Math.max(0, wall.t - 0.2) / sl : 1;
       const s: Vec3 = [c.x + side[0] * free, o[1], c.z + side[2] * free];
-      const far = Math.max(this.wv.height ?? CAMERA_BACK, ride === 'drive' ? 6 : ride ? 9.5 : 0);
-      s[1] += Math.max(0, far - CAMERA_BACK) * 0.42;
+      const far = Math.max(this.wv.height ?? CAMERA_BACK, ride ? RIDE_BACK[ride] : 0);
+      if (!ride) s[1] += Math.max(0, far - CAMERA_BACK) * 0.42;
       const hit = this.world.raycast(s, [-d[0], -d[1], -d[2]], far + 0.25);
       const want = hit ? Math.max(0.5, hit.t - 0.25) : far;
       this.back += (want - this.back) * (want < this.back ? 1 : 1 - Math.exp(-dt * 6));
       cam.position.set(s[0] - d[0] * this.back, s[1] - d[1] * this.back, s[2] - d[2] * this.back);
-      cam.rotation.set(look, this.trail, 0, 'YXZ');
+      cam.rotation.set(Math.asin(d[1]), this.trail, 0, 'YXZ');
       if (own && f === own) own.ch.root.visible &&= this.back > 0.9;
       if (own && this.input.buttons & BTN.sprint && own.speed > 5.5) fov = 67;
     }

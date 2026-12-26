@@ -157,8 +157,8 @@ export class Ai {
   private system: Anthropic.Beta.Messages.BetaTextBlockParam[];
   onChange: () => void = () => undefined;
   onDone: (job: AiJob) => void = () => undefined;
-  /** News, and the games that they tell about: whoever can't see one of them must not hear it. */
-  onIdea: (text: string, about: string[]) => void = () => undefined;
+  /** News, and the games and people that they tell about: whoever can't see one of them must not hear it. */
+  onIdea: (text: string, about: string[], from: string[]) => void = () => undefined;
 
   constructor(db: Db, games: Games, client?: Anthropic) {
     this.db = db;
@@ -267,7 +267,7 @@ export class Ai {
       throw e;
     }
     const about = [idea.game, job?.game, ...(job?.about ?? [])].filter((id) => typeof id === 'string');
-    this.onIdea(u.name + ' takes the idea of ' + idea.userName + ': ' + idea.text.slice(0, 80), about);
+    this.onIdea(u.name + ' takes the idea of ' + idea.userName + ': ' + idea.text.slice(0, 80), about, [u.id, idea.user]);
   }
   private settle(idea: Idea, state: 'taken' | 'declined'): boolean {
     const ok = this.db.run("UPDATE ideas SET state = ? WHERE id = ? AND state = 'open'", state, idea.id) > 0;
@@ -648,7 +648,8 @@ export class Ai {
         if (!job.draft) return { text: 'There is no draft yet', error: true };
         this.say(job, 'do', 'Bots try it');
         const r = await playtestOf(job.draft, o);
-        if (r.ok && !o.seconds) job.good = job.draft;
+        // Only the usual check counts as the last one.
+        if (r.ok && !Object.keys(o).length) job.good = job.draft;
         this.say(job, 'do', r.ok ? 'The bots found nothing wrong' : 'The bots found ' + r.errors.length + ' problem' + (r.errors.length === 1 ? '' : 's'));
         return { text: r.text, error: !r.ok };
       }

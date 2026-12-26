@@ -22,6 +22,7 @@ export class Db {
       CREATE TABLE IF NOT EXISTS saves (game TEXT NOT NULL, user TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (game, user));
       CREATE TABLE IF NOT EXISTS results (
         id INTEGER PRIMARY KEY, game TEXT NOT NULL, version INTEGER NOT NULL, at INTEGER NOT NULL, rows TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS results_game ON results (game);
       CREATE TABLE IF NOT EXISTS lengths (game TEXT NOT NULL, version INTEGER NOT NULL, secs REAL NOT NULL, PRIMARY KEY (game, version));
       CREATE TABLE IF NOT EXISTS ai_usage (at INTEGER NOT NULL, user TEXT, usd REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS talks (

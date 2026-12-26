@@ -576,8 +576,16 @@ export const CAMERA_BACK = 4.2;
 export const CAMERA_SIDE = 0.55;
 export const CAMERA_UP = 1.75;
 
-/** The ray through the crosshair, starting beside the character and not at the camera. */
-export function aimRay(c: { x: number; y: number; z: number }, yaw: number, pitch: number, mode: CameraMode): { o: Vec3; d: Vec3 } {
+/** How far behind a car or a helicopter the camera is. */
+export const RIDE_BACK = { drive: 6, fly: 9.5 };
+
+/** The ray through the crosshair, starting beside the character and not at the camera. Behind a car or a helicopter
+ *  it starts above the middle and looks a bit down. */
+export function aimRay(c: { x: number; y: number; z: number }, yaw: number, pitch: number, mode: CameraMode, ride: Ride | null = null): { o: Vec3; d: Vec3 } {
+  if (mode === 'third' && ride && ride !== 'glide') {
+    const up = CAMERA_UP + (RIDE_BACK[ride] - CAMERA_BACK) * 0.42;
+    return { o: [c.x, c.y + up, c.z], d: lookDir(yaw, ride === 'drive' ? -0.26 : Math.max(-1.35, pitch - 0.22)) };
+  }
   const d = lookDir(yaw, mode === 'top' || mode === 'side' ? 0 : pitch);
   if (mode !== 'third') return { o: [c.x, c.y + (mode === 'first' ? EYE + 0.1 : 0.95), c.z], d };
   return {

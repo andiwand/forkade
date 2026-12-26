@@ -5,6 +5,7 @@ import type { ActorView, Paint } from '../../../shared/protocol.ts';
 import type { Look } from '../../../shared/look.ts';
 import { SOFT, build, model, normalSize, type Built } from './models.ts';
 import { canvas, material } from './materials.ts';
+import { Bow, onBow, reach } from './bow.ts';
 
 type Parts = Parameters<typeof build>[0];
 const cache = new Map<string, Built>();
@@ -420,8 +421,10 @@ const FACE = (() => {
 const RING = new THREE.TorusGeometry(0.48, 0.035, 6, 32).rotateX(Math.PI / 2);
 const SHAPE: Record<string, [number, number]> = { normal: [1, 1], round: [1.24, 0.97], tall: [0.92, 1.09], small: [0.92, 0.86] };
 
-/** Weapons that are held out and point to where one aims. Bows are models of the games. */
-export const pointed = (weapon: string) => ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(weapon) || weapon.startsWith('bow');
+/** Weapons that are held out and point to where one aims. */
+export const pointed = (weapon: string) => ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(weapon);
+const GRIP = new THREE.Vector3(0, 0, 0);
+const spot = new THREE.Vector3();
 
 export class Character {
   readonly root = new THREE.Group();
@@ -437,6 +440,7 @@ export class Character {
   private hat: THREE.Object3D | null = null;
   private key = '';
   private weapon: string | null | undefined = undefined;
+  private bow: Bow | null = null;
   private phase = Math.random() * 6;
   private lean = 0;
   private fall = 0;
@@ -483,7 +487,10 @@ export class Character {
     if (weapon !== this.weapon) {
       this.weapon = weapon;
       this.hand.clear();
-      if (weapon) {
+      this.bow?.root.removeFromParent();
+      this.bow = null;
+      if (weapon === 'bow') this.torso.add((this.bow = new Bow()).root);
+      else if (weapon) {
         const g = new THREE.Group();
         this.fill(g, model(weapon));
         const gun = pointed(weapon);
@@ -505,7 +512,7 @@ export class Character {
     const skin = paint?.head ?? look.skin;
     const hands = paint ? top : look.skin;
     for (const g of [this.head, this.legs[0], this.legs[1]]) g.clear();
-    for (const o of [...this.torso.children]) if (o !== this.head && o !== this.arms[0] && o !== this.arms[1]) this.torso.remove(o);
+    for (const o of [...this.torso.children]) if (o !== this.head && o !== this.arms[0] && o !== this.arms[1] && o !== this.bow?.root) this.torso.remove(o);
     for (const a of this.arms) for (const o of [...a.children]) if (o !== this.hand) a.remove(o);
     const [wide, high] = SHAPE[look.shape] ?? SHAPE.normal!;
     // Who is painted wants to look like the wall: nothing that shines, and no second colour.
@@ -677,7 +684,7 @@ export class Character {
       ll += 0.5;
       rl -= 0.4;
     }
-    if (this.weapon) ra = pointed(this.weapon) ? Math.PI / 2 + pitch : 0.9;
+    if (this.weapon && !this.bow) ra = pointed(this.weapon) ? Math.PI / 2 + pitch : 0.9;
     if (holding) {
       la = ra = 1.75;
       lo = ro = -0.12;
@@ -753,7 +760,7 @@ export class Character {
     if (this.swing > 0) {
       const w = Math.sin(this.swing * Math.PI);
       if (this.weapon && pointed(this.weapon)) ra += w * 0.3;
-      else {
+      else if (!this.bow) {
         ra = 0.6 + w * 1.9;
         spin += w * 0.5;
       }
@@ -784,6 +791,10 @@ export class Character {
       tilt += Math.sin(this.life * 0.9) * 0.018;
     }
     glance += this.turn * 0.35;
+    const aim = this.bow && !down ? this.bow.up * (0.3 + this.bow.pull * 0.6) : 0;
+    // An archer stands sideways and looks along the arrow.
+    spin -= aim;
+    glance += aim;
     this.hips.rotation.y += (hip - this.hips.rotation.y) * k;
     this.head.rotation.y += (glance - this.head.rotation.y) * (1 - Math.exp(-dt * 6));
     this.head.rotation.z = -this.lean * 0.5;
@@ -796,6 +807,8 @@ export class Character {
     to(this.arms[1], ra, ro);
     to(this.legs[0], ll, a.pose === 'star' ? -0.45 : 0);
     to(this.legs[1], rl, a.pose === 'star' ? 0.45 : 0);
+    for (const x of this.arms) x.scale.y += (1 - x.scale.y) * k;
+    if (this.bow) this.archer(this.bow, a.draw ?? 0, dt, pitch + bend, down);
     this.torso.rotation.x += (-bend - this.torso.rotation.x) * k;
     this.torso.rotation.y += (spin - this.torso.rotation.y) * k;
     this.head.rotation.x += (Math.max(-0.6, Math.min(0.6, pitch * 0.6)) + bend * 0.7 - nod - this.head.rotation.x) * k;
@@ -814,6 +827,23 @@ export class Character {
       to(this.arms[1], 0.3, 1.2 + Math.sin(t) * 0.1);
     }
     if (this.hat) this.hat.rotation.y += dt * (3 + v * 3);
+  }
+
+  /** The left hand has the bow, the right one the string, whatever the body does. */
+  private archer(bow: Bow, draw: number, dt: number, pitch: number, down: boolean) {
+    bow.move(down ? 0 : draw, dt);
+    const u = down ? 0 : bow.up;
+    const g = bow.root;
+    const turn = -this.torso.rotation.y;
+    // Low at the side, or in front of the face to where one looks.
+    const far = 0.52 + bow.pull * 0.14;
+    const r = [0.02, 0.48 + Math.sin(pitch) * far, -Math.cos(pitch) * far] as const;
+    const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+    g.position.set(-0.42, 0.12, -0.16).lerp(spot.set(r[0] * cos + r[2] * sin, r[1], -r[0] * sin + r[2] * cos), u);
+    g.rotation.set(pitch * u - 0.5 * (1 - u), turn * u, -0.2 * u + 0.15 * (1 - u), 'YXZ');
+    if (down) return;
+    reach(this.arms[0], onBow(bow, GRIP, spot), 1);
+    if (u > 0.05) reach(this.arms[1], onBow(bow, bow.nock, spot), u);
   }
 
   dispose() {

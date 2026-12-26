@@ -91,6 +91,7 @@ export const MODELS: Record<string, ModelDef> = {
   club: m('weapon', 0.18, 0.8, 0.18),
   axe: m('weapon', 0.4, 0.8, 0.1),
   sword: m('weapon', 0.25, 1, 0.08),
+  bow: m('weapon', 0.08, 1.25, 0.3),
   // Factory
   belt: m('factory', 1, 0.22, 1),
   machine: m('factory', 1.8, 1.7, 1.8, 'box'),

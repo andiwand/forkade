@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { touchButtons, type Act } from '../../../shared/devices.ts';
   import type { CameraMode } from '../../../shared/physics.ts';
   import { BTN } from '../../../shared/protocol.ts';
@@ -21,6 +22,11 @@
     void app.scene;
     void mode;
     second = input.second = false;
+  });
+  $effect(() => {
+    // A button that goes away under the finger never hears that it was let go.
+    const there = new Set<string>(buttons.map((b) => b.act));
+    untrack(() => (Object.keys(down) as Act[]).forEach((a) => there.has(a) || release(a)));
   });
   /** From above, this one only changes what a tap does. */
   const turns = (a: Act) => a === 'secondary' && mode === 'top';

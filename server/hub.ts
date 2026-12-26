@@ -94,8 +94,10 @@ export class Hub {
   jobs: () => { jobs: AiJob[]; ideas: Idea[]; role: Role } = () => ({ jobs: [], ideas: [], role: 'dev' });
   /** The last things that were said, for whoever comes in later. */
   private chats: { from: string; text: string; at: number; kids: boolean; lobby: string }[] = [];
-  /** When each person has said something lately, also over a new connection. */
+  /** When each person has said or proposed something lately, also over a new connection. */
   private said = new Map<string, number[]>();
+  /** What children don't read in the lobby. null: it has to be worked out again. */
+  private veiled: { title: string; inside: string; known: string | null }[] | null = null;
   private jobsTimer: NodeJS.Timeout | null = null;
 
   constructor(db: Db, auth: Auth, games: Games, lobbies: Lobbies, shipped: string) {
@@ -218,9 +220,13 @@ export class Hub {
       this.leaveRoom(old);
       old.ws.close(4001, 'You came in from somewhere else');
     }
-    const party = [...this.matches.values()].find((m) => m.members.includes(user.id)) ?? null;
-    const may = this.lobbies.of(user).map((l) => l.id);
-    const lobby = party && may.includes(party.lobby) ? party.lobby : this.lobbies.home(user);
+    let party = [...this.matches.values()].find((m) => m.members.includes(user.id)) ?? null;
+    // An admin may have closed its lobby, or made this the account of a child, in the meantime.
+    if (party && !(this.plays(user, party) && this.lobbies.of(user).some((l) => l.id === party!.lobby))) {
+      this.quit(party, user.id);
+      party = null;
+    }
+    const lobby = party ? party.lobby : this.lobbies.home(user);
     const c: Client = { ws, user, lobby, match: null, party, plays: old?.plays ?? { on: 'pc', with: 'keys' }, burst: 0, queue: Promise.resolve() };
     this.clients.set(user.id, c);
     this.send(c, { t: 'hello', me: this.auth.me(user), ai: this.aiReady && !user.kid, build: this.build });
@@ -240,7 +246,10 @@ export class Hub {
         return;
       }
       if (typeof m !== 'object' || !m || typeof m.t !== 'string') return;
-      const run = () => this.message(c, m).catch((e: Error) => this.send(c, { t: 'toast', text: e.message }));
+      // What waited in the queue is nothing any more when the connection has ended in the meantime.
+      const run = async () => {
+        if (this.clients.get(user.id) === c) await this.message(c, m).catch((e: Error) => this.send(c, { t: 'toast', text: e.message }));
+      };
       if (m.t.startsWith('match.')) c.queue = c.queue.then(run);
       else void run();
     });
@@ -270,34 +279,44 @@ export class Hub {
     else c.ws.send(!from && c.user.kid ? this.forKid(json) : json);
   }
 
-  /** The lobby knows the names of all games. A child reads only those of its own, wherever a script shows them. */
+  /** The lobby knows the names of all games. A child reads only those of its own, wherever a script shows them. A new
+   *  name of one of them comes when an admin has published it. */
   private forKid(json: string): string {
-    for (const g of this.games.doors()) {
-      const row = this.games.row(g.id);
-      if (row && this.games.forKids(g.id, row.approved)) continue;
-      const name = JSON.stringify(g.title).slice(1, -1);
-      if (!json.includes(name)) continue;
+    // This is asked for every message, so it is worked out only when the games have changed.
+    this.veiled ??= this.games.veiled().map((g) => ({ ...g, inside: JSON.stringify(g.title).slice(1, -1) }));
+    for (const g of this.veiled) {
+      if (!json.includes(g.inside)) continue;
       json = JSON.stringify(
-        JSON.parse(json, (k, v: unknown) => (typeof v !== 'string' || !v.includes(g.title) || INNER.has(k) ? v : k === 'use' ? 'Closed' : 'Not for you yet')),
+        JSON.parse(json, (k, v: unknown) => {
+          if (typeof v !== 'string' || !v.includes(g.title) || INNER.has(k)) return v;
+          if (g.known !== null) return v.replaceAll(g.title, () => g.known!);
+          return k === 'use' ? 'Closed' : 'Not for you yet';
+        }),
       );
     }
     return json;
   }
 
-  /** News about the computer and its games. Children don't get them, nor who can't see one of the games. */
-  toast(text: string, about: string[] = []) {
-    for (const c of this.clients.values()) if (!c.user.kid && about.every((id) => this.open(c.user, id))) this.send(c, { t: 'toast', text });
+  /** News about the computer and its games. Children don't get them, nor who can't see one of the games or may not
+   *  meet one of the people. */
+  toast(text: string, about: string[] = [], from: string[] = []) {
+    for (const c of this.clients.values()) {
+      if (c.user.kid || !about.every((id) => this.open(c.user, id))) continue;
+      const known = from.length ? this.lobbies.known(c.user) : null;
+      if (from.every((id) => known!.has(id))) this.send(c, { t: 'toast', text });
+    }
   }
 
-  /** Five lines in five seconds are enough. */
-  private mayTalk(c: Client): boolean {
+  /** Five lines in five seconds are enough, and so are ten games in twenty. */
+  private mayTalk(c: Client, what: 'say' | 'propose' = 'say'): boolean {
     const now = Date.now();
-    const said = (this.said.get(c.user.id) ?? []).filter((t) => t > now - 5000);
-    if (said.length >= 5) {
-      this.send(c, { t: 'toast', text: 'Slowly! Wait a moment before you say more.' });
+    const key = what + c.user.id;
+    const said = (this.said.get(key) ?? []).filter((t) => t > now - (what === 'say' ? 5000 : 20_000));
+    if (said.length >= (what === 'say' ? 5 : 10)) {
+      this.send(c, { t: 'toast', text: 'Slowly! Wait a moment before you ' + (what === 'say' ? 'say more.' : 'propose more.') });
       return false;
     }
-    this.said.set(c.user.id, [...said, now]);
+    this.said.set(key, [...said, now]);
     return true;
   }
 
@@ -306,7 +325,7 @@ export class Hub {
     return m.lobby === c.lobby && this.plays(c.user, m);
   }
   private plays(u: User, m: Match): boolean {
-    return !u.kid || this.games.forKids(m.game, m.version);
+    return !u.kid || this.games.kidsPlay(m.game, m.version);
   }
 
   /** Children say and read phrases only. */
@@ -354,16 +373,18 @@ export class Hub {
   }
   /** What the doors and machines of the lobbies show. */
   private tellDoors() {
+    this.veiled = null;
     for (const [id, p] of this.places) p.room.send({ t: 'tell', what: 'games', value: this.games.doors(this.lobbies.people(id)) });
   }
 
-  /** Nothing for children, and nothing about drafts that this person can't open. */
+  /** Nothing for children, and nothing about drafts that this person can't open or people they may not meet. */
   private visible(u: User): { jobs: AiJob[]; ideas: Idea[]; role: Role } {
     if (u.kid) return { jobs: [], ideas: [], role: 'admin' };
     const { jobs, ideas, role } = this.jobs();
-    const shown = jobs.filter((j) => [j.game, ...j.about].every((id) => this.open(u, id)));
+    const known = this.lobbies.known(u);
+    const shown = jobs.filter((j) => known.has(j.user) && [j.game, ...j.about].every((id) => this.open(u, id)));
     const hidden = new Set(jobs.filter((j) => !shown.includes(j)).map((j) => j.id));
-    return { jobs: shown, ideas: ideas.filter((i) => this.open(u, i.game) && !(i.job && hidden.has(i.job))), role };
+    return { jobs: shown, ideas: ideas.filter((i) => known.has(i.user) && this.open(u, i.game) && !(i.job && hidden.has(i.job))), role };
   }
   private open(u: User, id: string | null): boolean {
     const g = id ? this.games.row(id) : null;
@@ -490,7 +511,7 @@ export class Hub {
         if (!this.lobbies.of(c.user).some((l) => l.id === m.id)) throw new Error('This lobby is not open for you');
         return this.move(c, m.id);
       case 'match.create':
-        return this.create(c, m);
+        return this.mayTalk(c, 'propose') ? this.create(c, m) : undefined;
       case 'match.join': {
         const match = typeof m.id === 'string' ? this.matches.get(m.id) : undefined;
         // Who is in it already may come back, also when a newer version was published since.

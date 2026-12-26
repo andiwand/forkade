@@ -103,6 +103,7 @@ type ModelName =
   | 'club'
   | 'axe'
   | 'sword'
+  | 'bow'
   | 'belt'
   | 'machine'
   | 'pot'
@@ -278,11 +279,12 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
 }
 
 interface Weapon {
-  kind: 'melee' | 'gun';
+  /** A bow is drawn while the button is held. Letting go calls onLoose, and the game lets the arrow fly. */
+  kind: 'melee' | 'gun' | 'bow';
   model?: ModelName | null;
   damage?: number;
   range?: number;
-  /** Seconds between two. */
+  /** Seconds between two. For a bow: until it is fully drawn. */
   cooldown?: number;
   /** Speed that it gives to who is hit. 9 is a good shove. */
   push?: number;
@@ -413,7 +415,7 @@ interface Player {
   kill(by?: Player | null, how?: string): void;
   /** Back to life, at a spawn point when no place is given. */
   revive(pos?: Pos): void;
-  give(weapon: Weapon | 'fists' | 'club' | 'axe' | 'sword' | 'pistol' | 'rifle' | 'shotgun' | 'paintgun' | null): void;
+  give(weapon: Weapon | 'fists' | 'club' | 'axe' | 'sword' | 'pistol' | 'rifle' | 'shotgun' | 'paintgun' | 'bow' | null): void;
   setAmmo(n: number): void;
   pickUp(thing: Thing): void;
   drop(): void;
@@ -716,6 +718,8 @@ interface GameDefinition {
   onHitThing?(game: Game, e: { player: Player; thing: Thing; pos: Pos }): void;
   /** Every shot, with where it ended. */
   onShot?(game: Game, e: { player: Player; pos: Pos; target: Player | null; thing: Thing | null }): void;
+  /** Somebody has let go of the string of a bow. pull: how far it was drawn, 0.2 to 1. player.aim() says where to. */
+  onLoose?(game: Game, e: { player: Player; pull: number }): void;
   onDeath?(game: Game, e: { player: Player; by: Player | null; how: string }): void;
   onRevive?(game: Game, e: { player: Player }): void;
   /** Below killY. Without this hook a player dies. */

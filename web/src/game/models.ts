@@ -907,6 +907,19 @@ const SHAPES: Record<string, [Part[], string, string]> = {
     '#dfe6ee',
     DARK,
   ],
+  // As it hangs on a wall. In the hands it is drawn by bow.ts.
+  bow: [
+    [
+      ['c', '#e8604c', [0, 0.62, -0.1], [0.06, 0.2, 0.07]],
+      ...[1, -1].flatMap((k): Part[] => [
+        ['c', 'A', [0, 0.62 + k * 0.22, -0.05], [0.06, 0.33, 0.05], [k * 17, 0, 0]],
+        ['c', 'B', [0, 0.62 + k * 0.49, 0.06], [0.04, 0.3, 0.035], [k * 26, 0, 0]],
+      ]),
+      ['b', '#fff6e6', [0, 0.62, 0.12], [0.01, 1.22, 0.01]],
+    ],
+    '#9a5b34',
+    '#e9c48f',
+  ],
 
   belt: [
     [

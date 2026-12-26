@@ -57,6 +57,8 @@ export interface ActorView {
   ride?: Ride | null;
   paint?: Paint | null;
   weapon?: string | null;
+  /** How far a bow is drawn, 0 to 1. */
+  draw?: number;
   hidden?: boolean;
   /** The moving thing that carries it, or 0. */
   on?: number;
