@@ -32,6 +32,7 @@ export class Db {
       CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
     this.column('users', 'kid', 'INTEGER NOT NULL DEFAULT 0');
+    this.column('users', 'outfits', "TEXT NOT NULL DEFAULT '[]'");
     this.column('invites', 'kid', 'INTEGER NOT NULL DEFAULT 0');
     this.column('games', 'approved', 'INTEGER NOT NULL DEFAULT 0');
     this.column('results', 'secs', 'REAL NOT NULL DEFAULT 0');

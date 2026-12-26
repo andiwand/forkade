@@ -124,6 +124,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     hub.userChanged(u.id);
     return { ok: true };
   }
+  if (route === 'POST outfit') {
+    if (o.look !== null && (typeof o.look !== 'object' || !o.look)) throw new HttpError(400, 'A look, or null to remove it');
+    auth.setOutfit(u, text(o.name, 24), o.look);
+    hub.userChanged(u.id);
+    return { ok: true };
+  }
   // From here on it is about code and the computer. Children may only like a game.
   if (u.kid && !(route === 'POST games' && path[2] === 'like')) throw new HttpError(403, 'Ask a grown-up for this');
   if (route === 'POST playtest') return exclusive(u, () => playtestOf(code(o.code)));

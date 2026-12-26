@@ -31,7 +31,8 @@ export type FromRoom =
   | { t: 'report'; report: PlaytestReport }
   | { t: 'manifest'; manifest?: unknown; error?: string };
 
-const post = (m: FromRoom) => void process.send?.(m);
+// The server may be gone already. Then nobody waits for it.
+const post = (m: FromRoom) => void process.send?.(m, undefined, undefined, () => undefined);
 let room: Room | null = null;
 const early: ToRoom[] = [];
 

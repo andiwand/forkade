@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { Me, Role } from '../shared/protocol.ts';
-import { cleanLook, randomLook, type Look } from '../shared/look.ts';
+import { MAX_OUTFITS, cleanLook, randomLook, type Look, type Outfit } from '../shared/look.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http.ts';
 
@@ -24,6 +24,7 @@ export interface User {
   password: string;
   role: Role;
   look: string;
+  outfits: string;
   stars: number;
   kid: number;
 }
@@ -48,7 +49,7 @@ export class Auth {
   }
 
   me(u: User): Me {
-    return { id: u.id, name: u.name, role: u.role, look: cleanLook(JSON.parse(u.look)), stars: u.stars, kid: !!u.kid };
+    return { id: u.id, name: u.name, role: u.role, look: cleanLook(JSON.parse(u.look)), outfits: this.outfits(u), stars: u.stars, kid: !!u.kid };
   }
 
   bySession(token: string | undefined): User | undefined {
@@ -145,6 +146,24 @@ export class Auth {
   /** A child is always a user: no code, no computer, nothing to decide. */
   setRole(id: string, role: Role, kid: boolean) {
     this.db.run('UPDATE users SET role = ?, kid = ? WHERE id = ?', kid ? 'user' : role, kid ? 1 : 0, id);
+  }
+
+  /** Looks that somebody has put aside. Only they see them, and their names. */
+  private outfits(u: User): Outfit[] {
+    return (JSON.parse(u.outfits) as Outfit[]).map((o) => ({ name: o.name, look: cleanLook(o.look) }));
+  }
+
+  /** Puts a look aside. The same name again replaces it, and no look takes it away. */
+  setOutfit(u: User, name: string, look: unknown) {
+    if (!name) throw new HttpError(400, 'An outfit needs a name');
+    const list = this.outfits(u);
+    const i = list.findIndex((o) => o.name.toLowerCase() === name.toLowerCase());
+    if (look === null) {
+      if (i >= 0) list.splice(i, 1);
+    } else if (i >= 0) list[i] = { name, look: cleanLook(look) };
+    else if (list.length >= MAX_OUTFITS) throw new HttpError(400, 'You have ' + MAX_OUTFITS + ' outfits. Remove one first.');
+    else list.push({ name, look: cleanLook(look) });
+    this.db.run('UPDATE users SET outfits = ? WHERE id = ?', JSON.stringify(list), u.id);
   }
 
   setLook(id: string, look: unknown): Look {

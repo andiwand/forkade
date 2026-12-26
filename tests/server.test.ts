@@ -103,6 +103,28 @@ describe('accounts', () => {
   test('other sites can not post', async () => {
     expect((await admin.api('look', { look: {} }, 'https://evil.example')).status).toBe(403);
   });
+  test('outfits are put aside, replaced and removed, and belong to one person', async () => {
+    const mine = async () => (await user.api('session')).v.me.outfits as Me['outfits'];
+    const look = { ...user.me.look, hat: 'crown' };
+    expect((await user.api('outfit', { name: 'King', look })).status).toBe(200);
+    expect((await user.api('outfit', { name: 'Odd', look: { hat: 'bomb', extra: 1 } })).status).toBe(200);
+    expect((await mine()).map((o) => [o.name, o.look.hat])).toEqual([
+      ['King', 'crown'],
+      ['Odd', 'none'],
+    ]);
+    expect(Object.keys((await mine())[1]!.look)).not.toContain('extra');
+    await user.api('outfit', { name: 'king', look: { ...look, hat: 'cap' } });
+    await user.api('outfit', { name: 'Odd', look: null });
+    expect((await mine()).map((o) => [o.name, o.look.hat])).toEqual([['king', 'cap']]);
+    // What one wears stays as it is.
+    expect((await user.api('session')).v.me.look).toEqual(user.me.look);
+    expect((await admin.api('session')).v.me.outfits).toEqual([]);
+    expect((await user.api('outfit', { name: ' ', look })).status).toBe(400);
+    expect((await user.api('outfit', { name: 'x' })).status).toBe(400);
+    for (let i = 0; i < 23; i++) await user.api('outfit', { name: 'n' + i, look });
+    expect((await user.api('outfit', { name: 'one more', look })).status).toBe(400);
+    expect((await kid.api('outfit', { name: 'Star', look })).status).toBe(200);
+  });
   test('users are no admins', async () => {
     expect((await user.api('admin')).status).toBe(403);
     expect((await user.api('admin/role', { id: user.me.id, role: 'admin' })).status).toBe(403);

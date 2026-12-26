@@ -79,6 +79,13 @@ export function cleanLook(v: unknown, base: Look = DEFAULT_LOOK): Look {
   };
 }
 
+/** A look that somebody has put aside under a name, to wear it again. */
+export interface Outfit {
+  name: string;
+  look: Look;
+}
+export const MAX_OUTFITS = 24;
+
 export function randomLook(rnd: () => number = Math.random): Look {
   const pick = <T>(l: readonly T[]): T => l[Math.floor(rnd() * l.length)]!;
   return {

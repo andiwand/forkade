@@ -86,7 +86,8 @@ Every five minutes, or with "Look now", the server fetches it and takes new and 
 
 ## People
 
-Everybody builds a character in the wardrobe: shape, face, hair, outfit, hat, back and colours.
+Everybody builds a character in the wardrobe: shape, face, hair, outfit, hat, back and colours. Looks can be
+saved as outfits, to wear them again later.
 Accounts are by invite link, from the admin panel.
 
 - **Users** play, look at the code and make their own drafts.
