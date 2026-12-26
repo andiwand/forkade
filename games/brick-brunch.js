@@ -26,7 +26,6 @@ defineGame({
     ];
     Object.assign(game.state, { bricks: [], eggs: [] });
     for (const p of game.players) {
-      p.nameHidden = game.players.length < 2;
       p.data.tray = game.spawn({ shape: 'cyl', size: [2.8, 0.25, 2.8], color: '#dfe6ff', pos: [0, 1.75, 0] });
       p.data.tray.attach(p, [0, 1.75, 0]);
     }
@@ -61,7 +60,6 @@ defineGame({
 
   tick(game, dt) {
     const s = game.state;
-    if (s.pause > game.time) return;
     const speed = Math.min(13, 7 + s.level * 0.7 + (s.hits ?? 0) * 0.02);
     for (const egg of [...s.eggs]) {
       for (let i = 0; i < 4 && egg.exists; i++) this.fly(game, egg, (speed * dt) / 4);
@@ -108,18 +106,14 @@ defineGame({
     if (b.data.extra) this.lay(game, b.pos);
     b.remove();
     if (s.bricks.length) return;
-    s.level++;
     s.hits = 0;
-    for (const p of game.players) if (p.data.lives > 0) p.score += 100;
     for (const e of s.eggs) e.remove();
     s.eggs = [];
-    s.pause = game.time + 1.5;
-    game.banner('Level ' + s.level, { sub: '+100', secs: 1.4 });
-    game.sound('fanfare');
-    game.after(1.5, () => {
-      this.shelf(game);
-      this.lay(game);
-    });
+    game.nextLevel({ points: 100 });
+  },
+  onLevel(game) {
+    this.shelf(game);
+    this.lay(game);
   },
 
   drop(game, egg) {
@@ -130,8 +124,7 @@ defineGame({
     s.eggs = s.eggs.filter((e) => e !== egg);
     if (s.eggs.length) return;
     // The last egg is on the floor: that is everybody's fault.
-    const over = game.players.map((p) => game.lose(p)).every(Boolean);
-    if (!over) game.after(1.2, () => s.eggs.length || this.lay(game));
+    if (!game.loseAll()) game.after(1.2, () => s.eggs.length || this.lay(game));
   },
 
   bot(game, bot) {

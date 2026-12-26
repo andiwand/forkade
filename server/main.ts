@@ -15,6 +15,7 @@ import { Hub } from './hub.ts';
 import { Conflict, Library } from './library.ts';
 import { Lobbies } from './lobbies.ts';
 import { Records } from './records.ts';
+import { Mcp } from './mcp.ts';
 import { playtestOf } from './rooms.ts';
 import { Sync } from './sync.ts';
 
@@ -100,6 +101,21 @@ async function exclusive<T>(u: User, f: () => Promise<T>): Promise<T> {
   }
 }
 
+const mcp = new Mcp(games, ai, exclusive);
+/** For programs with a key of a player. No cookie counts here, so no other page can use somebody's session. */
+async function programs(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  if (req.headers.origin && !sameSite(req)) throw new HttpError(403, 'Not from here');
+  const who = auth.byKey(req.headers.authorization);
+  if (!who) {
+    res.setHeader('www-authenticate', 'Bearer');
+    throw new HttpError(401, 'This needs a key from Forkade: menu, Options, Connect your own Claude');
+  }
+  if (req.method !== 'POST') throw new HttpError(405, 'POST');
+  const out = await mcp.answer(who.user, who.id, await body(req));
+  if (out) json(res, 200, out);
+  else res.writeHead(202).end();
+}
+
 async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise<unknown> {
   const path = url.pathname.slice(5).split('/');
   const post = req.method === 'POST';
@@ -162,6 +178,12 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
   }
   // From here on it is about code and the computer. Children may only like a game.
   if (u.kid && !(route === 'POST games' && path[2] === 'like')) throw new HttpError(403, 'Ask a grown-up for this');
+  if (route === 'GET keys') return auth.keys(u);
+  if (route === 'POST keys') {
+    if (!path[1]) return { key: auth.makeKey(u, text(o.name, 30)) };
+    auth.removeKey(u, Number(path[1]) || 0);
+    return { ok: true };
+  }
   if (route === 'POST playtest') return exclusive(u, () => playtestOf(code(o.code)));
 
   if (route === 'POST new') return exclusive(u, () => games.create(u, code(o.code), { from: [], note: text(o.note, 200) }));
@@ -211,7 +233,8 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
   }
 
   if (route === 'POST ideas') {
-    if (path[1]) await ai.decide(u, Number(path[1]) || 0, path[2] === 'take');
+    if (path[1] && (path[2] === 'pass' || path[2] === 'back')) ai.pass(u, Number(path[1]) || 0, path[2] === 'pass');
+    else if (path[1]) await ai.decide(u, Number(path[1]) || 0, path[2] === 'take');
     else ai.suggest(u, text(o.text, 500), text(o.job, 20) || null, text(o.game, 80) || null);
     return { ok: true };
   }
@@ -311,6 +334,8 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://x');
     if (url.pathname === '/healthz') json(res, 200, { ok: true });
+    else if (url.pathname === '/mcp') await programs(req, res);
+    else if (url.pathname.startsWith('/.well-known/')) throw new HttpError(404, 'Not found');
     else if (url.pathname.startsWith('/api/')) {
       const out = await api(req, res, url);
       if (!res.headersSent) json(res, 200, out);

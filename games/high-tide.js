@@ -233,13 +233,6 @@ defineGame({
     for (const p of game.alive) {
       const [x, y] = p.pos;
       const fall = p.vel[1];
-      p.hud({
-        objective: 'Climb! The first at the lamp wins, too.',
-        bars: [
-          { label: 'To the lamp', value: Math.max(0, y), max: TOP, color: '#ffd23f' },
-          { label: 'Above the sea', value: clamp(Math.round((y - s.level) * 2) / 2, 0, 15), max: 15, color: y - s.level < 4 ? '#ff5d5d' : '#4db8ff' },
-        ],
-      });
       if (y >= TOP - 0.05 && p.onGround) {
         game.feed(p.name + ' reached the lamp');
         game.sound('fanfare');
@@ -267,8 +260,20 @@ defineGame({
     }
   },
 
+  hud(game, p) {
+    if (!p.alive) return { objective: 'Wet. Watch the others climb.' };
+    const [, y] = p.pos;
+    const over = y - game.state.level;
+    return {
+      objective: 'Climb! The first at the lamp wins, too.',
+      bars: [
+        { label: 'To the lamp', value: Math.max(0, Math.round(y * 4) / 4), max: TOP, color: '#ffd23f' },
+        { label: 'Above the sea', value: clamp(Math.round(over * 2) / 2, 0, 15), max: 15, color: over < 4 ? '#ff5d5d' : '#4db8ff' },
+      ],
+    };
+  },
+
   onDeath(game, { player }) {
-    player.hud({ objective: 'Wet. Watch the others climb.' });
     game.fx('splash', [player.pos[0], game.state.level, 0], { size: 1.8 });
     game.sound('splash', player);
   },

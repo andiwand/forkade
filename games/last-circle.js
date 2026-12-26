@@ -67,7 +67,8 @@ defineGame({
     game.after(7, () => box.exists && (box.touch = true));
   },
   onTouch(game, { player, thing }) {
-    if (thing.tag === 'aid' && player.hp < player.maxHp) {
+    if (thing.tag === 'aid') {
+      if (player.hp >= player.maxHp) return false;
       player.heal(70);
       player.sound('powerup');
       game.fx('hearts', player);
@@ -76,9 +77,9 @@ defineGame({
     if (thing.tag !== 'supply') return;
     const { weapon } = thing.data;
     thing.remove();
-    player.give({ ...WEAPONS[weapon], ammo: WEAPONS[weapon].ammo * 2 });
-    player.maxHp = 300;
-    player.hp = Math.min(300, player.hp + 150);
+    player.give({ ...WEAPONS[weapon], ammo: Math.round(WEAPONS[weapon].ammo * 1.5) });
+    player.maxHp = 260;
+    player.hp = Math.min(260, player.hp + 60);
     player.score += 1;
     player.sound('powerup');
     game.fx('confetti', player);
@@ -93,18 +94,23 @@ defineGame({
   },
 
   onRound(game) {
-    // The last place is somewhere else each time.
-    game.zone.at = V.circle(rand(9), rand(1), 1);
-    for (const t of [...game.find('supply'), ...game.find('aid')]) t.remove();
-    const { round } = game;
-    game.after(9, () => game.round === round && game.live && game.banner('Now it counts', { color: '#ff5d5d', secs: 1.5 }));
-    for (const secs of [2, 16, 32]) game.after(secs, () => game.round === round && this.supply(game));
+    // The last place is somewhere else each time. On the way there the circle never leaves its old one.
+    game.state.goal = V.circle(rand(2, 11), rand(1), 1);
+    game.clear('supply', 'aid');
+    game.inRound.after(9, () => game.banner('Now it counts', { color: '#ff5d5d', secs: 1.5 }));
+    for (const secs of [2, 16, 32]) game.inRound.after(secs, () => this.supply(game));
     for (const p of game.players) {
       p.maxHp = p.hp = 200;
       p.give({ ...WEAPONS.fists, damage: 12 });
     }
-    game.hud({ objective: 'Find a weapon. Nobody gets hurt in the first seconds.', crosshair: true });
   },
+  tick(game) {
+    game.zone.at = V.scale(game.state.goal ?? [0, 0, 0], 1 - game.zone.radius / 27);
+  },
+  hud: (game, p) => ({
+    objective: p.weapon?.damage > 12 ? 'Be the last one inside the circle' : 'Find a weapon. Nobody gets hurt in the first seconds',
+    crosshair: true,
+  }),
 
   /** First everybody finds something. */
   peace: (game) => game.time - game.zone.began < 9,

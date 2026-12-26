@@ -105,6 +105,10 @@ export const MODELS: Record<string, ModelDef> = {
   spaghetti: m('factory', 0.62, 0.4, 0.62),
   // To ride: the driver sits in the middle, and it points to -z
   kart: m('ride', 1.5, 1, 2.2),
+  sled: m('ride', 0.9, 1.3, 2.9),
+  // These two walk by themselves when they move. The rider sits on the horse
+  horse: m('ride', 0.75, 2.4, 2.7),
+  dog: m('ride', 0.42, 1, 1.2),
   helicopter: m('ride', 2.2, 2.4, 5.6),
   rotor: m('ride', 5.6, 0.2, 5.6),
   parachute: m('ride', 4, 4.2, 1.5),
@@ -149,6 +153,9 @@ export const SOUNDS = [
   'squish',
   'cough',
   'whistle',
+  'hoof',
+  'neigh',
+  'bark',
   'click',
 ] as const;
 export const MUSIC = ['cosy', 'waltz', 'sunny', 'quirky', 'dark', 'synthwave', 'bouncy', 'shanty', 'tense', 'boss'] as const;

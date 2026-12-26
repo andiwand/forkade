@@ -1,7 +1,7 @@
 // Accounts by invite: a name, a password (scrypt) and a session in a cookie.
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import type { Me, Role } from '../shared/protocol.ts';
+import type { AccessKey, Me, Role } from '../shared/protocol.ts';
 import { MAX_OUTFITS, cleanLook, randomLook, type Look, type Outfit } from '../shared/look.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http.ts';
@@ -16,6 +16,7 @@ function derive(p: string, s: Buffer, n: number): Promise<Buffer> {
 }
 const DAY = 86_400_000;
 const SESSION = 60 * DAY;
+const MAX_KEYS = 10;
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 
 async function lock(password: string): Promise<string> {
@@ -83,6 +84,31 @@ export class Auth {
     if (token) this.db.run('DELETE FROM sessions WHERE token = ?', hash(token));
   }
 
+  /** Keys for programs of a player, such as their own Claude. Only what is left of a key after hashing is kept. */
+  keys(u: User): AccessKey[] {
+    return this.db.all<AccessKey>('SELECT id, name, created, used FROM keys WHERE user = ? ORDER BY id', u.id);
+  }
+  makeKey(u: User, name: string): string {
+    if (u.kid) throw new HttpError(403, 'Ask a grown-up for this');
+    if (this.keys(u).length >= MAX_KEYS) throw new HttpError(400, 'You have ' + MAX_KEYS + ' keys. Remove one first.');
+    const key = 'forkade_' + randomBytes(24).toString('base64url');
+    this.db.run('INSERT INTO keys (key, user, name, created) VALUES (?, ?, ?, ?)', hash(key), u.id, name || 'My Claude', Date.now());
+    return key;
+  }
+  removeKey(u: User, id: number) {
+    this.db.run('DELETE FROM keys WHERE id = ? AND user = ?', id, u.id);
+  }
+  /** Whose key it is, out of the Authorization header. A child has none. */
+  byKey(header: string | undefined): { user: User; id: string } | undefined {
+    const key = /^Bearer (forkade_[\w-]{32})$/i.exec(header ?? '')?.[1];
+    if (!key) return undefined;
+    const k = this.db.get<{ id: number; user: string }>('SELECT id, user FROM keys WHERE key = ?', hash(key));
+    const user = k && this.user(k.user);
+    if (!user || user.kid) return undefined;
+    this.db.run('UPDATE keys SET used = ? WHERE id = ? AND used < ?', Date.now(), k.id, Date.now() - 60_000);
+    return { user, id: String(k.id) };
+  }
+
   /** Slows down guessing: ten wrong tries for a name or an address, then a pause. */
   private guard(key: string) {
     const t = this.tries.get(key);
@@ -147,12 +173,13 @@ export class Auth {
     return this.open(id);
   }
 
-  /** A new password ends every session, also the ones of whoever knew the old one. Returns a new session. */
+  /** A new password ends every session and every key, also the ones of whoever knew the old one. Returns a new session. */
   private async renew(id: string, password: string, still: () => boolean): Promise<string> {
     const stored = await lock(password);
     if (!still()) throw new HttpError(403, 'This is not valid any more');
     this.db.run('UPDATE users SET password = ? WHERE id = ?', stored, id);
     this.db.run('DELETE FROM sessions WHERE user = ?', id);
+    this.db.run('DELETE FROM keys WHERE user = ?', id);
     this.db.run('DELETE FROM resets WHERE user = ?', id);
     return this.open(id);
   }
@@ -205,6 +232,7 @@ export class Auth {
   /** A child is always a user: no code, no computer, nothing to decide. */
   setRole(id: string, role: Role, kid: boolean) {
     this.db.run('UPDATE users SET role = ?, kid = ? WHERE id = ?', kid ? 'user' : role, kid ? 1 : 0, id);
+    if (kid) this.db.run('DELETE FROM keys WHERE user = ?', id);
   }
 
   /** Looks that somebody has put aside. Only they see them, and their names. */

@@ -1,23 +1,26 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { app } from '../lib/store.svelte.ts';
-  let { title, wide = false, children, extra }: { title: string; wide?: boolean; children: Snippet; extra?: Snippet } = $props();
+  /** onback: for a page inside a panel. Otherwise it goes to the panel before this one. */
+  let { title, wide = false, children, extra, onback }: { title: string; wide?: boolean; children: Snippet; extra?: Snippet; onback?: () => void } = $props();
+  const back = () => (onback ? onback() : app.back());
   let box: HTMLElement;
   $effect(() => box.focus());
-  /** Esc closes it also from a field. In the editor it belongs to the editor. */
+  /** Esc goes back also from a field. In the editor it belongs to the editor. */
   function esc(e: KeyboardEvent) {
     if (e.key !== 'Escape' || (e.target as HTMLElement).closest('.monaco-editor')) return;
     e.stopPropagation();
     e.preventDefault();
-    app.panel = null;
+    back();
   }
 </script>
 
 <div class="back" role="presentation" onmousedown={(e) => e.target === e.currentTarget && (app.panel = null)}>
   <div class="panel" class:wide role="dialog" aria-label={title} tabindex="-1" bind:this={box} onkeydown={esc}>
     <header class="row">
+      <button class="soft step" onclick={back} aria-label="Back">←<span>&nbsp;Back</span></button>
       <h2 class="grow">{title}</h2>
-      {@render extra?.()}<button class="plain" onclick={() => (app.panel = null)} aria-label="Close">✕</button>
+      {#if extra}<div class="extra">{@render extra()}</div>{/if}<button class="plain" onclick={() => (app.panel = null)} aria-label="Close">✕</button>
     </header>
     <div class="body">{@render children()}</div>
   </div>
@@ -52,6 +55,10 @@
   header {
     padding: 16px 14px 12px 22px;
   }
+  .step {
+    margin-left: -8px;
+    white-space: nowrap;
+  }
   .body {
     padding: 4px 22px 22px;
     overflow: auto;
@@ -68,6 +75,15 @@
     }
     header {
       padding: 8px 8px 6px 14px;
+      flex-wrap: wrap;
+    }
+    .extra {
+      order: 1;
+      width: 100%;
+      overflow-x: auto;
+    }
+    .step span {
+      display: none;
     }
     .body {
       padding: 4px 14px 14px;

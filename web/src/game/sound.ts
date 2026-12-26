@@ -1,5 +1,5 @@
 // All sounds are made here from tones and noise, so there are no files to load.
-import type { Vec3 } from '../../../shared/physics.ts';
+import type { Ride, Vec3 } from '../../../shared/physics.ts';
 import type { Tone } from '../../../shared/protocol.ts';
 import { Music } from './music.ts';
 
@@ -238,6 +238,22 @@ export class Sound {
         tone(2100, 2250, 0.12, 0.16);
         tone(2250, 2200, 0.35, 0.18, 'sine', 0.14);
         break;
+      case 'hoof':
+        tone(210, 110, 0.05, 0.16, 'triangle');
+        hiss(1100, 500, 0.045, 0.2);
+        tone(180, 100, 0.05, 0.13, 'triangle', 0.09);
+        hiss(900, 420, 0.045, 0.16, 'bandpass', 0.09);
+        break;
+      case 'neigh':
+        for (let i = 0; i < 9; i++) tone(1150 - i * 70 + (i % 2) * 190, 1050 - i * 70, 0.09, 0.13, 'sawtooth', i * 0.075);
+        hiss(1500, 700, 0.7, 0.12);
+        break;
+      case 'bark':
+        for (const at of [0, 0.19]) {
+          tone(520, 210, 0.11, 0.24, 'sawtooth', at);
+          hiss(1300, 600, 0.09, 0.22, 'bandpass', at);
+        }
+        break;
       default:
         tone(900, 900, 0.03, 0.2, 'square');
     }
@@ -245,7 +261,9 @@ export class Sound {
 
   /** Wind, rain or crickets below everything else. */
   /** The engine under oneself, higher the faster it goes. null switches it off. */
-  motor(kind: 'drive' | 'fly' | null, speed: number) {
+  motor(ride: Ride | null, speed: number) {
+    // Only the hooves of a horse are heard, and they are steps.
+    const kind = ride === 'drive' || ride === 'fly' || ride === 'sled' ? ride : null;
     if (this.engine && this.engine.kind !== kind) {
       this.engine.stop();
       this.engine = null;
@@ -262,6 +280,16 @@ export class Sound {
         o.type = 'sawtooth';
         f.frequency.value = 420;
         o.connect(f).connect(g).connect(this.master);
+      } else if (kind === 'sled') {
+        // Runners on the snow.
+        const s = c.createBufferSource();
+        s.buffer = this.noise;
+        s.loop = true;
+        f.type = 'bandpass';
+        f.frequency.value = 1500;
+        s.connect(f).connect(g).connect(this.master);
+        s.start();
+        o.addEventListener('ended', () => s.stop());
       } else {
         // The blades chop the wind.
         const s = c.createBufferSource();
@@ -289,7 +317,7 @@ export class Sound {
     }
     const t = this.ctx.currentTime;
     this.engine.o.frequency.setTargetAtTime(kind === 'drive' ? 48 + speed * 6 : 10 + speed * 0.25, t, 0.12);
-    this.engine.g.gain.setTargetAtTime(kind === 'drive' ? 0.05 : 0.11, t, 0.2);
+    this.engine.g.gain.setTargetAtTime(kind === 'drive' ? 0.05 : kind === 'sled' ? 0.0001 + Math.min(0.09, speed * 0.006) : 0.11, t, 0.2);
   }
 
   ambience(kind: string) {

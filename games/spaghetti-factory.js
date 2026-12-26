@@ -22,7 +22,9 @@ const DISHES = [
 const ITEM = Object.fromEntries([...KINDS, 'spaghetti'].map((k) => [k, k === 'mushrooms' ? { model: 'mushroom', size: [0.6, 0.45, 0.6] } : { model: k }]));
 /** After a new dish, what is still on its way does no harm. */
 const GRACE = 8;
-const RINSE = 4;
+const RINSE = 2.5;
+/** Their belts: how near one has to be, how often it works, and how long it lasts. In seconds and metres. */
+const MISCHIEF = { reach: 3.2, every: 9, lasts: 6 };
 const REACH = 9;
 const key = (x, z) => x + ',' + z;
 const at = (x, z, y = 0) => [(x - 7) * C, y, (z - 8) * C];
@@ -30,7 +32,7 @@ const at = (x, z, y = 0) => [(x - 7) * C, y, (z - 8) * C];
 defineGame({
   name: 'Spaghetti Factory',
   about:
-    'Build conveyor belts from the hoppers to your pot, and from the pot to the window. The dish changes: stop the belts with what is not in it, or the pot spoils. The first team with enough plates wins. You can’t break the belts of the others, but nobody says you can’t turn them around.',
+    'Build conveyor belts from the hoppers to your pot, and from the pot to the window. The dish changes: stop the belts with what is not in it, or the pot spoils. The first team with enough plates wins. You can’t break the belts of the others, but nobody says you can’t turn one around for a moment.',
   realm: 'toyfactory',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },
@@ -126,7 +128,6 @@ defineGame({
       // A smaller team is quicker on its feet.
       if (sizes[p.team] < sizes[1 - p.team]) p.speed = 1.25;
     }
-    this.board(game);
   },
 
   spawnPoint(game, p) {
@@ -140,7 +141,6 @@ defineGame({
     if (game.settings.crates) game.after(rand(15, 22), () => this.crate(game));
     game.every(1, () => {
       if (game.time >= s.until) this.menu(game);
-      this.board(game);
     });
   },
 
@@ -191,11 +191,11 @@ defineGame({
     if (c.team === player.team) player.tip('Now mend the belt');
   },
 
-  board(game) {
+  hud(game) {
     const s = game.state;
-    game.hud({
+    return {
       objective: s.dish.name + ' = ' + s.dish.of.join(' + ') + '. Nothing else into the pot!',
-      lines: ['First to ' + game.settings.plates + ' plates', 'Next dish in ' + Math.max(0, Math.ceil(s.until - game.time)) + ' s'],
+      lines: ['First to ' + game.settings.plates + ' plates', 'Next dish in ' + Math.max(0, Math.ceil((s.until ?? game.settings.menu) - game.time)) + ' s'],
       bars: game.teams.map((t, i) => ({ label: t.name + ' ' + s.plates[i], value: s.plates[i], max: game.settings.plates, color: t.color })),
       keys: [
         { key: 'Drag', label: 'Lay belts' },
@@ -203,7 +203,7 @@ defineGame({
         { key: 'R', label: 'Turn the next one' },
         { key: 'Right click', label: 'Remove' },
       ],
-    });
+    };
   },
 
   /** The cell under the mouse of somebody. */
@@ -249,10 +249,14 @@ defineGame({
     }
     if (old) {
       if (old.d === d) return false;
+      if (side !== p.team && !this.mischief(game, p, old)) return false;
       old.d = d;
       old.thing.turn = -90 * d;
-      old.by = side === p.team ? p : old.by;
-      if (side !== p.team) game.sound('click', old.thing);
+      if (side === p.team) {
+        old.by = p;
+        old.back = null;
+        old.thing.shake = 0;
+      }
     } else
       s.belts.set(k, {
         x,
@@ -265,6 +269,28 @@ defineGame({
       });
     game.sound('pop', at(x, z), { volume: 0.5 });
     return true;
+  },
+
+  /** Turning a belt of the others: only by hand, now and then, and the belt jumps back by itself. */
+  mischief(game, p, b) {
+    if (V.flat(p, b.thing) > MISCHIEF.reach) p.tip('Their belts turn only by hand. Go right up to it');
+    else if (b.back) p.tip('That one is turned already');
+    else if (!p.ready('mischief', MISCHIEF.every)) p.tip('Again in ' + Math.ceil(p.wait('mischief')) + ' s');
+    else {
+      const back = (b.back = { d: b.d });
+      b.thing.shake = 0.5;
+      game.sound('click', b.thing);
+      game.after(MISCHIEF.lasts, () => {
+        if (b.back !== back || !b.thing.exists) return;
+        b.d = back.d;
+        b.thing.turn = -90 * b.d;
+        b.thing.shake = 0;
+        b.back = null;
+        game.sound('pop', b.thing);
+      });
+      return true;
+    }
+    return false;
   },
 
   onAction(game, { player, action }) {
@@ -425,7 +451,6 @@ defineGame({
     if (who) who.score += worth;
     game.sound('coin', belt.thing);
     game.fx('hearts', V.add(belt.thing.pos, [0, 1.5, 0]));
-    this.board(game);
     if (s.plates[team] >= game.settings.plates) game.end({ team, reason: s.plates.join(' : ') + ' plates' });
   },
 

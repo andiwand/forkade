@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { BEASTS, standing } from './beast.ts';
 import { breaker, plank, railing, sail, strake } from './loft.ts';
 import { MODELS, type ModelDef } from '../../../shared/models.ts';
 import type { OwnModel } from '../../../shared/protocol.ts';
@@ -13,7 +14,7 @@ import type { OwnModel } from '../../../shared/protocol.ts';
 type Shape = 'b' | 'c' | 'h' | 's' | 'i' | 'k' | 't' | 'p' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
 type Mat = 'glow' | 'metal' | 'glass';
 /** Shape, colour (A and B are the thing's own), middle, size, turn in degrees, material. */
-type Part = [Shape, string, [number, number, number], [number, number, number], [number, number, number]?, Mat?];
+export type Part = [Shape, string, [number, number, number], [number, number, number], [number, number, number]?, Mat?];
 
 const WOOD = '#8a5a3c';
 const DARK = '#5a3825';
@@ -1049,6 +1050,30 @@ const SHAPES: Record<string, [Part[], string, string]> = {
     '#e4572e',
     '#ffd23f',
   ],
+  // Runners, a basket, and a bow behind to hold on to.
+  sled: [
+    [
+      ...[-1, 1].flatMap((k): Part[] => [
+        ['b', IRON, [k * 0.36, 0.04, 0.05], [0.07, 0.05, 2.5], undefined, 'metal'],
+        ['b', IRON, [k * 0.36, 0.2, -1.36], [0.07, 0.05, 0.5], [40, 0, 0], 'metal'],
+        ...[-0.9, -0.1, 0.55].map((z): Part => ['b', 'A', [k * 0.34, 0.2, z], [0.06, 0.32, 0.08]]),
+        ['b', 'A', [k * 0.38, 0.62, -0.32], [0.05, 0.08, 1.7], [-7, 0, 0]],
+        ...[-0.95, -0.4, 0.15].map((z): Part => ['b', 'A', [k * 0.37, 0.48, z], [0.04, 0.3, 0.05]]),
+        ['b', 'A', [k * 0.33, 0.76, 0.62], [0.06, 0.96, 0.07], [12, 0, 0]],
+        ['r', '#2b2430', [k * 0.36, 0.09, 1.0], [0.16, 0.05, 0.42]],
+      ]),
+      ['b', 'A', [0, 0.35, -0.2], [0.72, 0.06, 1.7]],
+      ['c', 'A', [0, 1.24, 0.72], [0.07, 0.72, 0.07], [0, 0, 90]],
+      ['c', '#2b2430', [0, 0.36, -1.52], [0.08, 0.84, 0.08], [0, 0, 90]],
+      // What it carries.
+      ['r', 'B', [0, 0.56, -0.62], [0.6, 0.38, 0.66]],
+      ['r', '#fff3e0', [0, 0.54, 0.0], [0.58, 0.34, 0.5]],
+      ['b', '#5a3825', [0, 0.72, -0.62], [0.63, 0.05, 0.08]],
+      ['c', '#5f9a5a', [0, 0.78, 0.0], [0.24, 0.56, 0.24], [0, 0, 90]],
+    ],
+    '#a9673c',
+    '#e4572e',
+  ],
   helicopter: [
     [
       ['r', 'A', [0, 0.36, -0.1], [1.5, 0.6, 2.3]],
@@ -1228,7 +1253,10 @@ export function ownModels(list: Record<string, OwnModel>) {
 }
 export const modelDef = (name: string): ModelDef | null =>
   MODELS[name] ?? (own[name] ? { size: own[name].size, group: 'own', ...(own[name].solid ? { solid: own[name].solid } : {}) } : null);
+/** The colours of a horse and a dog, when a game says none. */
+export const COATS: Record<string, [string, string]> = { horse: ['#a9673c', '#f3e2c0'], dog: ['#5f6b7d', '#f6f4ee'], sled: ['#a9673c', '#e4572e'] };
 const shapeOf = (name: string): [Part[], string, string] =>
+  (BEASTS.has(name) ? [standing(name), ...COATS[name]!] : null) ??
   SHAPES[name] ??
   (own[name] ? [own[name].parts.map((p): Part => [OWN_SHAPE[p.shape], p.color ?? 'A', p.at, p.size, p.turn, p.mat]), '#cccccc', '#ffd23f'] : SHAPES.crate!);
 

@@ -33,7 +33,8 @@ export interface EntView {
   /** The character that holds it. */
   by?: number | null;
   /** The character that it is fixed to, and where. */
-  to?: [who: number, x: number, y: number, z: number] | null;
+  /** lean: how far it leans for every metre per second, in radians, forward and to the side. */
+  to?: [who: number, x: number, y: number, z: number, lean?: number, side?: number] | null;
   loose?: boolean;
   shake?: number;
   hidden?: boolean;
@@ -218,6 +219,15 @@ export interface Manifest {
   arcade: boolean;
 }
 
+/** A key for a program of a player. The key itself is shown once, when it is made. */
+export interface AccessKey {
+  id: number;
+  name: string;
+  created: number;
+  /** When it was used last; 0 for never. */
+  used: number;
+}
+
 export interface GameInfo {
   id: string;
   title: string;
@@ -290,6 +300,13 @@ export interface Idea {
   user: string;
   userName: string;
   text: string;
+  /** open: nobody has decided. passed: a dev has let it through to their own Claude. done: it was answered. */
+  state: 'open' | 'passed' | 'done';
+  /** The dev who has let it through. */
+  taker: string | null;
+  takerName: string | null;
+  /** What the Claude of that dev has said to it. */
+  reply: string;
 }
 /** How a version came to be. log is null when a person wrote the code. */
 export interface Chapter {

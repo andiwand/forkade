@@ -29,6 +29,7 @@ defineGame({
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 5 },
   duration: TIME,
+  use: [parachutes({ color: '#ffd23f', when: (p) => !p.data.by })],
   controls: [
     { key: 'W A S D', label: 'Fly' },
     { key: 'Space', label: 'Up' },
@@ -39,7 +40,7 @@ defineGame({
 
   setup(game) {
     game.world({ move: { speed: 13, sprint: 13 } });
-    const s = (game.state = { level: -0.6, drawn: -0.6, wind: null, next: 40, hud: 0, roofs: [] });
+    const s = (game.state = { level: -0.6, drawn: -0.6, wind: null, next: 40, roofs: [] });
     // One can't dive, and people in the water stand on this. It rises with the sea.
     s.sea = game.spawn({ shape: 'none', pos: [0, -3, 0], size: [150, 1.2, 150], solid: true });
     game.spawn({ shape: 'none', pos: [0, TOP + 3, 0], size: [150, 1, 150], solid: true });
@@ -53,9 +54,9 @@ defineGame({
       p.speed = p.isBot ? 0.72 : 1;
       const color = p.look.shirt;
       p.data.heli = game.spawn({ model: 'helicopter', color, color2: '#fff3e0' });
-      p.data.heli.attach(p);
+      p.data.heli.attach(p, [0, 0, 0], { lean: [1.1, 1.1] });
       p.data.rotor = game.spawn({ model: 'rotor', spin: 3 });
-      p.data.rotor.attach(p, [0, 2.3, 0.2]);
+      p.data.rotor.attach(p, [0, 2.3, 0.2], { lean: [1.1, 1.1] });
       // Only the pilot sees who is next, and when it hangs right.
       p.data.mark = game.spawn({ shape: 'ring', size: [2.6, 0.1, 2.6], mat: 'glow', hidden: true, only: p });
       p.data.rope = game.spawn({ shape: 'cyl', size: [0.07, 1, 0.07], color: '#fff3e0', hidden: true });
@@ -129,12 +130,11 @@ defineGame({
     const n = game.npc({ pos: V.add(at, [0, 0.1, 0]), turn: rand(360), name: ' ', ...(look && { look }) });
     n.nameHidden = true;
     n.ride = 'glide';
-    n.data = { ring: null, chute: null, by: null, wave: rand(0, 2) };
+    n.data = { ring: null, by: null, wave: rand(0, 2) };
     return n;
   },
   leave(npc) {
     npc.data.ring?.remove();
-    npc.data.chute?.remove();
     npc.removeNpc();
   },
 
@@ -152,25 +152,19 @@ defineGame({
     for (const n of [...game.npcs]) this.person(game, n, dt);
     this.weather(game, dt);
     for (const p of game.players) this.pilot(game, p, dt);
-    if ((s.hud += dt) < 0.3) return;
-    s.hud = 0;
-    for (const p of game.players)
-      if (!p.isBot)
-        p.hud({
-          objective:
-            p.data.load.length === SEATS
-              ? 'Full! Off to the raft'
-              : p.data.load.length
-                ? 'Fill the seats, or fly to the raft'
-                : 'Hang still over somebody who waves',
-          crosshair: false,
-          slots: Array.from({ length: SEATS }, (_, i) => ({
-            key: p.data.load[i] ? '●' : '○',
-            label: p.data.load[i] ? 'Aboard' : 'Free',
-            color: '#ffd23f',
-            active: !!p.data.load[i],
-          })),
-        });
+  },
+  hud(game, p) {
+    const { load } = p.data;
+    return {
+      objective: load.length === SEATS ? 'Full! Off to the raft' : load.length ? 'Fill the seats, or fly to the raft' : 'Hang still over somebody who waves',
+      crosshair: false,
+      slots: Array.from({ length: SEATS }, (_, i) => ({
+        key: load[i] ? '●' : '○',
+        label: load[i] ? 'Aboard' : 'Free',
+        color: '#ffd23f',
+        active: !!load[i],
+      })),
+    };
   },
 
   person(game, n, dt) {
@@ -183,12 +177,6 @@ defineGame({
       d.ring?.attach(n, [0, 0.95, 0]);
       if (wet) game.fx('splash', n);
     }
-    const falls = !n.onGround && !d.by;
-    if (falls !== !!d.chute) {
-      d.chute?.remove();
-      d.chute = falls ? game.spawn({ model: 'parachute', color: '#ffd23f' }) : null;
-      d.chute?.attach(n);
-    }
     if ((d.wave -= dt) < 0 && !d.by) {
       d.wave = rand(2.5, 4.5);
       n.emote('wave', 2.2);
@@ -198,24 +186,16 @@ defineGame({
   pilot(game, p, dt) {
     const d = p.data;
     const pace = V.len([p.vel[0], 0, p.vel[2]]);
-    // The nose goes down when it flies ahead.
-    const dir = V.dir(p.turn);
-    const ahead = p.vel[0] * dir[0] + p.vel[2] * dir[2];
-    const side = p.vel[2] * dir[0] - p.vel[0] * dir[2];
-    const tilt = [-Math.round(ahead * 1.1), 0, -Math.round(side * 1.1)];
-    if (String(tilt) !== d.tilt) {
-      d.tilt = String(tilt);
-      d.heli.tilt = d.rotor.tilt = tilt;
-    }
     // Beyond the town the wind turns everybody around.
     const far = V.flat(p, [0, 0, 0]);
     if (far > 54) p.push(V.scale([p.pos[0], 0, p.pos[2]], (-(far - 54) * 3 * dt) / far));
 
     if (d.mark && d.load.length) d.mark.hidden = true;
-    if (far < 7.5 && p.pos[1] - game.state.level < 7 && d.load.length) return this.unload(game, p, dt);
+    // Whoever is on the rope comes up first.
+    d.hoist = d.hoist && this.hoist(game, p, d.hoist, dt) ? d.hoist : null;
+    if (!d.hoist && far < 7.5 && p.pos[1] - game.state.level < 7 && d.load.length) return this.unload(game, p, dt);
     d.wait = 0;
     this.point(game, p);
-    d.hoist = d.hoist && this.hoist(game, p, d.hoist, dt) ? d.hoist : null;
     if (d.hoist || d.load.length >= SEATS || pace > 5) {
       if (!d.hoist) d.rope.hidden = true;
       return;
@@ -331,9 +311,8 @@ defineGame({
     const { level } = game.state;
     const cruise = level + 12;
     if (d.hoist) return bot.stop();
-    const others = game.players.filter((o) => o !== bot && o.isBot).map((o) => o.data.goal);
     if (d.goal && (!game.npcs.includes(d.goal) || (d.goal.data.by && d.goal.data.by !== bot))) d.goal = null;
-    d.goal ??= bot.nearest(game.npcs.filter((n) => !n.data.by && n.onGround && !others.includes(n)));
+    d.goal ??= bot.claim(game.npcs.filter((n) => !n.data.by && n.onGround));
     const home = d.load.length >= SEATS || !d.goal || (d.load.length && (game.timeLeft < 25 || V.flat(bot, [0, 0, 0]) * 1.6 < V.flat(bot, d.goal)));
     if (home && !d.load.length) return bot.goTo([bot.pos[0], cruise, bot.pos[2]]);
     const to = home ? [d.start[0], level + 3, d.start[2]] : V.add(d.goal.pos, [0, 4.5, 0]);

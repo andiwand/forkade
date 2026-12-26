@@ -228,6 +228,16 @@ describe('trouble', () => {
 });
 
 describe('children', () => {
+  /** The lobby of Forkade has other doors each day, this one always has all of them. */
+  const DOORS = `defineGame({ name: 'All Doors', about: 'x', realm: 'plaza', lobby: true, rating: 'everyone', players: { min: 1, max: 32, fill: 0 }, duration: 0, setup(game) { this.show(game); }, onData(game) { this.show(game); }, show(game) { game.clear('door'); game.games.forEach((g, i) => game.spawn({ model: 'sign', tag: 'door', pos: [(i % 8) * 2, 0, 5 + i / 4], label: g.title })); } });`;
+  beforeAll(async () => {
+    const { id } = (await admin.api('new', { code: DOORS })).v;
+    await admin.api('games/' + id + '/status', { status: 'published', version: 1 });
+    expect((await admin.api('admin/lobby', { id: 'main', game: id })).status).toBe(200);
+  }, 30_000);
+  afterAll(async () => {
+    await admin.api('admin/lobby', { id: 'main', game: 'lobby' });
+  });
   test('are users, whatever the invite said', () => {
     expect(kid.me).toMatchObject({ kid: true, role: 'user' });
   });
@@ -726,4 +736,82 @@ test('nobody can fill the list with proposals', async () => {
 test('many tries at once are many tries', async () => {
   const r = await Promise.all(Array.from({ length: 25 }, () => new Player().api('login', { name: 'Nobody', password: 'wrong one' })));
   expect(r.filter((x) => x.status === 429).length).toBeGreaterThan(12);
+});
+
+describe('the Claude of a player', () => {
+  let n = 0;
+  const post = (key: string, o: unknown, headers: Record<string, string> = {}) =>
+    fetch(BASE + '/mcp', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key, ...headers },
+      body: JSON.stringify(o),
+    });
+  const ask = async (key: string, method: string, params: unknown = {}) => (await (await post(key, { jsonrpc: '2.0', id: ++n, method, params })).json()) as any;
+  const tool = async (key: string, name: string, args: unknown = {}): Promise<{ text: string; bad: boolean }> => {
+    const { result } = await ask(key, 'tools/call', { name, arguments: args });
+    return { text: result.content[0].text, bad: result.isError };
+  };
+  const keyOf = async (p: Player) => (await p.api('keys', { name: 'laptop' })).v.key as string;
+  const CODE = "defineGame({ name: 'Kite Race', about: 'x', realm: 'plaza', rating: 'everyone', duration: 5, use: [collect({ count: 5, area: 6 })] });";
+
+  test('needs a key, and a child gets none', async () => {
+    expect((await post('nonsense', {})).status).toBe(401);
+    // A session is no key: another page could use it.
+    expect((await fetch(BASE + '/mcp', { method: 'POST', headers: { cookie: admin.cookie }, body: '{}' })).status).toBe(401);
+    expect((await kid.api('keys', { name: 'x' })).status).toBe(403);
+    const key = await keyOf(user);
+    expect((await post(key, {}, { origin: 'https://elsewhere.example' })).status).toBe(403);
+    expect((await post(key, { jsonrpc: '2.0', method: 'notifications/initialized' })).status).toBe(202);
+    const list = (await user.api('keys')).v;
+    expect(list).toHaveLength(1);
+    expect(JSON.stringify(list)).not.toContain(key);
+    // Nobody else can remove it.
+    await admin.api('keys/' + list[0].id, {});
+    expect((await ask(key, 'ping')).result).toEqual({});
+    await user.api('keys/' + list[0].id, {});
+    expect((await post(key, {})).status).toBe(401);
+  });
+
+  test('makes and changes games with the rights of its owner', { timeout: 60_000 }, async () => {
+    const key = await keyOf(user);
+    expect((await ask(key, 'initialize', { protocolVersion: '2025-06-18' })).result.protocolVersion).toBe('2025-06-18');
+    const names = (await ask(key, 'tools/list')).result.tools.map((t: { name: string }) => t.name);
+    expect(names).toContain('save_game');
+    expect(names).not.toContain('list_wishes');
+    expect((await ask(key, 'tools/call', { name: 'list_wishes', arguments: {} })).error).toBeTruthy();
+    expect((await tool(key, 'guide', { part: 'api' })).text).toContain('defineGame');
+    expect((await tool(key, 'write_game', { code: CODE.replace('defineGame', 'quack') })).bad).toBe(true);
+    expect((await tool(key, 'save_game', { note: 'broken' })).bad).toBe(true);
+    await tool(key, 'write_game', { code: CODE });
+    expect((await tool(key, 'save_game', { note: 'Kites' })).text).toContain('kite-race');
+    await tool(key, 'edit_game', { old: 'count: 5', new: 'count: 7' });
+    expect((await tool(key, 'save_game', { id: 'kite-race', note: 'More of them' })).text).toContain('version 2');
+    expect((await user.api('games/kite-race/code')).v.history.map((h: { author: string }) => h.author)).toEqual(['Uwe', 'Uwe']);
+    // Not theirs, so it can only become a game of its own.
+    await tool(key, 'open_game', { id: 'longship' });
+    expect((await tool(key, 'save_game', { id: 'longship', note: 'Mine now' })).text).toContain('can’t change');
+  });
+
+  test('reads only wishes that its owner has let through, and answers them', { timeout: 60_000 }, async () => {
+    const key = await keyOf(admin);
+    await user.api('ideas', { text: 'A race with kites in a storm' });
+    const all = (await user.wait('ai', (m) => m.ideas.some((i) => i.text.includes('storm')))).ideas.find((i) => i.text.includes('storm'))!;
+    expect((await tool(key, 'list_wishes')).text).not.toContain('storm');
+    expect((await tool(key, 'answer_wish', { wish: all.id, text: 'Hello' })).bad).toBe(true);
+    expect((await user.api('ideas/' + all.id + '/pass', {})).status).toBe(403);
+    expect((await admin.api('ideas/' + all.id + '/pass', {})).status).toBe(200);
+    // Each reads only their own ones.
+    const other = await keyOf(user);
+    await admin.api('admin/role', { id: user.me.id, role: 'dev' });
+    expect((await tool(other, 'list_wishes')).text).toContain('No wish');
+    await admin.api('admin/role', { id: user.me.id, role: 'user' });
+    expect((await tool(key, 'list_wishes')).text).toContain('storm');
+    await tool(key, 'answer_wish', { wish: all.id, text: 'How many kites?' });
+    await tool(key, 'write_game', { code: CODE.replace('Kite Race', 'Storm Kites') });
+    expect((await tool(key, 'save_game', { note: 'Your storm is here', wish: all.id })).bad).toBe(false);
+    const [first] = (await admin.api('games/storm-kites/story')).v.chapters;
+    expect([first.author, first.ideas]).toEqual(['Ada', ['Uwe']]);
+    expect(first.log.map((l: { text: string }) => l.text)).toEqual(['A race with kites in a storm', 'Your storm is here']);
+    expect((await tool(key, 'list_wishes')).text).not.toContain('storm');
+  });
 });

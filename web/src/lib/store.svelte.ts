@@ -81,7 +81,25 @@ class Store {
   feed = $state.raw<{ id: number; text: string; match?: string }[]>([]);
   banner = $state.raw<{ id: number; text: string; sub?: string; color?: string } | null>(null);
   tip = $state.raw<{ id: number; text: string } | null>(null);
-  panel = $state.raw<Panel | null>(null);
+  /** What is open, each opened from the one before it. */
+  private open = $state.raw<Panel[]>([]);
+  get panel(): Panel | null {
+    return this.open.at(-1) ?? null;
+  }
+  /** Opens a panel on top of what is there, and null closes everything. */
+  set panel(p: Panel | null) {
+    const last = this.open.at(-1);
+    const old = this.open.at(-2);
+    if (!p) this.open = [];
+    // The same with something else in it, and what one has just come from, are no new steps.
+    else if (last?.kind === p.kind) this.open = [...this.open.slice(0, -1), p];
+    else if (old?.kind === p.kind) this.open = [...this.open.slice(0, -2), p];
+    else this.open = [...this.open.slice(-7), p];
+  }
+  /** To the panel before this one, or back into the world. */
+  back() {
+    this.open = this.open.slice(0, -1);
+  }
   typing = $state(false);
   match = $derived(this.matches.find((m) => m.id === this.mine) ?? null);
   /** The view takes the messages about the world. */
@@ -149,6 +167,7 @@ class Store {
       setTimeout(() => this.tip?.id === id && (this.tip = null), 3000 + e.text.length * 45);
     } else if (e.e === 'ui') {
       if (e.panel === 'game') this.panel = { kind: 'game', id: String(e.arg) };
+      else if (e.panel === 'games') this.panel = { kind: 'computer', tab: 'games' };
       else if (e.panel === 'computer' || e.panel === 'wardrobe') this.panel = { kind: e.panel };
     }
   }

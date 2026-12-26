@@ -69,6 +69,17 @@
     },
     /** The direction that a turn looks to. */
     dir: (turn) => [-Math.sin(turn / DEG), 0, -Math.cos(turn / DEG)],
+    /** A point on the smooth way through all the points: 1.5 is halfway between the second and the third. */
+    curve(points, at, closed = true) {
+      const n = points.length;
+      const i = Math.floor(at);
+      const t = at - i;
+      const p = (k) => points[closed ? (((i + k) % n) + n) % n : clamp(i + k, 0, n - 1)];
+      const [a, b, c, d] = [p(-1), p(0), p(1), p(2)];
+      return [0, 1, 2].map(
+        (x) => 0.5 * (2 * b[x] + (c[x] - a[x]) * t + (2 * a[x] - 5 * b[x] + 4 * c[x] - d[x]) * t * t + (3 * b[x] - a[x] - 3 * c[x] + d[x]) * t ** 3),
+      );
+    },
     circle: (r, i, n, y = 0) => [Math.cos((i / n) * 2 * Math.PI) * r, y, Math.sin((i / n) * 2 * Math.PI) * r],
   };
 
@@ -225,13 +236,27 @@
       if (this.exists) cmd('push', this.id, vec(v));
       return this;
     }
-    attach(player, at = [0, 0, 0]) {
+    attach(player, at = [0, 0, 0], o = {}) {
       if (player !== null && !(player instanceof Actor)) throw new TypeError('attach: a player, or null to set it free');
+      const place = vec(at);
+      const lean = o.lean ? o.lean.map((v) => num(v) / DEG) : undefined;
       this._goal = this._goalTurn = null;
       if (!player) this._free();
       this._stuck = player;
       this._patch = null;
-      if (this.exists) cmd('stick', this.id, player ? player.id : -1, vec(at));
+      if (this.exists) cmd('stick', this.id, player ? player.id : -1, place, lean);
+      // Its parts come along, each in its place on the whole.
+      const outer = leading;
+      leading = true;
+      try {
+        for (const t of this._parts) {
+          t._free();
+          t.turn = this.turn + t._offTurn;
+          t.attach(player, V.add(place, spin(t._off, this.turn)), o);
+        }
+      } finally {
+        leading = outer;
+      }
       return this;
     }
     remove() {
@@ -294,6 +319,7 @@
     alive: true,
     speed: 1,
     jump: 1,
+    grip: 1,
     frozen: false,
     hidden: false,
     pose: 'stand',
@@ -527,6 +553,20 @@
       }
       return best;
     }
+    /** The nearest of a list, or the one that is worth most, that no other bot goes for. It is taken until this one
+     *  claims again or dies. */
+    claim(list, worth) {
+      this._claim = null;
+      const taken = new Set(game.players.filter((p) => p !== this && p.isBot && p.alive).map((p) => p._claim));
+      const free = list.filter((t) => !taken.has(t) && t.exists !== false && t.alive !== false);
+      if (!worth) return (this._claim = this.nearest(free));
+      let best = -Infinity;
+      for (const t of free) {
+        const w = worth(t);
+        if (w > best) [best, this._claim] = [w, t];
+      }
+      return this._claim;
+    }
     /** Living players of other teams, the nearest first. */
     foes() {
       return game.alive.filter((o) => o !== this && !o.hidden && (this.team < 0 || o.team !== this.team)).sort((a, b) => this.distance(a) - this.distance(b));
@@ -668,6 +708,10 @@
     },
     team: (n) => game.players.filter((p) => p.team === n),
     find: (tag) => [...things.values()].filter((t) => t.tag === tag),
+    /** Removes everything with one of these tags. */
+    clear(...tags) {
+      for (const t of [...things.values()]) if (tags.includes(t.tag)) t.remove();
+    },
     spawn: (o) => new Thing(o),
     npc(o = {}) {
       const id = nextId++;
@@ -848,9 +892,12 @@
       if (A(p) && T(t)) hook('onUse', { player: A(p), thing: T(t) });
     },
     touch(p, t) {
-      if (A(p) && T(t)) hook('onTouch', { player: A(p), thing: T(t) });
+      const e = { player: A(p), thing: T(t) };
+      // Who may not have it yet and stands on it is asked again.
+      if (e.player && e.thing && hook('onTouch', e) === false) later.set(p + ' ' + t, e);
     },
     leave(p, t) {
+      later.delete(p + ' ' + t);
       if (A(p) && T(t)) hook('onLeave', { player: A(p), thing: T(t) });
     },
     bump(a, b, force) {
@@ -886,7 +933,9 @@
       if (p) hook('onShot', { player: A(by), pos, target: a ? A(a) : null, thing: t ? T(t) : null });
     },
     action(p, name) {
-      if (A(p)) hook('onAction', { player: A(p), action: name });
+      if (!A(p)) return;
+      hook('onAction', { player: A(p), action: name });
+      sight(A(p));
     },
     emote(p, name) {
       if (A(p)) hook('onEmote', { player: A(p), emote: name });
@@ -952,7 +1001,9 @@
       a.arrived = true;
       if (look) a._.look = look;
       if (saved) a.saved = saved;
+      a._sees = null;
       hook('onSwap', { player: a });
+      sight(a);
     },
     join(row) {
       const a = new Actor(row);
@@ -982,6 +1033,19 @@
     if (V.flat(t, home) > t.stay || y < Math.max(game.killY, home[1] - 8) || t._high > 2) t.pos = V.add(home, [0, 0.5, 0]);
   };
 
+  /** What the hook hud says that somebody sees, when it has changed. */
+  const sight = (p) => {
+    if (p.isBot || p.isNpc || !(has('hud') || kits.some((k) => k.hud))) return;
+    const h = {};
+    for (const k of [...kits, def]) if (k.hud) Object.assign(h, guard('hud', () => k.hud(game, p)) ?? {});
+    const now = JSON.stringify(h);
+    if (now === p._sees) return;
+    p._sees = now;
+    p.hud(h);
+  };
+  /** Touches that a game has refused so far. */
+  const later = new Map();
+  let sightClock = 0;
   let brain = null;
   let botClock = 0;
   const flush = () => {
@@ -1059,6 +1123,11 @@
       for (const k of kits) if (k.start) guard('start', () => k.start(game));
     }
     for (const [name, ...args] of f.ev) EVENTS[name]?.(...args);
+    // Before the start, what one sees is what the game says at first.
+    if (!f.run && !game.playing && !game.ended && (sightClock += 1 / 30) > 0.2) {
+      sightClock = 0;
+      for (const p of game.players) sight(p);
+    }
     if (f.run) {
       game.time += f.dt;
       if (timers.length)
@@ -1071,6 +1140,12 @@
       for (const t of things.values()) if (t.stay && t.loose && !t.holder) comeBack(t, f.dt);
       if (!game.ended) {
         hook('tick', f.dt);
+        sightClock += f.dt;
+        if (sightClock > 0.2) {
+          sightClock = 0;
+          for (const p of game.players) sight(p);
+          for (const [k, e] of [...later]) if (!e.thing.exists || !e.player.alive || hook('onTouch', e) !== false) later.delete(k);
+        }
         botClock += f.dt;
         if (botClock > 0.2) {
           const mind = has('bot') ? def : (kits.find((k) => k.bot) ?? brain);

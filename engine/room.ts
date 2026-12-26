@@ -29,7 +29,8 @@ import {
   STEP,
   STEER,
   RIDES,
-  RIDE_SIZE,
+  rideSize,
+  steers,
   type Ride,
 } from '../shared/physics.ts';
 import {
@@ -159,6 +160,7 @@ interface Actor {
   maxHp: number;
   speed: number;
   jump: number;
+  grip: number;
   frozen: boolean;
   /** Where the keys want to go. */
   wish: [number, number];
@@ -394,6 +396,7 @@ export class Room {
       maxHp: 0,
       speed: 1,
       jump: 1,
+      grip: 1,
       frozen: false,
       wish: [0, 0],
       cursor: null,
@@ -621,11 +624,11 @@ export class Room {
       jump: this.move.jump * a.jump,
       // Who has fallen out of the world stays there, and doesn't take the camera along into the deep.
       gravity: a.dead && a.c.y < this.killY ? 0 : this.move.gravity,
-      grip: this.move.grip,
+      grip: this.move.grip * a.grip,
       frozen: a.frozen || a.stun > 0 || a.dead || this.phase === 'countdown',
       height: HEIGHT,
       line: this.camera === 'side',
-      ...(rideOf(a) && { ride: a.ride, ...(a.ride !== 'glide' && RIDE_SIZE[a.ride!]) }),
+      ...(rideOf(a) && { ride: a.ride, ...(rideSize(a.ride) && { radius: rideSize(a.ride)!.radius, height: rideSize(a.ride)!.height }) }),
     };
   }
 
@@ -651,7 +654,7 @@ export class Room {
         a.budget--;
         a.ack = i.s;
         // A car can't turn around at once.
-        a.yaw = a.ride === 'drive' ? turnTo(a.yaw, i.r, STEER * 1.6 * STEP) : i.r;
+        a.yaw = steers(a.ride) ? turnTo(a.yaw, i.r, STEER * 1.6 * STEP) : i.r;
         a.pitch = i.p;
         a.buttons = i.b;
         a.wish = [i.mx, i.mz];
@@ -734,7 +737,7 @@ export class Room {
         }
         const near = Math.abs(t[1] - a.c.y) < (this.camera === 'side' ? 0.6 : a.ride === 'fly' ? 0.8 : 1.5);
         if (far <= g.near && near && a.useEnt === null) this.arrive(a);
-        else if (a.ride === 'drive' || a.ride === 'fly') out = this.steer(a, t, dt);
+        else if (rideSize(a.ride)) out = this.steer(a, t, dt);
         else if (this.camera === 'side') out = this.sideways(a, t, g.run);
         else {
           if (!a.path || (a.pathT <= 0 && !g.p)) {
@@ -849,12 +852,13 @@ export class Room {
     const d = Math.hypot(dx, dz);
     const want = d > 0.5 ? Math.atan2(-dx, -dz) : a.yaw;
     a.yaw = turnTo(a.yaw, want, dt * STEER);
-    if (a.ride === 'drive') {
+    if (steers(a.ride)) {
       const off = Math.abs(Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)));
       // It waits for its nose in a tight turn, and backs up when something is in the way.
       const back = a.bestT > 1.2 && a.bestT % 2 > 1.2;
       const go = back ? -1 : off > 1.2 ? 0.4 : 1;
-      return { mx: -Math.sin(a.yaw) * go, mz: -Math.cos(a.yaw) * go, jump: false, sprint: false };
+      // A press of jump lets a horse jump, a car slide and a sled brake.
+      return { mx: -Math.sin(a.yaw) * go, mz: -Math.cos(a.yaw) * go, jump: !!(a.buttons & BTN.jump), sprint: false };
     }
     const dy = t[1] - a.c.y;
     // Over what is in the way.
@@ -880,7 +884,7 @@ export class Room {
         const b = list[j]!;
         const dx = b.c.x - a.c.x;
         const dz = b.c.z - a.c.z;
-        const min = (a.ride && a.ride !== 'glide' ? RIDE_SIZE[a.ride].radius : RADIUS) + (b.ride && b.ride !== 'glide' ? RIDE_SIZE[b.ride].radius : RADIUS);
+        const min = (rideSize(a.ride)?.radius ?? RADIUS) + (rideSize(b.ride)?.radius ?? RADIUS);
         const d2 = dx * dx + dz * dz;
         if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * 0.9) continue;
         const d = Math.sqrt(d2) || 0.01;
@@ -1021,12 +1025,12 @@ export class Room {
   }
 
   /** Fixes a thing to a character, or sets it free where it is. */
-  private stick(e: Ent, a: Actor | null, at: Vec3 = [0, 0, 0]) {
+  private stick(e: Ent, a: Actor | null, at: Vec3 = [0, 0, 0], lean: number[] = []) {
     if (!a && !e.stuck) return;
     if (a && e.holder) this.letGo(e.holder);
     e.glide = null;
     e.stuck = a && { a, at };
-    this.patch(e, 'to', a && [a.pub, ...at.map(r3)]);
+    this.patch(e, 'to', a && ([a.pub, ...at.map(r3), ...lean.map(r3)] as EntView['to']));
     if (a) this.follow(e);
     this.place(e, e.pos);
   }
@@ -1515,7 +1519,8 @@ export class Room {
         }
         case 'stick': {
           const e = this.ents.get(count(c[1]));
-          if (e) this.stick(e, this.actors.get(count(c[2])) ?? null, vec(c[3]));
+          const lean = Array.isArray(c[4]) ? [0, 1].map((i) => Math.max(-0.2, Math.min(0.2, finite((c[4] as unknown[])[i])))) : [];
+          if (e) this.stick(e, this.actors.get(count(c[2])) ?? null, vec(c[3]), lean);
           break;
         }
         case 'glide': {
@@ -1822,7 +1827,7 @@ export class Room {
       if (k === 'score') a.score = typeof v === 'number' && Math.abs(v) < 1e12 ? Math.round(v * 10) / 10 : 0;
       else if (k === 'team') a.team = Math.round(finite(v, -1));
       else if (k === 'hp' || k === 'maxHp') a[k] = finite(v);
-      else if (k === 'speed' || k === 'jump') a[k] = Math.max(0, Math.min(5, finite(v, 1)));
+      else if (k === 'speed' || k === 'jump' || k === 'grip') a[k] = Math.max(0, Math.min(5, finite(v, 1)));
       else if (k === 'scale') a.scale = Math.max(0.3, Math.min(3, finite(v, 1)));
       else if (k === 'frozen' || k === 'hidden' || k === 'nameHidden' || k === 'ghost') a[k] = !!v;
       else if (k === 'look') a.look = cleanLook(v, a.look);
@@ -2027,7 +2032,7 @@ export class Room {
       hp: a.maxHp > 0 && !secret ? Math.round(a.hp) : null,
       maxHp: secret ? 0 : a.maxHp,
       emote: a.emote,
-      pose: rideOf(a) === 'glide' ? (a.c.ground ? 'stand' : 'hang') : rideOf(a) ? 'sit' : 'stand',
+      pose: rideOf(a) === 'glide' ? (a.c.ground ? 'stand' : 'hang') : rideOf(a) && a.ride !== 'sled' ? 'sit' : 'stand',
       ride: rideOf(a),
       paint: null,
       weapon: a.weapon?.model ?? null,
@@ -2204,7 +2209,7 @@ function cleanHud(v: unknown): Hud {
     }));
   if (Array.isArray(o.slots))
     h.slots = o.slots.slice(0, 9).map((s) => ({
-      key: words(s?.key, 4),
+      key: words(s?.key, 8),
       label: words(s?.label, 20),
       active: !!s?.active,
       ...(isColor(s?.color) ? { color: s.color } : {}),

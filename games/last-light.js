@@ -127,7 +127,6 @@ defineGame({
   start(game) {
     for (let i = 0; i < Math.max(3, Math.ceil(game.players.length * 0.7)); i++) this.wood(game);
     for (let i = 0; i < game.settings.wraiths; i++) this.wraith(game);
-    game.hud({ objective: GOAL });
     game.after(15, () => this.call(game));
     game.every(0.2, () => game.npcs.forEach((n) => this.haunt(game, n)));
     game.every(1, () => {
@@ -175,9 +174,7 @@ defineGame({
     }
   },
 
-  onZone(game, { player, inside }) {
-    player.hud({ objective: inside ? GOAL : 'Back into the light!', dark: inside ? 0 : 0.35 });
-  },
+  hud: (game, p) => (game.inZone(p) ? { objective: GOAL } : { objective: 'Back into the light!', dark: 0.35 }),
 
   /** A wraith goes for who has left the light, and doesn't dare to go in. */
   haunt(game, n) {
@@ -204,15 +201,20 @@ defineGame({
     const wait = Math.ceil(KEEP - (game.time - game.state.since));
     if (wait > 0) return player.tip(p.name + ' has just got it. ' + wait + ' s');
     p.drop();
+    p.speed = 0.92;
     player.pickUp(lamp);
+    this.lead(game, player);
     game.sound('whoosh', player);
     game.feed(player.name + ' leads the way now');
   },
 
   onPickup(game, { player, thing }) {
     if (thing !== game.state.lamp) return;
-    game.state.since = game.time;
+    this.lead(game, player);
     game.sound('powerup', player);
+  },
+  lead(game, player) {
+    game.state.since = game.time;
     player.speed = 0.8;
   },
   onDrop(game, { player }) {
@@ -251,9 +253,7 @@ defineGame({
     d.wood = null;
     if (edge > -1.5) return p.goTo(lamp, { run: true, near: 2.5 });
     if (p.hp > 85 && p.ready('dare', 4) && chance(0.6)) {
-      d.wood = p.nearest(
-        game.find('wood').filter((t) => !t.holder && V.flat(t, lamp) < game.zone.radius + 7 && !game.bots.some((b) => b !== p && b.data?.wood === t)),
-      );
+      d.wood = p.claim(game.find('wood').filter((t) => !t.holder && V.flat(t, lamp) < game.zone.radius + 7));
       if (d.wood) return;
     }
     if (game.time - since > KEEP + 5 && p.ready('lead', 6) && chance(0.2)) d.lead = game.time + 4;

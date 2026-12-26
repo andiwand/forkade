@@ -317,15 +317,6 @@ defineGame({
       game.world({ water: { level: -1.1 + s.water * 0.0085, waves: 0.8 + s.hard * 0.2 } });
     }
     const left = Math.max(0, Math.ceil(game.settings.distance - s.gone));
-    game.hud({
-      objective: 'Bring the ship home',
-      bars: [
-        { label: left + ' m to go', value: Math.round(s.gone), max: game.settings.distance, color: '#d9a441' },
-        { label: 'Water in the ship', value: Math.round(s.water), max: 100, color: s.water > 60 ? '#ff5d5d' : '#5fb7e5' },
-        { label: 'Speed', value: Math.round(s.speed * 4) / 4, max: 9, color: '#9be37a' },
-      ],
-      keys: s.berg && !s.steered ? [{ key: '!', label: 'Hold the rudder at the stern' }] : [],
-    });
     if (left < 130 && !s.light) {
       s.light = game.spawn({ model: 'lighthouse', pos: [17, -1.6, -110], light: { color: '#ffe9a8', power: 40, range: 40 } });
       s.light.moveTo([17, -1.6, -14], (110 / Math.max(2, s.speed)) * 1.1);
@@ -429,6 +420,24 @@ defineGame({
     player.say('Brrr!');
   },
 
+  hud(game) {
+    const s = game.state;
+    return {
+      objective: 'Bring the ship home',
+      bars: [
+        {
+          label: Math.max(0, Math.ceil(game.settings.distance - s.gone)) + ' m to go',
+          value: Math.round(s.gone),
+          max: game.settings.distance,
+          color: '#d9a441',
+        },
+        { label: 'Water in the ship', value: Math.round(s.water), max: 100, color: s.water > 60 ? '#ff5d5d' : '#5fb7e5' },
+        { label: 'Speed', value: Math.round(s.speed * 4) / 4, max: 9, color: '#9be37a' },
+      ],
+      keys: s.berg && !s.steered ? [{ key: '!', label: 'Hold the rudder at the stern' }] : [],
+    };
+  },
+
   jobs(game) {
     const s = game.state;
     return [...game.find('fire'), ...game.find('leak'), ...(s.berg && !s.steered ? [s.rudder] : []), ...s.bails, ...s.oars];
@@ -437,8 +446,8 @@ defineGame({
   bot(game, p) {
     const s = game.state;
     if (s.traitor === p && !p.wait('drill') && chance(0.03)) return this.onAction(game, { player: p, action: 'ability' });
-    const others = game.players.filter((o) => o !== p).map((o) => (o.isBot ? o.data.job : null));
-    const beast = game.find('tentacle').find((t) => !others.includes(t) || p.data.job === t);
+    const old = p.data.job;
+    const beast = p.claim(game.find('tentacle'));
     if (beast) {
       p.data.job = beast;
       const to = [beast.data.k * 1.7, 0, beast.data.z];
@@ -450,16 +459,13 @@ defineGame({
       }
       return;
     }
-    const old = p.data.job;
-    if (old && old.exists && p.busy) return;
+    if (old && old.exists && p.busy) return void p.claim([old]);
     const worth = (t) => {
       const j = t.data.job;
       const base = j === 'steer' ? 60 : j === 'stamp' ? 40 : j === 'mend' ? 34 : j === 'bail' ? s.water * 0.9 : 22 - s.speed;
       return base - p.distance(t) * 1.4;
     };
-    const best = this.jobs(game)
-      .filter((t) => !others.includes(t))
-      .sort((a, b) => worth(b) - worth(a))[0];
+    const best = p.claim(this.jobs(game), worth);
     if (!best) return p.wander({ around: [0, 0, 0], radius: 3 });
     p.data.job = best;
     p.useThing(best, { run: true });

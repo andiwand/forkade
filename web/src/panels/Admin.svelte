@@ -264,6 +264,10 @@
                 ? 'The server has a key of its own. One that you set here comes before it.'
                 : 'There is none yet. You make one in the Claude Console, under API keys.'} Nobody can read it here again, only replace or remove it.
           </p>
+          <p class="small dim">
+            A Claude subscription can’t be used here, but Max, Ultra and Team plans include monthly API credits. Claim them on claude.ai under Settings,
+            Billing, and link the Console organization that this key belongs to.
+          </p>
           {#if open}<p class="error small">This page has no HTTPS, so others in the network could read the key on its way.</p>{/if}
           <div class="row">
             <input

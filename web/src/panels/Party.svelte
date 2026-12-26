@@ -23,8 +23,7 @@
 </script>
 
 {#if p && other && host && p.state !== 'playing'}
-  <Panel title="Play something else">
-    {#snippet extra()}<button class="soft" onclick={() => (other = false)}>Back</button>{/snippet}
+  <Panel title="Play something else" onback={() => (other = false)}>
     <Games
       now={p.game}
       choose={(game) => {

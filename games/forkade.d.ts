@@ -118,6 +118,9 @@ type ModelName =
   | 'helicopter' // without its rotor, which goes 2.32 m above with spin: 3
   | 'rotor'
   | 'parachute'
+  | 'sled'
+  | 'horse' // horses and dogs move their legs by themselves, as fast as they go
+  | 'dog'
   | 'ship'
   | 'mast'
   | 'oar'
@@ -184,6 +187,9 @@ type SoundName =
   | 'squish'
   | 'cough'
   | 'whistle'
+  | 'hoof'
+  | 'neigh'
+  | 'bark'
   | 'click';
 type MusicStyle = 'cosy' | 'waltz' | 'sunny' | 'quirky' | 'dark' | 'synthwave' | 'bouncy' | 'shanty' | 'tense' | 'boss';
 type FxName = 'explosion' | 'sparks' | 'smoke' | 'splash' | 'confetti' | 'dust' | 'paint' | 'tracer' | 'ring' | 'hearts' | 'lightning';
@@ -426,7 +432,8 @@ interface Player {
   hud(hud: Hud): void;
   /** Opens a panel, for the doors of a lobby: the card of a game, the computer or the wardrobe. */
   open(panel: 'game', id: string): void;
-  open(panel: 'computer' | 'wardrobe'): void;
+  /** 'games' is the list of all games. */
+  open(panel: 'computer' | 'wardrobe' | 'games'): void;
   sound(name: SoundName, o?: { volume?: number }): void;
   shake(strength?: number): void;
   /** A camera for this player alone: another mode, a fixed place and what it looks at, or one that flies

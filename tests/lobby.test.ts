@@ -25,8 +25,8 @@ test('the ball stays in the field, and stands still after a goal', async () => {
     for (let i = 0; i < 40; i++) {
       const z = ball.pos[2];
       room.tick();
-      expect(Math.abs(ball.pos[0] - 23)).toBeLessThan(5);
-      expect(Math.abs(ball.pos[2] - 6)).toBeLessThan(9);
+      expect(Math.abs(ball.pos[0] - 24)).toBeLessThan(5);
+      expect(Math.abs(ball.pos[2])).toBeLessThan(9);
       if (Math.abs(ball.pos[2] - z) < 3) continue;
       goals++;
       expect(Math.hypot(ball.loose.vx, ball.loose.vz)).toBe(0);

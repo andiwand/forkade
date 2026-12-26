@@ -235,10 +235,19 @@ export interface CharState {
 }
 
 /** drive: a car. fly: a helicopter. glide: a parachute, for as long as one is in the air. */
-export const RIDES = ['drive', 'fly', 'glide'] as const;
+export const RIDES = ['drive', 'gallop', 'sled', 'fly', 'glide'] as const;
 export type Ride = (typeof RIDES)[number];
-/** What a ride adds to a character: how wide it is, and how high. */
-export const RIDE_SIZE = { drive: { radius: 0.75, height: 1.6 }, fly: { radius: 1.1, height: 2.5 } };
+/** What a ride is like: how wide and high, how far behind it the camera is, and how well it holds the curve. */
+export const RIDE = {
+  drive: { radius: 0.75, height: 1.6, back: 6, grip: 9 },
+  gallop: { radius: 0.75, height: 2.3, back: 6.8, grip: 11 },
+  sled: { radius: 0.7, height: 1.8, back: 6.8, grip: 2.6 },
+  fly: { radius: 1.1, height: 2.5, back: 9.5, grip: 0 },
+};
+/** What is steered: one turns the nose and not the eyes. */
+export const steers = (r: Ride | null | undefined): r is 'drive' | 'gallop' | 'sled' => r === 'drive' || r === 'gallop' || r === 'sled';
+/** The size of a ride. A parachute has none. */
+export const rideSize = (r: Ride | null | undefined) => (r && r !== 'glide' ? RIDE[r] : null);
 /** How fast one sinks under a parachute, and how fast a car turns at most, in metres and radians per second. */
 export const GLIDE = 2.6;
 export const STEER = 2.1;
@@ -316,11 +325,14 @@ function drive(c: CharState, input: CharInput, p: CharParams, dt: number) {
   if (!c.ground) return;
   const fx = -Math.sin(input.yaw ?? 0);
   const fz = -Math.cos(input.yaw ?? 0);
-  const go = p.frozen ? 0 : input.mx * fx + input.mz * fz;
+  const how = p.ride as 'drive' | 'gallop' | 'sled';
+  // The brake of a sled bites into the snow, so it holds the curve better.
+  const brake = how === 'sled' && input.jump;
+  const go = p.frozen || brake ? 0 : input.mx * fx + input.mz * fz;
   const along = c.vx * fx + c.vz * fz;
   const across = c.vz * fx - c.vx * fz;
-  const side = ease(across, 0, (input.jump ? 1.8 : 9) * p.grip * dt);
-  const pull = Math.abs(go) < 0.05 ? 0.7 : go * along < 0 ? 3 : 1.3;
+  const side = ease(across, 0, (how === 'drive' && input.jump ? 1.8 : brake ? 7 : RIDE[how].grip) * p.grip * dt);
+  const pull = brake ? 1.5 : Math.abs(go) < 0.05 ? (how === 'gallop' ? 1.4 : 0.7) : go * along < 0 ? 3 : 1.3;
   // Most of the speed that a curve costs goes into the new direction.
   const v = ease(along, go * p.speed * (go < 0 ? 0.4 : 1), pull * p.grip * dt) + (Math.abs(across) - Math.abs(side)) * 0.14 * Math.sign(along);
   c.vx = fx * v - fz * side;
@@ -354,16 +366,16 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
   const pushed = Math.hypot(c.vx, c.vz) > Math.max(speed, 1) * 1.15;
   const rate = (c.ground ? (pushed ? 4 : 14) * p.grip : pushed ? 0.8 : 5) * dt;
   const k = 1 - Math.exp(-rate);
-  if (p.ride === 'drive') drive(c, { ...input, mx, mz }, p, dt);
+  if (steers(p.ride)) drive(c, { ...input, mx, mz }, p, dt);
   else if (p.ride === 'fly') fly(c, { ...input, mx, mz }, p, dt);
   else {
     c.vx += (wx - c.vx) * k;
     c.vz += (wz - c.vz) * k;
-    if (input.jump && !p.frozen && c.air < 0.12 && c.vy <= 0.01) {
-      c.vy = p.jump;
-      c.air = 1;
-      c.ground = false;
-    }
+  }
+  if ((!p.ride || p.ride === 'glide' || p.ride === 'gallop') && input.jump && !p.frozen && c.air < 0.12 && c.vy <= 0.01) {
+    c.vy = p.jump;
+    c.air = 1;
+    c.ground = false;
   }
   if (p.ride !== 'fly') c.vy = Math.max(-40, c.vy - p.gravity * dt);
   // A parachute brakes the fall.
@@ -576,15 +588,12 @@ export const CAMERA_BACK = 4.2;
 export const CAMERA_SIDE = 0.55;
 export const CAMERA_UP = 1.75;
 
-/** How far behind a car or a helicopter the camera is. */
-export const RIDE_BACK = { drive: 6, fly: 9.5 };
-
 /** The ray through the crosshair, starting beside the character and not at the camera. Behind a car or a helicopter
  *  it starts above the middle and looks a bit down. */
 export function aimRay(c: { x: number; y: number; z: number }, yaw: number, pitch: number, mode: CameraMode, ride: Ride | null = null): { o: Vec3; d: Vec3 } {
   if (mode === 'third' && ride && ride !== 'glide') {
-    const up = CAMERA_UP + (RIDE_BACK[ride] - CAMERA_BACK) * 0.42;
-    return { o: [c.x, c.y + up, c.z], d: lookDir(yaw, ride === 'drive' ? -0.26 : Math.max(-1.35, pitch - 0.22)) };
+    const up = CAMERA_UP + (RIDE[ride].back - CAMERA_BACK) * 0.42;
+    return { o: [c.x, c.y + up, c.z], d: lookDir(yaw, steers(ride) ? -0.26 : Math.max(-1.35, pitch - 0.22)) };
   }
   const d = lookDir(yaw, mode === 'top' || mode === 'side' ? 0 : pitch);
   if (mode !== 'third') return { o: [c.x, c.y + (mode === 'first' ? EYE + 0.1 : 0.95), c.z], d };

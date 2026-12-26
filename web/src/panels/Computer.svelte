@@ -21,6 +21,7 @@
   const going = $derived(
     fresh ? null : (newest.find((j) => j.id === chosen) ?? newest.find((j) => j.user === app.me?.id) ?? newest.find((j) => j.state === 'working') ?? null),
   );
+  const open = $derived(app.ideas.filter((i) => i.state === 'open').length);
   const mine = $derived(going?.user === app.me?.id);
   const may = $derived(!!app.me && rank(app.me.role) >= rank(app.aiRole));
   /** Speaks to Claude directly. Everybody else, and everybody while it works, leaves an idea. */
@@ -36,6 +37,11 @@
     void going?.log.length;
     log?.scrollTo(0, log.scrollHeight);
   });
+  /** The tab stays when one comes back from a game or the editor. */
+  const show = (t: typeof now) => {
+    now = t;
+    app.panel = { kind: 'computer', tab: t };
+  };
   const pick = (id: string) => (picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked.slice(-2), id]);
 
   async function ask() {
@@ -52,13 +58,13 @@
   }
 </script>
 
-<Panel title="The Computer" wide>
+<Panel title={fresh ? 'A new game' : 'The Computer'} wide onback={fresh ? () => (fresh = false) : undefined}>
   {#snippet extra()}
     {#if !app.me?.kid}<div class="row">
-        <button class:soft={now !== 'make'} onclick={() => (now = 'make')}>Make</button><button class:soft={now !== 'games'} onclick={() => (now = 'games')}>
+        <button class:soft={now !== 'make'} onclick={() => show('make')}>Make</button><button class:soft={now !== 'games'} onclick={() => show('games')}>
           All games
-        </button><button class:soft={now !== 'ideas'} onclick={() => (now = 'ideas')}>
-          Ideas{app.ideas.length ? ' (' + app.ideas.length + ')' : ''}
+        </button><button class:soft={now !== 'ideas'} onclick={() => show('ideas')}>
+          Ideas{open ? ' (' + open + ')' : ''}
         </button><button class="soft" onclick={() => (app.panel = { kind: 'code', id: null })}>Write code</button>
       </div>{/if}
   {/snippet}
@@ -68,15 +74,19 @@
   {:else if !app.ai}
     <div class="card col">
       <h3>The computer is off</h3>
-      <p>It has no Claude key yet. {app.me?.role === 'admin' ? 'You can' : 'An admin can'} set one in the admin panel. You can still write games yourself.</p>
+      <p>
+        It has no Claude key yet. {app.me?.role === 'admin' ? 'You can' : 'An admin can'} set one in the admin panel. You can still write games yourself, connect
+        your own Claude in the settings, or leave a wish for the devs.
+      </p>
       <div class="row">
         {#if app.me?.role === 'admin'}<button onclick={() => (app.panel = { kind: 'admin' })}>Admin panel</button>{/if}<button
           class:soft={app.me?.role === 'admin'}
           onclick={() => (app.panel = { kind: 'code', id: null })}
         >
           Write code
-        </button>
+        </button><button class="soft" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
       </div>
+      <Ideas />
     </div>
   {:else}
     <div class="make">

@@ -752,11 +752,15 @@ export class Character {
         case 'sit':
           [ll, rl, y] = [1.5, 1.5, -0.3];
           if (a.ride) [la, ra, lo, ro] = [1.25, 1.25, -0.1, -0.1];
+          // In the saddle, with a leg on each side.
+          if (a.ride === 'gallop') [ll, rl, y, la, ra, bend] = [0.45, 0.45, 0, 1, 1, 0.14];
           break;
         case 'hang':
           [la, ra, lo, ro, ll, rl] = [2.75, 2.75, 0.35, 0.35, 0.25 + s * 0.12, -0.1 - s * 0.12];
           break;
       }
+    // Behind on the runners, with both hands on the bow.
+    if (a.ride === 'sled' && !down && !e && (a.pose ?? 'stand') === 'stand') [la, ra, lo, ro, bend, ll, rl] = [1.15, 1.15, 0, 0, 0.16, 0.05, -0.05];
     if (this.swing > 0) {
       const w = Math.sin(this.swing * Math.PI);
       if (this.weapon && pointed(this.weapon)) ra += w * 0.3;
@@ -805,8 +809,9 @@ export class Character {
     };
     to(this.arms[0], la, -lo);
     to(this.arms[1], ra, ro);
-    to(this.legs[0], ll, a.pose === 'star' ? -0.45 : 0);
-    to(this.legs[1], rl, a.pose === 'star' ? 0.45 : 0);
+    const apart = a.pose === 'star' ? 0.45 : a.ride === 'gallop' && !down ? 0.62 : 0;
+    to(this.legs[0], ll, -apart);
+    to(this.legs[1], rl, apart);
     for (const x of this.arms) x.scale.y += (1 - x.scale.y) * k;
     if (this.bow) this.archer(this.bow, a.draw ?? 0, dt, pitch + bend, down);
     this.torso.rotation.x += (-bend - this.torso.rotation.x) * k;

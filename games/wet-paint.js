@@ -151,7 +151,6 @@ defineGame({
         p.paint = { head: BLANK, top: BLANK, legs: BLANK };
         p.pose = 'stand';
         p.give(null);
-        this.palette(game, p);
         p.banner('You are the canvas', { sub: 'Go to a wall and paint its stripes on you', color: '#06a77d' });
       }
     }
@@ -191,39 +190,34 @@ defineGame({
     const home = player.look;
     player.data.home = home;
     player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
-    if (player.data.seeks) player.hud({ objective: 'Find the fakes and splash them.', crosshair: true });
-    else this.palette(game, player);
   },
 
   makeSeeker(game, p, first) {
-    p.data.seeks = true;
+    Object.assign(p.data, { seeks: true, found: !first });
     p.nameHidden = false;
     p.look = { ...p.data.home, hat: 'party' };
     p.paint = null;
     p.pose = 'stand';
     p.glow = '#ff2e88';
     p.give({ ...WEAPONS.paintgun, damage: 0, ammo: 4, reload: 6, cooldown: 0.7, color: '#ff2e88' });
-    if (game.state.dark) this.blind(p, true);
+    if (game.state.dark) p.frozen = true;
     else if (first) {
       p.frozen = true;
-      p.hud({ objective: 'No peeking! They are painting themselves.', dark: 0.985 });
       p.banner('You are the critic', { sub: 'Find the fakes', color: '#ff2e88' });
-    } else p.hud({ objective: 'Now help the critics. Splash the fakes, not the dummies.', crosshair: true });
+    }
   },
 
-  blind(p, on) {
-    p.frozen = on;
-    p.hud(
-      on
-        ? { objective: 'Lights out! They all find a new place.', dark: 0.985 }
-        : { objective: 'Splash who is alive. The dummies cost you points.', crosshair: true },
-    );
-  },
-
-  palette(game, p) {
+  hud(game, p) {
     const d = p.data;
     const s = game.state;
-    p.hud({
+    if (d.seeks)
+      return s.dark || s.phase === 'hide'
+        ? { objective: s.dark ? 'Lights out! They all find a new place.' : 'No peeking! They are painting themselves.', dark: 0.985 }
+        : {
+            objective: d.found ? 'Now help the critics. Splash the fakes, not the dummies.' : 'Splash who is alive. The dummies cost you points.',
+            crosshair: true,
+          };
+    return {
       objective: s.dark
         ? 'Run! Be at least ' + AWAY + ' m from here when the lights come back.'
         : s.phase === 'hide'
@@ -241,7 +235,7 @@ defineGame({
         { key: 'Click', label: 'Paint' },
         { key: 'Q', label: 'Pose: ' + POSES[d.pose] },
       ],
-    });
+    };
   },
 
   onAction(game, { player, action }) {
@@ -262,7 +256,6 @@ defineGame({
       player.sound('squish');
       game.fx('paint', player, { color: a.color, size: 0.5 });
     }
-    this.palette(game, player);
   },
 
   tick(game) {
@@ -272,14 +265,12 @@ defineGame({
       if (p.data.seeks || !p.moving || !p.data.pose) continue;
       p.data.pose = 0;
       p.pose = 'stand';
-      if (!p.isBot) this.palette(game, p);
     }
     if (s.phase === 'seek' && !s.dark && game.time > s.nextDark && game.timeLeft > DARK + 8) this.lightsOut(game);
   },
 
   lightsOut(game) {
     const s = game.state;
-    const { round } = game;
     s.dark = true;
     game.banner('Lights out!', { sub: 'The walls change. Everybody finds a new place', color: '#8338ec', secs: 3 });
     game.sound('bell');
@@ -290,17 +281,16 @@ defineGame({
     this.dress(game);
     for (const p of game.players) {
       Object.assign(p.data, { place: p.pos, spot: null, painted: false, dare: 0 });
-      if (p.data.seeks) this.blind(p, true);
-      else this.palette(game, p);
+      if (p.data.seeks) p.frozen = true;
     }
-    game.after(DARK, () => {
-      if (s.phase !== 'seek' || game.round !== round) return;
+    game.inRound.after(DARK, () => {
+      if (s.phase !== 'seek') return;
       s.dark = false;
       s.nextDark = game.time + game.settings.wet;
       game.sound('horn');
       for (const p of game.players) {
         if (p.data.seeks) {
-          this.blind(p, false);
+          p.frozen = false;
           continue;
         }
         if (V.flat(p, p.data.place) < AWAY) {
@@ -308,7 +298,6 @@ defineGame({
           p.banner('Your paint ran down', { sub: 'You stayed in your old place', color: '#e63946' });
           game.fx('paint', p, { color: BLANK, size: 1.5 });
         }
-        this.palette(game, p);
       }
     });
   },
@@ -324,7 +313,6 @@ defineGame({
       if (dare) p.sound('tick', { volume: 0.2 + dare * 0.15 });
       if (dare === p.data.dare) continue;
       p.data.dare = dare;
-      if (!p.isBot) this.palette(game, p);
     }
   },
 
@@ -337,16 +325,13 @@ defineGame({
       game.sound('horn');
       for (const p of game.players)
         if (p.data.seeks) {
-          this.blind(p, false);
-        } else if (!p.isBot) this.palette(game, p);
-      const r = game.round;
-      const stop = game.every(1, () => {
-        if (s.phase !== 'seek' || game.round !== r) return stop();
-        if (!s.dark) this.dare(game);
+          p.frozen = false;
+        }
+      game.inRound.every(1, () => {
+        if (s.phase === 'seek' && !s.dark) this.dare(game);
       });
       if (game.settings.whistle) {
-        const quiet = game.every(20, () => {
-          if (s.phase !== 'seek' || game.round !== r) return quiet();
+        game.inRound.every(20, () => {
           for (const p of game.players)
             if (!p.data.seeks) game.after(rand(3), () => s.phase === 'seek' && !p.data.seeks && game.sound('whistle', p, { volume: 0.5 }));
         });

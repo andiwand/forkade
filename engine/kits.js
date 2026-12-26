@@ -3,7 +3,7 @@
 // A kit is an object with the same hooks as a game. Kits come first in every hook; when one returns
 // false, the rest is skipped. What they add to `game` is documented in games/forkade.d.ts.
 (() => {
-  const { V, rand, randInt, chance, pick, shuffle } = globalThis;
+  const { V, rand, randInt, chance, pick, shuffle, clamp } = globalThis;
   const areaPoint = (area) => {
     if (typeof area === 'function') return area();
     if (Array.isArray(area)) return [rand(-area[0] / 2, area[0] / 2), 0, rand(-area[1] / 2, area[1] / 2)];
@@ -24,6 +24,7 @@
     /** Rounds with a start, an end, a pause, points and roles. */
     rounds(o = {}) {
       const setting = o.wins ? 'wins' : 'rounds';
+      const stops = [];
       const kit = {
         settings: { [setting]: { type: 'number', label: o.wins ? 'Rounds to win' : 'Rounds', default: o.wins ?? o.count ?? 3, min: 1, max: 12, step: 1 } },
         setup(game) {
@@ -32,6 +33,35 @@
           game.live = false;
           game.roundWins = game.teams.map(() => 0);
           game.endRound = (e) => kit.finish(game, e ?? {});
+          // Timers that end with the round.
+          const until = (make) => (secs, f) => {
+            const stop = make(secs, f);
+            stops.push(stop);
+            return stop;
+          };
+          game.inRound = { after: until(game.after), every: until(game.every) };
+        },
+        /** Everybody stands still until 3, 2, 1 is over. */
+        ready(game) {
+          const secs = Math.max(3, o.ready);
+          for (const p of game.players) p.frozen = true;
+          [3, 2, 1].forEach((n) =>
+            game.inRound.after(secs - n * 0.8, () => {
+              game.banner(String(n), { secs: 0.7 });
+              game.synth([{ from: 330, to: 330, secs: 0.18, type: 'square', volume: 0.3 }]);
+            }),
+          );
+          game.inRound.after(secs, () => {
+            for (const p of game.players) p.frozen = false;
+            game.banner('Go!', { color: '#9be37a', secs: 0.9 });
+            game.synth([{ from: 660, to: 660, secs: 0.45, type: 'square', volume: 0.35 }]);
+            kit.go(game);
+          });
+        },
+        go(game) {
+          game.live = true;
+          if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
+          game.hook('onGo', { round: game.round });
         },
         start(game) {
           kit.next(game);
@@ -55,11 +85,15 @@
             at += count;
           }
           for (const p of game.players) if (game.round > 1 || !p.alive || o.roles) p.revive();
-          game.live = true;
-          if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
+          if (!o.ready) {
+            game.live = true;
+            if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
+          }
           if (o.banner !== false)
             game.banner('Round ' + game.round + (o.wins ? '' : ' of ' + game.rounds), { sub: Array.isArray(o.sub) ? pick(o.sub) : o.sub, secs: 2.5 });
           game.hook('onRound', { round: game.round });
+          if (o.ready) kit.ready(game);
+          else game.hook('onGo', { round: game.round });
         },
         /** Who still stands: players, or the players of teams. */
         standing(game) {
@@ -82,6 +116,7 @@
         finish(game, e) {
           if (!game.live) return;
           game.live = false;
+          for (const stop of stops.splice(0)) stop();
           game.setTimer(null);
           const team = e.team ?? (game.teams.length && e.winners?.length ? e.winners[0].team : undefined);
           const winners = e.winners ?? (team !== undefined ? game.team(team) : []);
@@ -396,19 +431,6 @@
       const color = o.color ?? '#00e5ff';
       /** A place on the screen: x from the middle, y from below. */
       const at = (x, y, z = 0) => (top ? [x, z, h / 2 - y] : [x, y, z]);
-      const show = (game, p) => {
-        const d = p.data;
-        const now = p.score + '/' + d.lives + '/' + game.state.level;
-        if (d.shown === now) return;
-        d.shown = now;
-        p.hud({
-          lines: ['Level ' + game.state.level],
-          draw: [
-            { kind: 'text', x: 0, y: 7, size: 6, text: String(Math.round(p.score)).padStart(5, '0'), color: '#ffffff', align: 'center' },
-            { kind: 'text', x: 0, y: 13.5, size: 3, text: '♥'.repeat(Math.max(0, d.lives)), color: '#ff5d8f', align: 'center' },
-          ],
-        });
-      };
       return {
         setup(game) {
           game.state = { level: 1 };
@@ -430,6 +452,7 @@
           const far = Math.max(h, w * 0.6) * 1.55;
           const up = h * 0.13;
           for (const p of game.players) {
+            p.nameHidden ||= game.players.length === 1;
             p.data = { ...p.data, lives: o.lives ?? 3 };
             p.camera(top ? { at: [0, far, 0.1 - up], to: [0, 0, -up], fov: 50 } : { at: [0, h / 2 + up, far], to: [0, h / 2 + up, 0], fov: 50 });
           }
@@ -446,11 +469,282 @@
             }
             return p.data.lives <= 0;
           };
+          game.loseAll = () => game.players.map((p) => game.lose(p)).every(Boolean);
+          game.nextLevel = (e = {}) => {
+            game.state.level++;
+            if (e.points) for (const p of game.players) if (p.data.lives > 0) p.score += e.points;
+            game.banner(e.text ?? 'Level ' + game.state.level, { sub: e.sub ?? (e.points ? '+' + e.points : ''), secs: 1.4 });
+            game.sound('fanfare');
+            game.after(e.pause ?? 1.6, () => game.ended || game.hook('onLevel', { level: game.state.level }));
+          };
         },
+        hud: (game, p) => ({
+          lines: ['Level ' + game.state.level],
+          draw: [
+            { kind: 'text', x: 0, y: 7, size: 6, text: String(Math.round(p.score)).padStart(5, '0'), color: '#ffffff', align: 'center' },
+            { kind: 'text', x: 0, y: 13.5, size: 3, text: '♥'.repeat(Math.max(0, p.data.lives)), color: '#ff5d8f', align: 'center' },
+          ],
+        }),
+      };
+    },
+
+    /** A parachute over everybody who glides. With from it also opens for who falls from so many metres. */
+    parachutes(o = {}) {
+      const up = new Map();
+      /** Since when somebody has been in the air. */
+      const since = new Map();
+      /** Who has got it from here, and not from the game. */
+      const falls = new Set();
+      const fold = (p) => {
+        up.get(p)?.remove();
+        up.delete(p);
+      };
+      return {
         tick(game) {
-          for (const p of game.players) if (!p.isBot) show(game, p);
+          const all = game.everyone;
+          for (const p of [...up.keys()]) if (!all.includes(p)) fold(p);
+          for (const p of since.keys()) if (!all.includes(p)) since.delete(p);
+          for (const p of all) {
+            if (o.from && !p.ride && p.alive && !p.onGround && p.vel[1] < -4 && (!o.when || o.when(p, game))) {
+              const y = game.floorAt(p.pos[0], p.pos[2]);
+              if (y !== null && p.pos[1] - y > o.from) {
+                p.ride = 'glide';
+                falls.add(p);
+              }
+            }
+            if (falls.has(p) && (p.onGround || p.ride !== 'glide')) {
+              falls.delete(p);
+              if (p.ride === 'glide') p.ride = null;
+            }
+            if (p.onGround) since.delete(p);
+            else if (!since.has(p)) since.set(p, game.time);
+            const open = p.ride === 'glide' && p.alive && !p.onGround && game.time - since.get(p) > 0.15 && (falls.has(p) || !o.when || o.when(p, game));
+            if (open && !up.has(p)) {
+              const t = game.spawn({ model: 'parachute', color: o.color ?? p.look.shirt, color2: '#fff3e0' });
+              t.attach(p);
+              up.set(p, t);
+              game.sound('whoosh', p);
+            } else if (!open && up.has(p)) fold(p);
+          }
         },
       };
+    },
+
+    /** Races on closed courses: the road through some corners, laps, places, points, back to the road, a map. */
+    race(o = {}) {
+      const points = o.points ?? [10, 8, 6, 5, 4, 3, 2, 1];
+      const wide = o.wide ?? 9;
+      const tracks = o.tracks ?? [];
+      const kit = kits.rounds({ count: tracks.length, banner: false, pause: 5, ready: 4.9, ...o.rounds });
+      const base = { ...kit };
+      kit.settings.laps = { type: 'number', label: 'Laps', default: o.laps ?? 3, min: 1, max: 6, step: 1 };
+      let road = [];
+      const near = (i) => ((i % road.length) + road.length) % road.length;
+      /** A smooth way through the corners, with a point every five metres. */
+      const smooth = (way) => {
+        const corners = way.map(([x, z]) => [x, 0, z]);
+        const out = [];
+        let last = null;
+        let far = 5;
+        for (let i = 0; i < corners.length; i += 0.025) {
+          const p = V.curve(corners, i);
+          if (last) far += V.flat(p, last);
+          last = p;
+          if (far < 5) continue;
+          far -= 5;
+          out.push(p);
+        }
+        return out;
+      };
+      const race = {
+        wide,
+        get road() {
+          return road;
+        },
+        /** The point i of the road; it goes on over the line. */
+        at: (i) => road[near(i)],
+        heading: (i) => V.turn(road[near(i)], road[near(i + 1)]),
+        /** How much the road turns there, in degrees: more than 0 to the left. */
+        bend(i) {
+          const d = (race.heading(i + 1) - race.heading(i - 1)) / 57.29578;
+          return Math.atan2(Math.sin(d), Math.cos(d)) * 57.29578;
+        },
+        /** A place beside the middle of the road, to the right. */
+        beside: (i, side, up = 0) => V.add(V.add(race.at(i), V.scale(V.dir(race.heading(i) - 90), side)), [0, up, 0]),
+        /** How far a place is from the road. */
+        off: (p) => Math.min(...road.map((q) => V.flat(p, q))),
+        done: [],
+        /** Who is through, and then who is farther. */
+        order(game) {
+          return [...race.done, ...game.players.filter((p) => !race.done.includes(p)).sort((a, b) => b.race.at - a.race.at)];
+        },
+        /** Back on the road, where somebody left it. */
+        back(p) {
+          p.teleport(V.add(race.at(p.race.at), [0, 0.3, 0]), race.heading(p.race.at));
+          p.race.lost = p.race.still = 0;
+        },
+      };
+      const build = (game, round) => {
+        const track = tracks[(round - 1) % tracks.length];
+        race.track = track;
+        game.clear('road');
+        road = smooth(track.way);
+        const laid = game.things.length;
+        const n = road.length;
+        const line = o.line ?? {};
+        // The road, unless the game lays it itself.
+        if (o.road !== false)
+          road.forEach((p, i) => {
+            const q = race.at(i + 1);
+            const lay = { color: o.road ?? '#6b5a58', tag: 'road' };
+            game.spawn({ shape: 'cyl', pos: V.add(p, [0, 0.01, 0]), size: [wide, 0.05, wide], ...lay });
+            game.spawn({ pos: V.add(V.lerp(p, q, 0.5), [0, 0.01, 0]), turn: V.turn(p, q), size: [wide, 0.05, V.dist(p, q) + 0.1], ...lay });
+          });
+        // A chequered line under an arch.
+        const turn = race.heading(0);
+        const cells = Math.floor(wide);
+        for (let i = 0; i < cells; i++)
+          for (const k of [0, 1])
+            game.spawn({
+              pos: V.add(race.beside(0, i - (cells - 1) / 2), V.scale(V.dir(turn), k)),
+              turn,
+              size: [1, 0.09, 1],
+              color: (i + k) % 2 ? '#ffffff' : '#22222c',
+              tag: 'road',
+            });
+        const pole = { color: line.poles ?? '#fff3e0', tag: 'road' };
+        for (const k of [-1, 1]) game.spawn({ shape: 'cyl', pos: race.beside(0, k * (wide / 2 + 1.1)), size: [0.7, 6, 0.7], solid: true, ...pole });
+        game.spawn({ pos: race.beside(0, 0, 5), turn, size: [wide + 3.4, 1.3, 0.5], color: line.color ?? '#e4572e', label: 'Start', tag: 'road' });
+        game.hook('onTrack', { track, road, round });
+        // What the game has built for this track goes with it.
+        for (const t of game.things.slice(laid)) if (!t.tag) t.tag = 'road';
+        // Two by two behind the line. Who is last so far starts in front.
+        const luck = new Map(game.players.map((p) => [p, rand()]));
+        const order = [...game.players].sort((a, b) => a.score - b.score || luck.get(a) - luck.get(b));
+        order.forEach((p, i) => {
+          const at = -1 - Math.floor(i / 2);
+          p.race = {
+            at,
+            from: at,
+            lap: 0,
+            place: i + 1,
+            near: 0,
+            end: 0,
+            lost: 0,
+            still: 0,
+            start: [...race.beside(at, i % 2 ? 2 : -2, 0.05), race.heading(at)],
+          };
+        });
+        race.done = [];
+        if (n < 12) throw new Error('race: this track is too short');
+      };
+      const through = (game, p) => {
+        const r = p.race;
+        r.end = game.time;
+        race.done.push(p);
+        const place = race.done.length;
+        const gain = points[place - 1] ?? 0;
+        p.score += gain;
+        p.frozen = true;
+        game.fx('confetti', p);
+        game.sound('fanfare', p);
+        game.feed(p.name + ' is number ' + place + ', ' + (game.time - race.began).toFixed(1) + ' s');
+        p.banner(place === 1 ? 'You win the race!' : 'Number ' + place, { sub: '+' + gain, color: '#ffd23f', secs: 3 });
+        game.hook('onThrough', { player: p, place, secs: game.time - race.began });
+        if (place === game.players.length) return over(game);
+        // Nobody waits for long, and not at all for bots alone.
+        const time = game.players.every((x) => x.isBot || race.done.includes(x)) ? 5 : 25;
+        if (place === 1 || time < (game.timeLeft ?? 99)) game.setTimer(time);
+      };
+      const over = (game) => {
+        if (!game.live) return;
+        // Who is still on the way gets the points of the place, too.
+        const order = race.order(game);
+        order.slice(race.done.length).forEach((p, i) => (p.score += points[race.done.length + i] ?? 0));
+        for (const p of game.players) p.frozen = true;
+        game.endRound({ winners: [order[0]] });
+      };
+      return Object.assign(kit, {
+        setup(game) {
+          base.setup(game);
+          game.race = race;
+        },
+        // The game has set up its models by now.
+        spawnPoint(game, p) {
+          if (!race.track) build(game, 1);
+          return p.race?.start;
+        },
+        next(game) {
+          if (!game.ended && (game.round || !race.track)) build(game, game.round + 1);
+          base.next(game);
+          if (game.ended) return;
+          for (const p of game.players) p.teleport(p.race.start, p.race.start[3]);
+          game.setTimer(null);
+          game.banner(race.track.name, { sub: 'Race ' + game.round + ' of ' + game.rounds, secs: 2.2 });
+        },
+        go(game) {
+          race.began = game.time;
+          base.go(game);
+        },
+        tick(game, dt) {
+          if (!game.live) return;
+          const n = road.length;
+          const { laps } = game.settings;
+          for (const p of game.players) {
+            const r = p.race;
+            // Only the next points count, so nobody gets ahead by a short cut.
+            let best = Infinity;
+            let at = r.at;
+            for (let i = r.at - 4; i <= r.at + 8; i++) {
+              const far = V.flat(p, race.at(i));
+              if (far < best) [best, at] = [far, i];
+            }
+            r.at = Math.max(at, r.from);
+            r.near = best;
+            if (r.end) continue;
+            // Too far away from the road, or stuck: back to where one left it.
+            const slow = Math.hypot(p.vel[0], p.vel[2]) < 0.8;
+            r.lost = best > (o.far ?? 24) ? r.lost + dt : 0;
+            r.still = slow && !p.stunned && (p.isBot || best > wide / 2 + 0.9) ? r.still + dt : 0;
+            if (r.lost > 1.5 || r.still > (p.isBot ? 3 : 6)) race.back(p);
+            const lap = Math.floor(r.at / n);
+            if (r.at >= n * laps) through(game, p);
+            else if (lap > r.lap) {
+              if (lap === laps - 1) p.banner('Last lap', { secs: 1.4 });
+              p.sound('bell');
+              game.hook('onLap', { player: p, lap });
+            }
+            r.lap = lap;
+            if (!game.live) return;
+          }
+          race.order(game).forEach((p, i) => (p.race.place = i + 1));
+        },
+        onTimeUp(game) {
+          over(game);
+          return false;
+        },
+        /** The lap, the place, and a map. */
+        hud(game, p) {
+          const r = p.race;
+          const { laps } = game.settings;
+          const at = (v) => ({ x: -66 + v[0] * 0.19, y: 62 + v[2] * 0.19 });
+          const every = Math.ceil(road.length / (39 - game.players.length));
+          return {
+            crosshair: false,
+            objective: r.end ? 'Through!' : 'Lap ' + clamp(r.lap + 1, 1, laps) + ' of ' + laps + ', place ' + r.place + ' of ' + game.players.length,
+            draw: [
+              ...road.filter((_, i) => i % every === 0).map((v) => ({ kind: 'circle', ...at(v), w: 1.1, h: 1.1, color: '#ffffff55' })),
+              ...game.players.map((x) => ({
+                kind: 'circle',
+                ...at(x.pos),
+                w: x === p ? 2.6 : 1.8,
+                h: x === p ? 2.6 : 1.8,
+                color: x === p ? '#ffd23f' : x.look.shirt,
+              })),
+            ],
+          };
+        },
+      });
     },
 
     /** A bot for games that don't bring one: it fights, collects, uses and wanders. */

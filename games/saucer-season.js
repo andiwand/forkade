@@ -35,7 +35,6 @@ defineGame({
       ],
     });
     Object.assign(game.state, { fleet: [], shots: [], slime: [], big: null, bigNext: 14 });
-    for (const p of game.players) p.nameHidden = game.players.length < 2;
     this.arrive(game);
   },
 
@@ -85,8 +84,7 @@ defineGame({
     if (Math.min(...s.fleet.map((t) => this.where(s, t)[1])) > 1.7) return;
     // They have landed: everybody loses a life, and the next ones come from the top again.
     this.clear(game);
-    const over = game.players.map((p) => game.lose(p)).every(Boolean);
-    if (over) return;
+    if (game.loseAll()) return;
     game.banner('They have landed!', { secs: 1.5 });
     game.after(1.5, () => this.arrive(game));
   },
@@ -151,13 +149,13 @@ defineGame({
     game.synth([{ from: 600, to: 120, secs: 0.14, type: 'square', volume: 0.35 }]);
     t.remove();
     if (s.fleet.length) return true;
-    s.level++;
     by.score += 100;
     s.lead.remove();
-    game.banner('Wave ' + s.level, { sub: '+100 for the last one', secs: 1.4 });
-    game.sound('fanfare');
-    game.after(1.6, () => this.arrive(game));
+    game.nextLevel({ text: 'Wave ' + (s.level + 1), sub: '+100 for the last one' });
     return true;
+  },
+  onLevel(game) {
+    this.arrive(game);
   },
 
   slimed(game, t) {

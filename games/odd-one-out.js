@@ -131,7 +131,6 @@ defineGame({
         };
         p.give({ ...WEAPONS.pistol, damage: 100, ammo: game.settings.bullets, spread: 0.1, cooldown: 0.8 });
         p.banner('You are the hunter', { sub: 'Say hello. Who does not wave back?', color: '#ff5d5d' });
-        p.hud({ objective: 'Find who does not belong here', crosshair: true });
       } else {
         p.look = game.randomLook();
         p.give(null);
@@ -157,17 +156,17 @@ defineGame({
             }),
           );
         p.banner('Blend in', { sub: "Do your three errands. Walk, don't run.", color: '#9be37a' });
-        this.list(p);
       }
     }
     game.feed('Round ' + round + ' of ' + game.rounds);
   },
 
-  list(p) {
-    p.hud({
+  hud(game, p) {
+    if (p.data.hunts) return { objective: 'Find who does not belong here', crosshair: true };
+    return {
       objective: p.data.left ? 'Errands left: ' + p.data.left : 'Done! Just keep walking.',
-      lines: p.data.jobs.filter((t) => t.exists).map((t) => '• ' + t.data.job.name),
-    });
+      lines: (p.data.jobs ?? []).filter((t) => t.exists).map((t) => '• ' + t.data.job.name),
+    };
   },
 
   onUse(game, { player, thing }) {
@@ -177,7 +176,6 @@ defineGame({
     player.data.left--;
     player.score += 1;
     player.sound('coin');
-    this.list(player);
     // Everybody hears it, a moment later, and the hunter sees where.
     game.after(rand(1, 2), () => {
       if (!game.live) return;

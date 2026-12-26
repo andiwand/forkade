@@ -12,7 +12,7 @@ defineGame({
   ],
   use: [
     bounds({ size: [36, 26] }),
-    rounds({ wins: 4, last: true, seconds: 75, pause: 3.5, sub: 'One bullet. Make it count.' }),
+    rounds({ wins: 4, last: true, seconds: 75, pause: 3.5, ready: 3, sub: 'One bullet. Make it count.' }),
     shove({ every: 1.4, range: 2, push: 9, stun: 0.6 }),
     credit({ text: (by, who) => by + ' → ' + who }),
   ],
@@ -70,7 +70,6 @@ defineGame({
       if (chance(0.7))
         game.spawn({ pos: [p[0], p[1] + h, p[2]], size: [rand(1, 4), 0.5, 0.4], turn: rand(90), color: pick(['#00e5ff', '#ff2e88', '#ffe14d']), mat: 'glow' });
     }
-    this.board(game);
   },
 
   spawnPoint(game, p) {
@@ -79,10 +78,7 @@ defineGame({
     return [k * 16.3, 0.1, (list.indexOf(p) - (list.length - 1) / 2) * 3];
   },
 
-  board(game) {
-    const [a, b] = game.roundWins;
-    game.hud({ objective: 'Cyan ' + a + ' : ' + b + ' Magenta', crosshair: true });
-  },
+  hud: (game) => ({ objective: 'Cyan ' + game.roundWins[0] + ' : ' + game.roundWins[1] + ' Magenta', crosshair: true }),
 
   onRound(game) {
     for (const t of game.find('bullet')) t.remove();
@@ -94,8 +90,7 @@ defineGame({
       const i = (team.indexOf(p) + game.round) % team.length;
       return Math.floor(missing / team.length) + (i < missing % team.length ? 1 : 0);
     };
-    for (const p of game.players) {
-      p.frozen = true;
+    for (const p of game.players)
       p.give({
         kind: 'gun',
         model: 'pistol',
@@ -107,10 +102,7 @@ defineGame({
         push: 9,
         color: game.teams[p.team].color,
       });
-      game.after(2, () => (p.frozen = false));
-    }
     game.sound('reload');
-    this.board(game);
   },
 
   /** A bullet on the floor under a point, a little nearer to the shooter. */
@@ -143,7 +135,9 @@ defineGame({
   },
 
   onTouch(game, { player, thing }) {
-    if (thing.tag !== 'bullet' || !player.alive || player.ammo >= game.settings.bullets) return;
+    if (thing.tag !== 'bullet' || !player.alive) return;
+    // Whoever stands on it when they have fired gets it then.
+    if (player.ammo >= game.settings.bullets) return false;
     thing.remove();
     player.setAmmo(player.ammo + 1);
     game.sound('reload', player);
@@ -165,10 +159,6 @@ defineGame({
   onDeath(game, { player }) {
     for (let i = 0; i < player.ammo; i++) this.leave(game, V.add(player.pos, [rand(-0.5, 0.5), 0, rand(-0.5, 0.5)]), player.pos);
     game.fx('explosion', V.add(player.pos, [0, 1, 0]), { size: 1.2, color: game.teams[player.team].color });
-  },
-
-  onRoundEnd(game) {
-    this.board(game);
   },
 
   bot(game, p) {

@@ -17,6 +17,7 @@
   import GameCard from './panels/GameCard.svelte';
   import Panel from './panels/Panel.svelte';
   import Party from './panels/Party.svelte';
+  import Keys from './panels/Keys.svelte';
   import Password from './panels/Password.svelte';
   import Players from './panels/Players.svelte';
   import Devices from './panels/Devices.svelte';
@@ -199,7 +200,8 @@
   function key(code: string, letter: string): boolean {
     if (!app.connected) return false;
     if (code === 'Escape') {
-      app.panel = app.panel ? null : { kind: 'menu' };
+      if (app.panel) app.back();
+      else app.panel = { kind: 'menu' };
       return true;
     }
     if (app.panel) return false;
@@ -496,8 +498,8 @@
             />
           </label>
         </div>
+        {#if !app.me?.kid}<Keys />{/if}
         <Password />
-        <button class="soft" onclick={() => (app.panel = { kind: 'menu' })}>Back</button>
       </div>
     </Panel>
   {:else}

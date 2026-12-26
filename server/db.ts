@@ -32,6 +32,9 @@ export class Db {
         text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS resets (
         code TEXT PRIMARY KEY, user TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS keys (
+        id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        name TEXT NOT NULL, created INTEGER NOT NULL, used INTEGER NOT NULL DEFAULT 0);
       CREATE TABLE IF NOT EXISTS pictures (
         id INTEGER PRIMARY KEY, game TEXT NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, seen INTEGER NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS lobbies (
@@ -45,6 +48,8 @@ export class Db {
     this.column('invites', 'kid', 'INTEGER NOT NULL DEFAULT 0');
     this.column('invites', 'lobby', "TEXT NOT NULL DEFAULT ''");
     this.column('games', 'approved', 'INTEGER NOT NULL DEFAULT 0');
+    this.column('ideas', 'taker', 'TEXT');
+    this.column('ideas', 'reply', "TEXT NOT NULL DEFAULT ''");
     this.column('results', 'secs', 'REAL NOT NULL DEFAULT 0');
   }
   /** Columns that came later: databases from before get them too. */

@@ -22,7 +22,6 @@
 </script>
 
 <Panel title={'History of ' + (g?.title ?? id)} wide>
-  {#snippet extra()}<button class="soft" onclick={() => (app.panel = { kind: 'game', id })}>Back</button>{/snippet}
   <div class="col">
     {#if error}<p class="error">{error}</p>{/if}
     <section class="card col">
