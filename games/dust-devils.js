@@ -94,9 +94,6 @@ defineGame({
   onDress(game, { player: p }) {
     p.data.kart.color = p.look.shirt;
   },
-  onSwap(game, e) {
-    this.onDress(game, e);
-  },
 
   /** What stands on the road and around it. */
   onTrack(game, { road }) {

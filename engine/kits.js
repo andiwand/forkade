@@ -73,10 +73,11 @@
         next(game) {
           if (game.ended) return;
           if (!game.round && o.turns && !o.wins) {
-            // At least as many rounds as it takes until everybody has had the role.
+            // As many rounds as it takes until everybody has had the role, and equally often.
             for (const n of Object.values(o.roles ?? {})) {
               const count = many(game, n);
-              if (count > 0) game.rounds = Math.max(game.rounds, Math.ceil(game.players.length / count));
+              const once = Math.ceil(game.players.length / count);
+              if (count > 0) game.rounds = Math.ceil(game.rounds / once) * once;
             }
           }
           game.round++;
@@ -320,7 +321,7 @@
               const d = V.sub(t.pos, p.pos);
               const far = Math.hypot(d[0], d[2]);
               if (t === p || t.ghost || t.hidden || (p.team >= 0 && t.team === p.team && !o.friends)) continue;
-              if (far > (o.range ?? 1.8) || Math.abs(d[1]) > 1.3 || (far > 0.4 && (d[0] * dir[0] + d[2] * dir[2]) / far < 0.35)) continue;
+              if (far > (o.range ?? 1.8) || Math.abs(d[1]) > 1.3 || (far > 0.4 && p.facing(t) < 0.35)) continue;
               if (!t.hit({ by: p, dir, push: o.push ?? 10, up: o.up ?? 3, stun: o.stun ?? 0.4 })) continue;
               game.fx('dust', t);
               game.hook('onShove', { player: t, by: p, dir });
@@ -673,19 +674,30 @@
         race.done = [];
         if (n < 12) throw new Error('race: this track is too short');
       };
+      /** The own best time on this track, with as many laps. */
+      const record = (game) => race.track.name + ' x' + game.settings.laps;
+      const best = (game, p) => p.saved.best?.[record(game)];
       const through = (game, p) => {
         const r = p.race;
         r.end = game.time;
         race.done.push(p);
         const place = race.done.length;
+        const secs = game.time - race.began;
         const gain = points[place - 1] ?? 0;
+        const old = best(game, p);
+        const better = !p.isBot && !p.race.shared && (!old || secs < old);
+        if (better) p.save({ best: { ...p.saved.best, [record(game)]: Math.round(secs * 100) / 100 } });
         p.score += gain;
         p.frozen = true;
         game.fx('confetti', p);
         game.sound('fanfare', p);
-        game.feed(p.name + ' is number ' + place + ', ' + (game.time - race.began).toFixed(1) + ' s');
-        p.banner(place === 1 ? 'You win the race!' : 'Number ' + place, { sub: '+' + gain, color: '#ffd23f', secs: 3 });
-        game.hook('onThrough', { player: p, place, secs: game.time - race.began });
+        game.feed(p.name + ' is number ' + place + ', ' + secs.toFixed(1) + ' s');
+        p.banner(place === 1 ? 'You win the race!' : 'Number ' + place, {
+          sub: '+' + gain + (better ? (old ? ', and ' + (old - secs).toFixed(1) + ' s faster than ever' : ', ' + secs.toFixed(1) + ' s to beat') : ''),
+          color: '#ffd23f',
+          secs: 3,
+        });
+        game.hook('onThrough', { player: p, place, secs });
         if (place === game.players.length) return over(game);
         // Nobody waits for long, and not at all for bots alone.
         const time = game.players.every((x) => x.isBot || race.done.includes(x)) ? 5 : 25;
@@ -733,6 +745,8 @@
           const lead = race.order(game).find((p) => !p.race.end)?.race.at ?? 0;
           for (const p of game.players) {
             const r = p.race;
+            // A record is for who has driven all of it.
+            r.shared ||= p.isBot;
             // Only the next points count, so nobody gets ahead by a short cut.
             let best = Infinity;
             let at = r.at;
@@ -789,6 +803,7 @@
                 h: x === p ? 2.6 : 1.8,
                 color: x === p ? '#ffd23f' : x.look.shirt,
               })),
+              ...(best(game, p) ? [{ kind: 'text', x: -66, y: 44, size: 1.9, text: 'Your best: ' + best(game, p).toFixed(1) + ' s', color: '#ffffffcc' }] : []),
             ],
           };
         },

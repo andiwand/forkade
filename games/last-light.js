@@ -77,8 +77,7 @@ defineGame({
       if (!p || p.isNpc || V.flat(p, lamp) > 2.6) continue;
       p.drop();
       t.remove();
-      p.score += 4;
-      p.tip('+4');
+      p.gain(4);
       game.zone.radius = Math.min(game.settings.radius, game.zone.radius + 2.5);
       game.fx('sparks', lamp, { color: '#ff9b42' });
       game.sound('powerup', lamp, { volume: 0.5 });

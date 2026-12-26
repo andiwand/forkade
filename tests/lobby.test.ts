@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { Room } from '../engine/room.ts';
+import { DEFAULT_ANIMALS } from '../shared/animals.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 
 test('a pet comes, changes and goes with its person', async () => {
@@ -54,6 +55,48 @@ test('a pet comes, changes and goes with its person', async () => {
   room.disconnect('p');
   tick();
   expect([cats(), npcs()]).toEqual([[], before]);
+  expect(errors).toEqual([]);
+}, 60_000);
+
+test('a pet brings back what its person throws', async () => {
+  const errors: string[] = [];
+  const room = await Room.open({
+    code: readFileSync('games/lobby.js', 'utf8'),
+    match: null,
+    settings: {},
+    seed: 4,
+    seats: [],
+    lobby: true,
+    send() {},
+    onLog: (kind, text) => kind === 'error' && errors.push(text),
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const inside = room as any;
+  const { pet } = DEFAULT_ANIMALS;
+  room.connect('p', 'Ada', DEFAULT_LOOK, {}, false, { pet, horse: null });
+  const run = (secs: number) => {
+    for (let i = 0; i < secs * 30; i++) room.tick();
+  };
+  run(1);
+  const me = [...inside.actors.values()].find((a) => a.pid === 'p');
+  // The small one: it lies there, is thrown, and comes back in a mouth.
+  const ball = () => [...inside.ents.values()].find((e) => e.v.model === 'ball' && e.size[0] < 0.4);
+  const first = ball();
+  inside.take(me, first, true);
+  run(0.2);
+  me.yaw = 0;
+  inside.letGo(me, [0, 4, -9]);
+  run(0.6);
+  let carried = 0;
+  let gap = 99;
+  for (let i = 0; i < 25 && gap > 5; i++) {
+    run(1);
+    const b = ball();
+    if (b?.stuck) carried++;
+    else if (carried && b) gap = Math.hypot(b.pos[0] - me.c.x, b.pos[2] - me.c.z);
+  }
+  expect(carried).toBeGreaterThan(0);
+  expect(gap).toBeLessThan(5);
   expect(errors).toEqual([]);
 }, 60_000);
 

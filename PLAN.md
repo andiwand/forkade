@@ -3,7 +3,7 @@
 ## Done
 
 - Lobby with doors, a computer, a wardrobe; accounts, invites, roles, accounts for children
-- Eight realms, each with its own costume and drawing style, ten games, bots, 2 to 8 players, teams and coop
+- Ten realms, each with its own costume and drawing style, 22 games, bots, 2 to 8 players, teams and coop
 - Kits, own models, sounds, cameras, screen drawing and raw input for games
 - Editor in the browser, forks, versions as git tags, playtests before every save
 - Claude as a game maker: new games, changes, mixes of up to three
@@ -17,17 +17,19 @@
 - Proposing a game: everybody sees its card, rules and settings, and joins before it begins
 - Several lobbies, and an admin says who may go where
 - Arcade machines in the lobby with small 2D games and their best scores
+- Pets and horses of one's own
+- Players connect their own Claude over MCP
+- Votes for the next game, and game nights with one score over several games
 
 ## Next
 
 1. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
    wants them
 2. More realms, and characters that differ more than by their clothes (an animal, a ghost)
-3. An evening: several games in a row with a score over all of them, and votes for the next one
-4. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
+3. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
    store for things too
-5. Show the difference between two versions in the editor, and go back to an old one with one click
-6. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
+4. Show the difference between two versions in the editor, and go back to an old one with one click
+5. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
 
 ## Decisions
 

@@ -528,6 +528,11 @@
       cmd('A!', this.id, 'hold', null);
     }
     // For one player's eyes and ears.
+    /** Points, and everybody who gets them reads for what. */
+    gain(points, text) {
+      this.score += points;
+      this.tip((points < 0 ? '' : '+') + points + (text ? ' ' + text : ''));
+    }
     tip(text) {
       cmd('tell', this.id, { e: 'tip', text: String(text) });
     }
@@ -607,6 +612,13 @@
     }
     distance(o) {
       return V.dist(this, o);
+    }
+    /** Seen from above: 1 is straight ahead, 0 beside, -1 behind. */
+    facing(o) {
+      const [x, , z] = V.sub(o?.pos ?? o, this.pos);
+      const far = Math.hypot(x, z);
+      const dir = V.dir(this.turn);
+      return far < 0.01 ? 1 : (x * dir[0] + z * dir[2]) / far;
     }
     /** The nearest of a list, or null. */
     nearest(list) {
@@ -1109,6 +1121,8 @@
       a._animals = animals;
       a._sees = null;
       hook('onSwap', { player: a });
+      // Another person has another look, and other animals.
+      hook('onDress', { player: a });
       sight(a);
     },
     join(row) {

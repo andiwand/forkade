@@ -1,5 +1,6 @@
 // Which games there are, who may see and change them, and what they say about themselves.
 import { fileURLToPath } from 'node:url';
+import type { Device } from '../shared/devices.ts';
 import type { GameInfo, GameStatus, Manifest, Role } from '../shared/protocol.ts';
 import { REALMS } from '../shared/realms.ts';
 import { rank, type User } from './auth.ts';
@@ -174,6 +175,20 @@ export class Games {
   title(u: User, id: string): string | null {
     const g = this.row(id);
     return g && this.sees(u, g) ? (this.manifests.get(id + '/v' + this.version(u, g))?.name ?? null) : null;
+  }
+
+  /** All games that a group could play next, the best first: made for all of them, and good on what they play on. The host's version counts.
+   *  had: what they have played, the last one at the end. It comes again only when nothing else is left. */
+  suggest(host: User, group: { user: User; device: Device }[], had: string[]): { game: string; title: string }[] {
+    const all = this.db.all<Row>("SELECT * FROM games WHERE status = 'published'").flatMap((g) => {
+      const version = this.version(host, g);
+      const m = this.manifests.get(g.id + '/v' + version);
+      if (!m || m.lobby || m.arcade || m.players.max < group.length || !this.sees(host, g)) return [];
+      if (group.some(({ user }) => user.kid && !this.kidsPlay(g.id, version))) return [];
+      const hard = group.filter(({ device }) => m.devices[device] === 'hard').length;
+      return [{ game: g.id, title: m.name, rank: (had.lastIndexOf(g.id) + 1) * 10 + hard + Math.random() }];
+    });
+    return all.sort((a, b) => a.rank - b.rank).map(({ game, title }) => ({ game, title }));
   }
 
   sees(u: User, g: Row): boolean {

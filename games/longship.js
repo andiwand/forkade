@@ -1,5 +1,4 @@
 // Longship: one ship, one crew, and always one job more than there are hands.
-const SIDE = 2.5;
 /** How an oar lies when nobody rows. */
 const OAR = [0, 0, 27];
 const FRONT = -7.2;

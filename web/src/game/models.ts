@@ -12,7 +12,7 @@ import type { OwnModel } from '../../../shared/protocol.ts';
  *  r very round box, o slice of a round box, to go around one like a belt. From loft.ts, with numbers
  *  instead of a size: w plank of a hull, e its rail, d plank of its deck, v stripe of a sail, q wave */
 type Shape = 'b' | 'c' | 'h' | 's' | 'i' | 'k' | 't' | 'p' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
-export type Mat = 'glow' | 'metal' | 'glass' | 'clear';
+export type Mat = 'glow' | 'metal' | 'glass' | 'clear' | 'beam';
 /** A shape of loft.ts, which has its size already. */
 type Own = () => THREE.BufferGeometry;
 /** Shape, colour (A and B are the thing's own), middle, size, turn in degrees, material. */
@@ -1213,6 +1213,21 @@ const SHAPES: Record<string, [Part[], string, string]> = {
     '#4b5160',
     '#ffd23f',
   ],
+  // Light that one sees in the air. It begins at its middle, and fades towards its end (material.ts).
+  beam: [
+    [
+      [
+        () => new THREE.CylinderGeometry(2.4, 0.06, 7.5, 28, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -3.75),
+        'A',
+        [0, 0, 0],
+        [1, 1, 1],
+        undefined,
+        'beam',
+      ],
+    ],
+    '#fff0c4',
+    '#fff0c4',
+  ],
   parachute: [
     [
       // A wing in seven pieces, with lines down to both hands.
@@ -1360,6 +1375,7 @@ export const COATS: Record<string, [string, string, string?]> = {
   dog: ['#c98a4b', '#fff3e0', '#e4572e'],
   husky: ['#5f6b7d', '#f6f4ee', '#e4572e'],
   cat: ['#e8893c', '#fff3e0', '#3f8cff'],
+  sheep: ['#f7f2e8', '#4a3f4a'],
   sled: ['#a9673c', '#e4572e'],
 };
 const shapeOf = (name: string): [Part[], string, string] =>

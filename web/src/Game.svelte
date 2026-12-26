@@ -260,6 +260,7 @@
   <div class="tl">
     {#if inMatch}
       <h3>{app.scene?.title}</h3>
+      {#if app.match?.night}<p class="small dim">Game night: {app.match.night.played + 1} of {app.match.night.of}</p>{/if}
       {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
       {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
     {:else}
@@ -274,11 +275,11 @@
           {o.name} <span class="dim">{o.where}</span>
         </p>{/each}
       {#if app.match && app.match.state !== 'playing'}<button class="party" onclick={() => (app.panel = { kind: 'party' })}>
-          <b>{app.match.title}</b><br />{app.match.members.map((m) => m.name).join(', ')}<br />{#if !touch}<kbd>P</kbd>{/if}
+          <b>{app.match.night ? 'Game night' : app.match.title}</b><br />{app.match.members.map((m) => m.name).join(', ')}<br />{#if !touch}<kbd>P</kbd>{/if}
           {app.match.host === app.me?.id ? 'Start' : 'Open'}{touch ? ' ›' : ''}
         </button>{/if}
       {#each proposals.slice(0, 3) as m, i (m.id)}<button class="party proposal" onclick={() => (app.panel = { kind: 'party', id: m.id })}>
-          <b>{m.members.find((x) => x.id === m.host)?.name} proposes {m.title}</b><br />{m.members.length} in{#if !touch && i === 0}
+          <b>{m.members.find((x) => x.id === m.host)?.name} {m.night ? 'starts a game night' : 'proposes ' + m.title}</b><br />{m.members.length} in{#if !touch && i === 0}
             · <kbd>Y</kbd> look{:else}
             · Look ›{/if}
         </button>{/each}
@@ -557,6 +558,15 @@
             </button>{/if}
           {#if inMatch && mayShow}<button class="soft" onclick={shoot}>Picture for the card</button>{/if}
           <button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'games' })}>Games</button>
+          {#if !inMatch}<button
+              class="soft"
+              onclick={() => {
+                if (!app.match) app.send({ t: 'match.night', of: 4 });
+                app.panel = { kind: 'party' };
+              }}
+            >
+              Game night
+            </button>{/if}
           {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'make' })}>Make a game</button>{/if}
           <button class="soft" onclick={() => (app.panel = { kind: 'wardrobe' })}>Wardrobe and pets</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'records' })}>Records</button>

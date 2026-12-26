@@ -110,9 +110,6 @@ defineGame({
   onDress(game, { player: p }) {
     Object.assign(p.data.horse, p.data.coat, p.horse?.look);
   },
-  onSwap(game, e) {
-    this.onDress(game, e);
-  },
 
   onTrack(game, { road }) {
     const { race } = game;

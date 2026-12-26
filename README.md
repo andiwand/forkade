@@ -21,12 +21,17 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Giddy Up | a green valley | Horse races over hedges, walls and water. Jump late, and the horse flies on faster. |
 | Snow Paws | a snowy valley | Dog sled races. Pick up stray dogs, brake before the bends, and don't lose your pack. |
 | Whirlybirds | a lagoon | Helicopters over a sinking town. Pick up whoever waves, and shake the passengers out of the others. |
+| Counting Sheep | a meadow | You are a sheepdog. Get behind the flock, drive it into the pen of your team, and chase the wolf away. |
+| Night Shift | a dark museum | A ghost that nobody sees carries the treasures away. The others have torches. |
+| Moving Day | a house from above | Everything into the truck, together. Two carry a sofa fast, one only drags it, and the vases stand in the way. |
+| Copycat | a stage over the water | Walls with figures cut into them come nearer. Take the pose in time, or go for a swim. |
 | Quiver River | a raft on a river | Everybody has a bow, and the targets drift by. Hit after hit counts more, and a miss begins again. |
 | Last Circle | a meadow | A small battle royale, with supplies that come down by parachute. |
 | Long Worm, Brick Brunch, Saucer Season | the screen of an old machine, 2D | Three small ones for one or two, all about the best score. |
 | Tall Order, Hot Air, Space Mop | the arcade machines in the lobby | Played right there while the others run around you. |
 
-Bots fill the empty places, so each of them also works alone.
+Bots fill the empty places, so each of them also works alone. After a game everybody votes for the next one. A game
+night is several games in a row with one score over all of them: 5 points for a win, then 3, 2 and 1.
 
 A realm is a world of its own. Your character goes there as somebody else, with the same face and
 colours: a viking in a comic on the North Sea, a robot in the shining lines of the Neon Yard, a worker in
@@ -110,7 +115,7 @@ Every five minutes, or with "Look now", the server fetches it and takes new and 
 
 ## People
 
-Everybody builds a character in the wardrobe: shape, face, hair, outfit, hat, back and colours. A pet and a horse of one's own are there too: the pet follows its person through the lobby (or stays at home), and the horse comes along to the races. Looks can be
+Everybody builds a character in the wardrobe: shape, face, hair, outfit, hat, back and colours. A pet and a horse of one's own are there too: the pet follows its person through the lobby (or stays at home), brings back the ball that one throws, and herds sheep in Counting Sheep, and the horse comes along to the races. Looks can be
 saved as outfits, to wear them again later.
 Accounts are by invite link, from the admin panel.
 

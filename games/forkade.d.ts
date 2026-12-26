@@ -118,11 +118,13 @@ type ModelName =
   | 'helicopter' // without its rotor, which goes 2.32 m above with spin: 3
   | 'rotor'
   | 'parachute'
+  | 'beam' // the light of a torch in the air: from its place 7.5 m to where it looks, 2.4 m to each side at the end
   | 'sled'
   | 'horse' // horses and dogs move their legs by themselves, as fast as they go
   | 'dog'
   | 'husky' // a dog with pointed ears, a curled tail and a harness
   | 'cat'
+  | 'sheep'
   | 'ship'
   | 'mast'
   | 'oar'
@@ -407,7 +409,8 @@ interface Player {
   jump: number;
   scale: number;
   frozen: boolean;
-  /** Nobody sees the character, and no weapon hits it. What is attached to it still shows, so an NPC can walk for a dog or a cart. */
+  /** Nobody sees the character, and no weapon hits it. What is attached to it still shows and looks where it goes: so
+   *  an NPC can walk for a cart, and a player can be a dog. */
   hidden: boolean;
   /** Walks through others and can't be hit. */
   ghost: boolean;
@@ -469,6 +472,9 @@ interface Player {
   pickUp(thing: Thing): void;
   drop(): void;
 
+  /** Adds to the score, and tells them: gain(2, 'for a good throw') shows "+2 for a good throw". */
+  gain(points: number, text?: string): void;
+
   // Only this player sees or hears these.
   tip(text: string): void;
   banner(text: string, o?: { sub?: string; color?: Color; secs?: number }): void;
@@ -509,6 +515,8 @@ interface Player {
   /** What the crosshair is on, with its colour. */
   aim(range?: number): { pos: Pos; dist: number; color: Color; player: Player | null; thing: Thing | null };
   distance(to: Pos | Thing | Player): number;
+  /** Seen from above: 1 is straight ahead, 0 beside, -1 behind. Above 0.9 it is in a narrow beam. */
+  facing(to: Pos | Thing | Player): number;
   /** Living players who are not on the same team, the nearest first. */
   foes(): Player[];
   nearest<T extends Pos | Thing | Player>(list: T[]): T | null;
@@ -855,7 +863,8 @@ interface GameDefinition {
   onPart?(game: Game, e: { player: Player }): void;
   /** Somebody takes over from a bot, or a bot from somebody who has left. player.data stays. */
   onSwap?(game: Game, e: { player: Player }): void;
-  /** Somebody has changed their clothes or their animals: player.look, player.pet and player.horse are new. */
+  /** player.look, player.pet and player.horse are new: somebody has changed them, or somebody else plays now
+   *  (then it comes after onSwap). */
   onDress?(game: Game, e: { player: Player }): void;
   /** An NPC has done its order. */
   onArrive?(game: Game, e: { npc: Player }): void;
@@ -912,7 +921,7 @@ declare function rounds(o?: {
   ready?: number;
   /** Who is something special, in turn: { hunter: 1 } or { hunter: (n) => (n > 6 ? 2 : 1) }. Read p.role. */
   roles?: Record<string, number | ((players: number) => number)>;
-  /** At least so many rounds that everybody has had a role once. game.rounds is the number. */
+  /** At least so many rounds that everybody has had a role once, and all of them as often when only few play. game.rounds is the number. */
   turns?: boolean;
   sub?: string | string[];
   banner?: false;

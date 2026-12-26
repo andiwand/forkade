@@ -127,6 +127,8 @@ export function material(kind: string, patternName = 'none'): THREE.Material {
     });
   else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ ...base, roughness: 0.32, metalness: 0.75, envMapIntensity: 1.2 });
   else if (kind === 'ghost') m = new THREE.MeshBasicMaterial({ ...base, transparent: true, opacity: 0.35, depthWrite: false });
+  else if (kind === 'beam')
+    m = new THREE.MeshBasicMaterial({ ...base, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
   else m = new THREE.MeshStandardMaterial({ ...base, roughness: kind === 'char' ? 0.68 : 0.82, metalness: 0, envMapIntensity: 0.35 });
   if (kind === 'char')
     // A soft edge of light around characters, as strong as the light of the place, so they stand out.
@@ -137,6 +139,18 @@ export function material(kind: string, patternName = 'none'): THREE.Material {
         outgoingLight += (reflectedLight.indirectDiffuse * 1.6 + vec3(.004)) * pow(rim, 2.6);
         #include <opaque_fragment>`,
       );
+    };
+  if (kind === 'beam')
+    // Weaker with every metre and near the eye, and soft at the edge, where one looks along its side.
+    m.onBeforeCompile = (s) => {
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vBeam;').replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+          vBeam = vec2((1. + position.z / 7.5) * smoothstep(.5, 5., -mvPosition.z), abs(dot(normalize(normalMatrix * normal), normalize(mvPosition.xyz))));`,
+      );
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec2 vBeam;')
+        .replace('#include <opaque_fragment>', 'outgoingLight *= .42 * vBeam.x * smoothstep(0., .8, vBeam.y);\n#include <opaque_fragment>');
     };
   materials.set(key, m);
   return m;

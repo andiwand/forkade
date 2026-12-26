@@ -292,9 +292,8 @@ defineGame({
     if (game.floor.at(bot)?.data.hurt && safe.length) return bot.goTo(top(bot.nearest(safe)), { run: true });
     const foe = bot.foes()[0];
     if (d.ball && d.ball.r > (d.want ??= rand(0.45, 1)) && foe) {
-      const to = V.norm(V.sub(foe.pos, bot.pos));
       const ahead = V.add(bot.pos, V.scale(d.dir, 1.8));
-      if (bot.distance(foe) < 9 && to[0] * d.dir[0] + to[2] * d.dir[2] > 0.96) {
+      if (bot.distance(foe) < 9 && bot.facing(foe) > 0.96) {
         d.want = rand(0.45, 1.05);
         return bot.press('primary');
       }

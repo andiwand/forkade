@@ -283,6 +283,20 @@ export interface MatchInfo {
   /** The team that somebody has chosen, or null. Fixed: by the host (1) or an admin (2), who can change it. */
   members: { id: string; name: string; team: number | null; fixed: number; plays: Plays }[];
   results: MatchResult | null;
+  /** What they could play next, and who wants what. Only for who is in it. */
+  next: { game: string; title: string }[];
+  votes: Record<string, string>;
+  night: Night | null;
+}
+
+/** Several games in a row for the same people, with points over all of them. */
+export interface Night {
+  /** How many games, and how many of them are over. */
+  of: number;
+  played: number;
+  /** Seconds until the next one begins by itself, or null. */
+  wait: number | null;
+  rows: { id: string; name: string; points: number; wins: number }[];
 }
 
 export interface MatchResult {
@@ -406,6 +420,10 @@ export type ClientMsg =
   | { t: 'match.team'; id: string; team: number | null }
   | { t: 'match.join'; id: string }
   | { t: 'match.leave' }
+  /** For the next game: one of those in `next`, or the same again. */
+  | { t: 'match.vote'; game: string }
+  /** So many games in a row. 0: only this one. Without a match it proposes one. */
+  | { t: 'match.night'; of: number }
   | { t: 'match.start' }
   | { t: 'ping'; n: number };
 

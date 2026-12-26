@@ -319,7 +319,6 @@ defineGame({
   /** Somebody takes over from a bot, or the other way around. */
   onSwap(game, { player }) {
     player.speed = player.isBot ? 0.72 : 1;
-    this.onDress(game, { player });
   },
   onDress(game, { player }) {
     player.data.heli.color = player.look.shirt;

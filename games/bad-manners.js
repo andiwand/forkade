@@ -160,8 +160,7 @@ defineGame({
 
   onThrowHit(game, { player, by, thing }) {
     if (by && by !== player) {
-      by.score += 1;
-      by.tip('A good throw (+1)');
+      by.gain(1, 'for a good throw');
     }
     if (thing.model === 'cake') {
       game.fx('paint', player, { color: '#ffb3c7' });

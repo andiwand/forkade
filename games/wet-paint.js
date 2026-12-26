@@ -184,17 +184,13 @@ defineGame({
     }
   },
 
-  /** Somebody else plays on: under the paint is now their look. */
-  onSwap(game, { player }) {
+  /** Somebody else plays on, or has other clothes: under the paint is now their look. */
+  onDress(game, { player }) {
     if (!player.data.home) return;
     // A bot goes on as whoever has left, and that one wears the disguise now.
     const home = player.isBot ? player.data.home : player.look;
     player.data.home = home;
     player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
-  },
-
-  onDress(game, e) {
-    this.onSwap(game, e);
   },
 
   makeSeeker(game, p, first) {

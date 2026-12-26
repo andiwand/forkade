@@ -111,8 +111,10 @@ export const MODELS: Record<string, ModelDef> = {
   dog: m('ride', 0.42, 1, 1.2),
   husky: m('ride', 0.42, 1, 1.2),
   cat: m('ride', 0.32, 0.82, 0.9),
+  sheep: m('ride', 0.72, 1.05, 1.2),
   helicopter: m('ride', 2.2, 2.4, 5.6),
   rotor: m('ride', 5.6, 0.2, 5.6),
+  beam: m('outdoor', 4.8, 4.8, 7.5),
   parachute: m('ride', 4, 4.2, 1.5),
   // At sea
   ship: m('sea', 6.4, 3.2, 19),

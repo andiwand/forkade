@@ -254,9 +254,8 @@ defineGame({
     const worth = { target: ring === 5 ? 8 : ring, balloon: t.data.gold ? 10 : 3, nut: 4, duck: 4, gong: 6 }[t.tag];
     d.row++;
     const n = worth * Math.min(3, 1 + Math.floor(d.row / 3));
-    p.score += n;
     d.sum += n;
-    p.tip((ring === 5 ? 'Bullseye! +' : t.data.gold ? 'Gold! +' : '+') + n);
+    p.gain(n, ring === 5 ? 'Bullseye!' : t.data.gold ? 'Gold!' : '');
     p.sound(d.row > 2 ? 'coin' : 'ding');
     if (ring === 5) game.fx('sparks', pos, { color: '#ffd23f' });
     if (t.tag === 'target') return void game.sound('punch', t);

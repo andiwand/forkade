@@ -508,7 +508,7 @@ export class View {
       for (const p of model(v.model, v.color === '#cccccc' ? undefined : v.color, v.color2 ?? undefined)) {
         const m = new THREE.Mesh(p.geometry, material(v.mat === 'ghost' ? 'ghost' : p.kind));
         m.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
-        m.castShadow = p.kind !== 'glow' && p.kind !== 'glass' && p.kind !== 'clear';
+        m.castShadow = !['glow', 'glass', 'clear', 'beam'].includes(p.kind);
         m.receiveShadow = p.kind !== 'glow';
         e.meshes.push(m);
       }
@@ -739,7 +739,9 @@ export class View {
         if (e.v.by === Number(a.id)) holds = true;
         if (e.v.to?.[0] === Number(a.id)) stuck = true;
       }
-      const aims = stuck || !!a.v.weapon || this.mode === 'first' || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
+      // What nobody sees doesn't aim: the dog that somebody plays looks where it runs.
+      const aims =
+        (stuck && !a.v.hidden) || !!a.v.weapon || this.mode === 'first' || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
       // Who sits on a seat stays the way it stands. A gesture turns nobody around.
       if (a.v.emote === 'sit') a.seat ??= !((a.v.f ?? 1) & 128) ? a.yaw : me ? at.r : (a.v.r ?? at.r);
       else a.seat = null;
@@ -840,7 +842,9 @@ export class View {
             side = (a.go[1] * sin - a.go[0] * cos) * (to[5] ?? 0);
           }
           // A game can hide the character and show what it carries: a dog is that way.
-          e.g.visible = a.ch.root.visible || !!a.v.hidden || this.mode === 'first';
+          // But not when it is oneself and the camera has no room behind it.
+          const close = a.id === String(this.info?.you) && this.mode === 'third' && this.back < 1.7;
+          e.g.visible = a.ch.root.visible || (!!a.v.hidden && !close) || this.mode === 'first';
         } else {
           e.was = null;
           e.track.at(this.renderK, at);
@@ -929,7 +933,9 @@ export class View {
 
   /** The actor that the camera follows: oneself, or somebody else after death. */
   private followed(own: Actor | undefined, now: number): Actor | undefined {
-    const dead = !own || !!((own.v.f ?? 1) & 4) || !!own.v.hidden;
+    // Who is hidden but has something fixed to them is that thing: a dog, or a ghost.
+    const gone = !!own?.v.hidden && ![...this.ents.values()].some((e) => e.v.to?.[0] === Number(own.id) && !e.v.hidden);
+    const dead = !own || !!((own.v.f ?? 1) & 4) || gone;
     if (!dead) {
       this.deadSince = 0;
       this.watching = null;

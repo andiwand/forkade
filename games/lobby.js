@@ -108,7 +108,7 @@ defineGame({
   ],
   controls: [
     { key: 'E', label: 'Doors, computer, wardrobe' },
-    { key: 'Click', label: 'Kick the ball, shoot the bow' },
+    { key: 'Click', label: 'Kick, throw, shoot the bow' },
     { key: 'Space', label: 'Jump' },
     { key: 'C', label: 'Down' },
     { key: 'F G H J', label: 'Bow, wave, laugh, dance' },
@@ -199,6 +199,11 @@ defineGame({
     this.castle(game);
     this.helicopter(game);
     this.animals(game);
+    // For the pets.
+    game.spawn({
+      ...{ model: 'ball', pos: [6.5, 0.4, 7], size: [0.34, 0.34, 0.34], color: '#c6f04d', color2: '#fff3e0' },
+      ...{ carry: true, bounce: 0.6, stay: 45, tag: 'throw' },
+    });
 
     // Nothing grows where one plays.
     const keep = [JUMP, DOCK];
@@ -1034,10 +1039,56 @@ defineGame({
     const n = game.npc({ pos, name: ' ' });
     n.hidden = n.ghost = n.nameHidden = true;
     const use = owner ? 'Pet ' + owner.pet.name : 'Pet';
-    const dog = game.spawn({ ...look, use, reach: 1.6, tag: 'dog', data: { owner, friend: owner, until: owner ? Infinity : 0 } });
+    const dog = game.spawn({
+      ...look,
+      use,
+      reach: 1.6,
+      tag: 'dog',
+      data: { owner, friend: owner, until: owner ? Infinity : 0 },
+    });
     dog.attach(n);
     game.state.dogs.push({ n, dog });
   },
+  /** Somebody has thrown the small ball: the animal that is with them brings it back. */
+  onDrop(game, { player, thing, thrown }) {
+    if (thing.tag !== 'throw' || !thrown) return;
+    const { dogs } = game.state;
+    const near = player.nearest(dogs.filter(({ dog }) => dog.data.friend === player || !dog.data.friend).map((o) => o.n));
+    const o = dogs.find(({ dog }) => dog.data.owner === player) ?? dogs.find(({ n }) => n === near);
+    if (!o || player.distance(o.n) > 25) return;
+    o.dog.data.fetch = { ball: thing, to: player, end: game.time + 25 };
+    game.sound(o.dog.model === 'cat' ? 'meow' : 'bark', o.dog);
+  },
+  /** true while an animal runs for the ball, or comes back with it. */
+  fetch(game, n, dog) {
+    const f = dog.data.fetch;
+    if (!f) return false;
+    const { ball, to, has } = f;
+    const over = game.time > f.end || !game.players.includes(to);
+    if (over || ball.holder || (has && V.flat(n, to) < 2.3)) {
+      if (has) this.letGo(ball, n);
+      if (has && !over) game.fx('hearts', n);
+      dog.data.fetch = null;
+      return false;
+    }
+    n.goTo(has ? to : ball, { run: true, near: has ? 1.6 : 0.3 });
+    if (has || V.flat(n, ball) > 1.2 || Math.abs(ball.pos[1] - n.pos[1]) > 1) return true;
+    f.has = true;
+    ball.carry = false;
+    ball.attach(n, [0, dog.model === 'cat' ? 0.55 : 0.72, -0.62]);
+    return true;
+  },
+  letGo(ball, n) {
+    ball.pos = V.add(n.pos, V.add(V.scale(V.dir(n.turn), 0.8), [0, 0.4, 0]));
+    ball.carry = true;
+  },
+  /** It can do something when one strokes it. */
+  trick(game, n, dog) {
+    if (dog.data.fetch || !n.ready('trick', 1.2)) return;
+    if (chance(0.5)) n.press('jump');
+    else dog.during(0.8, { spin: 1.25 });
+  },
+
   /** The pet that somebody has chosen comes along with them, if they want that. */
   ownPet(game, p, pet = p.pet?.follows ? p.pet : null) {
     const s = game.state;
@@ -1046,6 +1097,7 @@ defineGame({
     if (pet) return this.dog(game, V.add(p.pos, V.scale(V.dir(p.turn + 90), 1.6)), pet.look, p);
     if (!old) return;
     s.dogs = s.dogs.filter((d) => d !== old);
+    if (old.dog.data.fetch?.has) this.letGo(old.dog.data.fetch.ball, old.n);
     old.dog.remove();
     old.n.removeNpc();
   },
@@ -1054,6 +1106,7 @@ defineGame({
       if (!n.ready('think', 0.5)) continue;
       const d = dog.data;
       if (d.friend && (game.time > d.until || !game.players.includes(d.friend))) d.friend = null;
+      if (this.fetch(game, n, dog)) continue;
       const close = n.nearest(game.players);
       const far = d.friend ? V.flat(n, d.friend) : 0;
       // Nobody's pet is left behind.
@@ -1206,6 +1259,7 @@ defineGame({
       // It comes along for a while.
       if (!thing.data.owner) Object.assign(thing.data, { friend: player, until: game.time + 60 });
       player.emote('wave', 1);
+      this.trick(game, game.state.dogs.find((o) => o.dog === thing).n, thing);
       game.sound(thing.model === 'cat' ? 'meow' : 'bark', thing);
       game.fx('hearts', thing);
     }

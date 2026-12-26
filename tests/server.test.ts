@@ -270,12 +270,17 @@ describe('children', () => {
     expect(list.length).toBeGreaterThan(3);
     expect(list.every((g) => g.manifest?.rating === 'everyone' && g.status === 'published')).toBe(true);
     expect(list.some((g) => g.id === 'one-bullet')).toBe(false);
-    // Nor on the doors of the lobby.
+    // Nor on the doors of the lobby, which are others every day.
     const doors = (p: Player) => JSON.stringify(p.got.filter((m) => m.t === 's'));
-    await admin.wait('s', (m) => JSON.stringify(m).includes('One Bullet'));
-    await kid.wait('s', (m) => JSON.stringify(m).includes('Not for you yet'));
-    expect(doors(kid)).toContain('Longship');
-    expect(doors(kid)).not.toContain('One Bullet');
+    await admin.wait('s', (m) => JSON.stringify(m).includes('All games'));
+    await kid.wait('s', (m) => JSON.stringify(m).includes('All games'));
+    await pause(300);
+    const today = (await admin.games()).filter((g) => !g.manifest?.arcade && doors(admin).includes('Play ' + g.title));
+    const [mine, others] = [true, false].map((yes) => today.filter((g) => list.some((l) => l.id === g.id) === yes));
+    expect(mine!.length).toBeGreaterThan(0);
+    for (const g of mine!) expect(doors(kid)).toContain('Play ' + g.title);
+    for (const g of others!) expect(doors(kid)).not.toContain(g.title);
+    if (others!.length) expect(doors(kid)).toContain('Not for you yet');
   });
   test('get no code and no computer', async () => {
     for (const [path, o] of [
@@ -672,6 +677,43 @@ describe('teams', () => {
     expect([m.id, m.state, m.teams.length, m.members.length]).toEqual([id, 'gathering', 0, 2]);
     expect(m.members.every((x) => x.team === null)).toBe(true);
     for (const p of [admin, user]) p.send({ t: 'match.leave' });
+  });
+
+  test('a game night: everybody votes, and there is only what all of them may play', { timeout: 40_000 }, async () => {
+    for (const p of [user, admin]) p.fresh();
+    await kid.connect();
+    user.send({ t: 'match.night', of: 99 });
+    const night = await party(user, (m) => !!m.night);
+    expect([night.night!.of, night.night!.played, night.state, night.next.length]).toEqual([8, 0, 'gathering', 3]);
+    expect(night.next[0]!.game).toBe(night.game);
+    // Who is not in it hears of the night, but not what they vote about.
+    const seen = (await admin.wait('matches', (m) => m.matches.some((x) => x.id === night.id))).matches.find((x) => x.id === night.id)!;
+    expect([seen.night!.of, seen.next, seen.votes]).toEqual([8, [], {}]);
+    // Only for everyone: then a child can come, and what it may not play is gone from the choice.
+    user.send({ t: 'match.game', game: 'high-tide' });
+    await party(user, (m) => m.game === 'high-tide');
+    kid.send({ t: 'match.join', id: night.id });
+    await party(user, (m) => m.members.length === 2);
+    user.send({ t: 'match.night', of: 3 });
+    const all = await party(kid, (m) => m.night?.of === 3 && m.next.length === 3);
+    const list = await kid.games();
+    expect(all.next.every((n) => list.some((g) => g.id === n.game))).toBe(true);
+    const other = all.next[1]!.game;
+    kid.send({ t: 'match.night', of: 8 });
+    kid.send({ t: 'match.vote', game: 'one-bullet' });
+    kid.send({ t: 'match.vote', game: other });
+    const voted = await party(user, (m) => !!m.votes[kid.me.id]);
+    expect([voted.votes, voted.night!.of]).toEqual([{ [kid.me.id]: other }, 3]);
+    user.send({ t: 'match.start' });
+    const now = await party(user, (m) => m.game === other);
+    if (now.teams.length) {
+      // There is time to choose the teams, and the host can go on at once.
+      expect([now.state, now.night!.wait! > 10]).toEqual(['gathering', true]);
+      user.send({ t: 'match.start' });
+    }
+    expect((await party(user, (m) => m.state === 'playing')).game).toBe(other);
+    for (const p of [kid, user]) p.send({ t: 'match.leave' });
+    await user.wait('matches', (m) => m.mine === null);
   });
 });
 

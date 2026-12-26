@@ -113,9 +113,6 @@ defineGame({
     p.data.sled.color2 = p.look.shirt;
     Object.assign(p.data.dogs[0], p.data.coat, p.pet?.look);
   },
-  onSwap(game, e) {
-    this.onDress(game, e);
-  },
 
   onTrack(game, { road }) {
     const { race } = game;

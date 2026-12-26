@@ -334,6 +334,10 @@ defineGame({
   an anonymous game. `game.spawn({ ...player.pet.look, pos })` shows it, `player.mount('gallop', { model: 'horse',
   ...player.horse?.look })` rides it, and `onDress` tells when somebody has changed something.
   `player.pet.follows` is false when they don't want the pet to run behind them.
+- A player can be something else than a character: `p.hidden = true`, and `thing.attach(p)`. The camera stays with them, and
+  the thing looks where it runs. In Counting Sheep everybody is a dog that way, and in Night Shift one is a ghost whose
+  thing has `only: p`, so that nobody else sees it.
+- Races keep the best time of each person for each track by themselves.
 - Dogs and cats have a `style`: `{ ears: 'pointed', tail: 'curled', wears: 'harness' }`. A `husky` is a dog with exactly this one.
 - The menu (Esc) always leads to the games, the wardrobe and the admin panel, also when a lobby has no doors.
 
@@ -369,7 +373,7 @@ The card also has pictures. Play a match, open the menu and choose "Picture for 
 
 ## What you can rely on
 
-Forkade is young (0.8). There is no promise yet that a name never changes. What we can say is how well
+Forkade is young (0.9). There is no promise yet that a name never changes. What we can say is how well
 each part is proven.
 
 **Solid.** Several of the built-in games are made of these, and bots play all of them in the tests:
@@ -378,7 +382,7 @@ each part is proven.
 - `thing.attach(player, at)` for what somebody pushes, wears or carries in a place of your choice. Everybody
   sees it exactly there. Setting `pos` every tick instead looks late, because people see themselves a moment
   ahead of the server
-- players: `score`, `hp`, `alive`, `speed`, `scale`, `glow`, `give`, `push`, `stun`, `kill`, `revive`, `teleport`
+- players: `score` and `gain`, `facing`, `hp`, `alive`, `speed`, `scale`, `glow`, `give`, `push`, `stun`, `kill`, `revive`, `teleport`
 - what people see and hear: `hud`, `banner`, `tip`, `feed`, `sound`, `fx`
 - flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all the kits
 - `player.hit`, `ready` and `wait`, `effect` (and `effect(null)`, which ends all of them), `thing.collapse`, parts with `on`
@@ -401,7 +405,8 @@ each part is proven.
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
   round button. From above, a tap is a click on that place. See [Phones, tablets and gamepads](#phones-tablets-and-gamepads)
-- `player.pet`, `player.horse` and `onDress`, with Giddy Up, Snow Paws and the lobby
+- `player.pet`, `player.horse` and `onDress`, with Giddy Up, Snow Paws, Counting Sheep and the lobby
+- a `hidden` player with a thing that shows them, with Counting Sheep and Night Shift
 - `game.model`, `game.synth`, `game.music`, `game.explode`, `hud.draw`, `player.camera` (also one that flies behind a thing, with `follow`), the camera `first`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 

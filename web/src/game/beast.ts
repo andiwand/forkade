@@ -20,6 +20,8 @@ interface Shape {
   /** up: how far it is lifted to the back, in radians. wags: a dog. It is held like that and moves fast,
    *  and the animal sits down when nothing happens. */
   tail: { at: [number, number, number]; parts: Part[]; up: number; wags?: boolean; slow?: boolean };
+  /** Its head goes down to the grass when nothing happens. */
+  grazes?: boolean;
   /** Steps per metre, and how far the legs swing. */
   pace: number;
 }
@@ -288,6 +290,95 @@ const cat = (style: Style): Shape => {
   );
 };
 
+/** Wool in A, and a face and legs in B. */
+const SHEEP: Shape = {
+  leg: 0.36,
+  legs: [0.14, -0.26, 0.26],
+  body: [
+    skin(
+      'A',
+      [
+        [0, 0.62, 0.52, 0.1, 0.12],
+        [0, 0.62, 0.44, 0.46, 0.44],
+        [0, 0.63, 0.22, 0.66, 0.6],
+        [0, 0.63, -0.05, 0.68, 0.62],
+        [0, 0.64, -0.3, 0.6, 0.56],
+        [0, 0.66, -0.46, 0.38, 0.38],
+        [0, 0.67, -0.53, 0.1, 0.12],
+      ],
+      { upright: true, corners: 18 },
+    ),
+    // Locks that stand out all around.
+    ...[-0.34, -0.12, 0.12, 0.34].flatMap((z, row): Part[] =>
+      [-75, -38, 0, 38, 75].map((a, i): Part => {
+        const [x, y] = [Math.sin(a / 57.3), Math.cos(a / 57.3)];
+        const s = 0.25 + ((i + row) % 2) * 0.05;
+        return ['s', 'A', [x * 0.27, 0.63 + y * 0.24, z + (i % 2 ? 0.05 : -0.05)], [s, s * 0.85, s]];
+      }),
+    ),
+  ],
+  upper: [
+    skin('A', [
+      [0, 0.12, 0, 0.14, 0.18],
+      [0, 0, 0, 0.16, 0.18],
+      [0, -0.09, 0, 0.12, 0.13],
+      [0, -0.12, 0, 0.05, 0.05],
+    ]),
+    skin('B', [
+      [0, -0.06, 0, 0.075, 0.085],
+      [0, -0.2, 0, 0.07, 0.08],
+    ]),
+  ],
+  lower: [
+    skin('B', [
+      [0, 0.02, 0, 0.07, 0.08],
+      [0, -0.1, 0, 0.066, 0.074],
+      [0, -0.14, -0.01, 0.09, 0.11],
+      [0, -0.18, -0.015, 0.095, 0.12],
+    ]),
+  ],
+  neck: {
+    at: [0, 0.74, -0.44],
+    parts: [
+      skin('A', [
+        [0, -0.14, 0.1, 0.22, 0.24],
+        [0, 0, 0, 0.27, 0.28],
+        [0, 0.12, -0.06, 0.24, 0.24],
+        [0, 0.18, -0.08, 0.08, 0.08],
+      ]),
+      skin(
+        'B',
+        [
+          [0, 0.13, 0.02, 0.06, 0.06],
+          [0, 0.13, -0.03, 0.2, 0.2],
+          [0, 0.1, -0.14, 0.215, 0.215],
+          [0, 0.05, -0.25, 0.165, 0.16],
+          [0, 0.02, -0.32, 0.13, 0.11],
+          [0, 0.02, -0.345, 0.05, 0.04],
+        ],
+        { upright: true, corners: 14 },
+      ),
+      // The wool on its forehead.
+      ['s', 'A', [0, 0.235, -0.05], [0.24, 0.16, 0.22]],
+      ['s', 'A', [-0.075, 0.21, -0.12], [0.13, 0.11, 0.12]],
+      ['s', 'A', [0.075, 0.21, -0.12], [0.13, 0.11, 0.12]],
+      ...[-1, 1].flatMap((k): Part[] => [
+        ['s', '#ffffff', [k * 0.088, 0.13, -0.19], [0.06, 0.07, 0.05]],
+        ['s', DARK, [k * 0.095, 0.127, -0.21], [0.032, 0.042, 0.025]],
+        skin('B', [
+          [k * 0.09, 0.16, -0.04, 0.04, 0.05],
+          [k * 0.17, 0.145, -0.04, 0.05, 0.09],
+          [k * 0.235, 0.1, -0.045, 0.035, 0.06],
+          [k * 0.255, 0.08, -0.045, 0.01, 0.01],
+        ]),
+      ]),
+    ],
+  },
+  tail: { at: [0, 0.7, 0.5], up: 0, parts: [['s', 'A', [0, -0.03, 0.03], [0.14, 0.2, 0.14]]] },
+  grazes: true,
+  pace: 1.5,
+};
+
 const HORSE: Shape = {
   leg: 1.02,
   legs: [0.2, -0.56, 0.54],
@@ -507,11 +598,13 @@ const HORSE: Shape = {
   },
   pace: 0.62,
 };
-export const BEASTS = new Set(['horse', 'dog', 'husky', 'cat']);
+export const BEASTS = new Set(['horse', 'sheep', 'dog', 'husky', 'cat']);
+/** Those that have no style. */
+const OTHERS: Record<string, Shape | undefined> = { horse: HORSE, sheep: SHEEP };
 const shapes = new Map<string, Shape>();
 const shapeOf = (name: string, style: Style, key: string): Shape => {
   let s = shapes.get(key);
-  if (!s) shapes.set(key, (s = name === 'horse' ? HORSE : name === 'cat' ? cat(style) : dog(style)));
+  if (!s) shapes.set(key, (s = OTHERS[name] ?? (name === 'cat' ? cat(style) : dog(style))));
   return s;
 };
 
@@ -549,7 +642,7 @@ export class Beast {
 
   constructor(name: string, a: string, b: string, third?: string, own?: Partial<Style> | null) {
     const style = styleOf(name, own);
-    const kind = name === 'horse' ? name : [name, style.ears, style.tail, style.wears].join();
+    const kind = OTHERS[name] ? name : [name, style.ears, style.tail, style.wears].join();
     const s = (this.shape = shapeOf(name, style, kind));
     const coat = [kind, a, b, third].join();
     const add = (to: THREE.Object3D, part: string, parts: Part[]) => {
@@ -622,7 +715,8 @@ export class Beast {
     const idle = 1 - Math.min(1, speed);
     // Now and then a dog has its nose on the ground while it walks.
     const sniff = s.tail.wags && speed < 3.2 && Math.sin(this.life * 0.6) > 0.55 ? 0.75 * (1 - sit) : 0;
-    this.nose += (sniff - this.nose) * (1 - Math.exp(-dt * 4));
+    const graze = s.grazes && this.still > 0.6 && Math.sin(this.life * 0.45) > -0.2 ? 0.95 : 0;
+    this.nose += (sniff + graze - this.nose) * (1 - Math.exp(-dt * 4));
     this.neck.rotation.x =
       -this.nose - sit * 0.4 - this.tip * 0.6 - run * 0.24 + Math.sin(this.life * 0.7) * 0.07 * idle - Math.sin(this.phase + 0.6) * 0.09 * run;
     this.neck.rotation.y = Math.sin(this.life * 0.37) * 0.22 * idle + Math.max(-0.4, Math.min(0.4, turn * 0.2));

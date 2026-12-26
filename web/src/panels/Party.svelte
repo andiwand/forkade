@@ -19,6 +19,37 @@
   /** Who may say something about a team: the host, and above them an admin. */
   const power = $derived(app.me?.role === 'admin' ? 2 : host ? 1 : 0);
   const team = (id: string, n: number | null) => app.send({ t: 'match.team', id, team: n });
+  /** What one can vote for: the same again, and some others. In a night no game comes twice. */
+  const choices = $derived(!p?.next.length ? [] : p.state === 'results' && !p.night ? [{ game: p.game, title: 'Again' }, ...p.next] : p.next);
+  const votes = (game: string) => Object.entries(p?.votes ?? {}).flatMap(([id, g]) => (g === game ? (p!.members.find((m) => m.id === id)?.name ?? []) : []));
+  const most = $derived(Math.max(0, ...choices.map((c) => votes(c.game).length)));
+  const ahead = $derived(choices.filter((c) => most && votes(c.game).length === most));
+  const over = $derived(!!p?.night && p.night.played >= p.night.of);
+  /** The seconds go on between two messages. */
+  let wait = $state<number | null>(null);
+  $effect(() => {
+    const secs = p?.night?.wait ?? null;
+    const from = Date.now();
+    const tell = () => (wait = secs === null ? null : Math.max(0, secs - Math.round((Date.now() - from) / 1000)));
+    tell();
+    const t = setInterval(tell, 500);
+    return () => clearInterval(t);
+  });
+  const start = $derived(
+    p?.night && !p.night.played
+      ? 'Start the night'
+      : p?.state !== 'results'
+        ? 'Start'
+        : ahead.length === 1
+          ? ahead[0]!.title === 'Again'
+            ? 'Again!'
+            : 'Play ' + ahead[0]!.title
+          : ahead.length
+            ? 'Play one of them'
+            : p.night && !over
+              ? 'Next game'
+              : 'Again!',
+  );
   const rows = $derived([...(p?.results?.rows ?? [])].sort((a, b) => Number(b.won) - Number(a.won) || b.score - a.score));
 </script>
 
@@ -33,8 +64,32 @@
     />
   </Panel>
 {:else if p}
-  <Panel title={inside || p.state !== 'gathering' ? p.title : hostName + ' proposes ' + p.title}>
+  <Panel
+    title={p.night && (over || p.state === 'gathering')
+      ? over
+        ? 'The game night is over'
+        : inside
+          ? 'Game night'
+          : hostName + ' starts a game night'
+      : inside || p.state !== 'gathering'
+        ? p.title
+        : hostName + ' proposes ' + p.title}
+  >
     <div class="col">
+      {#if p.night && p.night.rows.length && p.state !== 'playing'}
+        <div class="card">
+          <h3>{over ? 'After ' + p.night.played + ' games' : 'Game night: ' + p.night.played + ' of ' + p.night.of + ' games'}</h3>
+          <ol>
+            {#each p.night.rows as r, i (r.id)}{@const first = over && r.points === p.night.rows[0]!.points}
+              <li class:won={first} class:me={r.id === app.me?.id}>
+                <span>{first ? '👑' : i + 1}</span><span class="grow">{r.name}</span><span class="dim small">
+                  {r.wins ? '🏆'.repeat(Math.min(5, r.wins)) : ''}
+                </span><b>{r.points}</b>
+              </li>{/each}
+          </ol>
+          <p class="small dim">5 points for a win, then 3, 2 and 1. Bots don’t count.</p>
+        </div>
+      {/if}
       {#if p.state === 'results' && p.results}
         {#if p.results.error}<p class="error">The game crashed.</p>
           <pre class="card">{p.results.error}</pre>
@@ -45,7 +100,26 @@
             </li>{/each}
         </ol>
       {/if}
-      {#if g && p.state !== 'results'}<About {g} />{/if}
+      {#if inside && choices.length}
+        <div class="card">
+          <h3>What do we play {p.state === 'results' ? 'next' : 'first'}?</h3>
+          <div class="choices">
+            {#each choices as c (c.game)}
+              {@const who = votes(c.game)}
+              <button
+                class:soft={p.votes[app.me?.id ?? ''] !== c.game}
+                aria-pressed={p.votes[app.me?.id ?? ''] === c.game}
+                onclick={() => app.send({ t: 'match.vote', game: c.game })}
+              >
+                <b>{c.title}</b>
+                <span class="small">{who.length ? who.join(', ') : 'No votes yet'}</span>
+              </button>
+            {/each}
+          </div>
+          {#if wait !== null}<p class="small dim">It goes on in {wait} s, or as soon as everybody has chosen.</p>{/if}
+        </div>
+      {/if}
+      {#if g && p.state !== 'results' && !(p.night && inside)}<About {g} />{/if}
       {#if inside && p.teams.length && p.state !== 'playing'}
         <div class="card">
           <h3>Teams</h3>
@@ -70,6 +144,7 @@
               </div>
             </div>
           {/each}
+          {#if wait !== null && p.state === 'gathering'}<p class="small dim">It starts in {wait} s.</p>{/if}
           <p class="small dim">
             {power ? 'You can also set the team of others: 🔒 means only you, or an admin, can change it.' : 'Choose your team, or leave it to chance.'} Bots and
             everybody on “Any” even out the teams.
@@ -83,7 +158,18 @@
         </p>
         {#if awkward.length}<p class="small dim">It takes more practice on the device of {awkward.map((m) => m.name).join(', ')}.</p>{/if}
       </div>
-      {#if g?.manifest}<details class="card" open={p.state === 'gathering'}>
+      {#if inside && host && p.state !== 'playing' && (!p.night?.played || over)}
+        <div class="card row wrap">
+          <span class="grow"><b>Game night</b><br /><span class="small dim">Several games in a row, with points over all of them</span></span>
+          <div class="row pick" role="group" aria-label="Number of games">
+            {#each [0, 3, 4, 5, 8] as n (n)}
+              {@const on = (over ? 0 : (p.night?.of ?? 0)) === n}
+              <button class:soft={!on} aria-pressed={on} onclick={() => app.send({ t: 'match.night', of: n })}>{n || 'No'}</button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#if g?.manifest && !p.night}<details class="card" open={p.state === 'gathering'}>
           <summary>Settings</summary><Settings
             manifest={g.manifest}
             settings={p.settings}
@@ -98,8 +184,8 @@
           <span class="grow"></span>
           <button class="soft" onclick={() => (app.panel = null)}>Not now</button>
         </div>{:else}<div class="row wrap actions">
-          {#if host}<button onclick={() => app.send({ t: 'match.start' })}>{p.state === 'results' ? 'Again!' : 'Start'}</button>{:else}<span class="dim">
-              Waiting for the host
+          {#if host}<button onclick={() => app.send({ t: 'match.start' })}>{start}</button>{:else}<span class="dim">
+              {wait !== null ? 'It goes on by itself' : 'Waiting for the host'}
             </span>{/if}
           {#if host && p.state !== 'playing'}<button class="soft" onclick={() => (other = true)}>Play something else</button>{/if}
           <button class="soft" onclick={() => (app.panel = null)}>Walk around</button>
@@ -134,8 +220,25 @@
     padding: 5px 11px;
     font-size: 14px;
   }
+  .choices {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin: 8px 0;
+  }
+  .choices button {
+    display: grid;
+    gap: 3px;
+    align-content: start;
+    text-align: left;
+    overflow-wrap: anywhere;
+  }
+  .choices span {
+    font-weight: 500;
+  }
   ol {
     list-style: none;
+    padding: 0;
     margin: 0;
     display: grid;
     gap: 4px;
