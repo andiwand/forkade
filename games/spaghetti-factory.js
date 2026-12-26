@@ -25,7 +25,7 @@ defineGame({
     { name: 'Al Dente', color: '#e4572e' },
     { name: 'Al Forno', color: '#17bebb' },
   ],
-  use: [bounds({ size: [21.3, 23.9] })],
+  use: [bounds({ size: [21.3, 23.9] }), shove({ button: 'ability', every: 2, range: 2, stun: 1 })],
   settings: {
     plates: { type: 'number', label: 'Plates to win', default: 25, min: 3, max: 50, step: 1 },
     speed: { type: 'number', label: 'Speed of the belts', default: 1.8, min: 0.8, max: 4, step: 0.2 },
@@ -94,7 +94,7 @@ defineGame({
     });
     const sizes = [0, 1].map((t) => game.team(t).length);
     for (const p of game.players) {
-      p.data = { cursor: null, shove: 0, d: 0, drag: null };
+      p.data = { cursor: null, d: 0, drag: null };
       // A smaller team is quicker on its feet.
       if (sizes[p.team] < sizes[1 - p.team]) p.speed = 1.25;
     }
@@ -189,17 +189,6 @@ defineGame({
       const old = game.state.belts.get(key(c.x, c.z));
       this.build(game, player, c.x, c.z, old ? (old.d + 1) % 4 : player.data.d);
       player.data.drag = this.half(c.z) === player.team ? c : null;
-    }
-    if (action === 'ability' && game.time > player.data.shove) {
-      player.data.shove = game.time + 2;
-      const o = game.players.find((q) => q.team !== player.team && player.distance(q) < 2);
-      game.sound('swing', player);
-      if (o) {
-        const d = V.norm(V.sub(o.pos, player.pos));
-        o.push([d[0] * 10, 3, d[2] * 10]);
-        o.stun(1);
-        game.sound('punch', o);
-      }
     }
   },
 

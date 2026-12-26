@@ -113,11 +113,15 @@
       this.data = o.data ?? {};
       this.exists = true;
       this.holder = null;
+      this.falling = false;
+      this.emote = o.emote ?? null;
+      this.stay = o.stay ?? null;
+      this._parts = new Set();
       this._ = { ...THING };
       const first = {};
       if (o.model && o.size === undefined) first.size = null;
       for (const k in o) {
-        if (k === 'tag' || k === 'data') continue;
+        if (k === 'tag' || k === 'data' || k === 'emote' || k === 'stay' || k === 'on') continue;
         if (!(k in THING)) throw new TypeError('spawn: unknown property "' + k + '"');
         this._[k] = k === 'pos' || k === 'size' ? vec(o[k]) : o[k];
         first[k] = out(k, o[k]);
@@ -127,16 +131,44 @@
       cmd('E+', this.id, first);
       if (o.model) this._.size = o.size ? vec(o.size) : (ownModels.get(o.model) ?? ask('size', [this.id, o.model]));
       things.set(this.id, this);
+      this._home = this._.pos;
+      if (o.on) this.on = o.on;
+    }
+    /** The thing that this one is a part of. */
+    get on() {
+      return this._on ?? null;
+    }
+    set on(t) {
+      if (t !== null && !(t instanceof Thing)) throw new TypeError('on: a thing, or null');
+      for (let u = t; u; u = u._on) if (u === this) throw new TypeError('on: a thing can not be a part of itself');
+      this._on?._parts.delete(this);
+      this._on = t;
+      t?._parts.add(this);
+      if (t) this._off = V.sub(this.pos, t._at());
+    }
+    /** Where it is going to be. A loose thing goes where it wants. */
+    _at() {
+      return (!this.loose && this._goal) || this.pos;
+    }
+    /** Everything that hangs on it goes along. */
+    _lead(pos, f) {
+      this._goal = pos;
+      if (this._on) this._off = V.sub(pos, this._on._at());
+      for (const t of this._parts) f(t, V.add(pos, t._off));
     }
     _set(k, v) {
       if (!this.exists) return;
+      if (k === 'pos' && this._parts) this._lead(vec(v), (t, p) => (t.pos = p));
       this._[k] = k === 'pos' || k === 'size' ? vec(v) : v;
       if (!this._patch) cmd('E=', this.id, (this._patch = {}));
       this._patch[k] = out(k, v);
     }
     /** Glides to a place in some seconds; a solid thing carries who stands on it. */
     moveTo(pos, secs = 1) {
-      if (this.exists) cmd('glide', this.id, vec(pos), Math.max(0.03, num(secs, 1)));
+      if (!this.exists) return this;
+      const to = vec(pos);
+      cmd('glide', this.id, to, Math.max(0.03, num(secs, 1)));
+      this._lead(to, (t, p) => t.moveTo(p, secs));
       return this;
     }
     push(v) {
@@ -152,8 +184,37 @@
       if (!this.exists) return;
       this.exists = false;
       things.delete(this.id);
+      this._on?._parts.delete(this);
+      for (const t of [...this._parts]) t.remove();
       if (this.holder) this.holder._hold = null;
       cmd('E-', this.id);
+    }
+    /** Trembles for a moment, falls, and is gone, with everything that hangs on it. */
+    collapse(o = {}) {
+      if (!this.exists || this.falling) return this;
+      const all = [];
+      const add = (t) => {
+        t.falling = true;
+        all.push(t);
+        t._parts.forEach(add);
+      };
+      add(this);
+      for (const t of all) t.shake = 0.5;
+      if (o.sound !== null) game.sound(o.sound ?? 'crack', this, { volume: 0.7 });
+      const secs = num(o.secs, 1.6);
+      game.after(num(o.after, 1), () => {
+        if (!this.exists) return;
+        for (const t of all) {
+          t.shake = 0;
+          t.solid = false;
+          if (o.tumble) t.tilt = [rand(-40, 40), 0, rand(-40, 40)];
+        }
+        if (o.fx) game.fx(o.fx, V.add(this.pos, [0, this.size[1], 0]), { size: clamp(this.size[0] * 0.6, 0.5, 2) });
+        if (o.fx === 'splash') game.sound('splash', this);
+        this.moveTo(V.add(this.pos, [0, -num(o.depth, 14), 0]), secs);
+        game.after(secs + 0.05, () => this.remove());
+      });
+      return this;
     }
     distance(o) {
       return V.dist(this, o);
@@ -240,6 +301,31 @@
     stun(secs = 1) {
       this.stunned = true;
       cmd('A!', this.id, 'stun', num(secs, 1));
+    }
+    /** A hit of any kind: asks onHit, then pushes, stuns and hurts. Returns whether it counted. */
+    hit(o = {}) {
+      if (!this.alive) return false;
+      const by = o.by ?? null;
+      const away = by ? V.sub(this.pos, by.pos) : [0, 0, 0];
+      const dir = o.dir ? V.norm(o.dir) : V.norm([away[0], 0, away[2]]);
+      const e = { player: this, by, weapon: o.weapon ?? {}, dir, dist: o.dist ?? V.len(away), damage: num(o.damage) };
+      if (by && hook('onHit', e) === false) return false;
+      if (o.push) this.push([dir[0] * o.push, num(o.up, 2.5), dir[2] * o.push]);
+      else if (o.up) this.push([0, o.up, 0]);
+      if (o.stun) this.stun(o.stun);
+      if (o.sound !== null) game.sound(o.sound ?? 'punch', this);
+      if (e.damage) this.damage(e.damage, by, o.how ?? e.weapon.kind ?? '');
+      return true;
+    }
+    /** True at most once in so many seconds. */
+    ready(name, secs = 1) {
+      if (this.wait(name) > 0) return false;
+      (this._cool ??= {})[name] = game.time + num(secs, 1);
+      return true;
+    }
+    /** Seconds until ready(name) is true again. */
+    wait(name) {
+      return Math.max(0, (this._cool?.[name] ?? 0) - game.time);
     }
     damage(n, by = null, how = '') {
       if (!this.alive || !game.playing) return;
@@ -419,6 +505,8 @@
         return this._[k];
       },
       set(v) {
+        // A sum that went wrong would show up as 0 much later, and nobody would know why.
+        if (typeof ACTOR[k] === 'number' && !Number.isFinite(v)) throw new TypeError(k + ' has to be a number, not ' + v);
         if (this._[k] !== v || typeof v === 'object') this._set(k, v);
       },
     });
@@ -708,17 +796,29 @@
       const b = A(by);
       if (!t || !t.alive || !b) return;
       const weapon = w ?? {};
-      const o = { player: t, by: b, weapon, dir, dist, damage: num(weapon.damage) };
-      if (hook('onHit', o) === false) return;
-      if (weapon.push) t.push([dir[0] * weapon.push, 2.5, dir[2] * weapon.push]);
-      if (weapon.stun) t.stun(weapon.stun);
-      if (o.damage) t.damage(o.damage, b, weapon.kind);
+      const { damage, push, stun, kind } = weapon;
+      t.hit({ by: b, weapon, dir, dist, damage, push, stun, how: kind, sound: null });
+    },
+    work(p, t) {
+      const a = A(p);
+      const e = T(t);
+      if (!a || !e) return;
+      if (e.emote) a.emote(e.emote, e.hold + 0.2);
+      hook('onWork', { player: a, thing: e });
     },
     hitThing(by, t, pos) {
       if (A(by) && T(t)) hook('onHitThing', { player: A(by), thing: T(t), pos });
     },
     shot(by, pos, a, t) {
-      if (A(by)) hook('onShot', { player: A(by), pos, target: a ? A(a) : null, thing: t ? T(t) : null });
+      const p = A(by);
+      const w = p?.weapon;
+      if (w?.reload && p.ammo === 0)
+        game.after(w.reload, () => {
+          if (p.weapon !== w || !p.alive || p.ammo > 0) return;
+          p.setAmmo(w.ammo);
+          p.sound('reload');
+        });
+      if (p) hook('onShot', { player: A(by), pos, target: a ? A(a) : null, thing: t ? T(t) : null });
     },
     action(p, name) {
       if (A(p)) hook('onAction', { player: A(p), action: name });
@@ -795,6 +895,16 @@
       game.players = game.players.filter((x) => x !== a);
       actors.delete(p);
     },
+  };
+
+  /** A loose thing that has gone too far, fell out of the world, or lies where nobody can reach it. */
+  const comeBack = (t, dt) => {
+    const [x, y, z] = t.pos;
+    const home = t._home;
+    const still = t._last && V.dist(t._last, t.pos) < 0.02;
+    t._last = [x, y, z];
+    t._high = still && y > home[1] + 1.7 ? (t._high ?? 0) + dt : 0;
+    if (V.flat(t, home) > t.stay || y < Math.max(game.killY, home[1] - 8) || t._high > 2) t.pos = V.add(home, [0, 0.5, 0]);
   };
 
   let brain = null;
@@ -880,6 +990,7 @@
           else timers = timers.filter((x) => x !== t);
           guard('timer', t.f);
         }
+      for (const t of things.values()) if (t.stay && t.loose && !t.holder) comeBack(t, f.dt);
       if (!game.ended) {
         hook('tick', f.dt);
         botClock += f.dt;

@@ -19,6 +19,15 @@ defineGame({
       reason: 'Dinner is over',
       sub: ['Dinner is served', 'Mind the floor', 'Elbows off the table', 'The soup is getting cold'],
     }),
+    floor({
+      tile: TILE,
+      size: [N, N],
+      every: (game) => ({ politely: 2.6, briskly: 1.7, rudely: 1.05 })[game.settings.pace],
+      after: 1.7,
+      warn: '#d9482b',
+      look: (x, z, i, j) =>
+        Math.abs(x) < 3 && Math.abs(z) < 9 ? { color: '#8c2f3f', pattern: 'carpet' } : { color: (i + j) % 2 ? '#7a4e2f' : '#8d5d39', pattern: 'planks' },
+    }),
     credit({ points: 2, text: (by, who) => by + ' showed ' + who + ' the door (+2)', alone: (who) => who + ' left the table' }),
   ],
   settings: {
@@ -35,7 +44,6 @@ defineGame({
 
   setup(game) {
     game.killY = -7;
-    game.state = { tiles: [] };
     game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(7, i + 0.5, 8, 0.1));
     // The rest of the house floats around the room.
     const edge = (N * TILE) / 2 + 2.2;
@@ -70,30 +78,15 @@ defineGame({
     this.lay(game);
   },
 
-  /** A new floor with the table laid. */
+  /** The table, and the chairs along it. */
   lay(game) {
-    const s = game.state;
     for (const t of game.find('room')) t.remove();
-    s.tiles = [];
-    for (let x = 0; x < N; x++)
-      for (let z = 0; z < N; z++) {
-        const px = (x - (N - 1) / 2) * TILE;
-        const pz = (z - (N - 1) / 2) * TILE;
-        const rug = Math.abs(px) < 3 && Math.abs(pz) < 9;
-        s.tiles.push(
-          game.block([px, -0.5, pz], [TILE - 0.04, 0.5, TILE - 0.04], rug ? '#8c2f3f' : (x + z) % 2 ? '#7a4e2f' : '#8d5d39', {
-            tag: 'room',
-            pattern: rug ? 'carpet' : 'planks',
-            data: { up: true },
-          }),
-        );
-      }
     for (const z of [-5.6, 0, 5.6]) {
-      game.spawn({ model: 'table', pos: [0, 0, z], size: [2.2, 0.85, 3.6], color: '#f7f1e6', color2: '#5a3825', tag: 'room', data: { heavy: true } });
-      game.spawn({ model: 'candelabra', pos: [0, 0.85, z], tag: 'room', data: { heavy: true }, light: { color: '#ffb35c', power: 2, range: 6 } });
+      const table = game.spawn({ model: 'table', pos: [0, 0, z], size: [2.2, 0.85, 3.6], color: '#f7f1e6', color2: '#5a3825', tag: 'room' });
+      game.spawn({ model: 'candelabra', pos: [0, 0.85, z], on: table, light: { color: '#ffb35c', power: 2, range: 6 } });
       for (const k of [-1, 1]) {
         game.spawn({ model: 'bottle', pos: [0.4 * k, 0.86, z + k], carry: true, color: '#2f6b46', tag: 'room' });
-        game.spawn({ model: 'plate', pos: [-0.6 * k, 0.86, z + 0.7 * k], tag: 'room', data: { heavy: true } });
+        game.spawn({ model: 'plate', pos: [-0.6 * k, 0.86, z + 0.7 * k], on: table });
       }
     }
     game.spawn({ model: 'cake', pos: [0, 0.86, 3.2], carry: true, color: '#ffb3c7', tag: 'room' });
@@ -112,10 +105,7 @@ defineGame({
   },
 
   onRound(game, { round }) {
-    const s = game.state;
     if (round > 1) this.lay(game);
-    s.next = game.time + 6;
-    s.gap = { politely: 2.6, briskly: 1.7, rudely: 1.05 }[game.settings.pace];
     for (const p of game.players) {
       p.data = { owes: null };
       p.give({ ...WEAPONS.fists, push: 11 });
@@ -124,38 +114,8 @@ defineGame({
     game.hud({ objective: 'Stay on the floor. Be the last guest standing.' });
   },
 
-  fall(game, tile) {
-    tile.data.up = false;
-    tile.shake = 0.7;
-    tile.color = '#d9482b';
-    game.sound('crack', tile, { volume: 0.7 });
-    game.after(1.7, () => {
-      if (!tile.exists) return;
-      tile.shake = 0;
-      tile.solid = false;
-      tile.moveTo([tile.pos[0], -26, tile.pos[2]], 1.6);
-      game.fx('dust', [tile.pos[0], 0, tile.pos[2]], { size: 2 });
-      game.after(1.7, () => tile.remove());
-      for (const t of game.find('room'))
-        if (t.data.heavy && t !== tile && Math.abs(t.pos[0] - tile.pos[0]) < TILE / 2 + 0.4 && Math.abs(t.pos[2] - tile.pos[2]) < TILE / 2 + 0.4) {
-          t.solid = false;
-          t.tilt = [rand(-40, 40), 0, rand(-40, 40)];
-          t.moveTo([t.pos[0], -26, t.pos[2]], 1.8);
-          game.after(1.8, () => t.remove());
-        }
-    });
-  },
-
   tick(game) {
-    const s = game.state;
     if (!game.live) return;
-    if (game.time > s.next) {
-      s.next = game.time + s.gap;
-      s.gap = Math.max(0.35, s.gap * 0.985);
-      const up = s.tiles.filter((t) => t.data.up);
-      // The outer tiles go first, more or less.
-      if (up.length) this.fall(game, up.sort((a, b) => V.len(b.pos) + rand(5) - V.len(a.pos) - rand(5))[0]);
-    }
     for (const p of game.alive) {
       const o = p.data.owes;
       if (o && game.time > o.until) {
@@ -226,13 +186,7 @@ defineGame({
       p.emote('bow', 1);
       this.pardon(game, p);
     }
-    const under = game.state.tiles.find((t) => t.exists && Math.abs(t.pos[0] - p.pos[0]) < TILE / 2 && Math.abs(t.pos[2] - p.pos[2]) < TILE / 2);
-    if (!under || !under.data.up) {
-      const safe = game.state.tiles.filter((t) => t.exists && t.data.up).sort((a, b) => V.flat(a, p) - V.flat(b, p));
-      const to = safe[Math.min(safe.length - 1, randInt(0, 2))];
-      if (to) p.goTo([to.pos[0] + rand(-0.6, 0.6), 0, to.pos[2] + rand(-0.6, 0.6)], { run: true });
-      return;
-    }
+    if (game.floor.escape(p)) return;
     const foe = p.foes()[0];
     if (!foe) return;
     if (p.holding) {

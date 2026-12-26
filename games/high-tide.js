@@ -37,6 +37,8 @@ defineGame({
   music: { style: 'bouncy' },
   use: [
     rounds({ count: 3, last: true, points: 5, sub: ['Up!', 'Heads are steps', "Don't look down"] }),
+    shove({ button: 'primary', every: 0.7, range: 1.7, push: 11, up: 4, stun: 0.3 }),
+    collect({ tag: 'star', count: 0 }),
     credit({ points: 2, within: 4, text: (by, who) => by + ' left ' + who + ' to the fish', alone: (who) => who + ' got wet' }),
   ],
   settings: {
@@ -112,38 +114,32 @@ defineGame({
       slide: ['#6a5fa8', '#b7a4ff'],
       spring: ['#8a5a4a', '#5fbf8c'],
     }[kind];
-    const t = game.spawn({ pos: [x, y - 0.5, 0], size: [w, 0.5, 2.4], color: look[0], solid: 'top', data: { kind, w, x, y, gone: false } });
-    t.data.parts = [game.spawn({ pos: [x, y - 0.12, 0], size: [w + 0.16, 0.16, 2.56], color: look[1] })];
-    if (kind === 'spring') t.data.parts.push(game.spawn({ model: 'mushroom', pos: [x, y, 0], size: [1.3, 0.9, 1.3], color: '#ff5d8f', solid: false }));
+    const t = game.spawn({ pos: [x, y - 0.5, 0], size: [w, 0.5, 2.4], color: look[0], solid: 'top', data: { kind, w, x, y } });
+    game.spawn({ on: t, pos: [x, y - 0.12, 0], size: [w + 0.16, 0.16, 2.56], color: look[1] });
+    if (kind === 'spring') game.spawn({ on: t, model: 'mushroom', pos: [x, y, 0], size: [1.3, 0.9, 1.3], color: '#ff5d8f', solid: false });
     else if (chance(0.3))
-      t.data.parts.push(
-        game.spawn({
-          model: pick(['flower', 'bush', 'lantern']),
-          pos: [x + rand(-w / 3, w / 3), y, -0.8],
-          solid: false,
-          ...(chance(0.5) ? { size: [0.6, 0.6, 0.6] } : {}),
-        }),
-      );
+      game.spawn({
+        on: t,
+        model: pick(['flower', 'bush', 'lantern']),
+        pos: [x + rand(-w / 3, w / 3), y, -0.8],
+        solid: false,
+        ...(chance(0.5) ? { size: [0.6, 0.6, 0.6] } : {}),
+      });
     if (kind === 'slide') t.data.phase = rand(0, 6);
     game.state.ledges.push(t);
     return t;
   },
-  drop(t) {
-    for (const p of t.data.parts) p.remove();
-    t.remove();
-  },
-
   onRound(game, { round }) {
     if (round > 1) this.build(game, round);
     game.state.began = game.time;
-    for (const p of game.players) p.data = { shove: 0, head: 0 };
+    for (const p of game.players) p.data = {};
   },
 
   /** A new way up for every round. */
   build(game, round) {
     const s = game.state;
     game.world(SKIES[(round - 1) % SKIES.length]);
-    for (const t of s.ledges) this.drop(t);
+    for (const t of s.ledges) t.remove();
     for (const t of game.find('star')) t.remove();
     s.ledges = [];
     s.level = -3.2;
@@ -179,30 +175,6 @@ defineGame({
     this.ledge(game, 0, TOP, 9, 'plain');
   },
 
-  onTouch(game, { player, thing }) {
-    if (thing.tag !== 'star' || !player.alive) return;
-    player.score += 1;
-    game.sound('coin', player);
-    game.fx('sparks', thing, { color: '#ffd23f' });
-    thing.remove();
-  },
-
-  onAction(game, { player, action }) {
-    if (action !== 'primary' || !player.alive || game.time < player.data.shove) return;
-    player.data.shove = game.time + 0.7;
-    const k = Math.sign(V.dir(player.turn)[0]) || 1;
-    game.sound('swing', player);
-    for (const o of game.alive) {
-      const dx = (o.pos[0] - player.pos[0]) * k;
-      if (o === player || dx < -0.2 || dx > 1.7 || Math.abs(o.pos[1] - player.pos[1]) > 1.2) continue;
-      game.hook('onHit', { player: o, by: player });
-      o.push([k * 11, 4, 0]);
-      o.stun(0.3);
-      game.sound('punch', o);
-      game.fx('dust', o);
-    }
-  },
-
   tick(game, dt) {
     const s = game.state;
     if (!game.live) return;
@@ -219,7 +191,6 @@ defineGame({
       if (d.kind === 'slide') {
         const x = clamp(d.x + Math.sin(game.time * 0.9 + d.phase) * 3, -HALF + d.w / 2, HALF - d.w / 2);
         t.moveTo([x, d.y - 0.5, 0], 1 / 30);
-        for (const p of d.parts) p.moveTo([x, p.pos[1], p.pos[2]], 1 / 30);
       }
     }
     for (const p of game.alive) {
@@ -238,23 +209,20 @@ defineGame({
         return game.endRound({ winners: [p], text: p.name + ' lights the lamp', points: 8 });
       }
       if (p.onGround) {
-        const t = s.ledges.find((l) => !l.data.gone && Math.abs(l.data.y - y) < 0.1 && Math.abs(l.pos[0] - x) < l.data.w / 2 + 0.3);
-        if (t?.data.kind === 'loose') this.crumble(game, t);
+        const t = s.ledges.find((l) => !l.falling && Math.abs(l.data.y - y) < 0.1 && Math.abs(l.pos[0] - x) < l.data.w / 2 + 0.3);
+        if (t?.data.kind === 'loose') t.collapse({ after: 0.9, secs: 1.4 });
         if (t?.data.kind === 'spring' && Math.abs(x - t.pos[0]) < 0.8) {
           p.push([0, 19, 0]);
           game.sound('jump', p);
           game.fx('ring', p, { color: '#ff5d8f' });
         }
       }
-      if (fall < -1 && game.time > p.data.head) {
+      if (fall < -1 && !p.wait('head')) {
         const o = game.alive.find((q) => q !== p && Math.abs(q.pos[0] - x) < 0.75 && y - q.pos[1] > 0.9 && y - q.pos[1] < 1.9);
         if (o) {
-          p.data.head = game.time + 0.35;
-          game.hook('onHit', { player: o, by: p });
+          p.ready('head', 0.35);
           p.push([0, 15.5, 0]);
-          o.push([0, -7, 0]);
-          o.stun(0.45);
-          game.sound('squish', o);
+          o.hit({ by: p, up: -7, stun: 0.45, sound: 'squish' });
           game.fx('ring', o, { color: '#ffd23f' });
           p.tip('Bounce!');
         }
@@ -266,21 +234,6 @@ defineGame({
     player.hud({ objective: 'Wet. Watch the others climb.' });
     game.fx('splash', [player.pos[0], game.state.level, 0], { size: 1.8 });
     game.sound('splash', player);
-  },
-
-  crumble(game, t) {
-    t.data.gone = true;
-    t.shake = 0.4;
-    for (const p of t.data.parts) p.shake = 0.4;
-    game.sound('crack', t);
-    game.after(0.9, () => {
-      if (!t.exists) return;
-      t.solid = false;
-      t.moveTo(V.add(t.pos, [0, -14, 0]), 1.4);
-      for (const p of t.data.parts) p.moveTo(V.add(p.pos, [0, -14, 0]), 1.4);
-      game.after(1.5, () => t.exists && this.drop(t));
-      game.state.ledges = game.state.ledges.filter((l) => l !== t);
-    });
   },
 
   bot(game, bot, dt) {
@@ -299,7 +252,7 @@ defineGame({
     if (y - game.state.level > (d.calm ??= rand(3, 9)) && chance(0.45)) d.idle = rand(0.4, 1.6);
     const ways = game.state.ledges.filter((l) => {
       const up = l.data.y - y;
-      return !l.data.gone && up > 0.8 && up < 2.6 && Math.abs(l.pos[0] - x) < l.data.w / 2 + 6.5;
+      return !l.falling && up > 0.8 && up < 2.6 && Math.abs(l.pos[0] - x) < l.data.w / 2 + 6.5;
     });
     d.goal = ways.length ? ways.sort((a, b) => Math.abs(a.pos[0] - x) - Math.abs(b.pos[0] - x))[chance(0.2) ? ways.length - 1 : 0] : null;
     if (d.goal) this.steer(bot, d.goal);

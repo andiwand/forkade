@@ -7,7 +7,7 @@ defineGame({
   players: { min: 1, max: 8, fill: 6 },
   duration: 160,
   respawn: 4,
-  use: [bounds({ radius: 24 })],
+  use: [bounds({ radius: 24 }), zone({ from: (game) => game.settings.radius, seconds: null, damage: (game) => game.settings.dark, heal: 4, color: '#ffb454' })],
   settings: {
     radius: { type: 'number', label: 'Radius of the light', default: 9, min: 5, max: 16, step: 1 },
     dark: { type: 'number', label: 'Damage in the dark per second', default: 11, min: 2, max: 40, step: 1 },
@@ -37,17 +37,16 @@ defineGame({
     game.scatter(['rock', 'stump', 'log'], 12, { radius: 19, inner: 4, gap: 3, avoid });
     game.scatter(['mushroom', 'bush'], 26, { radius: 22, inner: 2, gap: 1.6, avoid: game.spawnPoints, color: '#3f7a5a' });
     game.state = {
-      r: game.settings.radius,
       lamp: game.spawn({
         model: 'lantern',
         pos: [0, 0.1, 0],
         carry: true,
+        stay: 23,
         bounce: 0.3,
         reach: 2.4,
         label: 'Lantern',
         light: { color: '#ffb454', power: 40, range: 17 },
       }),
-      ring: game.spawn({ shape: 'ring', pos: [0, 0.06, 0], size: [18, 0.08, 18], color: '#ffb454', mat: 'glow' }),
     };
     for (const p of game.players) p.maxHp = p.hp = 100;
   },
@@ -56,6 +55,7 @@ defineGame({
     for (const p of game.players) p.give({ ...WEAPONS.club, damage: 26, push: 9 });
     for (let i = 0; i < game.settings.wraiths; i++) this.wraith(game);
     game.hud({ objective: 'Stay in the light. Carry the lantern to score.' });
+    game.every(0.2, () => game.npcs.forEach((n) => this.haunt(game, n)));
     game.every(1, () => {
       const p = game.state.lamp.holder;
       if (p && !p.isNpc) {
@@ -86,59 +86,36 @@ defineGame({
     return [c[0], 0.2, c[2]];
   },
 
-  inLight(game, p) {
-    return V.flat(p, game.state.lamp) < game.state.r;
+  tick(game, dt) {
+    const { lamp } = game.state;
+    const { zone } = game;
+    zone.at = lamp.pos;
+    zone.radius = clamp(zone.radius + (lamp.holder ? 2.5 : -0.55) * dt, 3, game.settings.radius);
+    const range = Math.round(zone.radius * 5) / 5;
+    if (range !== game.state.range) {
+      game.state.range = range;
+      lamp.light = { color: '#ffb454', power: 14 + range * 3, range: range * 1.9 };
+    }
   },
 
-  tick(game, dt) {
-    const s = game.state;
-    const full = game.settings.radius;
-    s.r = clamp(s.r + (s.lamp.holder ? 2.5 : -0.55) * dt, 3, full);
-    const c = s.lamp.pos;
-    s.ring.pos = [c[0], 0.06, c[2]];
-    const size = Math.round(s.r * 20) / 10;
-    if (Math.abs(size - s.ring.size[0]) > 0.15) {
-      s.ring.size = [size, 0.08, size];
-      s.lamp.light = { color: '#ffb454', power: 14 + s.r * 3, range: s.r * 1.9 };
-    }
-    // Somebody who throws it out of the wood has to live with it here.
-    // On a rock or a tree nobody can reach it.
-    s.high = !s.lamp.holder && c[1] > 1.7 ? (s.high ?? 0) + dt : 0;
-    if (!s.lamp.holder && (Math.hypot(c[0], c[2]) > 23 || c[1] < -3 || s.high > 3)) s.lamp.pos = [0, 1, 0];
-    for (const p of game.alive) {
-      if (this.inLight(game, p)) p.heal(4 * dt);
-      else {
-        p.hp = Math.max(0, p.hp - game.settings.dark * dt);
-        if (p.hp <= 0) p.kill(null, 'the dark');
-      }
-    }
-    if (Math.floor(game.time * 5) !== Math.floor((game.time - dt) * 5)) {
-      for (const p of game.players) {
-        const lit = !p.alive || this.inLight(game, p);
-        if (p.data.lit !== lit) {
-          p.data.lit = lit;
-          p.hud({ objective: lit ? 'Stay in the light. Carry the lantern to score.' : 'Back into the light!', dark: lit ? 0 : 0.35 });
-          if (!lit) p.sound('hurt');
-        }
-      }
-      for (const n of game.npcs) this.haunt(game, n);
-    }
+  onZone(game, { player, inside }) {
+    player.hud({ objective: inside ? 'Stay in the light. Carry the lantern to score.' : 'Back into the light!', dark: inside ? 0 : 0.35 });
   },
 
   /** A wraith goes for who has left the light, and doesn't dare to go in. */
   haunt(game, n) {
     if (!n.alive) return;
-    if (this.inLight(game, n)) {
+    if (game.inZone(n)) {
       n.attack(null);
       return n.flee(game.state.lamp);
     }
-    const prey = game.alive.filter((p) => !this.inLight(game, p)).sort((a, b) => n.distance(a) - n.distance(b))[0];
+    const prey = game.alive.filter((p) => !game.inZone(p)).sort((a, b) => n.distance(a) - n.distance(b))[0];
     if (prey) {
       n.goTo(prey, { near: 1.2, run: true });
       n.attack(prey, { error: 5 });
     } else {
       const c = game.state.lamp.pos;
-      n.wander({ around: V.add([c[0], 0, c[2]], V.circle(game.state.r + 4, rand(1), 1)), radius: 2 });
+      n.wander({ around: V.add([c[0], 0, c[2]], V.circle(game.zone.radius + 4, rand(1), 1)), radius: 2 });
     }
   },
 
@@ -204,7 +181,7 @@ defineGame({
       p.attack(null);
       return p.useThing(lamp, { run: true });
     }
-    if (!this.inLight(game, p) || V.flat(p, lamp) > game.state.r - 1.5) return p.goTo(lamp, { run: true, near: 2 });
+    if (!game.inZone(p) || V.flat(p, lamp) > game.zone.radius - 1.5) return p.goTo(lamp, { run: true, near: 2 });
     const foe =
       lamp.holder.isNpc || lamp.holder === p
         ? foes[0]

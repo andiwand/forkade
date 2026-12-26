@@ -15,6 +15,18 @@ defineGame({
   duration: 0,
   use: [
     rounds({ count: 3, last: true, points: 5, sub: ['Snow makes it grow', 'Big ones break the ice', 'Mind the edge'] }),
+    floor({
+      tile: TILE,
+      radius: 16,
+      first: (game) => game.settings.melt,
+      every: 0.55,
+      faster: 1,
+      mix: 2.5,
+      after: 0.7,
+      depth: 2.5,
+      fx: 'splash',
+      look: () => ({ color: SNOW, data: { snow: 1, hurt: 0, back: 0 } }),
+    }),
     credit({ points: 2, text: (by, who) => by + ' sent ' + who + ' for a swim', alone: (who) => who + ' went for a swim' }),
   ],
   settings: {
@@ -56,8 +68,7 @@ defineGame({
     });
     this.shore(game);
     game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(9.5, i, 8, 0.2));
-    game.state = { tiles: [], balls: [] };
-    this.freeze(game);
+    game.state = { balls: [] };
   },
 
   /** The land around the lake: snow, trees, cabins with warm windows, northern lights and an audience. */
@@ -106,32 +117,9 @@ defineGame({
     }
   },
 
-  /** A new lake, all snowed over. */
-  freeze(game) {
-    const s = game.state;
-    for (const t of s.tiles) t.remove();
-    for (const b of s.balls) b.thing.remove();
-    s.balls = [];
-    s.tiles = [];
-    for (let x = -5; x <= 5; x++)
-      for (let z = -5; z <= 5; z++) {
-        const far = Math.hypot(x, z);
-        if (far > 5.3) continue;
-        s.tiles.push(
-          game.spawn({
-            pos: [x * TILE, -0.5, z * TILE],
-            size: [TILE - 0.05, 0.5, TILE - 0.05],
-            color: SNOW,
-            solid: true,
-            data: { x, z, far, snow: 1, hurt: 0, back: 0 },
-          }),
-        );
-      }
-  },
-
-  onRound(game, { round }) {
-    if (round > 1) this.freeze(game);
-    game.state.melt = game.time + game.settings.melt;
+  onRound(game) {
+    for (const b of game.state.balls) b.thing.remove();
+    game.state.balls = [];
     for (const p of game.players) {
       p.data = { ball: this.ball(game, p), dir: V.dir(p.turn), wait: 0 };
       p.teleport(p.pos, V.turn(p.pos, [0, 0, 0]));
@@ -147,31 +135,14 @@ defineGame({
     return b;
   },
 
-  tileAt(game, p) {
-    const x = Math.round(p[0] / TILE);
-    const z = Math.round(p[2] / TILE);
-    return game.state.tiles.find((t) => t.data.x === x && t.data.z === z && t.data.hurt < 2) ?? null;
-  },
-
+  /** The first time it only cracks. */
   crack(game, tile, much = 1) {
-    if (!tile || tile.data.hurt >= 2) return;
+    if (!tile) return;
     tile.data.hurt += much;
+    if (tile.data.hurt > 1) return game.floor.drop(tile);
     game.sound('crack', tile);
-    if (tile.data.hurt < 2) {
-      tile.color = CRACKED;
-      tile.shake = 0.12;
-      return;
-    }
-    tile.shake = 0.5;
-    game.after(0.7, () => {
-      if (!tile.exists) return;
-      tile.solid = false;
-      tile.shake = 0;
-      tile.moveTo(V.add(tile.pos, [0, -2.5, 0]), 1.6);
-      game.fx('splash', tile, { size: 1.4 });
-      game.sound('splash', tile);
-      game.after(1.7, () => tile.remove());
-    });
+    tile.color = CRACKED;
+    tile.shake = 0.12;
   },
 
   letGo(game, p) {
@@ -192,14 +163,14 @@ defineGame({
     game.sound(b.r > 0.7 ? 'break' : 'squish', b.thing);
     if (b.r > 0.72) {
       const at = b.thing.pos;
-      this.crack(game, this.tileAt(game, at), 2);
+      this.crack(game, game.floor.at(at), 2);
       for (const d of [
         [TILE, 0, 0],
         [-TILE, 0, 0],
         [0, 0, TILE],
         [0, 0, -TILE],
       ])
-        this.crack(game, this.tileAt(game, V.add(at, d)));
+        this.crack(game, game.floor.at(V.add(at, d)));
       game.shake(0.35);
     }
     b.thing.remove();
@@ -227,7 +198,7 @@ defineGame({
       if (!p.data.ball && p.data.wait <= 0) p.data.ball = this.ball(game, p);
       const b = p.data.ball;
       if (!b) continue;
-      const tile = this.tileAt(game, b.thing.pos);
+      const tile = game.floor.at(b.thing.pos);
       if (tile && tile.data.snow > 0 && speed > 1 && b.r < 1.15) {
         b.r = Math.min(1.15, b.r + speed * dt * 0.034);
         tile.data.snow -= speed * dt * 0.3;
@@ -245,7 +216,7 @@ defineGame({
       b.v = V.scale(b.v, 1 - dt * 0.35);
       const at = V.add([b.thing.pos[0], 0, b.thing.pos[2]], V.scale(b.v, dt));
       b.thing.pos = at;
-      if (!this.tileAt(game, at)) {
+      if (!game.floor.at(at)) {
         game.fx('splash', at, { size: 0.6 + b.r });
         b.r = 0.3;
         this.burst(game, b);
@@ -253,17 +224,11 @@ defineGame({
       }
       if (b.age > 2.6 || this.meets(game, b)) this.burst(game, b);
     }
-    for (const t of s.tiles) {
+    for (const t of game.floor.tiles) {
       if (t.data.snow <= 0 && game.time > t.data.back && !t.data.hurt) {
         t.data.snow = 1;
         t.color = SNOW;
       }
-    }
-    if (game.time > s.melt) {
-      s.melt = game.time + 0.55;
-      const left = s.tiles.filter((t) => t.data.hurt < 2);
-      const edge = Math.max(0, ...left.map((t) => t.data.far));
-      if (left.length) this.crack(game, pick(left.filter((t) => t.data.far > edge - 0.9)), 2);
     }
   },
 
@@ -280,10 +245,7 @@ defineGame({
       if (b.hit.has(p) || (p === b.owner && b.age < 0.6) || V.flat(p, b.thing) > b.r + 0.4 || p.pos[1] > b.r * 2) continue;
       b.hit.add(p);
       const k = 5 + b.r * 13;
-      game.hook('onHit', { player: p, by: b.owner });
-      p.push(V.add(V.scale(V.norm(b.v), k), [0, 2.2 + b.r * 2.4, 0]));
-      p.stun(0.35 + b.r * 0.5);
-      game.sound('punch', p);
+      p.hit({ by: b.owner, dir: b.v, push: k, up: 2.2 + b.r * 2.4, stun: 0.35 + b.r * 0.5 });
       game.fx('dust', p, { color: '#ffffff', size: 1 });
       if (b.owner !== p) b.owner.sound('ding');
       if (b.r < 0.72) return true;
@@ -305,10 +267,10 @@ defineGame({
   bot(game, bot) {
     if (!game.live) return;
     const d = bot.data;
-    const here = this.tileAt(game, bot.pos);
-    const safe = game.state.tiles.filter((t) => t.data.hurt === 0);
+    if (!game.floor.tiles.length || game.floor.escape(bot)) return;
+    const safe = game.floor.tiles.filter((t) => t.data.hurt === 0);
     const top = (t) => V.add(t.pos, [0, 0.5, 0]);
-    if ((!here || here.data.hurt) && safe.length) return bot.goTo(top(bot.nearest(safe)), { run: true });
+    if (game.floor.at(bot)?.data.hurt && safe.length) return bot.goTo(top(bot.nearest(safe)), { run: true });
     const foe = bot.foes()[0];
     if (d.ball && d.ball.r > (d.want ??= rand(0.45, 1)) && foe) {
       const to = V.norm(V.sub(foe.pos, bot.pos));
@@ -317,14 +279,14 @@ defineGame({
         d.want = rand(0.45, 1.05);
         return bot.press('primary');
       }
-      if (this.tileAt(game, ahead)) {
+      if (game.floor.at(ahead)) {
         if (bot.distance(foe) < 3) return bot.lookAt(foe);
         return bot.goTo(foe, { near: 2.5 });
       }
     }
     if (bot.arrived || chance(0.04)) {
       const snowy = safe.filter((t) => t.data.snow > 0.3 && V.flat(t, bot) > 2.5 && V.flat(t, bot) < 9 && t.data.far < 4.6);
-      bot.goTo(top(pick(snowy.length ? snowy : safe.length ? safe : game.state.tiles)));
+      bot.goTo(top(pick(snowy.length ? snowy : safe.length ? safe : game.floor.tiles)));
     }
   },
 });

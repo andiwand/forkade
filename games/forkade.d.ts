@@ -200,6 +200,11 @@ interface ThingOptions {
   color2?: Color | null;
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: Pattern;
+  /** A part of another thing: it goes along when you move that one, falls with it and is removed with it. */
+  on?: Thing | null;
+  /** A loose thing comes back to its first place when it is farther away than this, has fallen out of the
+   *  world, or lies too high for anybody. */
+  stay?: number | null;
   /** Characters bump into it and stand on it. Furniture-like models are solid by default, shapes are not.
    *  'top': one can jump up through it and stand on it, like a platform in a game seen from the side.
    *  'things': stops only loose things, such as a ball that has to stay in the field. */
@@ -216,6 +221,8 @@ interface ThingOptions {
   use?: string | null;
   /** Seconds to hold E for a use. */
   hold?: number;
+  /** The gesture of who holds E at it. */
+  emote?: EmoteName | null;
   /** How near one must be to use it, in metres (2). */
   reach?: number;
   /** Can be picked up with E and thrown with a click. It is then also loose. */
@@ -246,6 +253,10 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   size: Pos;
   readonly exists: boolean;
   readonly holder: Player | null;
+  /** true from collapse() on. */
+  readonly falling: boolean;
+  /** It trembles, falls after some seconds, and is gone. Its parts fall with it. */
+  collapse(o?: { after?: number; depth?: number; secs?: number; tumble?: boolean; fx?: FxName; sound?: SoundName | null }): Thing;
   /** Glides there. A solid thing carries who stands on it. */
   moveTo(pos: Pos, seconds?: number): Thing;
   /** Adds speed to a loose thing. */
@@ -274,6 +285,8 @@ interface Weapon {
   pellets?: number;
   ammo?: number;
   auto?: boolean;
+  /** Seconds until an empty gun is full again. Without it, it stays empty. */
+  reload?: number;
   /** Colour of the shot. */
   color?: Color;
   [more: string]: any;
@@ -367,6 +380,23 @@ interface Player {
   push(speed: Pos): void;
   stun(seconds?: number): void;
   damage(amount: number, by?: Player | null, how?: string): void;
+  /** A hit of your own: asks onHit first, then pushes, stuns and hurts. It goes away from `by` when there is
+   *  no dir. false when onHit said no. Without `by` nobody is asked. */
+  hit(o: {
+    by?: Player | null;
+    dir?: Pos;
+    push?: number;
+    up?: number;
+    stun?: number;
+    damage?: number;
+    sound?: SoundName | null;
+    how?: string;
+    weapon?: Partial<Weapon>;
+  }): boolean;
+  /** For what one may do only every few seconds: true, and then false for so long. */
+  ready(name: string, seconds?: number): boolean;
+  /** Seconds until ready(name) is true again; 0 when it is. */
+  wait(name: string): number;
   heal(amount: number): void;
   kill(by?: Player | null, how?: string): void;
   /** Back to life, at a spawn point when no place is given. */
@@ -554,6 +584,17 @@ interface Game {
   // With the zone kit:
   readonly zone: { at: Pos; radius: number };
   inZone(p: Pos | Player): boolean;
+  // With the shove kit; bots use press:
+  shove(p: Player): boolean;
+  // With the floor kit:
+  readonly floor: {
+    /** The tiles that are still there. tile.data.far is how far from the middle. */
+    readonly tiles: Thing[];
+    at(p: Pos | Thing | Player): Thing | null;
+    drop(tile: Thing | null): void;
+    /** Sends a bot that has no tile under it to one near by. true when it had to. */
+    escape(bot: Player): boolean;
+  };
   // With the credit kit:
   lastHitter(p: Player): Player | null;
 
@@ -607,6 +648,8 @@ interface GameDefinition {
   spawnPoint?(game: Game, player: Player): Pos | null;
 
   onUse?(game: Game, e: { player: Player; thing: Thing }): void;
+  /** Somebody begins to hold E at a thing with hold. */
+  onWork?(game: Game, e: { player: Player; thing: Thing }): void;
   onTouch?(game: Game, e: { player: Player; thing: Thing }): void;
   onLeave?(game: Game, e: { player: Player; thing: Thing }): void;
   onPickup?(game: Game, e: { player: Player; thing: Thing }): void;
@@ -640,6 +683,10 @@ interface GameDefinition {
   onRoundEnd?(game: Game, e: { round: number; winners: Player[] }): void;
   /** With the collect and loot kits. Without it, collect gives points. false leaves the thing there. */
   onCollect?(game: Game, e: { player: Player; thing: Thing }): boolean | void;
+  /** With the shove kit: by has shoved player. */
+  onShove?(game: Game, e: { player: Player; by: Player; dir: Pos }): void;
+  /** With the zone kit: somebody went in or out. Without it there is a tip. */
+  onZone?(game: Game, e: { player: Player; inside: boolean }): void;
   /** Own fields and helpers are fine: this.helper(game). */
   [more: string]: any;
 }
@@ -690,8 +737,51 @@ declare function collect(o?: {
 }): Kit;
 /** Weapons that lie around, by name or your own. */
 declare function loot(o?: { weapons?: (string | Weapon)[]; count?: number; every?: number; area?: number | [number, number] | (() => Pos); tag?: string }): Kit;
-/** A circle that shrinks in some seconds, and hurts outside. It begins again with each round. */
-declare function zone(o?: { from?: number; to?: number; seconds?: number; damage?: number; at?: Pos; color?: Color }): Kit;
+/** A circle that shrinks in some seconds, and hurts outside. It begins again with each round. With
+ *  seconds: null you move it: game.zone.at and game.zone.radius. heal is for who is inside. */
+declare function zone(o?: {
+  from?: number | ((game: Game) => number);
+  to?: number;
+  seconds?: number | null;
+  damage?: number | ((game: Game) => number);
+  heal?: number;
+  at?: Pos;
+  color?: Color;
+}): Kit;
+/** Everybody can shove who stands in front of them, every few seconds. Not the own team, unless friends. */
+declare function shove(o?: {
+  button?: 'primary' | 'secondary' | 'ability';
+  every?: number;
+  range?: number;
+  push?: number;
+  up?: number;
+  stun?: number;
+  friends?: boolean;
+}): Kit;
+/** A floor of tiles, round (radius) or [columns, rows] (size). It falls apart from the outside, faster and
+ *  faster, and what stands on a tile falls with it. It is whole again in each round. every: null leaves it
+ *  to game.floor.drop. */
+declare function floor(o?: {
+  tile?: number;
+  radius?: number;
+  size?: [number, number];
+  at?: Pos;
+  /** What a tile looks like, by its place. */
+  look?: (x: number, z: number, column: number, row: number) => ThingOptions;
+  /** Seconds until the first one falls, and between two. */
+  first?: number | ((game: Game) => number);
+  every?: number | ((game: Game) => number) | null;
+  /** The time between two is multiplied by this (0.985), down to least (0.35). */
+  faster?: number;
+  least?: number;
+  /** How far from strictly outside to inside, in metres. */
+  mix?: number;
+  /** How a tile falls: the seconds before, the metres, its colour then. */
+  after?: number;
+  depth?: number;
+  warn?: Color;
+  fx?: FxName;
+}): Kit;
 
 declare function defineGame(definition: GameDefinition & ThisType<GameDefinition>): void;
 

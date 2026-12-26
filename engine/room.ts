@@ -887,6 +887,7 @@ export class Room {
         if (e) {
           a.using = e;
           a.used = 0;
+          if (e.v.hold) this.events.push(['work', a.id, e.id]);
         } else if (a.hold) this.letGo(a);
       }
       const e = a.using;

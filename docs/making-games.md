@@ -170,13 +170,29 @@ rule may depend on them.
 | --- | --- |
 | `rounds` | rounds with a banner, a pause, points, roles in turn, and the end of the match |
 | `credit` | points and a line of text for who knocked somebody out, also by a shove over the edge |
+| `shove` | everybody can push who stands in front of them |
+| `floor` | tiles that fall apart from the outside, with what stands on them |
 | `collect` | things to run over that come back |
 | `loot` | weapons that lie around |
-| `zone` | a circle that shrinks and hurts outside |
+| `zone` | a circle that hurts outside; it shrinks, or your game moves it |
 | `bounds` | an invisible fence |
 
 A kit only uses the public API. When one is in your way, leave it out and write the rule yourself, or
 read [`engine/kits.js`](../engine/kits.js) and take what you need. An object with hooks is a kit too.
+
+### Small helpers
+
+Things that nearly every game needs, so you don't write them again:
+
+| Instead of | Use |
+| --- | --- |
+| a time in `player.data` for what one may do every 2 s | `if (!player.ready('dash', 2)) return;` and `player.wait('dash')` |
+| `push`, `stun`, a sound and `damage` in a row | `player.hit({ by, push: 9, stun: 0.5 })`, which asks `onHit` and counts for `credit` |
+| shaking, falling and removing a thing with timers | `thing.collapse({ after: 1 })` |
+| moving five things with the same numbers | `game.spawn({ on: other, ... })` makes a part that goes along |
+| looking where the ball has gone | `stay: 20` brings a loose thing back |
+| filling up a gun | `reload: 5` in the weapon |
+| a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 
 ## What you can rely on
 
@@ -191,7 +207,8 @@ each part is proven.
   ahead of the server
 - players: `score`, `hp`, `alive`, `speed`, `scale`, `glow`, `give`, `push`, `stun`, `kill`, `revive`, `teleport`
 - what people see and hear: `hud`, `banner`, `tip`, `feed`, `sound`, `fx`
-- flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all six kits
+- flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all eight kits
+- `player.hit`, `ready` and `wait`, `thing.collapse`, parts with `on`
 - bots: `goTo`, `wander`, `flee`, `useThing`, `lookAt`, `attack`, `fight`
 - the cameras `third`, `top` and `side`. From the side everybody stays on one line (z = 0), W jumps too, and
   bots jump over gaps and up to higher ledges. `solid: 'top'` makes a ledge that one can jump through from
@@ -201,6 +218,7 @@ each part is proven.
 
 - `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`
+- `stay`, `reload` and `onWork`
 - `game.model`, `game.synth`, `game.music`, `game.explode`, `hud.draw`, `player.camera`, the camera `first`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 
@@ -240,14 +258,14 @@ children don't see it.
 | Game | Look here for |
 | --- | --- |
 | [Last Circle](../games/last-circle.js) | a whole game out of kits |
-| [Bad Manners](../games/bad-manners.js) | shoving, throwing, a floor that falls |
+| [Bad Manners](../games/bad-manners.js) | shoving, throwing, the `floor` kit |
 | [Odd One Out](../games/odd-one-out.js) | `anonymous`, NPCs, roles |
 | [Wet Paint](../games/wet-paint.js) | paint, poses, `aim` |
 | [One Bullet](../games/one-bullet.js) | teams and guns |
-| [Last Light](../games/last-light.js) | lights, a monster, a traitor |
+| [Last Light](../games/last-light.js) | lights, a monster, a `zone` that moves |
 | [Spaghetti Factory](../games/spaghetti-factory.js) | building with the mouse, seen from above |
 | [High Tide](../games/high-tide.js) | `camera: 'side'`, ledges with `solid: 'top'`, bots that climb |
-| [Thin Ice](../games/thin-ice.js) | things that grow, roll and break the floor, northern lights |
+| [Thin Ice](../games/thin-ice.js) | things that grow and roll, breaking the `floor` kit yourself |
 | [Longship](../games/longship.js) | playing together, jobs with `hold` |
 
 ## Versions, forks, and the standard games

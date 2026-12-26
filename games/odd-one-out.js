@@ -148,6 +148,7 @@ defineGame({
               only: p,
               use: j.name,
               hold: 4,
+              emote: j.emote,
               reach: 1.7,
               tag: 'mark',
               bob: 0.05,
@@ -197,17 +198,8 @@ defineGame({
     }
   },
 
-  tick(game) {
-    for (const p of game.alive) {
-      if (!p.busy || p.data.hunts) continue;
-      const t = p.data.jobs.find((x) => x.exists && p.distance(x) < 2.4);
-      if (t && !p.data.anim) {
-        p.data.anim = true;
-        p.lookAt(t.data.job.at);
-        p.emote(t.data.job.emote, 4.2);
-        game.after(4.2, () => (p.data.anim = false));
-      }
-    }
+  onWork(game, { player, thing }) {
+    if (thing.tag === 'mark') player.lookAt(thing.data.job.at);
   },
 
   onShot(game, { player, target }) {

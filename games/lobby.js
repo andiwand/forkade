@@ -123,7 +123,7 @@ defineGame({
     }
     // A ball, two goals and a trampoline.
     game.state = { goals: [0, 0], dance: [], arrows: [], targets: [], best: 0, high: 0, fly: null };
-    game.state.ball = game.spawn({ model: 'ball', pos: [FIELD[0], 1, FIELD[2]], loose: true, bounce: 0.82, color: '#f5efe6', color2: '#ff5d5d' });
+    game.state.ball = game.spawn({ model: 'ball', pos: [FIELD[0], 1, FIELD[2]], loose: true, stay: 10, bounce: 0.82, color: '#f5efe6', color2: '#ff5d5d' });
     game.spawn({ pos: [FIELD[0], 0.01, FIELD[2]], size: [9, 0.03, 15], color: '#6fa866', pattern: 'stripes' });
     this.boards(game);
     for (const k of [-1, 1]) {
@@ -546,44 +546,43 @@ defineGame({
       ],
     });
     const at = (x, y, z) => V.add(DOCK, [x, y, z]);
-    const wall = (pos, size) => game.spawn({ shape: 'none', pos: at(...pos), size, solid: true });
     game.spawn({ shape: 'cyl', pos: at(0, -0.1, 0), size: [6, 0.1, 6], color: '#cf9d6c', pattern: 'planks' });
-    game.state.basket = [
-      game.spawn({
-        model: 'bigballoon',
-        pos: at(0, 0, 0),
-        color: '#e8604c',
-        color2: '#ffd23f',
-        solid: false,
-        label: 'Balloon ride',
-        light: { color: '#ffb347', power: 8, range: 9 },
-      }),
-      wall([0, 0, 0], [2.8, 0.16, 2.8]),
-      wall([-1.35, 0.16, 0], [0.14, 0.9, 2.8]),
-      wall([1.35, 0.16, 0], [0.14, 0.9, 2.8]),
-      wall([0, 0.16, -1.35], [2.8, 0.9, 0.14]),
-    ].map((t) => ({ t, off: V.sub(t.pos, DOCK) }));
+    const balloon = game.spawn({
+      model: 'bigballoon',
+      pos: at(0, 0, 0),
+      color: '#e8604c',
+      color2: '#ffd23f',
+      solid: false,
+      label: 'Balloon ride',
+      light: { color: '#ffb347', power: 8, range: 9 },
+    });
+    const wall = (pos, size) => game.spawn({ shape: 'none', on: balloon, pos: at(...pos), size, solid: true });
+    wall([0, 0, 0], [2.8, 0.16, 2.8]);
+    wall([-1.35, 0.16, 0], [0.14, 0.9, 2.8]);
+    wall([1.35, 0.16, 0], [0.14, 0.9, 2.8]);
+    wall([0, 0.16, -1.35], [2.8, 0.9, 0.14]);
     // The gate closes in the air.
-    game.state.gate = { t: wall([0, -3, 1.35], [2.8, 0.9, 0.14]), off: [0, 0.16, 1.35] };
+    game.state.gate = wall([0, -3, 1.35], [2.8, 0.9, 0.14]);
+    game.state.balloon = balloon;
   },
   aboard(game) {
-    const b = game.state.basket[0].t.pos;
+    const b = game.state.balloon.pos;
     return game.players.filter((p) => Math.abs(p.pos[0] - b[0]) < 1.4 && Math.abs(p.pos[2] - b[2]) < 1.4 && p.pos[1] - b[1] > -0.2 && p.pos[1] - b[1] < 2);
   },
   sail(game, dt) {
     const s = game.state;
-    const [main] = s.basket;
+    const { balloon, gate } = s;
     if (!s.fly) {
       const on = this.aboard(game).length;
       s.wait = on ? (s.wait ?? 0) + dt : 0;
       const label = on ? 'Off in ' + Math.max(1, Math.ceil(5 - s.wait)) : 'Balloon ride';
-      if (main.t.label !== label) main.t.label = label;
+      balloon.label = label;
       if (s.wait < 5) return;
       s.wait = 0;
       s.fly = { u: 0 };
-      s.gate.t.pos = V.add(DOCK, s.gate.off);
-      main.t.label = null;
-      game.synth([{ from: 200, to: 90, secs: 1.4, type: 'noise', volume: 0.4 }], main.t);
+      gate.pos = V.add(DOCK, [0, 0.16, 1.35]);
+      balloon.label = null;
+      game.synth([{ from: 200, to: 90, secs: 1.4, type: 'noise', volume: 0.4 }], balloon);
       for (const p of this.aboard(game)) p.tip('Enjoy the view. Jump out if you dare!');
       return;
     }
@@ -597,12 +596,12 @@ defineGame({
       (n) => 0.5 * (2 * b[n] + (c[n] - a[n]) * k + (2 * a[n] - 5 * b[n] + 4 * c[n] - d[n]) * k * k + (3 * b[n] - a[n] - 3 * c[n] + d[n]) * k * k * k),
     );
     pos[1] = Math.max(DOCK[1], pos[1]);
-    if (chance(dt * 0.5)) game.synth([{ from: 160, to: 90, secs: 0.7, type: 'noise', volume: 0.25 }], main.t);
-    for (const { t, off } of [...s.basket, s.gate]) t.moveTo(V.add(pos, off), dt);
+    if (chance(dt * 0.5)) game.synth([{ from: 160, to: 90, secs: 0.7, type: 'noise', volume: 0.25 }], balloon);
+    balloon.moveTo(pos, dt);
     if (s.fly.u < way.length - 1) return;
     s.fly = null;
-    for (const { t, off } of s.basket) t.pos = V.add(DOCK, off);
-    s.gate.t.pos = V.add(DOCK, [0, -3, 1.35]);
+    balloon.pos = DOCK;
+    gate.pos = V.add(DOCK, [0, -3, 1.35]);
     // Who stays in wants another round, after a moment.
     s.wait = -6;
   },
@@ -718,7 +717,6 @@ defineGame({
     const s = game.state;
     const b = s.ball;
     const z = b.pos[2] - FIELD[2];
-    if (Math.abs(b.pos[0] - FIELD[0]) > 6 || Math.abs(z) > 10) b.pos = V.add(FIELD, [0, 1, 0]);
     if (s.scored || Math.abs(z) < 7.9 || Math.abs(z) > 10) return;
     s.scored = true;
     s.goals[z > 0 ? 0 : 1]++;

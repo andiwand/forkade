@@ -150,7 +150,7 @@ defineGame({
     p.paint = null;
     p.pose = 'stand';
     p.glow = '#ff2e88';
-    p.give({ ...WEAPONS.paintgun, damage: 0, ammo: 6, cooldown: 0.5, color: '#ff2e88' });
+    p.give({ ...WEAPONS.paintgun, damage: 0, ammo: 6, reload: 5, cooldown: 0.5, color: '#ff2e88' });
     if (first) {
       p.frozen = true;
       p.hud({ objective: 'No peeking! They are painting themselves.', dark: 0.985 });
@@ -251,12 +251,9 @@ defineGame({
     } else if (s.phase === 'seek') this.over(game);
   },
 
-  onShot(game, { player, pos, target }) {
+  onShot(game, { player, pos }) {
     game.fx('paint', pos, { color: '#ff2e88', size: 0.7 });
-    if (player.ammo === 0) {
-      player.tip('Mixing new paint …');
-      game.after(5, () => player.data.seeks && game.state.phase === 'seek' && player.setAmmo(6));
-    }
+    if (player.ammo === 0) player.tip('Mixing new paint …');
   },
 
   onHit(game, { player, by }) {

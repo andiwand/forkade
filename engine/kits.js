@@ -3,7 +3,7 @@
 // A kit is an object with the same hooks as a game. Kits come first in every hook; when one returns
 // false, the rest is skipped. What they add to `game` is documented in games/forkade.d.ts.
 (() => {
-  const { V, rand, chance, pick } = globalThis;
+  const { V, rand, randInt, chance, pick } = globalThis;
   const areaPoint = (area) => {
     if (typeof area === 'function') return area();
     if (Array.isArray(area)) return [rand(-area[0] / 2, area[0] / 2), 0, rand(-area[1] / 2, area[1] / 2)];
@@ -200,7 +200,7 @@
           if (thing.tag !== tag || !player.alive || player.isNpc) return;
           if (game.hook('onCollect', { player, thing }) === false) return false;
           if (!game.has('onCollect')) {
-            player.score += thing.data.value;
+            player.score += thing.data.value ?? o.value ?? 1;
             game.sound(o.sound ?? 'coin', player);
             game.fx('sparks', thing, { color: thing.color === '#cccccc' ? '#ffd23f' : thing.color });
           }
@@ -209,19 +209,32 @@
       };
     },
 
-    /** A circle that shrinks; outside one takes damage. */
+    /** A circle to stay in. It shrinks, or the game moves it: game.zone.at and game.zone.radius. */
     zone(o = {}) {
       let ring;
       let from;
+      let drawn = '';
+      const out = new Set();
+      const of = (game, v, other) => (typeof v === 'function' ? v(game) : v) ?? other;
+      const draw = (game) => {
+        const { at, radius } = game.zone;
+        const pos = [at[0], (o.at?.[1] ?? 0) + 0.06, at[2]];
+        const size = Math.round(radius * 20) / 10;
+        const now = pos.map((v) => Math.round(v * 50)) + '|' + size;
+        if (now === drawn) return;
+        drawn = now;
+        if (V.dist(ring.pos, pos) > 0.01) ring.pos = pos;
+        if (size !== ring.size[0]) ring.size = [size, 0.08, size];
+      };
       return {
         setup(game) {
-          from = o.from ?? 24;
+          from = of(game, o.from, 24);
           game.zone = { at: o.at ?? [0, 0, 0], radius: from };
           game.inZone = (p) => V.flat(p, game.zone.at) < game.zone.radius;
           ring = game.spawn({
             shape: 'ring',
-            pos: V.add(game.zone.at, [0, 0.08, 0]),
-            size: [from * 2, 0.1, from * 2],
+            pos: V.add(game.zone.at, [0, 0.06, 0]),
+            size: [from * 2, 0.08, from * 2],
             color: o.color ?? '#7a5cff',
             mat: 'glow',
           });
@@ -229,19 +242,149 @@
         onRound(game) {
           game.zone.radius = from;
           game.zone.began = game.time;
+          out.clear();
         },
         tick(game, dt) {
           if (game.live === false) return;
-          const k = Math.min(1, (game.time - (game.zone.began ?? 0)) / (o.seconds ?? 90));
-          game.zone.radius = from + ((o.to ?? 4) - from) * k;
-          const size = Math.round(game.zone.radius * 20) / 10;
-          if (Math.abs(size - ring.size[0]) > 0.1) ring.size = [size, 0.1, size];
-          for (const p of game.alive) {
-            if (game.inZone(p)) continue;
+          if (o.seconds !== null) {
+            const k = Math.min(1, (game.time - (game.zone.began ?? 0)) / (o.seconds ?? 90));
+            game.zone.radius = from + ((o.to ?? 4) - from) * k;
+          }
+          draw(game);
+          for (const p of game.players) {
+            const inside = !p.alive || game.inZone(p);
+            if (inside === out.has(p)) {
+              if (inside) out.delete(p);
+              else out.add(p);
+              if (!inside) p.sound('hurt');
+              if (game.has('onZone')) game.hook('onZone', { player: p, inside });
+              else if (!inside) p.tip('Back into the circle!');
+            }
+            if (!p.alive) continue;
+            if (inside) {
+              if (o.heal) p.heal(o.heal * dt);
+              continue;
+            }
             if (!p.maxHp) p.maxHp = p.hp = 100;
-            p.hp = Math.max(0, p.hp - (o.damage ?? 8) * dt);
+            p.hp = Math.max(0, p.hp - of(game, o.damage, 8) * dt);
             if (p.hp <= 0) p.kill(null, 'the zone');
           }
+        },
+      };
+    },
+
+    /** Everybody can shove: a push for all who stand right in front. */
+    shove(o = {}) {
+      return {
+        setup(game) {
+          game.shove = (p) => {
+            if (!p.alive || p.stunned || p.frozen || !p.ready('shove', o.every ?? 1)) return false;
+            game.sound('swing', p);
+            const dir = V.dir(p.turn);
+            for (const t of game.alive) {
+              const d = V.sub(t.pos, p.pos);
+              const far = Math.hypot(d[0], d[2]);
+              if (t === p || t.ghost || t.hidden || (p.team >= 0 && t.team === p.team && !o.friends)) continue;
+              if (far > (o.range ?? 1.8) || Math.abs(d[1]) > 1.3 || (far > 0.4 && (d[0] * dir[0] + d[2] * dir[2]) / far < 0.35)) continue;
+              if (!t.hit({ by: p, dir, push: o.push ?? 10, up: o.up ?? 3, stun: o.stun ?? 0.4 })) continue;
+              game.fx('dust', t);
+              game.hook('onShove', { player: t, by: p, dir });
+            }
+            return true;
+          };
+        },
+        onAction(game, { player, action }) {
+          if (action === (o.button ?? 'secondary') && !player.holding) game.shove(player);
+        },
+      };
+    },
+
+    /** A floor of tiles that falls apart from the outside. What stands on a tile falls with it. */
+    floor(o = {}) {
+      const w = o.tile ?? 3;
+      const [cx, cy, cz] = o.at ?? [0, 0, 0];
+      const n = o.size ?? [0, 0].map(() => Math.floor((o.radius ?? 12) / w) * 2 + 1);
+      const of = (game, v, other) => (typeof v === 'function' ? v(game) : v) ?? other;
+      let up = new Map();
+      let all = [];
+      let next = null;
+      let gap = 1;
+      const cell = (x, z) => Math.round((x - cx) / w + (n[0] - 1) / 2) + ',' + Math.round((z - cz) / w + (n[1] - 1) / 2);
+      const wind = (game) => {
+        next = game.time + of(game, o.first, 6);
+        gap = of(game, o.every, 1.7);
+      };
+      const lay = (game) => {
+        for (const t of all) t.remove();
+        all = [];
+        up = new Map();
+        for (let i = 0; i < n[0]; i++)
+          for (let j = 0; j < n[1]; j++) {
+            const x = (i - (n[0] - 1) / 2) * w;
+            const z = (j - (n[1] - 1) / 2) * w;
+            const far = Math.hypot(x, z);
+            if (o.radius && far > o.radius) continue;
+            const look = o.look?.(x, z, i, j) ?? {};
+            const t = game.block([cx + x, cy - 0.5, cz + z], [w - 0.05, 0.5, w - 0.05], '#8d5d39', { tag: 'floor', ...look, data: { ...look.data, far } });
+            all.push(t);
+            up.set(i + ',' + j, t);
+          }
+      };
+      return {
+        setup(game) {
+          game.floor = {
+            get tiles() {
+              return [...up.values()];
+            },
+            at(p) {
+              const q = p.pos ?? p;
+              return up.get(cell(q[0], q[2])) ?? null;
+            },
+            drop(t) {
+              const at = t && cell(t.pos[0], t.pos[2]);
+              if (!t || up.get(at) !== t) return;
+              up.delete(at);
+              if (o.warn) t.color = o.warn;
+              const how = { after: o.after ?? 1.2, fx: o.fx ?? 'dust', depth: o.depth ?? 26 };
+              const near = (a, b) => Math.abs(a - b) < w / 2 + 0.4;
+              for (const x of game.things)
+                if (
+                  x.solid === true &&
+                  !x.loose &&
+                  !x.holder &&
+                  x.shape !== 'none' &&
+                  !all.includes(x) &&
+                  Math.abs(x.pos[1] - cy) < 0.3 &&
+                  near(x.pos[0], t.pos[0]) &&
+                  near(x.pos[2], t.pos[2])
+                )
+                  x.collapse({ ...how, fx: null, sound: null, tumble: true });
+              t.collapse(how);
+            },
+            escape(p) {
+              if (this.at(p) || !up.size) return false;
+              const to = this.tiles.sort((a, b) => V.flat(a, p) - V.flat(b, p))[randInt(0, Math.min(2, up.size - 1))];
+              p.goTo([to.pos[0] + rand(-0.6, 0.6), cy, to.pos[2] + rand(-0.6, 0.6)], { run: true });
+              return true;
+            },
+          };
+          lay(game);
+        },
+        start(game) {
+          if (next === null) wind(game);
+        },
+        onRound(game, { round }) {
+          if (round > 1) lay(game);
+          wind(game);
+        },
+        tick(game) {
+          if (game.live === false || o.every === null || next === null || game.time < next) return;
+          next = game.time + gap;
+          gap = Math.max(o.least ?? 0.35, gap * (o.faster ?? 0.985));
+          // The outer ones go first, more or less.
+          const mix = new Map(game.floor.tiles.map((t) => [t, t.data.far + rand(o.mix ?? w * 1.5)]));
+          const t = [...mix.keys()].sort((a, b) => mix.get(b) - mix.get(a))[0];
+          if (t) game.floor.drop(t);
         },
       };
     },

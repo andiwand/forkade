@@ -55,7 +55,9 @@
 
 <style>
   main {
-    height: 100%;
+    height: 100dvh;
+    box-sizing: border-box;
+    overflow: auto;
     display: grid;
     place-items: center;
     padding: 20px;

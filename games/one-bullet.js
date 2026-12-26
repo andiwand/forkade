@@ -13,6 +13,7 @@ defineGame({
   use: [
     bounds({ size: [36, 26] }),
     rounds({ wins: 4, last: true, seconds: 75, pause: 3.5, sub: 'One bullet. Make it count.' }),
+    shove({ every: 1.4, range: 2, push: 9, stun: 0.6 }),
     credit({ text: (by, who) => by + ' → ' + who }),
   ],
   settings: {
@@ -94,7 +95,6 @@ defineGame({
       return Math.floor(missing / team.length) + (i < missing % team.length ? 1 : 0);
     };
     for (const p of game.players) {
-      p.data = { shove: 0 };
       p.frozen = true;
       p.give({
         kind: 'gun',
@@ -150,27 +150,12 @@ defineGame({
     player.tip('Loaded');
   },
 
-  onAction(game, { player, action }) {
-    if (action === 'secondary') this.shove(game, player);
-  },
-
-  shove(game, player) {
-    if (game.time < player.data.shove) return;
-    player.data.shove = game.time + 1.4;
-    game.sound('swing', player);
-    const dir = V.dir(player.turn);
-    for (const o of game.alive) {
-      const d = V.sub(o.pos, player.pos);
-      if (o.team === player.team || V.len(d) > 2 || d[0] * dir[0] + d[2] * dir[2] < 0) continue;
-      o.push([dir[0] * 9, 3, dir[2] * 9]);
-      o.stun(0.6);
-      game.sound('punch', o);
-      if (o.ammo > 0) {
-        o.setAmmo(o.ammo - 1);
-        this.leave(game, V.add(o.pos, V.scale(dir, 2)), o.pos);
-        o.tip('You dropped your bullet!');
-      }
-    }
+  /** Who is shoved drops a bullet. */
+  onShove(game, { player, dir }) {
+    if (!player.ammo) return;
+    player.setAmmo(player.ammo - 1);
+    this.leave(game, V.add(player.pos, V.scale(dir, 2)), player.pos);
+    player.tip('You dropped your bullet!');
   },
 
   onHit(game, { player, by }) {
@@ -195,7 +180,7 @@ defineGame({
     p.attack(null);
     if (p.distance(foe) < 1.8 && chance(0.5)) {
       p.lookAt(foe);
-      this.shove(game, p);
+      p.press('secondary');
     }
     const b = game.find('bullet').sort((a, c) => p.distance(a) - p.distance(c))[0];
     if (b) p.goTo(b.pos, { run: true, near: 0.3 });

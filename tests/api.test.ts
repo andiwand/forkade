@@ -1,0 +1,143 @@
+import { describe, expect, test } from 'vitest';
+import { playtest } from '../engine/playtest.ts';
+
+/** Runs a small game whose script checks itself; what is not as it should be comes back as an error. */
+const run = async (body: string, use = '') => {
+  const code =
+    "const is = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(what + ': ' + JSON.stringify(a)); };" +
+    `defineGame({ name: 'T', about: 'x', realm: 'plaza', duration: 8, players: { min: 1, max: 4, fill: 3 }, use: [${use}], bot() {}, ${body} });`;
+  const r = await playtest(code, { seed: 2 });
+  expect(r.errors).toEqual([]);
+  expect(r.text).toContain('Ended:');
+};
+
+describe('helpers for games', () => {
+  test('ready is true once in so many seconds', () =>
+    run(`start(game) {
+      const p = game.players[0];
+      is('first', p.ready('a', 1), true);
+      is('again', p.ready('a', 1), false);
+      is('another', p.ready('b', 1), true);
+      is('somebody else', game.players[1].ready('a', 1), true);
+      game.after(0.5, () => is('half', p.wait('a') > 0.3 && p.wait('a') < 0.6, true));
+      game.after(1.1, () => is('later', p.ready('a', 1), true));
+    }`));
+
+  test('hit asks onHit, and hurts only when it may', () =>
+    run(`setup(game) { for (const p of game.players) p.maxHp = p.hp = 100; game.state = { no: true }; },
+    onHit(game, { damage }) { is('damage', damage, 30); if (game.state.no) return false; },
+    start(game) {
+      const [a, b] = game.players;
+      is('refused', b.hit({ by: a, damage: 30 }), false);
+      is('hp', b.hp, 100);
+      game.state.no = false;
+      is('taken', b.hit({ by: a, damage: 30, push: 5, stun: 0.5 }), true);
+      is('hp', b.hp, 70);
+    }`));
+
+  test('parts go along, also over a part of a part', () =>
+    run(`setup(game) {
+      const a = game.spawn({ pos: [0, 5, 0], size: [1, 1, 1] });
+      const b = game.spawn({ on: a, pos: [1, 5, 0], size: [1, 1, 1] });
+      const c = game.spawn({ on: b, pos: [1, 7, 0], size: [1, 1, 1] });
+      a.pos = [10, 5, 0];
+      is('b', b.pos, [11, 5, 0]);
+      is('c', c.pos, [11, 7, 0]);
+      b.pos = [12, 5, 0];
+      is('c with b', c.pos, [12, 7, 0]);
+      a.pos = [0, 5, 0];
+      is('b keeps its new place', b.pos, [2, 5, 0]);
+      let no = '';
+      try { a.on = c; } catch (e) { no = e.message; }
+      is('no circles', no.includes('itself'), true);
+      a.moveTo([0, 9, 0], 1);
+      game.after(1.5, () => {
+        is('c after gliding', c.pos.map(Math.round), [2, 11, 0]);
+        a.remove();
+        is('all gone', [a.exists, b.exists, c.exists], [false, false, false]);
+      });
+    }`));
+
+  test('collapse takes a thing and its parts away', () =>
+    run(`start(game) {
+      const a = game.block([0, 0, 0], [2, 1, 2], '#ffffff');
+      const b = game.spawn({ on: a, pos: [0, 1, 0], size: [1, 1, 1] });
+      a.collapse({ after: 0.5, secs: 0.5 });
+      is('falling', [a.falling, b.falling, a.solid], [true, true, true]);
+      game.after(0.8, () => is('no floor any more', a.solid, false));
+      game.after(1.5, () => is('gone', [a.exists, b.exists], [false, false]));
+    }`));
+
+  test('a loose thing with stay comes back', () =>
+    run(`setup(game) { game.state = game.spawn({ model: 'ball', pos: [0, 1, 0], loose: true, stay: 5 }); },
+    start(game) {
+      game.state.pos = [30, 1, 0];
+      game.after(1, () => is('back', V.flat(game.state, [0, 0, 0]) < 5, true));
+    }`));
+
+  test('a gun with reload fills itself', () =>
+    run(`start(game) {
+      const p = game.players[0];
+      p.give({ kind: 'gun', ammo: 1, reload: 1, cooldown: 0.2, damage: 0 });
+      game.after(1, () => p.press('primary'));
+      game.after(1.5, () => is('empty', p.ammo, 0));
+      game.after(3, () => is('full', p.ammo, 1));
+    }`));
+
+  test('a score has to be a number', async () => {
+    const r = await playtest(
+      "defineGame({ name: 'T', about: 'x', realm: 'plaza', duration: 3, players: { min: 1, max: 2, fill: 2 }, start(game) { game.players[0].score += undefined; } });",
+    );
+    expect(r.errors.join()).toContain('score has to be a number');
+  });
+});
+
+describe('kits', () => {
+  test('shove reaches who stands in front, and then has to wait', () =>
+    run(
+      `onShove(game, { player }) { game.state = player.name; },
+      start(game) {
+        const [a, b, c] = game.players;
+        a.teleport([0, 0, 0], 0);
+        b.teleport([0, 0, -1], 0);
+        c.teleport([0, 0, 1.2], 0);
+        game.after(0.3, () => {
+          is('shoves', game.shove(a), true);
+          is('the one in front', game.state, b.name);
+          is('too soon', game.shove(a), false);
+        });
+      }`,
+      'shove({ every: 2 })',
+    ));
+
+  test('floor drops a tile with what stands on it, and knows where somebody is', () =>
+    run(
+      `setup(game) { game.state = game.block([0, 0, 0], [0.5, 1, 0.5], '#ffffff'); },
+      start(game) {
+        const n = game.floor.tiles.length;
+        is('tiles', n, 25);
+        const t = game.floor.at([0, 0, 0]);
+        game.floor.drop(t);
+        is('one less', [game.floor.tiles.length, game.floor.at([0.5, 0, 0.5])], [n - 1, null]);
+        is('takes along', game.state.falling, true);
+      }`,
+      'floor({ tile: 2, size: [5, 5], every: null })',
+    ));
+
+  test('zone hurts outside, heals inside, and says who went out', () =>
+    run(
+      `setup(game) { game.state = []; for (const p of game.players) { p.maxHp = 100; p.hp = 50; } },
+      onZone(game, { player, inside }) { game.state.push([player.name, inside]); },
+      start(game) {
+        const [a, b] = game.players;
+        a.teleport([0, 0, 0]);
+        b.teleport([12, 0, 0]);
+        game.after(2, () => {
+          is('inside', a.hp > 55, true);
+          is('outside', b.hp < 40, true);
+          is('told', game.state.some(([n, inside]) => n === b.name && !inside), true);
+        });
+      }`,
+      'zone({ from: 5, seconds: null, damage: 10, heal: 5 })',
+    ));
+});

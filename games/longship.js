@@ -54,7 +54,8 @@ defineGame({
             use: 'Row',
             hold: 2.2,
             reach: 1.4,
-            data: { job: 'row', emote: 'row', face: [k * 9, 1, z] },
+            emote: 'row',
+            data: { job: 'row' },
           }),
         );
         game.spawn({ model: 'oar', pos: [k * 3.6, 0.35, z], turn: k > 0 ? 180 : 0, tag: 'oar', data: { k } });
@@ -67,7 +68,8 @@ defineGame({
         use: 'Bail water',
         hold: 1.7,
         color: '#5c7a89',
-        data: { job: 'bail', emote: 'bail', face: [k * 9, 1, 5.4] },
+        emote: 'bail',
+        data: { job: 'bail' },
       }),
     );
     s.rudder = game.spawn({
@@ -78,7 +80,8 @@ defineGame({
       use: 'Hold the rudder',
       hold: 2,
       color: '#6b4630',
-      data: { job: 'steer', emote: 'point', face: [0, 1, -20] },
+      emote: 'point',
+      data: { job: 'steer' },
     });
     game.spawnPoints = [
       [0, 0.1, -5.5],
@@ -109,7 +112,7 @@ defineGame({
     }
     if (game.settings.saboteur && game.players.length > 2) {
       s.traitor = pick(game.players);
-      s.traitor.data.drill = 15;
+      s.traitor.ready('drill', 15);
       s.traitor.banner('You are the saboteur', { sub: 'Sink the ship. Q drills a hole.', color: '#ff5d5d', secs: 5 });
     }
     game.banner('Row home!', { sub: game.settings.distance + ' m to the harbour' });
@@ -127,7 +130,8 @@ defineGame({
       tag: 'leak',
       use: 'Mend the leak',
       hold: 2.4,
-      data: { job: 'mend', emote: 'hammer' },
+      emote: 'hammer',
+      data: { job: 'mend' },
     });
   },
 
@@ -143,7 +147,8 @@ defineGame({
       use: 'Stamp it out',
       hold: 1.6,
       light: { color: '#ff8a3c', power: 16, range: 9 },
-      data: { job: 'stamp', emote: 'angry' },
+      emote: 'angry',
+      data: { job: 'stamp' },
     });
     // A fire that nobody cares about eats a hole into the deck.
     game.after(14, () => {
@@ -247,34 +252,21 @@ defineGame({
       } else t.pos = [t.pos[0], t.pos[1], z];
     }
 
-    for (const p of game.alive) {
-      if (!p.busy || game.time < (p.data.anim ?? 0)) continue;
-      const w = this.jobs(game).find((t) => p.distance(t) < 2);
-      if (!w) continue;
-      p.data.anim = game.time + 0.9;
-      p.emote(w.data.emote, 1);
-    }
-
     const level = Math.round(s.water / 5);
     if (level !== s.level) {
       s.level = level;
       game.world({ water: { level: -1.1 + s.water * 0.0085, waves: 0.8 + s.hard * 0.2 } });
     }
     const left = Math.max(0, Math.ceil(game.settings.distance - s.gone));
-    const line = left + '|' + Math.round(s.water) + '|' + leaks;
-    if (line !== s.line && Math.floor(game.time * 4) !== s.beat) {
-      s.beat = Math.floor(game.time * 4);
-      s.line = line;
-      game.hud({
-        objective: 'Bring the ship home',
-        bars: [
-          { label: left + ' m to go', value: s.gone, max: game.settings.distance, color: '#d9a441' },
-          { label: 'Water in the ship', value: s.water, max: 100, color: s.water > 60 ? '#ff5d5d' : '#5fb7e5' },
-          { label: 'Speed', value: s.speed, max: 9, color: '#9be37a' },
-        ],
-        keys: s.berg && !s.steered ? [{ key: '!', label: 'Hold the rudder at the stern' }] : [],
-      });
-    }
+    game.hud({
+      objective: 'Bring the ship home',
+      bars: [
+        { label: left + ' m to go', value: Math.round(s.gone), max: game.settings.distance, color: '#d9a441' },
+        { label: 'Water in the ship', value: Math.round(s.water), max: 100, color: s.water > 60 ? '#ff5d5d' : '#5fb7e5' },
+        { label: 'Speed', value: Math.round(s.speed * 4) / 4, max: 9, color: '#9be37a' },
+      ],
+      keys: s.berg && !s.steered ? [{ key: '!', label: 'Hold the rudder at the stern' }] : [],
+    });
     if (left < 130 && !s.light) {
       s.light = game.spawn({ model: 'lighthouse', pos: [17, -1.6, -110], light: { color: '#ffe9a8', power: 40, range: 40 } });
       s.light.moveTo([17, -1.6, -14], (110 / Math.max(2, s.speed)) * 1.1);
@@ -332,15 +324,13 @@ defineGame({
   onAction(game, { player, action }) {
     if (action === 'primary') this.chop(game, player);
     if (action === 'ability' && player === game.state.traitor) {
-      if (game.time < player.data.drill) return player.tip('The drill is hot: ' + Math.ceil(player.data.drill - game.time) + ' s');
-      player.data.drill = game.time + 22;
+      if (!player.ready('drill', 22)) return player.tip('The drill is hot: ' + Math.ceil(player.wait('drill')) + ' s');
       if (this.leak(game, player.pos)) player.score += 2;
     }
   },
 
   chop(game, p) {
-    if (game.time < (p.data.chop ?? 0)) return;
-    p.data.chop = game.time + 0.7;
+    if (!p.ready('chop', 0.7)) return;
     const t = game.find('tentacle').find((x) => V.flat(x, p) < 3 && Math.abs(x.data.z - p.pos[2]) < 1.8);
     if (!t) return;
     t.data.hp--;
@@ -376,7 +366,7 @@ defineGame({
 
   bot(game, p) {
     const s = game.state;
-    if (s.traitor === p && game.time > p.data.drill && chance(0.03)) return this.onAction(game, { player: p, action: 'ability' });
+    if (s.traitor === p && !p.wait('drill') && chance(0.03)) return this.onAction(game, { player: p, action: 'ability' });
     const others = game.players.filter((o) => o !== p).map((o) => (o.isBot ? o.data.job : null));
     const beast = game.find('tentacle').find((t) => !others.includes(t) || p.data.job === t);
     if (beast) {
