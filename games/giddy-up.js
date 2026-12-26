@@ -207,9 +207,7 @@ defineGame({
       return [];
     }
     for (const k of [-1, 1]) add({ pos: race.beside(i, k * 4.1), size: [0.24, 1.3, 0.4], color: '#ffffff' });
-    return [0.45, 0.85].map((y, k) =>
-      add({ shape: 'cyl', pos: V.add(at, [0, y - 4.05, 0]), size: [0.17, 8.1, 0.17], tilt: [0, 0, 90], color: k ? '#e4572e' : '#ffffff' }),
-    );
+    return [0.45, 0.85].map((y, k) => add({ pos: V.add(at, [0, y - 0.1, 0]), size: [8.1, 0.2, 0.2], color: k ? '#e4572e' : '#ffffff' }));
   },
 
   onRound(game) {
@@ -261,6 +259,8 @@ defineGame({
 
   over(game, p, f) {
     const d = p.data;
+    // Rails on the ground are in nobody's way.
+    if (f.down > game.time) return;
     // Around it is no jump, and no fall.
     if (p.race.near > game.race.wide / 2 + 0.6) return void (d.row = 0);
     if (p.pos[1] < f.high * 0.72) return this.crash(game, p, f);
@@ -280,11 +280,13 @@ defineGame({
     p.tip(f.kind === 'brook' ? 'Splash! Jump a little later' : 'Ouch! Jump right before it');
     game.sound(f.kind === 'brook' ? 'splash' : 'neigh', p, { volume: 0.7 });
     game.fx(f.kind === 'brook' ? 'splash' : 'leaves', p, { color: f.kind === 'hedge' ? '#4ea35c' : '#ffffff', size: 1.4 });
-    if (f.kind !== 'rails' || f.down > game.time) return;
+    if (f.kind !== 'rails') return;
     // The rails lie on the ground for a while.
-    f.down = game.time + 4;
-    f.things.forEach((t) => (t.hidden = true));
-    game.inRound.after(4, () => f.things.forEach((t) => (t.hidden = false)));
+    f.down = game.time + 3;
+    const dir = V.dir(game.race.heading(f.i));
+    const up = f.things.map((t) => t.pos);
+    f.things.forEach((t, k) => t.moveTo([up[k][0] + dir[0] * (0.5 + k * 0.6), 0.06, up[k][2] + dir[2] * (0.5 + k * 0.6)], 0.25));
+    game.inRound.after(2.6, () => f.things.forEach((t, k) => t.moveTo(up[k], 0.3)));
   },
 
   onTouch(game, { player: p, thing: t }) {

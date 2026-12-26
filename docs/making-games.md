@@ -250,7 +250,7 @@ setup(game) {
 | --- | --- |
 | `'drive'` | forward and back, and left and right steer. Holding jump makes it slide. It needs ground to push. |
 | `'gallop'` | steers like a car, and jump jumps. The models `horse` and `dog` move their legs by themselves. |
-| `'sled'` | steers like a car and slides far. Holding jump brakes. The model is `sled`, and the rider stands on it. |
+| `'sled'` | steers like a car and slides far. Holding jump brakes. The rider stands 2.4 m behind `pos`, so attach the model `sled` at `[0, 0, 1.4]`, and what pulls it in front. All of it bends into the curve. |
 | `'fly'` | jump goes up, crouch goes down, and it hangs in the air without. The rotor is a model of its own: `attach(p, [0, 2.3, 0.2])` with `spin: 3`. |
 | `'glide'` | walks as usual, and sinks slowly in the air. The kit `parachutes` shows one over them. |
 

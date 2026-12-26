@@ -59,6 +59,23 @@ import { Nav } from './nav.ts';
 import { Sandbox, ScriptError, place } from './sandbox.ts';
 
 const MAX_THINGS = 2000;
+
+type Point = [number, number];
+/** The shortest way from one line to another on the floor, or null where they cross. */
+function apart([a, b]: [Point, Point], [c, d]: [Point, Point]): Point | null {
+  const side = (p: Point, q: Point, r: Point) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]));
+  if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return null;
+  let best: Point = [c[0] - a[0], c[1] - a[1]];
+  const look = (p: Point, q: Point, r: Point, k: number) => {
+    const [x, z] = [r[0] - q[0], r[1] - q[1]];
+    const t = Math.max(0, Math.min(1, ((p[0] - q[0]) * x + (p[1] - q[1]) * z) / (x * x + z * z || 1)));
+    const way: Point = [(q[0] + x * t - p[0]) * k, (q[1] + z * t - p[1]) * k];
+    if (Math.hypot(...way) < Math.hypot(...best)) best = way;
+  };
+  for (const p of [a, b]) look(p, c, d, 1);
+  for (const p of [c, d]) look(p, a, b, -1);
+  return best;
+}
 const MAX_NPCS = 80;
 const REWIND = 12;
 const r2 = (v: number) => Math.round(v * 100) / 100;
@@ -875,6 +892,13 @@ export class Room {
     a.inputs = [];
   }
 
+  /** From the first dog to who stands behind on the sled. Everybody else is a point. */
+  private reach(a: Actor): [Point, Point] {
+    const [s, c] = [Math.sin(a.yaw), Math.cos(a.yaw)];
+    const at = (z: number): Point => (a.ride === 'sled' ? [a.c.x + s * z, a.c.z + c * z] : [a.c.x, a.c.z]);
+    return [at(-4.2), at(2.4)];
+  }
+
   /** Characters don't stand in each other. Fast contact is a bump. */
   private separate() {
     const list = [...this.actors.values()].filter((a) => !a.dead && !a.ghost);
@@ -882,8 +906,15 @@ export class Room {
       for (let j = i + 1; j < list.length; j++) {
         const a = list[i]!;
         const b = list[j]!;
-        const dx = b.c.x - a.c.x;
-        const dz = b.c.z - a.c.z;
+        let dx = b.c.x - a.c.x;
+        let dz = b.c.z - a.c.z;
+        if (a.ride === 'sled' || b.ride === 'sled') {
+          if (dx * dx + dz * dz > 81) continue;
+          const way = apart(this.reach(a), this.reach(b));
+          // Where two cross, they go apart at their middles.
+          if (way) [dx, dz] = way;
+          else [dx, dz] = [dx * 0.1, dz * 0.1];
+        }
         const min = (rideSize(a.ride)?.radius ?? RADIUS) + (rideSize(b.ride)?.radius ?? RADIUS);
         const d2 = dx * dx + dz * dz;
         if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * 0.9) continue;

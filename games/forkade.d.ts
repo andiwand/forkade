@@ -221,7 +221,7 @@ interface ThingOptions {
    *  'top': one can jump up through it and stand on it, like a platform in a game seen from the side.
    *  'things': stops only loose things, such as a ball that has to stay in the field. */
   solid?: boolean | 'top' | 'things';
-  /** Lean, in degrees around x, y, z. For the eyes only. */
+  /** Lean, in degrees around x, y, z, about the middle of its bottom. For the eyes only. */
   tilt?: Pos | null;
   /** Turns per second and bobbing in metres, for the eyes only. */
   spin?: number;
@@ -390,7 +390,8 @@ interface Player {
   /** How well one stands, runs and steers: 1 is normal, 0.2 is ice, more holds better. */
   grip: number;
   /** Moves in another way, with the same buttons: 'drive' is a car (forward, back and steering; jump makes
-   *  it slide), 'gallop' a horse (steers like a car, and jumps), 'sled' a sled (slides a lot; jump brakes),
+   *  it slide), 'gallop' a horse (steers like a car, and jumps), 'sled' a sled (slides a lot; jump brakes; one stands 2.4 m behind
+   *  `pos`, and what is attached in front and behind follows the curve like a train),
    *  'fly' a helicopter (jump goes up, crouch goes down), 'glide' a parachute that brakes every
    *  fall. `speed` and the speed of the world count here too. Show it with a model: kart.attach(player). */
   ride: 'drive' | 'gallop' | 'sled' | 'fly' | 'glide' | null;
@@ -939,6 +940,8 @@ declare function race(o: {
   line?: { color?: Color; poles?: Color };
   /** So far beside the road one is lost, in metres. */
   far?: number;
+  /** How they line up: how many in a row, and how many points of the road (5 m each) from row to row. [2, 1] */
+  grid?: [number, number];
   /** More for the rounds kit. */
   rounds?: Parameters<typeof rounds>[0];
 }): Kit;

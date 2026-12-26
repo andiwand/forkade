@@ -45,11 +45,12 @@ defineGame({
       }
     };
     twin(11, 6, 1, 2.4, 5);
-    twin(11, -5, 4, 1.1, 1);
+    twin(10.3, -5, 2.6, 1.1, 1);
     twin(6, 0, 1, 2.4, 4);
     twin(5, 8.5, 4, 1.1, 1);
     twin(5.5, -8.5, 1, 2.4, 4);
-    twin(14.5, 0.5, 1, 1.1, 3);
+    // Between the two places where the teams start: nobody is hit before they have moved.
+    twin(13, 0, 0.8, 2.4, 11.4);
     twin(1.5, 4.8, 1.6, 1.1, 1.6);
     game.block([0, 0, 0], [2.6, 0.4, 2.6], '#3a2c70');
     game.block([0, 0.4, 0], [1.4, 1.5, 1.4], '#3a2c70');
@@ -75,7 +76,7 @@ defineGame({
   spawnPoint(game, p) {
     const list = game.team(p.team);
     const k = p.team ? 1 : -1;
-    return [k * 16.3, 0.1, (list.indexOf(p) - (list.length - 1) / 2) * 3];
+    return [k * 15.5, 0.1, (list.indexOf(p) - (list.length - 1) / 2) * 3];
   },
 
   hud: (game) => ({ objective: 'Cyan ' + game.roundWins[0] + ' : ' + game.roundWins[1] + ' Magenta', crosshair: true }),

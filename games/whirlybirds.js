@@ -56,7 +56,7 @@ defineGame({
       p.data.heli = game.spawn({ model: 'helicopter', color, color2: '#fff3e0' });
       p.data.heli.attach(p, [0, 0, 0], { lean: [1.1, 1.1] });
       p.data.rotor = game.spawn({ model: 'rotor', spin: 3 });
-      p.data.rotor.attach(p, [0, 2.3, 0.2], { lean: [1.1, 1.1] });
+      p.data.rotor.attach(p, [0, 2.3, 0], { lean: [1.1, 1.1] });
       // Only the pilot sees who is next, and when it hangs right.
       p.data.mark = game.spawn({ shape: 'ring', size: [2.6, 0.1, 2.6], mat: 'glow', hidden: true, only: p });
       p.data.rope = game.spawn({ shape: 'cyl', size: [0.07, 1, 0.07], color: '#fff3e0', hidden: true });

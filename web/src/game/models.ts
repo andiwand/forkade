@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BEASTS, standing } from './beast.ts';
-import { breaker, plank, railing, sail, strake } from './loft.ts';
+import { breaker, plank, railing, sail, strake, tube, hoop, type Ring, type Skin } from './loft.ts';
 import { MODELS, type ModelDef } from '../../../shared/models.ts';
 import type { OwnModel } from '../../../shared/protocol.ts';
 
@@ -12,15 +12,19 @@ import type { OwnModel } from '../../../shared/protocol.ts';
  *  r very round box, o slice of a round box, to go around one like a belt. From loft.ts, with numbers
  *  instead of a size: w plank of a hull, e its rail, d plank of its deck, v stripe of a sail, q wave */
 type Shape = 'b' | 'c' | 'h' | 's' | 'i' | 'k' | 't' | 'p' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
-type Mat = 'glow' | 'metal' | 'glass';
+type Mat = 'glow' | 'metal' | 'glass' | 'clear';
+/** A shape of loft.ts, which has its size already. */
+type Own = () => THREE.BufferGeometry;
 /** Shape, colour (A and B are the thing's own), middle, size, turn in degrees, material. */
-export type Part = [Shape, string, [number, number, number], [number, number, number], [number, number, number]?, Mat?];
+export type Part = [Shape | Own, string, [number, number, number], [number, number, number], [number, number, number]?, Mat?];
 
 const WOOD = '#8a5a3c';
 const DARK = '#5a3825';
 const IRON = '#4b5160';
 const GOLD = '#d9a441';
 const LEAF = '#5f9a5a';
+/** A smooth body: see tube in loft.ts. */
+export const skin = (color: string, rings: Ring[], o: Skin & { mat?: Mat } = {}): Part => [() => tube(rings, o), color, [0, 0, 0], [1, 1, 1], undefined, o.mat];
 const row = (n: number, f: (i: number) => Part): Part[] => Array.from({ length: n }, (_, i) => f(i));
 const around = (n: number, r: number, f: (x: number, z: number, deg: number, i: number) => Part): Part[] =>
   row(n, (i) => {
@@ -1076,24 +1080,119 @@ const SHAPES: Record<string, [Part[], string, string]> = {
   ],
   helicopter: [
     [
-      ['r', 'A', [0, 0.36, -0.1], [1.5, 0.6, 2.3]],
-      ['r', '#2b2f3a', [0, 0.74, 0.5], [0.66, 0.9, 0.18], [-8, 0, 0]],
-      ['r', 'A', [0, 1.05, 0.95], [1.3, 1.5, 0.7]],
-      ['r', 'B', [0, 1.96, 0.45], [1.36, 0.3, 1.7]],
-      ['s', '#bfe6ff', [0, 0.95, -0.55], [1.56, 1.8, 1.7], undefined, 'glass'],
-      ['c', IRON, [0, 2.18, 0.2], [0.16, 0.34, 0.16], undefined, 'metal'],
-      ['c', 'A', [0, 1.35, 2.3], [0.34, 2.5, 0.34], [94, 0, 0]],
-      ['c', 'B', [0, 1.4, 3.2], [0.4, 0.3, 0.4], [94, 0, 0]],
-      ['b', 'B', [0, 1.85, 3.55], [0.1, 0.95, 0.5], [-20, 0, 0]],
-      ['b', 'A', [0, 1.42, 3.3], [1.2, 0.07, 0.36]],
-      ['c', '#c9ced8', [0.14, 1.55, 3.5], [0.8, 0.03, 0.8], [0, 0, 90], 'glass'],
-      ['s', IRON, [0.16, 1.55, 3.5], [0.14, 0.14, 0.14]],
-      ['s', '#fff3c0', [0, 0.36, -1.24], [0.3, 0.3, 0.16], undefined, 'glow'],
+      // The tub one sits in goes over into the engine and the tail.
+      skin(
+        'A',
+        [
+          [0, 0.52, -1.5, 0.3, 0.16],
+          [0, 0.5, -1.4, 0.7, 0.36],
+          [0, 0.46, -1.0, 1.22, 0.54],
+          [0, 0.45, -0.3, 1.52, 0.58],
+          [0, 0.46, 0.4, 1.54, 0.6],
+          [0, 0.97, 0.78, 1.46, 1.6],
+          [0, 1.12, 1.2, 1.16, 1.46],
+          [0, 1.32, 1.7, 0.66, 0.86],
+          [0, 1.46, 2.4, 0.4, 0.46],
+          [0, 1.58, 3.2, 0.27, 0.3],
+          [0, 1.62, 3.62, 0.18, 0.2],
+          [0, 1.63, 3.72, 0.06, 0.06],
+        ],
+        { upright: true, square: 2.5, corners: 20 },
+      ),
+      // A stripe around it.
+      skin(
+        'B',
+        [
+          [0, 0.6, -1.48, 0.4, 0.06],
+          [0, 0.6, -1.4, 0.76, 0.12],
+          [0, 0.6, -1.0, 1.25, 0.13],
+          [0, 0.6, -0.3, 1.555, 0.13],
+          [0, 0.61, 0.4, 1.58, 0.13],
+          [0, 0.7, 0.78, 1.5, 0.15],
+          [0, 0.92, 1.2, 1.2, 0.16],
+          [0, 1.24, 1.7, 0.69, 0.14],
+          [0, 1.42, 2.3, 0.44, 0.1],
+        ],
+        { upright: true, square: 5, corners: 20 },
+      ),
+      // The seat.
+      ['r', '#2b2f3a', [0, 0.98, 0.42], [0.72, 0.9, 0.2], [-8, 0, 0]],
+      // The bubble, its frame, and the roof with the engine.
+      skin(
+        '#bfe6ff',
+        [
+          [0, 0.72, -1.5, 0.2, 0.16],
+          [0, 0.82, -1.36, 0.78, 0.74],
+          [0, 0.96, -0.95, 1.24, 1.32],
+          [0, 1.06, -0.35, 1.47, 1.66],
+          [0, 1.08, 0.3, 1.47, 1.68],
+          [0, 1.07, 0.8, 1.42, 1.62],
+        ],
+        { mat: 'clear', upright: true, square: 2.3, corners: 20 },
+      ),
+      [() => hoop(1.38, 1.53, 0.07, 2.3), 'A', [0, 1.02, -0.66], [1, 1, 1]],
+      [() => hoop(1.48, 1.69, 0.07, 2.3), 'A', [0, 1.08, 0.3], [1, 1, 1]],
+      skin(
+        'B',
+        [
+          [0, 1.8, -0.72, 0.3, 0.06],
+          [0, 1.88, -0.5, 0.76, 0.16],
+          [0, 1.94, 0, 1.12, 0.3],
+          [0, 1.94, 0.6, 1.2, 0.46],
+          [0, 1.84, 1.1, 0.92, 0.46],
+          [0, 1.66, 1.6, 0.46, 0.26],
+          [0, 1.58, 1.8, 0.14, 0.08],
+        ],
+        { upright: true, square: 2.6, corners: 16 },
+      ),
+      ['c', IRON, [0, 2.2, 0], [0.16, 0.34, 0.16], undefined, 'metal'],
+      ['k', IRON, [0, 2.14, 0], [0.42, 0.2, 0.42], undefined, 'metal'],
+      // The tail: a fin that leans back, a wing, and the small rotor.
+      skin(
+        'B',
+        [
+          [0, 1.5, 3.3, 0.1, 0.66],
+          [0, 1.85, 3.5, 0.1, 0.52],
+          [0, 2.3, 3.78, 0.08, 0.38],
+          [0, 2.4, 3.84, 0.03, 0.24],
+        ],
+        { square: 2.6 },
+      ),
+      skin('B', [
+        [0, 1.58, 3.42, 0.08, 0.36],
+        [0, 1.24, 3.62, 0.06, 0.22],
+        [0, 1.2, 3.64, 0.02, 0.12],
+      ]),
+      ['r', 'A', [0, 1.56, 2.9], [1.36, 0.07, 0.36]],
+      ...[-1, 1].map((x): Part => ['r', 'B', [x * 0.68, 1.6, 2.94], [0.06, 0.36, 0.42]]),
+      ['c', '#c9ced8', [0.15, 1.72, 3.6], [0.84, 0.03, 0.84], [0, 0, 90], 'glass'],
+      ['c', IRON, [0.13, 1.72, 3.6], [0.13, 0.12, 0.13], [0, 0, 90], 'metal'],
+      ['s', '#fff3c0', [0, 0.47, -1.51], [0.24, 0.17, 0.12], undefined, 'glow'],
       ...[-1, 1].flatMap((x): Part[] => [
-        ['c', IRON, [x * 0.98, 0.06, -0.05], [0.1, 2.6, 0.1], [90, 0, 0], 'metal'],
-        ['c', IRON, [x * 0.84, 0.22, -0.7], [0.07, 0.46, 0.07], [0, 0, x * 42], 'metal'],
-        ['c', IRON, [x * 0.84, 0.22, 0.6], [0.07, 0.46, 0.07], [0, 0, x * 42], 'metal'],
-        ['b', IRON, [x * 0.62, 1.35, -0.32], [0.05, 1.15, 0.05]],
+        ['c', IRON, [x * 0.56, 1.8, 1.24], [0.17, 0.36, 0.17], [70, 0, 0], 'metal'],
+        // The skids are bent up in front.
+        skin(
+          IRON,
+          [
+            [x * 0.96, 0.06, 1.22, 0.09, 0.09],
+            [x * 0.96, 0.05, 0.2, 0.1, 0.1],
+            [x * 0.96, 0.05, -0.95, 0.1, 0.1],
+            [x * 0.96, 0.11, -1.3, 0.09, 0.09],
+            [x * 0.96, 0.27, -1.5, 0.07, 0.07],
+          ],
+          { mat: 'metal', corners: 8 },
+        ),
+        ...[-0.75, 0.62].map((z) =>
+          skin(
+            IRON,
+            [
+              [x * 0.5, 0.36, z, 0.08, 0.1],
+              [x * 0.76, 0.28, z, 0.08, 0.1],
+              [x * 0.96, 0.05, z, 0.08, 0.1],
+            ],
+            { mat: 'metal', corners: 8 },
+          ),
+        ),
       ]),
     ],
     '#e4572e',
@@ -1101,13 +1200,17 @@ const SHAPES: Record<string, [Part[], string, string]> = {
   ],
   rotor: [
     [
-      ['c', IRON, [0, 0.1, 0], [0.34, 0.16, 0.34], undefined, 'metal'],
-      ['b', 'A', [0, 0.11, 0], [5.6, 0.035, 0.24]],
-      ['b', 'A', [0, 0.1, 0], [0.24, 0.035, 5.6]],
-      ...[-1, 1].flatMap((k): Part[] => [
-        ['b', 'B', [k * 2.6, 0.112, 0], [0.36, 0.045, 0.25]],
-        ['b', 'B', [0, 0.102, k * 2.6], [0.25, 0.045, 0.36]],
-      ]),
+      ['c', IRON, [0, 0.08, 0], [0.3, 0.16, 0.3], undefined, 'metal'],
+      ['s', IRON, [0, 0.17, 0], [0.24, 0.14, 0.24], undefined, 'metal'],
+      // Four blades, narrow where they are held.
+      ...[0, 90, 180, 270].flatMap((deg): Part[] => {
+        const at = (far: number, y: number): [number, number, number] => [Math.sin((deg * Math.PI) / 180) * far, y, Math.cos((deg * Math.PI) / 180) * far];
+        return [
+          ['b', IRON, at(0.32, 0.12), [0.1, 0.06, 0.5], [0, deg, 0], 'metal'],
+          ['r', 'A', at(1.55, 0.115), [0.23, 0.035, 2.2], [0, deg, 0]],
+          ['r', 'B', at(2.62, 0.115), [0.235, 0.042, 0.36], [0, deg, 0]],
+        ];
+      }),
     ],
     '#4b5160',
     '#ffd23f',
@@ -1344,7 +1447,7 @@ export type Built = { kind: string; geometry: THREE.BufferGeometry }[];
 export function build(parts: Part[], a: string, b: string): Built {
   const by = new Map<string, THREE.BufferGeometry[]>();
   for (const [shape, c, at, size, turn, mat] of parts) {
-    const g = basic(shape, size);
+    const g = typeof shape === 'function' ? shape() : basic(shape, size);
     paint(g, c === 'A' ? a : c === 'B' ? b : c === 'dark' ? shade(a, 0.62) : c);
     g.deleteAttribute('uv');
     quat.setFromEuler(euler.set(((turn?.[0] ?? 0) * Math.PI) / 180, ((turn?.[1] ?? 0) * Math.PI) / 180, ((turn?.[2] ?? 0) * Math.PI) / 180));

@@ -241,7 +241,7 @@ export type Ride = (typeof RIDES)[number];
 export const RIDE = {
   drive: { radius: 0.75, height: 1.6, back: 6, grip: 9 },
   gallop: { radius: 0.75, height: 2.3, back: 6.8, grip: 11 },
-  sled: { radius: 0.7, height: 1.8, back: 6.8, grip: 2.6 },
+  sled: { radius: 0.7, height: 1.8, back: 8.6, grip: 2.6 },
   fly: { radius: 1.1, height: 2.5, back: 9.5, grip: 0 },
 };
 /** What is steered: one turns the nose and not the eyes. */

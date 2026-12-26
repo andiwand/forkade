@@ -77,6 +77,8 @@ const COATS = [
 ];
 const PACK = 6;
 const START = 3;
+/** Metres from one pair of dogs to the next. */
+const PAIR = 1.55;
 
 defineGame({
   name: 'Snow Paws',
@@ -95,6 +97,8 @@ defineGame({
       wide: 10,
       road: '#b4cce4',
       line: { color: '#d6455d', poles: '#7a5236' },
+      // A sled with its dogs is long.
+      grid: [2, 2],
       rounds: { reason: 'All the dogs get their dinner' },
     }),
   ],
@@ -128,11 +132,15 @@ defineGame({
     }
     for (const p of game.players) {
       const sled = game.spawn({ model: 'sled', color: '#a9673c', color2: p.look.shirt });
-      // One stands behind on the runners.
-      sled.attach(p, [0, 0, -1]);
-      const rope = game.spawn({ size: [0.05, 0.05, 1], color: '#e4572e' });
+      // One stands behind it on the runners, and it turns where the dogs are tied to it.
+      sled.attach(p, [0, 0, 1.4]);
+      const ropes = [0, 1, 2].map((i) => {
+        const rope = game.spawn({ size: [0.05, 0.05, PAIR + 0.1], color: '#e4572e' });
+        rope.attach(p, [0, 0.42, -0.05 - (i + 0.5) * PAIR]);
+        return rope;
+      });
       p.ride = 'sled';
-      p.data = { sled, rope, dogs: [], skill: rand(0.86, 0.96), lane: rand(-2.4, 2.4) };
+      p.data = { sled, ropes, dogs: [], skill: rand(0.86, 0.96), lane: rand(-2.4, 2.4) };
       for (let i = 0; i < START; i++) this.join(game, p);
     }
   },
@@ -199,15 +207,12 @@ defineGame({
 
   /** The dogs run in pairs, the last one alone in front. */
   harness(game, p) {
-    const { dogs, rope } = p.data;
+    const { dogs, ropes } = p.data;
     dogs.forEach((t, i) => {
       const alone = i === dogs.length - 1 && i % 2 === 0;
-      t.attach(p, [alone ? 0 : i % 2 ? 0.48 : -0.48, 0, -3.7 - Math.floor(i / 2) * 1.55]);
+      t.attach(p, [alone ? 0 : i % 2 ? 0.48 : -0.48, 0, -1.3 - Math.floor(i / 2) * PAIR]);
     });
-    const long = Math.ceil(dogs.length / 2) * 1.55 + 0.1;
-    rope.hidden = !dogs.length;
-    rope.size = [0.05, 0.05, long];
-    rope.attach(p, [0, 0.42, -2.45 - long / 2]);
+    ropes.forEach((rope, i) => (rope.hidden = i >= dogs.length / 2));
   },
   join(game, p) {
     const [color, color2] = pick(COATS);
@@ -232,7 +237,10 @@ defineGame({
       while (d.dogs.length < START) this.join(game, p);
       this.harness(game, p);
       p.speed = p.grip = 1;
-      Object.assign(d, { fast: 0, ice: 0, pace: 0 });
+      // First straight on, each on their own side, and then where there is room.
+      const from = V.sub(p.race.start, game.race.at(p.race.from));
+      const right = V.dir(game.race.heading(p.race.from) - 90);
+      Object.assign(d, { fast: 0, ice: 0, pace: 0, lane: from[0] * right[0] + from[2] * right[2], keep: game.time + 9 });
     }
   },
 
@@ -299,7 +307,7 @@ defineGame({
     const { race } = game;
     if (!game.live || bot.race.end) return bot.stop();
     const d = bot.data;
-    if (chance(0.03)) d.lane = rand(-3, 3);
+    if (game.time > d.keep && chance(0.03)) d.lane = rand(-3, 3);
     const i = bot.race.at + 3;
     const near = d.dogs.length < PACK && game.find('stray').find((t) => bot.distance(t) < 16 && V.flat(t, race.at(i)) < bot.distance(t));
     bot.goTo(near ? near.pos : race.beside(i, d.lane), { near: 0.5 });

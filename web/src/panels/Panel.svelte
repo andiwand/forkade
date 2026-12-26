@@ -56,7 +56,6 @@
     padding: 16px 14px 12px 22px;
   }
   .step {
-    margin-left: -8px;
     white-space: nowrap;
   }
   .body {

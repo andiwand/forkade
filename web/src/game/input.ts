@@ -49,6 +49,8 @@ export class Input {
   mode: CameraMode = 'third';
   /** How fast the car under one goes, or null without one. Then left and right steer it. */
   wheels: number | null = null;
+  /** How far the wheel is turned: it follows the keys, but not at once. */
+  private wheel = 0;
   /** A panel or a text field has the keys. */
   blocked = false;
   speed = Number(localStorage.getItem('forkade.mouse') ?? 1);
@@ -289,10 +291,12 @@ export class Input {
     if (this.wheels !== null) {
       // The nose follows only while it rolls, and faster in a slide.
       const v = Math.max(-1, Math.min(1, this.wheels / 4));
-      this.yaw -= Math.sign(x) * Math.min(1, Math.abs(x) * 1.42) * v * STEER * (this.buttons & BTN.jump ? 1.4 : 1) * STEP;
+      const to = Math.sign(x) * Math.min(1, Math.abs(x) * 1.42);
+      this.wheel += (to - this.wheel) * (1 - Math.exp(-STEP * (to ? 8 : 13)));
+      this.yaw -= this.wheel * v * STEER * (this.buttons & BTN.jump ? 1.4 : 1) * STEP;
       z = Math.abs(z) > 0.2 ? Math.sign(z) : 0;
       x = 0;
-    }
+    } else this.wheel = 0;
     const up = this.mode === 'side' && z < 0 && this.how === 'keys';
     if (this.mode === 'side') z = 0;
     else if (this.needsLock || this.wheels !== null) {

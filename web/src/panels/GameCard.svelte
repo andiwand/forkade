@@ -43,6 +43,11 @@
         {#if g.from.length}<span class="chip">from {g.from.join(' + ')}</span>{/if}
         <span class="chip">{g.plays} plays</span>
       </div>
+      <div class="row more">
+        <button class="soft" onclick={() => api('games/' + id + '/like', {}).catch(say)} aria-pressed={g.liked}>{g.liked ? '♥' : '♡'} {g.likes}</button>
+        {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'story', id })}>History</button>
+          <button class="soft" onclick={() => (app.panel = { kind: 'code', id })}>Code</button>{/if}
+      </div>
       {#each open as x (x.id)}
         <div class="card row">
           <span class="grow">{x.members.map((p) => p.name).join(', ')} {x.state === 'playing' ? 'are playing' : 'propose this'}</span><button
@@ -74,14 +79,6 @@
             </button>{/if}
         {:else}<button onclick={() => create(true)}>Play now</button>
           <button class="soft" onclick={() => create(false)}>Propose it to everybody</button>{/if}
-        <span class="grow"></span>
-        <button class="plain" onclick={() => api('games/' + id + '/like', {}).catch(say)} aria-pressed={g.liked}>{g.liked ? '♥' : '♡'} {g.likes}</button>
-        {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'story', id })}>History</button><button
-            class="soft"
-            onclick={() => (app.panel = { kind: 'code', id })}
-          >
-            Code
-          </button>{/if}
       </div>
       {#if records?.best.length || records?.wins.length}<div class="card records">
           {#if records.best.length}<div>
@@ -123,6 +120,14 @@
 </Panel>
 
 <style>
+  /* These don't start anything, so they are smaller, and what starts the game has the whole row below. */
+  .more button {
+    font-size: 14px;
+    padding: 5px 12px;
+  }
+  .actions button {
+    flex: 1 1 auto;
+  }
   .records {
     display: grid;
     grid-template-columns: 1fr 1fr;

@@ -98,6 +98,17 @@ const around = (p: Vec3, from: Vec3, to: Vec3, turn: number): Vec3 => {
 
 /** How much higher one sits on a horse. */
 const SADDLE = 0.98;
+/** How far behind the middle one stands on a sled. */
+const RUNNERS = 2.4;
+/** A place ahead (or behind, less than 0) of somebody who drives a curve, and to the side of it. bend: how much
+ *  they turn with each metre. Returns x and z in the world, and how much farther that place has turned. */
+const onCurve = (p: Vec3, yaw: number, bend: number, x: number, ahead: number): [number, number, number] => {
+  const t = Math.max(-1.2, Math.min(1.2, bend * ahead));
+  const [go, left] = Math.abs(t) < 1e-3 ? [ahead, 0] : [(Math.sin(t) / t) * ahead, ((1 - Math.cos(t)) / t) * ahead];
+  const lx = x * Math.cos(t) - left;
+  const lz = -go - x * Math.sin(t);
+  return [p[0] + lx * Math.cos(yaw) + lz * Math.sin(yaw), p[2] - lx * Math.sin(yaw) + lz * Math.cos(yaw), t];
+};
 
 interface Actor {
   id: string;
@@ -110,6 +121,8 @@ interface Actor {
   /** Over the ground, x and z. */
   go: [number, number];
   yaw: number;
+  /** On a sled: how much its way turns with each metre. */
+  bend: number;
   tag: TextSprite | null;
   bubble: TextSprite | null;
   said: { text: string; until: number } | null;
@@ -128,6 +141,7 @@ interface Ent {
   /** How fast its picture moves over the ground, and up. */
   speed: number;
   vy: number;
+  turn: number;
   /** Geometry that belongs to this thing alone. */
   own: THREE.BufferGeometry[];
   size: Vec3;
@@ -335,6 +349,7 @@ export class View {
           vy: 0,
           go: [0, 0],
           yaw: v.r ?? 0,
+          bend: 0,
           tag: null,
           bubble: null,
           said: null,
@@ -379,6 +394,7 @@ export class View {
           beast: null,
           speed: 0,
           vy: 0,
+          turn: 0,
           own: [],
           size: [1, 1, 1],
           tag: null,
@@ -484,7 +500,7 @@ export class View {
       for (const p of model(v.model, v.color === '#cccccc' ? undefined : v.color, v.color2 ?? undefined)) {
         const m = new THREE.Mesh(p.geometry, material(v.mat === 'ghost' ? 'ghost' : p.kind));
         m.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
-        m.castShadow = p.kind !== 'glow' && p.kind !== 'glass';
+        m.castShadow = p.kind !== 'glow' && p.kind !== 'glass' && p.kind !== 'clear';
         m.receiveShadow = p.kind !== 'glow';
         e.meshes.push(m);
       }
@@ -616,6 +632,8 @@ export class View {
       const ahead = -c.vx * Math.sin(this.input.yaw) - c.vz * Math.cos(this.input.yaw);
       // A horse turns on the spot, and dogs nearly do. A car has to roll.
       this.input.wheels = !steers(this.params.ride) ? null : this.params.ride === 'drive' ? ahead : Math.max(this.params.ride === 'gallop' ? 2.8 : 1.6, ahead);
+      // In the air it flies straight on, so the nose hardly turns.
+      if (this.input.wheels !== null && !c.ground) this.input.wheels = Math.max(-0.8, Math.min(0.8, this.input.wheels));
       const i = this.input.step(++this.seq);
       this.prev = { ...this.char };
       this.step(i);
@@ -719,10 +737,17 @@ export class View {
       if (a.v.emote === 'sit') a.seat ??= !((a.v.f ?? 1) & 128) ? a.yaw : me ? at.r : (a.v.r ?? at.r);
       else a.seat = null;
       const want = a.seat !== null ? a.seat : aims ? at.r : a.speed > 0.7 && v > 0.3 ? Math.atan2(-dx, -dz) : a.yaw;
-      a.yaw += angle(want - a.yaw) * (1 - Math.exp(-dt * (aims ? 22 : 12)));
+      const turned = angle(want - a.yaw) * (1 - Math.exp(-dt * (aims ? 22 : 12)));
+      a.yaw += turned;
+      if (a.v.ride === 'sled') {
+        const bend = Math.max(-0.2, Math.min(0.2, turned / dt / Math.max(4, a.speed)));
+        a.bend += (bend - a.bend) * (1 - Math.exp(-dt * 6));
+        // One stands behind, where the sled has been a moment ago.
+        [at.p[0], at.p[2]] = onCurve(a.p, a.yaw, a.bend, 0, -RUNNERS);
+      } else a.bend = 0;
       const root = a.ch.root;
       root.position.set(...at.p);
-      root.rotation.y = a.yaw;
+      root.rotation.set(0, a.yaw - a.bend * RUNNERS, 0);
       root.scale.setScalar(a.v.scale ?? 1);
       const hidden = !!a.v.hidden || !!((a.v.f ?? 1) & 64) || (this.mode === 'first' && a === own && !this.watching);
       root.visible = !hidden;
@@ -731,6 +756,8 @@ export class View {
       // On a ride it is the ride that walks.
       const riding = !!a.v.ride && a.v.ride !== 'glide';
       if (a.v.ride === 'gallop') root.position.y += SADDLE;
+      // Above the floor of the helicopter, with the feet inside.
+      if (a.v.ride === 'fly') root.position.y += 0.34;
       a.ch.animate(dt, a.v, riding || (ride && a.speed < 0.7) ? 0 : a.speed, a.vy, holds, me ? this.input.pitch : (a.v.pitch ?? 0));
       // Names over the heads of the others.
       const high = 1.95 * (a.v.scale ?? 1);
@@ -795,6 +822,11 @@ export class View {
           const sin = Math.sin(a.yaw);
           at.p = [a.p[0] + to[1] * cos + to[3] * sin, a.p[1] + to[2], a.p[2] - to[1] * sin + to[3] * cos];
           at.r = a.yaw + (v.r ?? 0);
+          if (a.bend) {
+            const [x, z, turn] = onCurve(a.p, a.yaw, a.bend, to[1], -to[3]);
+            [at.p[0], at.p[2]] = [x, z];
+            at.r += turn;
+          }
           if (to[4] || to[5]) {
             // It leans into where its bearer goes.
             lean = (a.go[0] * sin + a.go[1] * cos) * (to[4] ?? 0);
@@ -832,9 +864,19 @@ export class View {
           e.speed += (now - e.speed) * k;
           e.vy += ((at.p[1] - e.p[1]) / dt - e.vy) * k;
         }
-        e.beast.move(dt, e.speed, e.vy);
+        const turn = angle(at.r - e.r) / dt;
+        if (Math.abs(turn) < 12) e.turn += (turn - e.turn) * (1 - Math.exp(-dt * 8));
+        e.beast.move(dt, e.speed, e.vy, e.turn);
         const rider = v.to && this.actors.get(String(v.to[0]));
-        if (rider?.v.ride === 'gallop') rider.ch.root.position.y = at.p[1] + SADDLE + e.beast.root.position.y * 1.4;
+        if (rider?.v.ride === 'gallop') {
+          // The rider leans into the curve with the horse.
+          const lean = (rider.ch.root.rotation.z = e.beast.lean);
+          rider.ch.root.position.set(
+            at.p[0] - Math.sin(lean) * SADDLE * Math.cos(at.r),
+            at.p[1] + SADDLE * Math.cos(lean) + e.beast.root.position.y * 1.4,
+            at.p[2] + Math.sin(lean) * SADDLE * Math.sin(at.r),
+          );
+        }
       }
       e.p = [...at.p];
       e.r = at.r;
@@ -934,12 +976,17 @@ export class View {
       // The shoulder point may be inside a wall next to the character.
       const side: Vec3 = [o[0] - c.x, 0, o[2] - c.z];
       const sl = Math.hypot(side[0], side[2]) || 0.001;
-      const wall = this.world.raycast([c.x, o[1], c.z], [side[0] / sl, 0, side[2] / sl], sl + 0.2);
+      // A fence that nobody sees doesn't stop the camera.
+      const fence = (id: number) => {
+        const v = this.ents.get(id)?.v;
+        return v?.shape === 'none' && !v.model && Math.min(v.size?.[0] ?? 1, v.size?.[2] ?? 1) <= 0.5;
+      };
+      const wall = this.world.raycast([c.x, o[1], c.z], [side[0] / sl, 0, side[2] / sl], sl + 0.2, fence);
       const free = wall ? Math.max(0, wall.t - 0.2) / sl : 1;
       const s: Vec3 = [c.x + side[0] * free, o[1], c.z + side[2] * free];
       const far = Math.max(this.wv.height ?? CAMERA_BACK, ride ? RIDE[ride].back : 0);
       if (!ride) s[1] += Math.max(0, far - CAMERA_BACK) * 0.42;
-      const hit = this.world.raycast(s, [-d[0], -d[1], -d[2]], far + 0.25);
+      const hit = this.world.raycast(s, [-d[0], -d[1], -d[2]], far + 0.25, fence);
       const want = hit ? Math.max(0.5, hit.t - 0.25) : far;
       this.back += (want - this.back) * (want < this.back ? 1 : 1 - Math.exp(-dt * 6));
       cam.position.set(s[0] - d[0] * this.back, s[1] - d[1] * this.back, s[2] - d[2] * this.back);

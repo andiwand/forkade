@@ -1,5 +1,6 @@
 // What scripts can rely on: pushes, rides, things that only some can see, bows, and bots that go on.
 import { expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { Room } from '../engine/room.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 import { BTN, type ClientMsg } from '../shared/protocol.ts';
@@ -225,5 +226,49 @@ test('a race knows its road, and a horse jumps', async () => {
   const before = actors[0].c.y;
   tick(8, { a: { b: BTN.jump } });
   expect(actors[0].c.y).toBeGreaterThan(before + 0.3);
+  expect(errors).toEqual([]);
+});
+
+test('in One Bullet nobody has an enemy in sight from where they start', async () => {
+  for (const n of [2, 4, 6, 8]) {
+    const room = await Room.open({
+      code: readFileSync(new URL('../games/one-bullet.js', import.meta.url), 'utf8'),
+      match: 't',
+      settings: {},
+      seed: 1,
+      seats: Array.from({ length: n }, (_, i) => ({ pid: null, name: 'Bot' + i, look: DEFAULT_LOOK })),
+      send() {},
+      onEnd() {},
+      onLog() {},
+    });
+    room.tick();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { actors, world } = room as any;
+    const at = [...actors.values()].map((a) => a.c);
+    for (const a of at.filter((c) => c.x < 0))
+      for (const b of at.filter((c) => c.x > 0))
+        for (const from of [1.2, 2.6])
+          for (const to of [0.3, 1.5]) {
+            const d = [b.x - a.x, to - from, b.z - a.z];
+            const far = Math.hypot(...d);
+            expect(
+              world.raycast(
+                [a.x, from, a.z],
+                d.map((v) => v / far),
+                far,
+              ),
+            ).toBeTruthy();
+          }
+    expect(at.length).toBe(n);
+  }
+});
+
+test('two sleds with their dogs are never in each other', async () => {
+  const { errors, actors, tick } = await play(`setup(g) { g.spawnPoints = [[0, 0, 0, 0], [0.4, 0, 2, 0]]; for (const p of g.players) p.ride = 'sled'; }`, [
+    'a',
+    'b',
+  ]);
+  tick(60);
+  expect(Math.abs(actors[0].c.x - actors[1].c.x)).toBeGreaterThan(1.3);
   expect(errors).toEqual([]);
 });

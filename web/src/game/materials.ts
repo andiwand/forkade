@@ -115,7 +115,16 @@ export function material(kind: string, patternName = 'none'): THREE.Material {
   const map = pattern(patternName);
   const base = { vertexColors: true, ...(map ? { map } : {}) };
   if (kind === 'glow') m = new THREE.MeshBasicMaterial({ ...base, color: new THREE.Color(1.7, 1.7, 1.7) });
-  else if (kind === 'glass') m = new THREE.MeshStandardMaterial({ ...base, roughness: 0.1, metalness: 0.1, transparent: true, opacity: 0.6 });
+  // clear is for a cockpit: one sees who is in it.
+  else if (kind === 'glass' || kind === 'clear')
+    m = new THREE.MeshStandardMaterial({
+      ...base,
+      roughness: 0.1,
+      metalness: 0.1,
+      transparent: true,
+      opacity: kind === 'clear' ? 0.24 : 0.6,
+      depthWrite: kind !== 'clear',
+    });
   else if (kind === 'metal') m = new THREE.MeshStandardMaterial({ ...base, roughness: 0.32, metalness: 0.75, envMapIntensity: 1.2 });
   else if (kind === 'ghost') m = new THREE.MeshBasicMaterial({ ...base, transparent: true, opacity: 0.35, depthWrite: false });
   else m = new THREE.MeshStandardMaterial({ ...base, roughness: kind === 'char' ? 0.68 : 0.82, metalness: 0, envMapIntensity: 0.35 });

@@ -618,11 +618,13 @@
         game.hook('onTrack', { track, road, round });
         // What the game has built for this track goes with it.
         for (const t of game.things.slice(laid)) if (!t.tag) t.tag = 'road';
-        // Two by two behind the line. Who is last so far starts in front.
+        // In rows behind the line, two by two unless the game says so. Who is last so far starts in front.
+        const [across, apart] = o.grid ?? [2, 1];
         const luck = new Map(game.players.map((p) => [p, rand()]));
         const order = [...game.players].sort((a, b) => a.score - b.score || luck.get(a) - luck.get(b));
         order.forEach((p, i) => {
-          const at = -1 - Math.floor(i / 2);
+          const at = -1 - Math.floor(i / across) * apart;
+          const side = ((i % across) - (across - 1) / 2) * Math.min(4, (wide - 1) / across);
           p.race = {
             at,
             from: at,
@@ -632,7 +634,7 @@
             end: 0,
             lost: 0,
             still: 0,
-            start: [...race.beside(at, i % 2 ? 2 : -2, 0.05), race.heading(at)],
+            start: [...race.beside(at, side, 0.05), race.heading(at)],
           };
         });
         race.done = [];
