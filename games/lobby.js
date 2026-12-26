@@ -1032,18 +1032,32 @@ defineGame({
     game.block(at(3, 0, -1.5), [2, 0.6, 0.7], '#8a5a3c');
     game.spawn({ pos: at(3, 0.55, -1.5), size: [1.8, 0.08, 0.5], color: '#4db8ff', mat: 'glow' });
     HORSE.forEach(([color, color2], i) => {
+      const coat = { color, color2, color3: color2 };
       const home = at((i - 1) * 2.7 - 0.2, 0.06, 0.3);
-      game.spawn({ model: 'horse', pos: home, turn: 180, color, color2, use: 'Ride', reach: 2, tag: 'steed', data: { home, by: null, leave: null } });
+      game.spawn({ model: 'horse', pos: home, turn: 180, ...coat, use: 'Ride', reach: 2, tag: 'steed', data: { home, coat, by: null, leave: null } });
     });
     game.spawn({ shape: 'none', pos: at(0, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Horses' });
-    // A dog is somebody who can't be seen, with a dog on them: so it finds its way like everybody.
-    DOGS.forEach(([model, color, color2], i) => {
-      const n = game.npc({ pos: V.circle(9 + i * 3, i + 0.4, 3, 0.2), name: ' ' });
-      n.hidden = n.ghost = n.nameHidden = true;
-      const dog = game.spawn({ model, color, color2, use: 'Pet', reach: 1.6, tag: 'dog', data: { friend: null, until: 0 } });
-      dog.attach(n);
-      game.state.dogs.push({ n, dog });
-    });
+    game.spawn({ model: 'sign', pos: at(6, 0, 2.6), turn: 180, use: 'Your own horse', tag: 'groom' });
+    DOGS.forEach(([model, color, color2], i) => this.dog(game, V.circle(9 + i * 3, i + 0.4, 3, 0.2), { model, color, color2 }));
+  },
+  /** An animal is somebody who can't be seen, with a dog on them: so it finds its way like everybody. */
+  dog(game, pos, look, owner = null) {
+    const n = game.npc({ pos, name: ' ' });
+    n.hidden = n.ghost = n.nameHidden = true;
+    const use = owner ? 'Pet ' + owner.pet.name : 'Pet';
+    const dog = game.spawn({ ...look, use, reach: 1.6, tag: 'dog', data: { owner, friend: owner, until: owner ? Infinity : 0 } });
+    dog.attach(n);
+    game.state.dogs.push({ n, dog });
+  },
+  /** The pet that somebody has chosen comes along with them. */
+  ownPet(game, p) {
+    const s = game.state;
+    const [old] = s.dogs.filter(({ dog }) => dog.data.owner === p);
+    s.dogs = s.dogs.filter((d) => d !== old);
+    const at = old ? old.n.pos : V.add(p.pos, V.scale(V.dir(p.turn + 90), 1.6));
+    old?.dog.remove();
+    old?.n.removeNpc();
+    if (p.pet && game.players.includes(p)) this.dog(game, at, p.pet.look, p);
   },
   dogs(game) {
     for (const { n, dog } of game.state.dogs) {
@@ -1052,6 +1066,11 @@ defineGame({
       if (d.friend && (game.time > d.until || !game.players.includes(d.friend))) d.friend = null;
       const close = n.nearest(game.players);
       const far = d.friend ? V.flat(n, d.friend) : 0;
+      // Nobody's pet is left behind.
+      if (d.owner && far > 22 && d.owner.onGround && !d.owner.ride && d.owner.pos[1] < 1.5) {
+        n.teleport(V.add(d.owner.pos, V.scale(V.dir(d.owner.turn + 150), 1.8)), d.owner.turn);
+        continue;
+      }
       if (close && V.flat(n, close) < 1.1) {
         // Never in the way of somebody.
         const away = V.flat(n, close) > 0.1 ? V.norm(V.sub(n.pos, close.pos)) : V.dir(rand(360));
@@ -1060,7 +1079,7 @@ defineGame({
         if (far > 2.6) n.goTo(d.friend, { near: 1.7, run: far > 4 });
         else if (!n.moving) n.lookAt(d.friend);
       } else if (n.ready('walk', 11)) n.wander({ around: [0, 0, 0], radius: 24, run: chance(0.4) });
-      if (chance(0.015)) game.sound('bark', dog, { volume: 0.6 });
+      if (chance(0.008)) game.sound(dog.model === 'cat' ? 'meow' : 'bark', dog, { volume: 0.5 });
     }
   },
   mount(game, p, horse) {
@@ -1072,7 +1091,8 @@ defineGame({
     p.speed = 2.3;
     horse.turn = 0;
     horse.attach(p);
-    Object.assign(horse, { use: 'Get off', reach: 0.8 });
+    // Whoever has a horse of their own rides that one.
+    Object.assign(horse, { use: 'Get off', reach: 0.8, ...p.horse?.look });
     p.tip('Jump over whatever is in the way');
     game.sound('neigh', p);
   },
@@ -1093,17 +1113,25 @@ defineGame({
       if (horse.data.leave !== leave || V.flat(horse, horse.data.home) < 2) return;
       game.fx('dust', horse, { size: 1.6 });
       horse.pos = horse.data.home;
-      horse.turn = 180;
+      Object.assign(horse, { turn: 180, ...horse.data.coat });
       game.fx('dust', horse, { size: 1.6 });
     });
   },
 
-  /** A dog comes to say hello. */
+  /** One's own pet is there, or a dog comes to say hello. */
   onJoin(game, { player }) {
+    if (player.pet) return this.ownPet(game, player);
     const free = game.state.dogs.filter(({ dog }) => !dog.data.friend);
     if (free.length) Object.assign(pick(free).dog.data, { friend: player, until: game.time + 25 });
   },
+  onDress(game, { player }) {
+    this.ownPet(game, player);
+    const horse = player.data?.steed;
+    if (horse) Object.assign(horse, player.horse?.look ?? horse.data.coat);
+  },
   onPart(game, { player }) {
+    player.pet = null;
+    this.ownPet(game, player);
     if (player.data?.steed) this.getOff(game, player);
     if (game.state.heli.pilot === player) this.getOut(game);
   },
@@ -1185,9 +1213,9 @@ defineGame({
     if (thing.tag === 'steed') this.mount(game, player, thing);
     if (thing.tag === 'dog') {
       // It comes along for a while.
-      Object.assign(thing.data, { friend: player, until: game.time + 60 });
+      if (!thing.data.owner) Object.assign(thing.data, { friend: player, until: game.time + 60 });
       player.emote('wave', 1);
-      game.sound('bark', thing);
+      game.sound(thing.model === 'cat' ? 'meow' : 'bark', thing);
       game.fx('hearts', thing);
     }
     if (thing.tag === 'door') player.open(thing.data.id ? 'game' : 'games', thing.data.id);
@@ -1198,6 +1226,7 @@ defineGame({
     }
     if (thing.tag === 'computer') player.open('computer');
     if (thing.tag === 'wardrobe') player.open('wardrobe');
+    if (thing.tag === 'groom') player.open('horse');
     if (thing.tag === 'jukebox') {
       game.sound('fanfare', thing);
       for (const p of game.players) if (p.distance(thing) < 9) p.emote('dance', 6);

@@ -110,6 +110,7 @@ export const MODELS: Record<string, ModelDef> = {
   horse: m('ride', 0.75, 2.4, 2.7),
   dog: m('ride', 0.42, 1, 1.2),
   husky: m('ride', 0.42, 1, 1.2),
+  cat: m('ride', 0.32, 0.82, 0.9),
   helicopter: m('ride', 2.2, 2.4, 5.6),
   rotor: m('ride', 5.6, 0.2, 5.6),
   parachute: m('ride', 4, 4.2, 1.5),
@@ -157,6 +158,7 @@ export const SOUNDS = [
   'hoof',
   'neigh',
   'bark',
+  'meow',
   'click',
 ] as const;
 export const MUSIC = ['cosy', 'waltz', 'sunny', 'quirky', 'dark', 'synthwave', 'bouncy', 'shanty', 'tense', 'boss'] as const;

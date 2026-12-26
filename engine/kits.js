@@ -29,6 +29,8 @@
         if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
       };
       const kit = {
+        /** Then the engine leaves its own countdown out, and shows what the game is about during the first one here. */
+        counts: !!o.ready,
         settings: { [setting]: { type: 'number', label: o.wins ? 'Rounds to win' : 'Rounds', default: o.wins ?? o.count ?? 3, min: 1, max: 12, step: 1 } },
         setup(game) {
           game.round = 0;
@@ -46,7 +48,7 @@
         },
         /** Everybody stands still until 3, 2, 1 is over. */
         ready(game) {
-          const secs = Math.max(3, o.ready);
+          const secs = Math.max(game.round === 1 ? 6 : 3, o.ready);
           for (const p of game.players) p.frozen = true;
           [3, 2, 1].forEach((n) =>
             game.inRound.after(secs - n * 0.8, () => {

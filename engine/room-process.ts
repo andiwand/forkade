@@ -2,6 +2,7 @@
 // environment (no keys), and with Node's permission model: it can only read the code.
 import type { MatchResult, ServerMsg } from '../shared/protocol.ts';
 import type { ClientMsg } from '../shared/protocol.ts';
+import type { Animals } from '../shared/animals.ts';
 import type { Look } from '../shared/look.ts';
 import { TICK } from '../shared/physics.ts';
 import { playtest, type PlaytestReport } from './playtest.ts';
@@ -10,9 +11,9 @@ import { Raw, Room, type Seat } from './room.ts';
 
 export type ToRoom =
   | { t: 'open'; code: string; match: string | null; settings: unknown; seats: Seat[]; lobby: boolean; games?: unknown }
-  | { t: 'connect'; pid: string; name: string; look: Look; saved: Record<string, unknown> }
+  | { t: 'connect'; pid: string; name: string; look: Look; animals: Animals; saved: Record<string, unknown> }
   | { t: 'disconnect'; pid: string }
-  | { t: 'look'; pid: string; look: Look; name: string }
+  | { t: 'look'; pid: string; look: Look; name: string; animals: Animals }
   | { t: 'msg'; pid: string; m: ClientMsg }
   | { t: 'tell'; what: string; value: unknown }
   | { t: 'playtest'; code: string; options: Parameters<typeof playtest>[1] }
@@ -58,9 +59,9 @@ function handle(m: ToRoom) {
     early.push(m);
     return;
   }
-  if (m.t === 'connect') room.connect(m.pid, m.name, m.look, m.saved);
+  if (m.t === 'connect') room.connect(m.pid, m.name, m.look, m.saved, false, m.animals);
   else if (m.t === 'disconnect') room.disconnect(m.pid);
-  else if (m.t === 'look') room.setLook(m.pid, m.look, m.name);
+  else if (m.t === 'look') room.setLook(m.pid, m.look, m.name, m.animals);
   else if (m.t === 'msg') room.message(m.pid, m.m);
   else if (m.t === 'tell') room.tell(m.what, m.value);
 }

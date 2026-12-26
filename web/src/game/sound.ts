@@ -248,6 +248,11 @@ export class Sound {
         for (let i = 0; i < 9; i++) tone(1150 - i * 70 + (i % 2) * 190, 1050 - i * 70, 0.09, 0.13, 'sawtooth', i * 0.075);
         hiss(1500, 700, 0.7, 0.12);
         break;
+      case 'meow':
+        tone(620, 880, 0.13, 0.13, 'triangle');
+        tone(880, 480, 0.3, 0.13, 'triangle', 0.12);
+        tone(1760, 960, 0.28, 0.03, 'sawtooth', 0.12);
+        break;
       case 'bark':
         for (const at of [0, 0.19]) {
           tone(520, 210, 0.11, 0.24, 'sawtooth', at);

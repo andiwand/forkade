@@ -2,6 +2,41 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { Room } from '../engine/room.ts';
+import { DEFAULT_LOOK } from '../shared/look.ts';
+
+test('a pet comes, changes and goes with its person', async () => {
+  const errors: string[] = [];
+  const room = await Room.open({
+    code: readFileSync('games/lobby.js', 'utf8'),
+    match: null,
+    settings: {},
+    seed: 3,
+    seats: [],
+    lobby: true,
+    send() {},
+    onLog: (kind, text) => kind === 'error' && errors.push(text),
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const inside = room as any;
+  const cats = () => [...inside.ents.values()].filter((e) => e.v.model === 'cat').map((e) => e.v.color);
+  const npcs = () => [...inside.actors.values()].filter((a) => a.npc).length;
+  const tick = () => {
+    for (let i = 0; i < 40; i++) room.tick();
+  };
+  const pet = (color: string) => ({ horse: null, pet: { name: 'Tofu', look: { model: 'cat' as const, color, color2: '#ffffff', color3: '#ff0000' } } });
+  tick();
+  const before = npcs();
+  room.connect('p', 'Ada', DEFAULT_LOOK, {}, false, pet('#111111'));
+  tick();
+  expect([cats(), npcs()]).toEqual([['#111111'], before + 1]);
+  room.setLook('p', DEFAULT_LOOK, 'Ada', pet('#222222'));
+  tick();
+  expect([cats(), npcs()]).toEqual([['#222222'], before + 1]);
+  room.disconnect('p');
+  tick();
+  expect([cats(), npcs()]).toEqual([[], before]);
+  expect(errors).toEqual([]);
+}, 60_000);
 
 test('the ball stays in the field, and stands still after a goal', async () => {
   const errors: string[] = [];

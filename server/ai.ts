@@ -37,7 +37,9 @@ const OTHERS: typeof PRICES = {
 };
 const KEEP_JOBS = 20;
 
-interface Job extends AiJob {
+/** So many lines go to everybody each time that one is new. */
+const SENT = 30;
+interface Job extends Omit<AiJob, 'before'> {
   /** The game that is changed; null makes a new one. */
   target: string | null;
   /** The newest version of it when Claude read it. */
@@ -76,7 +78,7 @@ export class Ai {
   private jobs = new Map<string, Job>();
   private system: Anthropic.Beta.Messages.BetaTextBlockParam[];
   onChange: () => void = () => undefined;
-  onDone: (job: AiJob) => void = () => undefined;
+  onDone: (job: Omit<AiJob, 'before'>) => void = () => undefined;
   /** News, and the games and people that they tell about: whoever can't see one of them must not hear it. */
   onIdea: (text: string, about: string[], from: string[]) => void = () => undefined;
 
@@ -130,6 +132,11 @@ export class Ai {
     this.client = client;
   }
 
+  /** All of a talk. Every line that comes goes to everybody, so there only its end is sent. */
+  talk(id: string): TalkLine[] {
+    return this.jobs.get(id)?.log ?? [];
+  }
+
   list(): AiJob[] {
     return [...this.jobs.values()].slice(-6).map(({ id, user, userName, game, about, state, prompt, log, costUsd }) => ({
       id,
@@ -139,7 +146,8 @@ export class Ai {
       about,
       state,
       prompt,
-      log: log.slice(-30),
+      log: log.slice(-SENT),
+      before: Math.max(0, log.length - SENT),
       costUsd,
     }));
   }
@@ -260,7 +268,7 @@ export class Ai {
   }
   /** Keeps the talk with the version that came out of it. */
   private keep(job: Job, game: string, version: number) {
-    this.db.run('INSERT OR REPLACE INTO talks VALUES (?, ?, ?)', game, version, JSON.stringify(job.log.slice(job.chapter).slice(-400)));
+    this.db.run('INSERT OR REPLACE INTO talks VALUES (?, ?, ?)', game, version, JSON.stringify(job.log.slice(job.chapter).slice(-3000)));
     job.chapter = job.log.length;
   }
 
@@ -382,7 +390,7 @@ export class Ai {
   }
 
   private log(job: Job, line: TalkLine) {
-    job.log.push({ ...line, text: line.text.slice(0, 2000) });
+    job.log.push({ ...line, text: line.text.slice(0, 12_000) });
     this.onChange();
   }
   private say(job: Job, kind: TalkLine['kind'], text: string) {

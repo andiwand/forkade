@@ -137,8 +137,17 @@ defineGame({
     }
     game.players.forEach((p, i) => {
       const [color, color2] = COATS[i % COATS.length];
-      p.mount('gallop', { model: 'horse', color, color2 });
+      p.data = { coat: { color, color2, color3: color2 } };
+      p.data.horse = p.mount('gallop', { model: 'horse', ...p.data.coat });
+      this.onDress(game, { player: p });
     });
+  },
+  /** Whoever has a horse of their own brings it. */
+  onDress(game, { player: p }) {
+    Object.assign(p.data.horse, p.data.coat, p.horse?.look);
+  },
+  onSwap(game, e) {
+    this.onDress(game, e);
   },
 
   onTrack(game, { road }) {

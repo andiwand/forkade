@@ -238,3 +238,15 @@ test('a change that somebody else was faster with becomes a game of its own', { 
   expect(games.library.history(id).map((v) => v.author)).toEqual(['Dora', 'Uwe']);
   expect(games.library.history(id + '-2')[0]!.from).toEqual([id + '/v1']);
 });
+
+test('of a long talk only the end goes to everybody, and all of it can be asked for', async () => {
+  const { job, ai } = await wish([
+    ...Array.from({ length: 40 }, (_, i) => ({ say: 'Thought ' + i, tools: [['list_games', {}]] as [string, unknown][] })),
+    { say: 'x'.repeat(5000) },
+  ]);
+  const all = ai.talk(job.id);
+  expect(job.log.length).toBe(30);
+  expect(job.before).toBe(all.length - 30);
+  expect(all[0]).toMatchObject({ kind: 'you', text: 'a race of ducks' });
+  expect(all.some((l) => l.text === 'Thought 0')).toBe(true);
+}, 60_000);

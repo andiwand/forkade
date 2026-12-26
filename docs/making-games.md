@@ -330,6 +330,9 @@ defineGame({
 - *Look around* on its card lets you try it alone. Then an admin publishes it and chooses it in the admin panel.
 - Everybody is in the lobby, so it needs `rating: 'everyone'`, and it always runs in the version that an admin
   has published. When it crashes, the one that comes with Forkade takes over.
+- People have a pet and a horse in the wardrobe: `player.pet` and `player.horse`, or null. Bots have none, and nobody in
+  an anonymous game. `game.spawn({ ...player.pet.look, pos })` shows it, `player.mount('gallop', { model: 'horse',
+  ...player.horse?.look })` rides it, and `onDress` tells when somebody has changed something.
 - The menu (Esc) always leads to the games, the wardrobe and the admin panel, also when a lobby has no doors.
 
 ## Make a game for the arcade machines
@@ -394,6 +397,7 @@ each part is proven.
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
   round button. From above, a tap is a click on that place. See [Phones, tablets and gamepads](#phones-tablets-and-gamepads)
+- `player.pet`, `player.horse` and `onDress`, with Giddy Up, Snow Paws and the lobby
 - `game.model`, `game.synth`, `game.music`, `game.explode`, `hud.draw`, `player.camera` (also one that flies behind a thing, with `follow`), the camera `first`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 

@@ -122,6 +122,7 @@ type ModelName =
   | 'horse' // horses and dogs move their legs by themselves, as fast as they go
   | 'dog'
   | 'husky'
+  | 'cat'
   | 'ship'
   | 'mast'
   | 'oar'
@@ -191,6 +192,7 @@ type SoundName =
   | 'hoof'
   | 'neigh'
   | 'bark'
+  | 'meow'
   | 'click';
 type MusicStyle = 'cosy' | 'waltz' | 'sunny' | 'quirky' | 'dark' | 'synthwave' | 'bouncy' | 'shanty' | 'tense' | 'boss';
 type FxName = 'explosion' | 'sparks' | 'smoke' | 'splash' | 'confetti' | 'dust' | 'paint' | 'tracer' | 'ring' | 'hearts' | 'lightning';
@@ -198,6 +200,11 @@ type EmoteName =
   'wave' | 'bow' | 'dance' | 'laugh' | 'cry' | 'point' | 'clap' | 'angry' | 'sit' | 'sweep' | 'water' | 'read' | 'hammer' | 'row' | 'bail' | 'browse' | 'pray'; // players can do the first eight with keys
 type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit' | 'hang';
 type Pattern = 'none' | 'checker' | 'tiles' | 'planks' | 'bricks' | 'grass' | 'grid' | 'stripes' | 'dots' | 'carpet';
+
+interface Animal {
+  name: string;
+  look: { model: ModelName; color: Color; color2: Color; color3: Color };
+}
 
 interface ThingOptions {
   pos?: Pos;
@@ -211,6 +218,8 @@ interface ThingOptions {
   color?: Color;
   /** The second colour of a model. */
   color2?: Color | null;
+  /** The third colour of an animal: the blanket of a horse, the collar of a dog or a cat, the harness of a husky. */
+  color3?: Color | null;
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: Pattern;
   /** A part of another thing: it goes along when you move that one, falls with it and is removed with it. */
@@ -408,6 +417,10 @@ interface Player {
   /** Colours over the normal clothes. */
   paint: { head?: Color; top?: Color; legs?: Color } | null;
   look: Look;
+  /** The animals of this person from the wardrobe, or null: bots have none, and nobody in an anonymous game.
+   *  spawn({ ...p.pet.look, pos }), p.mount('gallop', { model: 'horse', ...p.horse?.look }). */
+  readonly pet: Animal | null;
+  readonly horse: Animal | null;
   /** An outline of light in this colour. */
   glow: Color | null;
 
@@ -452,7 +465,7 @@ interface Player {
   /** A small 2D game that runs on the screen of one player, with a list of the best. */
   open(panel: 'mini', id: 'tall-order' | 'hot-air' | 'space-mop'): void;
   /** 'games' is the list of all games. */
-  open(panel: 'computer' | 'wardrobe' | 'games'): void;
+  open(panel: 'computer' | 'wardrobe' | 'pet' | 'horse' | 'games'): void;
   sound(name: SoundName, o?: { volume?: number }): void;
   shake(strength?: number): void;
   /** A camera for this player alone: another mode, a fixed place and what it looks at, or one that flies
@@ -826,6 +839,8 @@ interface GameDefinition {
   onPart?(game: Game, e: { player: Player }): void;
   /** Somebody takes over from a bot, or a bot from somebody who has left. player.data stays. */
   onSwap?(game: Game, e: { player: Player }): void;
+  /** Somebody has changed their clothes or their animals: player.look, player.pet and player.horse are new. */
+  onDress?(game: Game, e: { player: Player }): void;
   /** An NPC has done its order. */
   onArrive?(game: Game, e: { npc: Player }): void;
   onTimeUp?(game: Game): void;
@@ -874,7 +889,8 @@ declare function rounds(o?: {
   /** Points for each winner of a round. */
   points?: number;
   pause?: number;
-  /** Everybody stands still for so many seconds, with a countdown. game.live is true from then on. */
+  /** Everybody stands still for so many seconds, with a countdown. game.live is true from then on. The match then
+   *  has no other countdown: the first round starts at once, with 6 seconds to read what the game is about. */
   ready?: number;
   /** Who is something special, in turn: { hunter: 1 } or { hunter: (n) => (n > 6 ? 2 : 1) }. Read p.role. */
   roles?: Record<string, number | ((players: number) => number)>;

@@ -1,6 +1,7 @@
 // The messages between the browser and the server, as JSON over one WebSocket.
 import type { Fits, Plays } from './devices.ts';
 import type { CameraMode, CharParams, Ride, Vec3 } from './physics.ts';
+import type { Animals } from './animals.ts';
 import type { Costume, Look, Outfit } from './look.ts';
 import type { Realm, RealmId } from './realms.ts';
 
@@ -17,6 +18,7 @@ export interface EntView {
   model?: string | null;
   color?: string;
   color2?: string;
+  color3?: string;
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: string;
   /** 'top': one can jump up through it. */
@@ -219,6 +221,8 @@ export interface Manifest {
   lobby: boolean;
   /** A small game for a machine in the lobby. */
   arcade: boolean;
+  /** Its rounds count 3, 2, 1 by themselves, also the first one. So the engine does not. */
+  counts: boolean;
 }
 
 /** A key for a program of a player. The key itself is shown once, when it is made. */
@@ -332,7 +336,10 @@ export interface AiJob {
   about: string[];
   state: 'working' | 'done' | 'failed';
   prompt: string;
+  /** Only the end of the talk. All of it comes with GET ai/<id>. */
   log: TalkLine[];
+  /** How many lines there are before those in `log`. */
+  before: number;
   costUsd: number;
 }
 
@@ -342,6 +349,7 @@ export interface Me {
   role: Role;
   look: Look;
   outfits: Outfit[];
+  animals: Animals;
   stars: number;
   /** The account of a child: only games for everyone, and phrases instead of a chat. */
   kid: boolean;
@@ -425,7 +433,7 @@ export type ServerMsg =
       ev?: GameEvent[];
       w?: WorldView;
       hud?: Hud;
-      top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: string };
+      top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: 'countdown' | 'intro' | 'play' | 'over' };
     }
   | { t: 'games'; games: GameInfo[] }
   /** Where one may go, and where one is. */

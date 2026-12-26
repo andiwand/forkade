@@ -375,3 +375,34 @@ test('nobody is in a wall with a pose that bends or stretches', async () => {
     expect(actors[0].c.z + 5).toBeLessThan(room + 0.12);
   }
 });
+
+test('there is one countdown: that of the engine, or that of the rounds', async () => {
+  const phases = async (use: string) => {
+    const { got, errors } = await play(use);
+    expect(errors).toEqual([]);
+    return [...new Set(got.get('p')!.flatMap((m) => (m.top ? [m.top.phase] : [])))];
+  };
+  expect(await phases('use: [rounds({ count: 2, seconds: 60 })]')).toEqual(['countdown', 'play']);
+  expect(await phases('use: [rounds({ count: 2, seconds: 60, ready: 3 })]')).toEqual(['intro']);
+});
+
+test('a game sees the animals of a person, and when they change', async () => {
+  const horse = { name: 'Comet', look: { model: 'horse' as const, color: '#112233', color2: '#445566', color3: '#778899' } };
+  const pet = { name: 'Tofu', look: { model: 'cat' as const, color: '#112233', color2: '#445566', color3: '#778899' } };
+  const body = `setup(g) { g.sign = g.spawn({ label: 'none' }); }, onDress(g, { player }) { g.sign.label = (player.pet?.name ?? '-') + ' ' + (player.horse?.look.color ?? '-'); g.spawn({ ...player.pet?.look }); }`;
+  const { room, tick, inside, errors } = await play(body);
+  const label = () => [...inside.ents.values()][0].v.label;
+  room.setLook('p', DEFAULT_LOOK, 'p', { pet, horse });
+  tick(2);
+  expect(label()).toBe('Tofu #112233');
+  expect([...inside.ents.values()].at(-1).v).toMatchObject({ model: 'cat', color3: '#778899' });
+  room.setLook('p', DEFAULT_LOOK, 'p', { pet: null, horse: null });
+  tick(2);
+  expect(label()).toBe('- -');
+  expect(errors).toEqual([]);
+  // In a crowd nobody may be known by their cat.
+  const secret = await play('setup(g) { g.anonymous = true; g.sign = g.spawn({ label: "none" }); }, onDress(g) { g.sign.label = "seen"; }');
+  secret.room.setLook('p', DEFAULT_LOOK, 'p', { pet, horse });
+  secret.tick(2);
+  expect([...secret.inside.ents.values()][0].v.label).toBe('none');
+});

@@ -1357,14 +1357,16 @@ export function ownModels(list: Record<string, OwnModel>) {
 export const modelDef = (name: string): ModelDef | null =>
   MODELS[name] ?? (own[name] ? { size: own[name].size, group: 'own', ...(own[name].solid ? { solid: own[name].solid } : {}) } : null);
 /** The colours of a horse and a dog, when a game says none. */
-export const COATS: Record<string, [string, string]> = {
+/** The colours of beasts, and the third one: the blanket, the collar or the harness. */
+export const COATS: Record<string, [string, string, string?]> = {
   horse: ['#a9673c', '#f3e2c0'],
-  dog: ['#c98a4b', '#fff3e0'],
-  husky: ['#5f6b7d', '#f6f4ee'],
+  dog: ['#c98a4b', '#fff3e0', '#e4572e'],
+  husky: ['#5f6b7d', '#f6f4ee', '#e4572e'],
+  cat: ['#e8893c', '#fff3e0', '#3f8cff'],
   sled: ['#a9673c', '#e4572e'],
 };
 const shapeOf = (name: string): [Part[], string, string] =>
-  (BEASTS.has(name) ? [standing(name), ...COATS[name]!] : null) ??
+  (BEASTS.has(name) ? [standing(name), COATS[name]![0], COATS[name]![1]] : null) ??
   SHAPES[name] ??
   (own[name] ? [own[name].parts.map((p): Part => [OWN_SHAPE[p.shape], p.color ?? 'A', p.at, p.size, p.turn, p.mat]), '#cccccc', '#ffd23f'] : SHAPES.crate!);
 
@@ -1449,11 +1451,11 @@ const shade = (hex: string, k: number) => '#' + color.set(hex).multiplyScalar(k)
 export type Built = { kind: string; geometry: THREE.BufferGeometry }[];
 
 /** Parts with a colour, a place and a material, as one geometry for each material. */
-export function build(parts: Part[], a: string, b: string): Built {
+export function build(parts: Part[], a: string, b: string, third = b): Built {
   const by = new Map<string, THREE.BufferGeometry[]>();
   for (const [shape, c, at, size, turn, mat] of parts) {
     const g = typeof shape === 'function' ? shape() : basic(shape, size);
-    paint(g, c === 'A' ? a : c === 'B' ? b : c === 'dark' ? shade(a, 0.62) : c);
+    paint(g, c === 'A' ? a : c === 'B' ? b : c === 'C' ? third : c === 'dark' ? shade(a, 0.62) : c);
     g.deleteAttribute('uv');
     quat.setFromEuler(euler.set(((turn?.[0] ?? 0) * Math.PI) / 180, ((turn?.[1] ?? 0) * Math.PI) / 180, ((turn?.[2] ?? 0) * Math.PI) / 180));
     g.applyMatrix4(matrix.compose(new THREE.Vector3(...at), quat, new THREE.Vector3(1, 1, 1)));
@@ -1478,7 +1480,7 @@ export function model(name: string, a?: string, b?: string): Built {
   if (cb === 'dark') cb = shade(ca, 0.62);
   const key = name + ca + cb;
   let m = cache.get(key);
-  if (!m) cache.set(key, (m = build(def[0], ca, cb)));
+  if (!m) cache.set(key, (m = build(def[0], ca, cb, COATS[name]?.[2])));
   return m;
 }
 

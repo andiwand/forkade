@@ -209,7 +209,9 @@ defineGame({
   },
   join(game, p) {
     const [color, color2] = pick(COATS);
-    p.data.dogs.push(game.spawn({ model: 'husky', color, color2 }));
+    // The first one is one's own pet, and never runs off.
+    const own = p.data.dogs.length ? null : p.pet?.look;
+    p.data.dogs.push(game.spawn({ model: 'husky', color, color2, ...own }));
     this.harness(game, p);
   },
   lose(game, p) {

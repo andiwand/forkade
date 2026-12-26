@@ -35,7 +35,7 @@ export type Panel =
   | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string }
   | { kind: 'story'; id: string }
   | { kind: 'code'; id: string | null }
-  | { kind: 'wardrobe' }
+  | { kind: 'wardrobe'; tab?: 'you' | 'pet' | 'horse' }
   | { kind: 'admin' }
   | { kind: 'mini'; id: MiniId }
   | { kind: 'records' }
@@ -72,7 +72,7 @@ class Store {
   aiRole = $state<Role>('dev');
   scene = $state.raw<SceneInfo | null>(null);
   hud = $state.raw<Hud>({});
-  top = $state.raw<{ time: number | null; scores: ScoreRow[] | null; you: number | null; phase: string }>({
+  top = $state.raw<{ time: number | null; scores: ScoreRow[] | null; you: number | null; phase: 'countdown' | 'intro' | 'play' | 'over' }>({
     time: null,
     scores: null,
     you: null,
@@ -175,6 +175,7 @@ class Store {
       if (e.panel === 'game') this.panel = { kind: 'game', id: String(e.arg) };
       else if (e.panel === 'mini' && isMini(e.arg)) this.panel = { kind: 'mini', id: e.arg };
       else if (e.panel === 'games') this.panel = { kind: 'computer', tab: 'games' };
+      else if (e.panel === 'pet' || e.panel === 'horse') this.panel = { kind: 'wardrobe', tab: e.panel };
       else if (e.panel === 'computer' || e.panel === 'wardrobe') this.panel = { kind: e.panel };
     }
   }

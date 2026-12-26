@@ -16,7 +16,7 @@ interface Shape {
   neck: { at: [number, number, number]; parts: Part[] };
   /** up: how far it is lifted to the back, in radians. wags: a dog. It is held like that and moves fast,
    *  and the animal sits down when nothing happens. */
-  tail: { at: [number, number, number]; parts: Part[]; up: number; wags?: boolean };
+  tail: { at: [number, number, number]; parts: Part[]; up: number; wags?: boolean; slow?: boolean };
   /** Steps per metre, and how far the legs swing. */
   pace: number;
 }
@@ -25,7 +25,6 @@ const DARK = '#2b2430';
 const SADDLE = '#7a4128';
 const LEATHER = '#5a3020';
 const SOCK = '#e9dcc6';
-const RED = '#e4572e';
 const eyes = (x: number, y: number, z: number, r: number): Part[] =>
   [-1, 1].flatMap((k): Part[] => [
     ['s', DARK, [k * x, y, z], [r, r * 1.3, r]],
@@ -66,8 +65,8 @@ const dog = (husky: boolean): Shape => ({
     ),
     ...((husky
       ? [
-          ['t', RED, [0, 0.555, -0.2], [0.39, 0.055, 0.44], [90, 0, 0]],
-          ['r', RED, [0, 0.73, 0.04], [0.055, 0.03, 0.5]],
+          ['t', 'C', [0, 0.555, -0.2], [0.39, 0.055, 0.44], [90, 0, 0]],
+          ['r', 'C', [0, 0.73, 0.04], [0.055, 0.03, 0.5]],
           ['s', '#d9a441', [0, 0.75, 0.28], [0.06, 0.05, 0.06]],
         ]
       : []) as Part[]),
@@ -156,7 +155,7 @@ const dog = (husky: boolean): Shape => ({
       ...((husky
         ? []
         : [
-            ['t', RED, [0, 0.05, 0], [0.275, 0.05, 0.295], [-28, 0, 0]],
+            ['t', 'C', [0, 0.05, 0], [0.275, 0.05, 0.295], [-28, 0, 0]],
             ['s', '#ffd23f', [0, -0.05, -0.165], [0.055, 0.065, 0.025]],
           ]) as Part[]),
     ],
@@ -199,6 +198,89 @@ const dog = (husky: boolean): Shape => ({
   pace: 1.25,
 });
 
+/** The same animal in another size. */
+const sized = (s: Shape, k: number): Shape => {
+  const by = (v: [number, number, number]): [number, number, number] => [v[0] * k, v[1] * k, v[2] * k];
+  const all = (parts: Part[]) =>
+    parts.map(([shape, c, at, size, ...rest]): Part => [typeof shape === 'function' ? () => shape().scale(k, k, k) : shape, c, by(at), by(size), ...rest]);
+  return {
+    ...s,
+    leg: s.leg * k,
+    legs: by(s.legs),
+    body: all(s.body),
+    upper: all(s.upper),
+    ...(s.hind ? { hind: all(s.hind) } : {}),
+    lower: all(s.lower),
+    neck: { at: by(s.neck.at), parts: all(s.neck.parts) },
+    tail: { ...s.tail, at: by(s.tail.at), parts: all(s.tail.parts) },
+    pace: s.pace / k,
+  };
+};
+
+/** Smaller than a dog, with a round head, a short nose and a long tail. */
+const cat = (): Shape => {
+  const d = dog(false);
+  return sized(
+    {
+      ...d,
+      legs: [0.085, -0.27, 0.27],
+      neck: {
+        at: d.neck.at,
+        parts: [
+          skin('A', [
+            [0, -0.12, 0.1, 0.2, 0.22],
+            [0, 0.03, 0.01, 0.21, 0.22],
+            [0, 0.16, -0.05, 0.2, 0.2],
+            [0, 0.22, -0.07, 0.1, 0.1],
+          ]),
+          skin(
+            'A',
+            [
+              [0, 0.26, 0.08, 0.07, 0.07],
+              [0, 0.26, 0.04, 0.27, 0.24],
+              [0, 0.26, -0.06, 0.38, 0.33],
+              [0, 0.25, -0.16, 0.36, 0.31],
+              [0, 0.24, -0.23, 0.25, 0.21],
+              [0, 0.23, -0.26, 0.09, 0.08],
+            ],
+            { upright: true, corners: 16 },
+          ),
+          ...[-1, 1].flatMap((k): Part[] => [
+            ['s', 'B', [k * 0.038, 0.185, -0.25], [0.1, 0.085, 0.09]],
+            ['k', 'A', [k * 0.12, 0.45, -0.06], [0.14, 0.17, 0.08], [0, 0, k * -14]],
+            ['k', '#ffc2c2', [k * 0.12, 0.44, -0.085], [0.08, 0.11, 0.04], [0, 0, k * -14]],
+            ...[-1, 1].map((n): Part => ['b', '#fff8ee', [k * 0.17, 0.19 + n * 0.014, -0.25], [0.15, 0.007, 0.007], [0, k * 14, n * k * 7]]),
+          ]),
+          ['s', '#ff8a96', [0, 0.215, -0.292], [0.04, 0.028, 0.03]],
+          ...eyes(0.085, 0.285, -0.228, 0.055),
+          ['t', 'C', [0, 0.05, 0], [0.245, 0.045, 0.255], [-24, 0, 0]],
+          ['s', '#ffd23f', [0, -0.03, -0.14], [0.055, 0.055, 0.055]],
+        ],
+      },
+      tail: {
+        ...d.tail,
+        slow: true,
+        parts: [
+          skin('A', [
+            [0, -0.03, -0.05, 0.07, 0.07],
+            [0, 0.06, 0.1, 0.075, 0.075],
+            [0, 0.22, 0.2, 0.075, 0.075],
+            [0, 0.42, 0.2, 0.075, 0.075],
+            [0, 0.5, 0.18, 0.07, 0.07],
+          ]),
+          skin('B', [
+            [0, 0.47, 0.187, 0.065, 0.065],
+            [0, 0.52, 0.178, 0.08, 0.08],
+            [0, 0.6, 0.18, 0.065, 0.065],
+            [0, 0.64, 0.19, 0.01, 0.01],
+          ]),
+        ],
+      },
+    },
+    0.74,
+  );
+};
+
 const SHAPES: Record<string, Shape> = {
   horse: {
     leg: 1.02,
@@ -221,7 +303,7 @@ const SHAPES: Record<string, Shape> = {
       ),
       // Blanket, saddle, girth and stirrups.
       skin(
-        'B',
+        'C',
         [
           [0, 1.4, 0.4, 0.66, 0.56],
           [0, 1.4, 0.36, 0.7, 0.6],
@@ -421,6 +503,7 @@ const SHAPES: Record<string, Shape> = {
   },
   dog: dog(false),
   husky: dog(true),
+  cat: cat(),
 };
 export const BEASTS = new Set(Object.keys(SHAPES));
 
@@ -454,10 +537,10 @@ export class Beast {
   /** Called with each beat of the hooves. */
   onStep: (() => void) | null = null;
 
-  constructor(name: string, a: string, b: string) {
+  constructor(name: string, a: string, b: string, third?: string) {
     const s = (this.shape = SHAPES[name]!);
     const add = (to: THREE.Object3D, parts: Part[]) => {
-      for (const p of build(parts, a, b)) {
+      for (const p of build(parts, a, b, third)) {
         const m = new THREE.Mesh(p.geometry, material(p.kind));
         m.castShadow = m.receiveShadow = true;
         this.own.push(p.geometry);
@@ -534,7 +617,7 @@ export class Beast {
     this.tail.rotation.set(
       -s.tail.up * (s.tail.wags ? 1 : 0.35 + run * 1.3) + Math.sin(this.life * 2.1) * 0.05,
       0,
-      Math.sin(this.life * (s.tail.wags ? 9 : 1.7)) * (s.tail.wags ? 0.28 : 0.16),
+      Math.sin(this.life * (s.tail.wags && !s.tail.slow ? 9 : 1.7)) * (s.tail.wags ? 0.28 : 0.16),
     );
   }
 

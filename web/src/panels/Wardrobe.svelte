@@ -19,6 +19,7 @@
   import { Character } from '../game/character.ts';
   import { api, app, say } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
+  import WardrobeTabs from './WardrobeTabs.svelte';
 
   let look = $state.raw<Look>(cleanLook(app.me?.look));
   let canvas: HTMLCanvasElement;
@@ -136,6 +137,7 @@
 {/snippet}
 
 <Panel title="Wardrobe" wide>
+  {#snippet extra()}<WardrobeTabs now="you" />{/snippet}
   <div class="two">
     <div class="col stage">
       <canvas

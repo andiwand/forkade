@@ -97,6 +97,7 @@
     model: null,
     color: '#cccccc',
     color2: null,
+    color3: null,
     mat: 'matte',
     pattern: 'none',
     solid: false,
@@ -361,6 +362,8 @@
       this.isNpc = row.npc ?? false;
       this.data = {};
       this.saved = row.saved ?? {};
+      this.pet = row.pet ?? null;
+      this.horse = row.horse ?? null;
       this.spawn = [0, 0, 0];
       this._ = { ...ACTOR, look: row.look, team: row.team ?? -1 };
       this.pos = row.pos ?? [0, 0, 0];
@@ -1056,7 +1059,15 @@
       if (what === 'games') game.games = value;
       hook('onData', { what, value });
     },
-    swap(p, name, bot, look, saved) {
+    dress(p, look, animals) {
+      const a = A(p);
+      if (!a) return;
+      a._.look = look;
+      a.pet = animals?.pet ?? null;
+      a.horse = animals?.horse ?? null;
+      hook('onDress', { player: a });
+    },
+    swap(p, name, bot, look, saved, animals) {
       const a = A(p);
       if (!a) return;
       a.name = name;
@@ -1065,6 +1076,8 @@
       a.arrived = true;
       if (look) a._.look = look;
       if (saved) a.saved = saved;
+      a.pet = animals?.pet ?? null;
+      a.horse = animals?.horse ?? null;
       a._sees = null;
       hook('onSwap', { player: a });
       sight(a);
@@ -1122,7 +1135,25 @@
     const { name, about, realm, camera, costume, players, duration, teams, controls, devices, tags, rating, lobby, arcade } = def;
     const settings = Object.assign({}, ...kits.map((k) => k.settings ?? {}), def.settings);
     const hooks = Object.keys(def).filter((k) => typeof def[k] === 'function');
-    return JSON.stringify({ name, about, realm, camera, costume, players, duration, teams, settings, controls, devices, tags, rating, lobby, arcade, hooks });
+    return JSON.stringify({
+      name,
+      about,
+      realm,
+      camera,
+      costume,
+      players,
+      duration,
+      teams,
+      settings,
+      controls,
+      devices,
+      tags,
+      rating,
+      lobby,
+      arcade,
+      hooks,
+      counts: kits.some((k) => k.counts),
+    });
   };
 
   globalThis.__setup = (json) => {

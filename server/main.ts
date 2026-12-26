@@ -168,6 +168,11 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     hub.userChanged(u.id);
     return { ok: true };
   }
+  if (route === 'POST animals') {
+    auth.setAnimals(u.id, o.animals);
+    hub.userChanged(u.id);
+    return { ok: true };
+  }
   if (route === 'POST outfit') {
     if (o.look !== null && (typeof o.look !== 'object' || !o.look)) throw new HttpError(400, 'A look, or null to remove it');
     auth.setOutfit(u, text(o.name, 24), o.look);
@@ -246,6 +251,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     return { ok: true };
   }
 
+  if (route === 'GET ai' && path[1]) {
+    if (!hub.seesJob(u, path[1])) throw new HttpError(404, 'There is no such talk');
+    return { log: ai.talk(path[1]) };
+  }
   if (route === 'POST ai') {
     const prompt = text(o.prompt, 4000);
     if (path[1] && path[2] === 'stop') {

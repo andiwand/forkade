@@ -51,6 +51,7 @@ import {
   type Settings,
   type WorldView,
 } from '../shared/protocol.ts';
+import type { Animals } from '../shared/animals.ts';
 import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/look.ts';
 import { MODELS, type ModelDef } from '../shared/models.ts';
 import { fillTeams } from '../shared/teams.ts';
@@ -79,6 +80,8 @@ function apart([a, b]: [Point, Point], [c, d]: [Point, Point]): Point | null {
   return best;
 }
 const MAX_NPCS = 80;
+/** Seconds in which one reads what the game is about, when it counts down by itself: as long as the first `ready` of the kit rounds. */
+const INTRO = 6;
 const REWIND = 12;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
@@ -93,6 +96,7 @@ export interface Seat {
   pid: string | null;
   name: string;
   look: Look;
+  animals?: Animals;
   /** The team that was chosen before the match. */
   team?: number | null;
   saved?: Record<string, unknown>;
@@ -192,6 +196,7 @@ interface Actor {
   ghost: boolean;
   nameHidden: boolean;
   look: Look;
+  animals: Animals | null;
   scale: number;
   // Orders of a bot.
   go: Go | null;
@@ -352,7 +357,8 @@ export class Room {
         this.o.seats.map((s) => s.team),
         teams,
       ).forEach((t, i) => (this.players[i]!.team = t));
-    if (this.o.lobby) this.phase = 'play';
+    const atOnce = this.o.lobby || this.manifest.counts;
+    if (atOnce) this.phase = 'play';
     const out = this.box.call(
       '__setup',
       JSON.stringify({
@@ -366,7 +372,7 @@ export class Room {
       4000,
     );
     this.apply(JSON.parse(out) as unknown[][]);
-    if (this.o.lobby) this.startPending = true;
+    if (atOnce) this.startPending = true;
   }
 
   close() {
@@ -374,10 +380,10 @@ export class Room {
   }
 
   private row(p: Actor, saved?: Record<string, unknown>) {
-    return { id: p.id, name: p.name, bot: p.pid === null, look: p.look, team: p.team, saved: saved ?? {} };
+    return { id: p.id, name: p.name, bot: p.pid === null, look: p.look, team: p.team, saved: saved ?? {}, ...(this.anonymous ? null : p.animals) };
   }
 
-  private makeActor(id: number, s: { pid: string | null; name: string; look: Look }, npc = false): Actor {
+  private makeActor(id: number, s: { pid: string | null; name: string; look: Look; animals?: Animals }, npc = false): Actor {
     let pub: number;
     do pub = 1 + Math.floor(Math.random() * 999999);
     while (this.pubs.has(pub));
@@ -442,6 +448,7 @@ export class Room {
       ghost: false,
       nameHidden: false,
       look: npc ? s.look : dressed(s.look, this.manifest.costume),
+      animals: s.animals ?? null,
       scale: 1,
       go: null,
       path: null,
@@ -465,10 +472,10 @@ export class Room {
   }
 
   /** Lets somebody in: into the place of a bot, or as a spectator. In the lobby always as a new character. */
-  connect(pid: string, name: string, look: Look, saved: Record<string, unknown> = {}, watch = false) {
+  connect(pid: string, name: string, look: Look, saved: Record<string, unknown> = {}, watch = false, animals: Animals | null = null) {
     let a = this.players.find((p) => p.pid === pid) ?? null;
     if (!a && this.o.lobby) {
-      a = this.makeActor(this.nextSeat++, { pid, name, look });
+      a = this.makeActor(this.nextSeat++, { pid, name, look, ...(animals ? { animals } : {}) });
       this.players.push(a);
       this.events.push(['join', this.row(a, saved)]);
     } else if (!a && !watch && this.phase !== 'over') {
@@ -481,7 +488,7 @@ export class Room {
         this.idle(a);
         // A new face in the crowd would tell who the player is.
         if (!this.anonymous) a.look = dressed(look, this.manifest.costume);
-        this.events.push(['swap', a.id, name, false, this.anonymous ? null : a.look, saved]);
+        this.events.push(['swap', a.id, name, false, this.anonymous ? null : a.look, saved, this.anonymous ? null : animals]);
       }
     }
     if (a) {
@@ -514,15 +521,18 @@ export class Room {
       a.pid = null;
       a.name += ' (bot)';
       a.inputs = [];
-      this.events.push(['swap', a.id, a.name, true, null, null]);
+      this.events.push(['swap', a.id, a.name, true, null, null, null]);
     }
   }
 
-  setLook(pid: string, look: Look, name: string) {
+  setLook(pid: string, look: Look, name: string, animals: Animals | null = null) {
     const a = this.players.find((p) => p.pid === pid);
     if (!a) return;
-    if (!this.anonymous) a.look = dressed(look, this.manifest.costume);
     a.name = name;
+    if (this.anonymous) return;
+    a.look = dressed(look, this.manifest.costume);
+    a.animals = animals;
+    this.events.push(['dress', a.id, a.look, animals]);
   }
 
   /** Nothing remembers a character that has left. The lobby runs for weeks. */
@@ -1846,6 +1856,7 @@ export class Room {
           break;
         case 'color':
         case 'color2':
+        case 'color3':
           if (v === null) break;
           if (!isColor(v)) {
             this.error('color', 'colours look like "#ff8800", not ' + JSON.stringify(v));
@@ -2194,6 +2205,7 @@ export class Room {
     if (this.anonymous) crowd.sort((x, y) => x.pub - y.pub);
     const begins = this.phase === 'countdown' ? Math.ceil(3.6 - this.phaseT) : null;
     const time = this.timeLeft === null ? null : Math.ceil(this.timeLeft);
+    const phase = this.manifest.counts && this.phase === 'play' && this.time < INTRO ? 'intro' : this.phase;
 
     for (const v of this.viewers.values()) {
       const me = v.actor;
@@ -2254,7 +2266,7 @@ export class Room {
         v.hud = hud;
         out += ',"hud":' + hud;
       }
-      const top = JSON.stringify({ time: this.phase === 'countdown' ? begins : time, scores: rows, you: me?.pub ?? null, phase: this.phase });
+      const top = JSON.stringify({ time: this.phase === 'countdown' ? begins : time, scores: rows, you: me?.pub ?? null, phase });
       if (v.top !== top) {
         v.top = top;
         out += ',"top":' + top;

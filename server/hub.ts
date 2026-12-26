@@ -14,6 +14,7 @@ import {
   type Settings,
 } from '../shared/protocol.ts';
 import { cleanPlays, type Plays } from '../shared/devices.ts';
+import { cleanAnimals } from '../shared/animals.ts';
 import { BOT_NAMES, cleanLook, randomLook } from '../shared/look.ts';
 import { cleanSettings } from '../engine/manifest.ts';
 import type { Auth, User } from './auth.ts';
@@ -73,7 +74,7 @@ interface Place {
 const LINGER = 300_000;
 
 /** Fields that are names for the engine, not words for people. */
-const INNER = new Set(['t', 'e', 'n', 'model', 'shape', 'mat', 'color', 'color2', 'name']);
+const INNER = new Set(['t', 'e', 'n', 'model', 'shape', 'mat', 'color', 'color2', 'color3', 'name']);
 
 export class Hub {
   private db: Db;
@@ -347,6 +348,7 @@ export class Hub {
       pid: u.id,
       name: u.name,
       look: cleanLook(JSON.parse(u.look)),
+      animals: cleanAnimals(JSON.parse(u.animals)),
       saved: saved ? (JSON.parse(saved.data) as Record<string, unknown>) : {},
     });
   }
@@ -386,6 +388,9 @@ export class Hub {
     const hidden = new Set(jobs.filter((j) => !shown.includes(j)).map((j) => j.id));
     return { jobs: shown, ideas: ideas.filter((i) => known.has(i.user) && this.open(u, i.game) && !(i.job && hidden.has(i.job))), role };
   }
+  seesJob(u: User, id: string): boolean {
+    return this.visible(u).jobs.some((j) => j.id === id);
+  }
   private open(u: User, id: string | null): boolean {
     const g = id ? this.games.row(id) : null;
     return !g || this.games.sees(u, g);
@@ -411,7 +416,7 @@ export class Hub {
       return;
     }
     this.send(c, { t: 'me', me: this.auth.me(u) });
-    this.room(c)?.send({ t: 'look', pid: id, look: cleanLook(JSON.parse(u.look)), name: u.name });
+    this.room(c)?.send({ t: 'look', pid: id, look: cleanLook(JSON.parse(u.look)), name: u.name, animals: cleanAnimals(JSON.parse(u.animals)) });
     if (role !== u.role) {
       this.send(c, this.gameList(u));
       this.lobbiesChanged();
@@ -642,6 +647,7 @@ export class Hub {
         pid: id as string | null,
         name: u.name,
         look: cleanLook(JSON.parse(u.look)),
+        animals: cleanAnimals(JSON.parse(u.animals)),
         saved: saved ? (JSON.parse(saved.data) as Record<string, unknown>) : {},
         team: m.picks.get(id)?.team ?? null,
       };
@@ -650,7 +656,7 @@ export class Hub {
     const man = await this.games.manifest(m.game, m.version);
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
     while (seats.length < Math.max(m.bots, m.min, this.sides(m)))
-      seats.push({ pid: null, name: names[seats.length % names.length]!, look: randomLook(), saved: {}, team: null });
+      seats.push({ pid: null, name: names[seats.length % names.length]!, look: randomLook(), animals: { pet: null, horse: null }, saved: {}, team: null });
     // People don't always start, or always play for the first team.
     seats.sort(() => Math.random() - 0.5);
     const room: RoomProcess = new RoomProcess((msg) => {

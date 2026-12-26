@@ -12,6 +12,7 @@
   import { fullscreen } from './lib/fullscreen.svelte.ts';
   import { api, app, say } from './lib/store.svelte.ts';
   import Admin from './panels/Admin.svelte';
+  import Animals from './panels/Animals.svelte';
   import Code from './panels/Code.svelte';
   import Computer from './panels/Computer.svelte';
   import GameCard from './panels/GameCard.svelte';
@@ -37,6 +38,7 @@
   let point = $state.raw<{ x: number; y: number } | null>(null);
   let prompt = $state.raw<{ text: string; using: number; at: { x: number; y: number } | null } | null>(null);
   let stats = $state.raw({ fps: 0, ping: 0, calls: 0 });
+  let showKeys = $state(localStorage.getItem('forkade.keys') !== '0');
   let showStats = $state(localStorage.getItem('forkade.stats') === '1');
   let text = $state('');
   let chatBox = $state<HTMLInputElement>();
@@ -99,6 +101,12 @@
       const a = acts(k.key)[0];
       return !touch || !a || a === 'drag' || (a === 'primary' && mode === 'top');
     }),
+  );
+  /** What the game is about: before it starts, or while its first round counts down. */
+  const intro = $derived(inMatch && (app.top.phase === 'countdown' || app.top.phase === 'intro'));
+  /** The keys of the game stay in the corner, but not twice. A touch screen has them on its buttons. */
+  const corner = $derived(
+    showKeys && inMatch && !intro && !touch && !app.typing ? (app.scene?.controls ?? []).filter((c) => !hints.some((h) => h.key === c.key)) : [],
   );
   /** What others would like to play. */
   const proposals = $derived(
@@ -268,14 +276,16 @@
     {/if}
   </div>
 
-  {#if inMatch && app.top.phase !== 'countdown' && app.top.time !== null}<div class="time" class:hurry={app.top.time <= 10}>{time(app.top.time)}</div>{/if}
-  {#if app.top.phase === 'countdown' && app.top.time}
-    <div class="count">
-      {#key app.top.time}<div class="big">{app.top.time}</div>{/key}
-      <p>{app.scene?.about}</p>
-      <p class="keys">
-        {#each app.scene?.controls ?? [] as c, i (i)}<span><kbd>{keyName(c, playing.how, mode)}</kbd> {c.label}</span>{/each}
-      </p>
+  {#if inMatch && !intro && app.top.time !== null}<div class="time" class:hurry={app.top.time <= 10}>{time(app.top.time)}</div>{/if}
+  {#if intro}
+    <div class="count" class:low={app.top.phase === 'intro'}>
+      {#if app.top.phase === 'countdown'}{#key app.top.time}<div class="big">{app.top.time}</div>{/key}{/if}
+      <div class="what">
+        <p>{app.scene?.about}</p>
+        <p class="keys">
+          {#each app.scene?.controls ?? [] as c, i (i)}<span><kbd>{keyName(c, playing.how, mode)}</kbd> {c.label}</span>{/each}
+        </p>
+      </div>
     </div>
   {/if}
 
@@ -387,8 +397,13 @@
           onblur={() => (app.typing = false)}
         />
       </form>
-    {:else if touch}{:else if pad}<p class="small dim"><kbd>Back</kbd> emotes · <kbd>Start</kbd> menu</p>
-    {:else}<p class="small dim"><kbd>T</kbd> chat · <kbd>B</kbd> emotes · <kbd>Esc</kbd> menu</p>{/if}
+    {:else}
+      {#if corner.length}<ul class="corner small">
+          {#each corner as c, i (i)}<li><kbd>{keyName(c, playing.how, mode)}</kbd> {c.label}</li>{/each}
+        </ul>{/if}
+      {#if touch}{:else if pad}<p class="small dim"><kbd>Back</kbd> emotes · <kbd>Start</kbd> menu</p>
+      {:else}<p class="small dim"><kbd>T</kbd> chat · <kbd>B</kbd> emotes · <kbd>Esc</kbd> menu</p>{/if}
+    {/if}
   </div>
   {#if showStats}<div class="stats">{stats.fps} fps · {stats.ping} ms · {stats.calls} draws</div>{/if}
 </div>
@@ -426,7 +441,7 @@
   {:else if p.kind === 'computer'}{#key p}<Computer tab={p.tab ?? 'make'} job={p.job} />{/key}
   {:else if p.kind === 'story'}{#key p.id}<Story id={p.id} />{/key}
   {:else if p.kind === 'code'}{#key p.id}<Code id={p.id} />{/key}
-  {:else if p.kind === 'wardrobe'}<Wardrobe />
+  {:else if p.kind === 'wardrobe'}{#key p.tab}{#if p.tab === 'pet' || p.tab === 'horse'}<Animals kind={p.tab} />{:else}<Wardrobe />{/if}{/key}
   {:else if p.kind === 'admin'}<Admin />
   {:else if p.kind === 'mini'}{#key p.id}<Mini id={p.id} sound={(s) => view?.sound.play(s)} />{/key}
   {:else if p.kind === 'records'}<Records />
@@ -499,6 +514,13 @@
               </div>
             </div>{/each}
           <label class="option">
+            <span>Show the keys of a game</span><input
+              type="checkbox"
+              bind:checked={showKeys}
+              onchange={() => localStorage.setItem('forkade.keys', showKeys ? '1' : '0')}
+            />
+          </label>
+          <label class="option">
             <span>Show frame rate</span><input
               type="checkbox"
               bind:checked={showStats}
@@ -527,7 +549,7 @@
           {#if inMatch && mayShow}<button class="soft" onclick={shoot}>Picture for the card</button>{/if}
           <button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'games' })}>Games</button>
           {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'make' })}>Make a game</button>{/if}
-          <button class="soft" onclick={() => (app.panel = { kind: 'wardrobe' })}>Wardrobe</button>
+          <button class="soft" onclick={() => (app.panel = { kind: 'wardrobe' })}>Wardrobe and pets</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'records' })}>Records</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'players' })}>{app.lobbies.length > 1 ? 'Lobbies and people' : 'Who is here'}</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
@@ -659,6 +681,17 @@
     gap: 14px;
     justify-items: center;
     font-size: 19px;
+  }
+  /** Below the banner with the round and the numbers. */
+  .count.low {
+    inset: 38% 0 auto;
+  }
+  .what {
+    display: grid;
+    gap: 12px;
+    padding: 14px 20px;
+    border-radius: 16px;
+    background: #1b1531c9;
   }
   .count .big {
     font-size: 120px;
@@ -859,6 +892,22 @@
   }
   .chat p {
     overflow-wrap: anywhere;
+  }
+  .corner {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 8px 12px;
+    width: fit-content;
+    background: #1b1531a6;
+    border-radius: 12px;
+    display: grid;
+    gap: 5px;
+    line-height: 1.35;
+  }
+  @media (max-height: 560px) {
+    .corner {
+      display: none;
+    }
   }
   .chat.open {
     width: 350px;

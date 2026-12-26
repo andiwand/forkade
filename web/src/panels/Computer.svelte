@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { TalkLine } from '../../../shared/protocol.ts';
   import { api, app, rank, say, about, STATUS } from '../lib/store.svelte.ts';
   import Games from './Games.svelte';
   import Ideas from './Ideas.svelte';
@@ -33,9 +34,25 @@
     'Cook pancakes and defend them from seagulls',
   ];
 
+  /** The beginning of a long talk: only its end comes by itself. */
+  let whole = $state.raw<{ id: string; log: TalkLine[] }>({ id: '', log: [] });
+  const lines = $derived(
+    !going ? [] : whole.id === going.id && whole.log.length >= going.before ? [...whole.log.slice(0, going.before), ...going.log] : going.log,
+  );
+  const missing = $derived(going && lines.length < going.before + going.log.length ? going.id : null);
   $effect(() => {
-    void going?.log.length;
-    log?.scrollTo(0, log.scrollHeight);
+    const id = missing;
+    if (id) api<{ log: TalkLine[] }>('ai/' + id).then((r) => (whole = { id, log: r.log }), say);
+  });
+  /** It follows the talk, unless one has scrolled up to read. */
+  let follow = true;
+  $effect(() => {
+    void going?.id;
+    follow = true;
+  });
+  $effect(() => {
+    void lines;
+    if (follow) log?.scrollTo(0, log.scrollHeight);
   });
   /** The tab stays when one comes back from a game or the editor. */
   const show = (t: typeof now) => {
@@ -90,8 +107,16 @@
     </div>
   {:else}
     <div class="make">
-      <div class="log card" bind:this={log} aria-live="polite">
-        {#if going}<Talk log={going.log} working={going.state === 'working'} />
+      <div
+        class="log card"
+        bind:this={log}
+        aria-live="polite"
+        onscroll={(e) => {
+          const l = e.currentTarget;
+          follow = l.scrollHeight - l.scrollTop - l.clientHeight < 40;
+        }}
+      >
+        {#if going}<Talk log={lines} working={going.state === 'working'} />
         {:else if may}
           <p class="say">What shall we play? Say it in a sentence or two. Pick up to three games to change or to mix.</p>
           {#each hints as i (i)}<button class="soft idea" onclick={() => (wish = i)}>{i}</button>{/each}

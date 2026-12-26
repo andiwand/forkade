@@ -150,6 +150,23 @@ describe('accounts', () => {
     expect((await user.api('outfit', { name: 'one more', look })).status).toBe(400);
     expect((await kid.api('outfit', { name: 'Star', look })).status).toBe(200);
   });
+  test('animals are kept, and nobody types a name for them', async () => {
+    const mine = async (p: Player) => (await p.api('session')).v.me.animals as Me['animals'];
+    expect(await mine(user)).toEqual({ pet: null, horse: null });
+    const look = { model: 'cat', color: '#112233', color2: 'red', color3: '#445566' };
+    await user.api('animals', { animals: { pet: { name: 'Tofu', look }, horse: { name: 'something rude', look } } });
+    const { pet, horse } = await mine(user);
+    expect(pet).toMatchObject({ name: 'Tofu', look: { model: 'cat', color: '#112233', color2: '#fff3e0' } });
+    expect(horse).toMatchObject({ name: 'Comet', look: { model: 'horse', color3: '#445566' } });
+    expect((await kid.api('animals', { animals: { pet: { name: 'Luna' } } })).status).toBe(200);
+    expect((await mine(kid)).pet!.name).toBe('Luna');
+    await user.api('animals', { animals: {} });
+    expect(await mine(user)).toEqual({ pet: null, horse: null });
+  });
+  test('a talk that one does not see is not there', async () => {
+    expect((await user.api('ai/nothing')).status).toBe(404);
+    expect((await kid.api('ai/nothing')).status).toBe(403);
+  });
   test('users are no admins', async () => {
     expect((await user.api('admin')).status).toBe(403);
     expect((await user.api('admin/role', { id: user.me.id, role: 'admin' })).status).toBe(403);

@@ -2,6 +2,7 @@
 import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { AccessKey, Me, Role } from '../shared/protocol.ts';
+import { cleanAnimals } from '../shared/animals.ts';
 import { MAX_OUTFITS, cleanLook, randomLook, type Look, type Outfit } from '../shared/look.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http.ts';
@@ -38,6 +39,7 @@ export interface User {
   role: Role;
   look: string;
   outfits: string;
+  animals: string;
   stars: number;
   kid: number;
   /** The lobbies they may go to, as JSON. Empty: the first one. */
@@ -66,7 +68,16 @@ export class Auth {
   }
 
   me(u: User): Me {
-    return { id: u.id, name: u.name, role: u.role, look: cleanLook(JSON.parse(u.look)), outfits: this.outfits(u), stars: u.stars, kid: !!u.kid };
+    return {
+      id: u.id,
+      name: u.name,
+      role: u.role,
+      look: cleanLook(JSON.parse(u.look)),
+      outfits: this.outfits(u),
+      animals: cleanAnimals(JSON.parse(u.animals)),
+      stars: u.stars,
+      kid: !!u.kid,
+    };
   }
 
   bySession(token: string | undefined): User | undefined {
@@ -252,6 +263,10 @@ export class Auth {
     else if (list.length >= MAX_OUTFITS) throw new HttpError(400, 'You have ' + MAX_OUTFITS + ' outfits. Remove one first.');
     else list.push({ name, look: cleanLook(look) });
     this.db.run('UPDATE users SET outfits = ? WHERE id = ?', JSON.stringify(list), u.id);
+  }
+
+  setAnimals(id: string, animals: unknown) {
+    this.db.run('UPDATE users SET animals = ? WHERE id = ?', JSON.stringify(cleanAnimals(animals)), id);
   }
 
   setLook(id: string, look: unknown): Look {
