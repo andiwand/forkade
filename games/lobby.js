@@ -1092,6 +1092,11 @@ defineGame({
     });
   },
 
+  /** A dog comes to say hello. */
+  onJoin(game, { player }) {
+    const free = game.state.dogs.filter(({ dog }) => !dog.data.friend);
+    if (free.length) Object.assign(pick(free).dog.data, { friend: player, until: game.time + 25 });
+  },
   onPart(game, { player }) {
     if (player.data?.steed) this.getOff(game, player);
     if (game.state.heli.pilot === player) this.getOut(game);

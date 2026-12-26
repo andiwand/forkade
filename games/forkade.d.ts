@@ -387,6 +387,7 @@ interface Player {
   jump: number;
   scale: number;
   frozen: boolean;
+  /** Nobody sees the character. What is attached to it still shows, so an NPC can walk for a dog or a cart. */
   hidden: boolean;
   /** Walks through others and can't be hit. */
   ghost: boolean;

@@ -830,7 +830,8 @@ export class View {
             lean = (a.go[0] * sin + a.go[1] * cos) * (to[4] ?? 0);
             side = (a.go[1] * sin - a.go[0] * cos) * (to[5] ?? 0);
           }
-          e.g.visible = a.ch.root.visible || this.mode === 'first';
+          // A game can hide the character and show what it carries: a dog is that way.
+          e.g.visible = a.ch.root.visible || !!a.v.hidden || this.mode === 'first';
         } else {
           e.was = null;
           e.track.at(this.renderK, at);
