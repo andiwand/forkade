@@ -10,6 +10,7 @@ export class Sound {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private bed: { stop: () => void; kind: string } | null = null;
+  private engine: { kind: string; o: OscillatorNode; g: GainNode; stop: () => void } | null = null;
   /** What should be heard, also when there is no sound yet. */
   private air = '';
   private last = new Map<string, number>();
@@ -37,7 +38,7 @@ export class Sound {
   dispose() {
     this.music.stop();
     void this.ctx?.close();
-    this.ctx = this.master = this.bed = null;
+    this.ctx = this.master = this.bed = this.engine = null;
   }
 
   setVolume(v: number) {
@@ -243,6 +244,54 @@ export class Sound {
   }
 
   /** Wind, rain or crickets below everything else. */
+  /** The engine under oneself, higher the faster it goes. null switches it off. */
+  motor(kind: 'drive' | 'fly' | null, speed: number) {
+    if (this.engine && this.engine.kind !== kind) {
+      this.engine.stop();
+      this.engine = null;
+    }
+    if (!kind || !this.ctx || !this.master) return;
+    if (!this.engine) {
+      const c = this.ctx;
+      const o = c.createOscillator();
+      const f = c.createBiquadFilter();
+      const g = c.createGain();
+      f.type = 'lowpass';
+      g.gain.value = 0.0001;
+      if (kind === 'drive') {
+        o.type = 'sawtooth';
+        f.frequency.value = 420;
+        o.connect(f).connect(g).connect(this.master);
+      } else {
+        // The blades chop the wind.
+        const s = c.createBufferSource();
+        const chop = c.createGain();
+        s.buffer = this.noise;
+        s.loop = true;
+        o.type = 'triangle';
+        f.frequency.value = 520;
+        chop.gain.value = 0;
+        o.connect(chop.gain);
+        s.connect(f).connect(chop).connect(g).connect(this.master);
+        s.start();
+        o.addEventListener('ended', () => s.stop());
+      }
+      o.start();
+      this.engine = {
+        kind,
+        o,
+        g,
+        stop: () => {
+          g.gain.setTargetAtTime(0.0001, c.currentTime, 0.06);
+          o.stop(c.currentTime + 0.4);
+        },
+      };
+    }
+    const t = this.ctx.currentTime;
+    this.engine.o.frequency.setTargetAtTime(kind === 'drive' ? 48 + speed * 6 : 10 + speed * 0.25, t, 0.12);
+    this.engine.g.gain.setTargetAtTime(kind === 'drive' ? 0.05 : 0.11, t, 0.2);
+  }
+
   ambience(kind: string) {
     this.air = kind;
     if (!this.ctx || !this.master || this.bed?.kind === kind) return;

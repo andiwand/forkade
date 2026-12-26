@@ -27,6 +27,10 @@ import {
   type PropState,
   type Vec3,
   STEP,
+  STEER,
+  RIDES,
+  RIDE_SIZE,
+  type Ride,
 } from '../shared/physics.ts';
 import {
   BTN,
@@ -137,6 +141,7 @@ interface Actor {
   emoteT: number;
   /** The game has sat this one down, looking to where `turn` says. */
   seated: boolean;
+  ride: Ride | null;
   /** How long somebody walks in spite of the gesture. */
   walked: number;
   say: string | null;
@@ -369,6 +374,7 @@ export class Room {
       emote: null,
       emoteT: 0,
       seated: false,
+      ride: null,
       walked: 0,
       say: null,
       sayT: 0,
@@ -604,7 +610,7 @@ export class Room {
   private params(a: Actor): CharParams {
     const w = a.hold && !this.model(a.hold.v.model)?.group.startsWith('item') ? 0.8 : 1;
     return {
-      speed: this.move.speed * a.speed * w * (a.buttons & BTN.crouch ? 0.5 : 1),
+      speed: this.move.speed * a.speed * w * (a.buttons & BTN.crouch && !a.ride ? 0.5 : 1),
       sprint: this.move.sprint * a.speed * w,
       jump: this.move.jump * a.jump,
       // Who has fallen out of the world stays there, and doesn't take the camera along into the deep.
@@ -613,6 +619,7 @@ export class Room {
       frozen: a.frozen || a.stun > 0 || a.dead || this.phase === 'countdown',
       height: HEIGHT,
       line: this.camera === 'side',
+      ...(a.ride && { ride: a.ride, ...(a.ride !== 'glide' && RIDE_SIZE[a.ride]) }),
     };
   }
 
@@ -625,7 +632,7 @@ export class Room {
     if (a.dead && a.c.y < this.killY) a.c.vx = a.c.vy = a.c.vz = 0;
     const p = this.params(a);
     const step = (i: CharInput) => {
-      const hit = stepChar(a.c, i, p, this.world);
+      const hit = stepChar(a.c, { ...i, yaw: a.yaw, down: !!(a.buttons & BTN.crouch) }, p, this.world);
       if (hit > 9) this.events.push(['land', a.id, r2(hit)]);
     };
     if (a.pid) {
@@ -637,7 +644,8 @@ export class Room {
         const i = a.inputs.shift()!;
         a.budget--;
         a.ack = i.s;
-        a.yaw = i.r;
+        // A car can't turn around at once.
+        a.yaw = a.ride === 'drive' ? turnTo(a.yaw, i.r, STEER * 1.6 * STEP) : i.r;
         a.pitch = i.p;
         a.buttons = i.b;
         a.wish = [i.mx, i.mz];
@@ -656,7 +664,7 @@ export class Room {
       a.cursor = null;
       if (!p.frozen) this.moves(a, i.mx || i.mz);
       step(i);
-      step({ ...i, jump: false });
+      step({ ...i, jump: i.jump && !!a.ride });
     }
     if (p.frozen) a.buttons &= ~(BTN.use | BTN.primary | BTN.secondary);
   }
@@ -718,7 +726,9 @@ export class Room {
           this.arrive(a);
           return out;
         }
-        if (far <= g.near && Math.abs(t[1] - a.c.y) < (this.camera === 'side' ? 0.6 : 1.5) && a.useEnt === null) this.arrive(a);
+        const near = Math.abs(t[1] - a.c.y) < (this.camera === 'side' ? 0.6 : a.ride === 'fly' ? 0.8 : 1.5);
+        if (far <= g.near && near && a.useEnt === null) this.arrive(a);
+        else if (a.ride === 'drive' || a.ride === 'fly') out = this.steer(a, t, dt);
         else if (this.camera === 'side') out = this.sideways(a, t, g.run);
         else {
           if (!a.path || (a.pathT <= 0 && !g.p)) {
@@ -826,6 +836,29 @@ export class Room {
     return t ? [t.c.x, t.c.y, t.c.z] : null;
   }
 
+  /** A bot at a wheel or a stick goes straight to its place. The game chooses the way. */
+  private steer(a: Actor, t: Vec3, dt: number): CharInput {
+    const dx = t[0] - a.c.x;
+    const dz = t[2] - a.c.z;
+    const d = Math.hypot(dx, dz);
+    const want = d > 0.5 ? Math.atan2(-dx, -dz) : a.yaw;
+    a.yaw = turnTo(a.yaw, want, dt * STEER);
+    if (a.ride === 'drive') {
+      const off = Math.abs(Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)));
+      // It waits for its nose in a tight turn, and backs up when something is in the way.
+      const back = a.bestT > 1.2 && a.bestT % 2 > 1.2;
+      const go = back ? -1 : off > 1.2 ? 0.4 : 1;
+      return { mx: -Math.sin(a.yaw) * go, mz: -Math.cos(a.yaw) * go, jump: false, sprint: false };
+    }
+    const dy = t[1] - a.c.y;
+    // Over what is in the way.
+    const up = dy > 0.4 || (a.bestT > 1.5 && d > 2);
+    if (!up && dy < -0.4) a.buttons |= BTN.crouch;
+    // It brakes early, because it goes on by itself.
+    const k = Math.min(1, d / 5) / (d || 1);
+    return { mx: dx * k, mz: dz * k, jump: up, sprint: false };
+  }
+
   private idle(a: Actor) {
     a.go = a.path = a.lookTo = a.useEnt = a.attack = null;
     a.press = 0;
@@ -841,7 +874,7 @@ export class Room {
         const b = list[j]!;
         const dx = b.c.x - a.c.x;
         const dz = b.c.z - a.c.z;
-        const min = RADIUS * 2;
+        const min = (a.ride && a.ride !== 'glide' ? RIDE_SIZE[a.ride].radius : RADIUS) + (b.ride && b.ride !== 'glide' ? RIDE_SIZE[b.ride].radius : RADIUS);
         const d2 = dx * dx + dz * dz;
         if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * 0.9) continue;
         const d = Math.sqrt(d2) || 0.01;
@@ -855,6 +888,15 @@ export class Room {
         const va = a.c.vx * nx + a.c.vz * nz;
         const vb = -(b.c.vx * nx + b.c.vz * nz);
         const force = va + vb;
+        // Cars and helicopters bounce off.
+        if (a.ride && b.ride && force > 0)
+          for (const [x, k] of [
+            [a.c, -0.6],
+            [b.c, 0.6],
+          ] as const) {
+            x.vx += nx * force * k;
+            x.vz += nz * force * k;
+          }
         if (force < 2.5) continue;
         const key = a.id + ':' + b.id;
         if ((this.bumps.get(key) ?? -9) > this.ticks - 24) continue;
@@ -1361,7 +1403,7 @@ export class Room {
       (a.c.ground ? 1 : 0) |
       (a.stun > 0 ? 2 : 0) |
       (a.dead ? 4 : 0) |
-      (a.buttons & BTN.crouch ? 8 : 0) |
+      (a.buttons & BTN.crouch && !a.ride ? 8 : 0) |
       (a.buttons & BTN.sprint && Math.hypot(a.c.vx, a.c.vz) > 1 ? 16 : 0) |
       (a.using ? 32 : 0) |
       // Who fell out of the world, or into the water, is gone. Nobody floats around there.
@@ -1764,7 +1806,8 @@ export class Room {
       else if (k === 'paint') {
         const p = (v ?? null) as Record<string, unknown> | null;
         a.view.paint = p && Object.fromEntries(['head', 'top', 'legs'].filter((x) => isColor(p[x])).map((x) => [x, p[x]]));
-      } else if (k === 'pose') a.view.pose = typeof v === 'string' ? v.slice(0, 16) : 'stand';
+      } else if (k === 'ride') a.ride = RIDES.find((r) => r === v) ?? null;
+      else if (k === 'pose') a.view.pose = typeof v === 'string' ? v.slice(0, 16) : 'stand';
       else if (k === 'glow') a.view.glow = isColor(v) ? v : null;
     }
   }
@@ -1952,7 +1995,8 @@ export class Room {
       hp: a.maxHp > 0 && !secret ? Math.round(a.hp) : null,
       maxHp: secret ? 0 : a.maxHp,
       emote: a.emote,
-      pose: 'stand',
+      pose: a.ride === 'glide' ? (a.c.ground ? 'stand' : 'hang') : a.ride ? 'sit' : 'stand',
+      ride: a.ride,
       paint: null,
       weapon: a.weapon?.model ?? null,
       hidden: a.hidden,
@@ -2132,7 +2176,7 @@ function cleanHud(v: unknown): Hud {
       ...(typeof s?.count === 'number' ? { count: s.count } : {}),
     }));
   if (Array.isArray(o.keys)) h.keys = o.keys.slice(0, 8).map((k) => ({ key: words(k?.key, 12), label: words(k?.label, 40) }));
-  if (o.crosshair) h.crosshair = true;
+  if (typeof o.crosshair === 'boolean') h.crosshair = o.crosshair;
   if (Array.isArray(o.draw))
     h.draw = o.draw.slice(0, 40).map((d) => ({
       kind: d?.kind === 'box' || d?.kind === 'circle' ? d.kind : 'text',

@@ -188,6 +188,8 @@ export class View {
 
   private focus = new THREE.Vector3();
   private back = CAMERA_BACK;
+  /** Where the camera behind a car or a helicopter looks. */
+  private trail = 0;
   private shaking = 0;
   private last = 0;
   private frame = 0;
@@ -546,7 +548,9 @@ export class View {
   }
 
   private step(i: InputStep) {
-    if (this.params) stepChar(this.char, { mx: i.mx, mz: i.mz, jump: !!(i.b & BTN.jump), sprint: !!(i.b & BTN.sprint) }, this.params, this.world);
+    if (!this.params) return;
+    const b = (bit: number) => !!(i.b & bit);
+    stepChar(this.char, { mx: i.mx, mz: i.mz, jump: b(BTN.jump), sprint: b(BTN.sprint), down: b(BTN.crouch), yaw: i.r }, this.params, this.world);
   }
 
   // --- Every frame ---
@@ -568,6 +572,8 @@ export class View {
     while (this.acc >= STEP) {
       this.acc -= STEP;
       if (!own || !this.params) continue;
+      const c = this.char;
+      this.input.wheels = this.params.ride === 'drive' ? -c.vx * Math.sin(this.input.yaw) - c.vz * Math.cos(this.input.yaw) : null;
       const i = this.input.step(++this.seq);
       this.prev = { ...this.char };
       this.step(i);
@@ -584,6 +590,7 @@ export class View {
     this.moveActors(dt, own);
     this.moveEnts(dt, now);
     this.look(dt, now, own);
+    this.sound.motor(own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null, Math.hypot(this.char.vx, this.char.vz));
     this.lamps(dt, now);
     this.fx.update(dt);
     this.prompt();
@@ -852,20 +859,25 @@ export class View {
       cam.rotation.set(pitch, yaw, 0, 'YXZ');
       fov = 74;
     } else {
-      const { o, d } = aimRay(c, yaw, pitch, 'third');
+      // Behind a car or a helicopter it stays in the middle, and swings after the turns.
+      const ride = f?.v.ride && f.v.ride !== 'glide' ? f.v.ride : null;
+      this.trail = ride ? this.trail + angle(yaw - this.trail) * (1 - Math.exp(-dt * (ride === 'drive' ? 5 : 14))) : yaw;
+      const look = ride === 'drive' ? -0.26 : ride === 'fly' ? Math.max(-1.35, pitch - 0.22) : pitch;
+      const { o, d } = aimRay(c, this.trail, look, 'third');
+      if (ride) [o[0], o[2]] = [c.x + (o[0] - c.x) * 0.001, c.z + (o[2] - c.z) * 0.001];
       // The shoulder point may be inside a wall next to the character.
       const side: Vec3 = [o[0] - c.x, 0, o[2] - c.z];
       const sl = Math.hypot(side[0], side[2]);
       const wall = this.world.raycast([c.x, o[1], c.z], [side[0] / sl, 0, side[2] / sl], sl + 0.2);
       const free = wall ? Math.max(0, wall.t - 0.2) / sl : 1;
       const s: Vec3 = [c.x + side[0] * free, o[1], c.z + side[2] * free];
-      const far = this.wv.height ?? CAMERA_BACK;
+      const far = Math.max(this.wv.height ?? CAMERA_BACK, ride === 'drive' ? 6 : ride ? 9.5 : 0);
       s[1] += Math.max(0, far - CAMERA_BACK) * 0.42;
       const hit = this.world.raycast(s, [-d[0], -d[1], -d[2]], far + 0.25);
       const want = hit ? Math.max(0.5, hit.t - 0.25) : far;
       this.back += (want - this.back) * (want < this.back ? 1 : 1 - Math.exp(-dt * 6));
       cam.position.set(s[0] - d[0] * this.back, s[1] - d[1] * this.back, s[2] - d[2] * this.back);
-      cam.rotation.set(pitch, yaw, 0, 'YXZ');
+      cam.rotation.set(look, this.trail, 0, 'YXZ');
       if (own && f === own) own.ch.root.visible &&= this.back > 0.9;
       if (own && this.input.buttons & BTN.sprint && own.speed > 5.5) fov = 67;
     }

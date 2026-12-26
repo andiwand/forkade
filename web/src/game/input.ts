@@ -1,7 +1,7 @@
 // Keys and mouse, a gamepad or a touch screen, turned into the steps that the server understands.
 import type { How } from '../../../shared/devices.ts';
 import * as THREE from 'three';
-import type { CameraMode, Vec3 } from '../../../shared/physics.ts';
+import { STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
 import { BTN, type InputStep } from '../../../shared/protocol.ts';
 import { Gamepads, PAD, PadMenu } from './gamepad.ts';
 import { Touches, type Stick } from './touch.ts';
@@ -47,6 +47,8 @@ export class Input {
   yaw = 0;
   pitch = -0.12;
   mode: CameraMode = 'third';
+  /** How fast the car under one goes, or null without one. Then left and right steer it. */
+  wheels: number | null = null;
   /** A panel or a text field has the keys. */
   blocked = false;
   speed = Number(localStorage.getItem('forkade.mouse') ?? 1);
@@ -156,6 +158,7 @@ export class Input {
 
   /** Looks around, by an angle that fits the mouse at its normal speed. */
   turn(yaw: number, pitch: number) {
+    if (this.wheels !== null) return;
     const k = this.speed * this.zoom;
     this.yaw += yaw * k;
     this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch + pitch * k));
@@ -283,6 +286,13 @@ export class Input {
     x /= len;
     z /= len;
     if (!this.blocked && !x && !z && this.how !== 'keys') [x, z] = this.how === 'pad' ? this.pad.left : this.touch.walk;
+    if (this.wheels !== null) {
+      // The nose follows only while it rolls, and faster in a slide.
+      const v = Math.max(-1, Math.min(1, this.wheels / 4));
+      this.yaw -= Math.sign(x) * Math.min(1, Math.abs(x) * 1.42) * v * STEER * (this.buttons & BTN.jump ? 1.4 : 1) * STEP;
+      z = Math.abs(z) > 0.2 ? Math.sign(z) : 0;
+      x = 0;
+    }
     const up = this.mode === 'side' && z < 0 && this.how === 'keys';
     if (this.mode === 'side') z = 0;
     else if (this.needsLock) {

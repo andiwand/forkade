@@ -234,6 +234,15 @@ export interface CharState {
   fz: number;
 }
 
+/** drive: a car. fly: a helicopter. glide: a parachute, for as long as one is in the air. */
+export const RIDES = ['drive', 'fly', 'glide'] as const;
+export type Ride = (typeof RIDES)[number];
+/** What a ride adds to a character: how wide it is, and how high. */
+export const RIDE_SIZE = { drive: { radius: 0.75, height: 1.6 }, fly: { radius: 1.1, height: 2.5 } };
+/** How fast one sinks under a parachute, and how fast a car turns at most, in metres and radians per second. */
+export const GLIDE = 2.6;
+export const STEER = 2.1;
+
 export interface CharParams {
   speed: number;
   sprint: number;
@@ -244,6 +253,10 @@ export interface CharParams {
   /** No walking or jumping: frozen or stunned. */
   frozen: boolean;
   height: number;
+  /** In or under something that moves in its own way. */
+  ride?: Ride | null;
+  /** How far around the middle it bumps into things. */
+  radius?: number;
   /** Seen from the side: one stays at z = 0. */
   line?: boolean;
 }
@@ -254,6 +267,9 @@ export interface CharInput {
   mz: number;
   jump: boolean;
   sprint: boolean;
+  /** For rides: where it points to, and the button for going down. */
+  yaw?: number;
+  down?: boolean;
 }
 
 export function newCharState(x: number, y: number, z: number): CharState {
@@ -292,8 +308,37 @@ function getOff(c: CharState, to: Solid | null, world: SolidWorld) {
   c.fx = c.fz = 0;
 }
 
+/** Closer to a wanted speed, by a part of the way that depends on the time. */
+const ease = (v: number, to: number, rate: number) => v + (to - v) * (1 - Math.exp(-rate));
+
+/** The speed of a car. It rolls where it points to, and slides a little, or a lot while jump is held. */
+function drive(c: CharState, input: CharInput, p: CharParams, dt: number) {
+  if (!c.ground) return;
+  const fx = -Math.sin(input.yaw ?? 0);
+  const fz = -Math.cos(input.yaw ?? 0);
+  const go = p.frozen ? 0 : input.mx * fx + input.mz * fz;
+  const along = c.vx * fx + c.vz * fz;
+  const across = c.vz * fx - c.vx * fz;
+  const side = ease(across, 0, (input.jump ? 1.8 : 9) * p.grip * dt);
+  const pull = Math.abs(go) < 0.05 ? 0.7 : go * along < 0 ? 3 : 1.3;
+  // Most of the speed that a curve costs goes into the new direction.
+  const v = ease(along, go * p.speed * (go < 0 ? 0.4 : 1), pull * p.grip * dt) + (Math.abs(across) - Math.abs(side)) * 0.14 * Math.sign(along);
+  c.vx = fx * v - fz * side;
+  c.vz = fz * v + fx * side;
+}
+
+/** The speed of a helicopter: up with jump, down with crouch, and it hangs in the air without. */
+function fly(c: CharState, input: CharInput, p: CharParams, dt: number) {
+  const k = p.frozen ? 0 : p.speed;
+  const rate = (c.ground && !input.jump ? 6 : 1.7) * dt;
+  c.vx = ease(c.vx, c.ground && !input.jump ? 0 : input.mx * k, rate);
+  c.vz = ease(c.vz, c.ground && !input.jump ? 0 : input.mz * k, rate);
+  c.vy = ease(c.vy, ((input.jump ? 1 : 0) - (input.down ? 1 : 0)) * k * 0.55, 3 * dt);
+}
+
 /** One step of a character. It changes c, and returns how fast it hit the floor, or 0. */
 export function stepChar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt = STEP): number {
+  const radius = p.radius ?? RADIUS;
   let mx = p.frozen ? 0 : input.mx;
   let mz = p.frozen || p.line ? 0 : input.mz;
   const len = Math.hypot(mx, mz);
@@ -301,25 +346,31 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
     mx /= len;
     mz /= len;
   }
-  const speed = input.sprint ? p.sprint : p.speed;
+  const glides = p.ride === 'glide' && !c.ground;
+  const speed = glides ? p.speed * 1.5 : input.sprint ? p.sprint : p.speed;
   const wx = mx * speed;
   const wz = mz * speed;
   // A character that was pushed faster than it can run slides on for a moment.
   const pushed = Math.hypot(c.vx, c.vz) > Math.max(speed, 1) * 1.15;
   const rate = (c.ground ? (pushed ? 4 : 14) * p.grip : pushed ? 0.8 : 5) * dt;
   const k = 1 - Math.exp(-rate);
-  c.vx += (wx - c.vx) * k;
-  c.vz += (wz - c.vz) * k;
-
-  if (input.jump && !p.frozen && c.air < 0.12 && c.vy <= 0.01) {
-    c.vy = p.jump;
-    c.air = 1;
-    c.ground = false;
+  if (p.ride === 'drive') drive(c, { ...input, mx, mz }, p, dt);
+  else if (p.ride === 'fly') fly(c, { ...input, mx, mz }, p, dt);
+  else {
+    c.vx += (wx - c.vx) * k;
+    c.vz += (wz - c.vz) * k;
+    if (input.jump && !p.frozen && c.air < 0.12 && c.vy <= 0.01) {
+      c.vy = p.jump;
+      c.air = 1;
+      c.ground = false;
+    }
   }
-  c.vy = Math.max(-40, c.vy - p.gravity * dt);
+  if (p.ride !== 'fly') c.vy = Math.max(-40, c.vy - p.gravity * dt);
+  // A parachute brakes the fall.
+  if (glides && c.vy < -GLIDE) c.vy = Math.min(-GLIDE, c.vy + (p.gravity + (-GLIDE - c.vy) * 7) * dt);
 
   const wasGround = c.ground;
-  const near = world.near(c.x, c.z, RADIUS + 1.2);
+  const near = world.near(c.x, c.z, radius + 1.2);
   c.x += (c.vx + c.fx) * dt;
   c.z += (c.vz + c.fz) * dt;
   const [bx, bz] = [c.x, c.z];
@@ -328,7 +379,7 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
     let moved = false;
     for (const s of near) {
       if (s.top || s.y >= c.y + p.height || s.y + s.h <= c.y + step) continue;
-      moved = pushOut(c, s, RADIUS) || moved;
+      moved = pushOut(c, s, radius) || moved;
     }
     if (!moved) break;
   }

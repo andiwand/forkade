@@ -163,6 +163,8 @@ rule may depend on them.
 | `neon` | a rooftop at night | robot, grid | faster, and glow looks great |
 | `toyfactory` | seen from above | worker, pixel | `player.cursor` is the floor under the mouse |
 | `north` | a ship at sea | viking, ink | no ground, water at y = -1.1 |
+| `canyon` | warm rock and dust | racer, ink | flat and wide |
+| `lagoon` | small islands in bright water | pilot, soft | no ground, water at y = -0.6 |
 
 ### Kits
 
@@ -222,6 +224,35 @@ tick(game, dt) {
   the eyes only.
 - Bots and NPCs ride along, but they don't know when a platform comes. Tell them in `bot`.
 - `player.vel` counts from the floor that one stands on.
+
+### Karts, helicopters and parachutes
+
+`player.ride` changes how somebody moves. The buttons stay the same, and people feel their own steering at
+once, as they do when they walk. The model is only what one sees, so attach it to the player:
+
+```js
+setup(game) {
+  game.world({ move: { speed: 16 } });
+  for (const p of game.players) {
+    p.ride = 'drive';
+    game.spawn({ model: 'kart', color: p.look.shirt }).attach(p);
+  }
+}
+```
+
+| `ride` | How it moves |
+| --- | --- |
+| `'drive'` | forward and back, and left and right steer. Holding jump makes it slide. It needs ground to push. |
+| `'fly'` | jump goes up, crouch goes down, and it hangs in the air without. The rotor is a model of its own: `attach(p, [0, 2.3, 0.2])` with `spin: 3`. |
+| `'glide'` | walks as usual, and sinks slowly in the air. Show the model `parachute` while `player.onGround` is false. |
+
+- `player.speed` makes a turbo, and `player.push` a kick. `null` gets out.
+- Karts and helicopters are wider than people, and bounce off each other. `onBump` says who ran into whom.
+- Bots go straight to where `goTo` sends them, also up into the air. The way around things is up to your game:
+  send them from point to point.
+- Name what jump and crouch do in `controls`: `{ key: 'Space', label: 'Up' }` is then the word on the button.
+
+[`dust-devils.js`](../games/dust-devils.js) and [`whirlybirds.js`](../games/whirlybirds.js) show both.
 
 ## Make a lobby
 
@@ -302,7 +333,7 @@ The card also has pictures. Play a match, open the menu and choose "Picture for 
 
 ## What you can rely on
 
-Forkade is young (0.2). There is no promise yet that a name never changes. What we can say is how well
+Forkade is young (0.3). There is no promise yet that a name never changes. What we can say is how well
 each part is proven.
 
 **Solid.** Several of the built-in games are made of these, and bots play all of them in the tests:
@@ -326,6 +357,7 @@ each part is proven.
 - `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`
 - `stay`, `reload` and `onWork`
+- `ride`, with two games and the helicopter of the lobby
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
@@ -378,6 +410,8 @@ children don't see it.
 | [High Tide](../games/high-tide.js) | `camera: 'side'`, ledges with `solid: 'top'`, bots that climb |
 | [Thin Ice](../games/thin-ice.js) | things that grow and roll, breaking the `floor` kit yourself |
 | [Longship](../games/longship.js) | playing together, jobs with `hold` |
+| [Dust Devils](../games/dust-devils.js) | `ride: 'drive'`, a race with laps, a map in the `hud` |
+| [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |
 
 ## Versions, forks, and the standard games
 

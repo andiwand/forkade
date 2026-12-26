@@ -314,7 +314,7 @@
         {#if app.banner.sub}<span>{app.banner.sub}</span>{/if}
       </div>{/key}{/if}
   {#if app.tip}<div class="tip">{app.tip.text}</div>{/if}
-  {#if inMatch ? needsLock : app.hud.crosshair}<div class="cross"></div>{/if}
+  {#if inMatch ? needsLock && app.hud.crosshair !== false : app.hud.crosshair}<div class="cross"></div>{/if}
 
   {#if prompt && !app.panel && (locked || pad || touch || !needsLock)}
     <div class="prompt" class:free={!prompt.at} style:left={prompt.at ? prompt.at.x + 'px' : null} style:top={prompt.at ? prompt.at.y + 'px' : null}>

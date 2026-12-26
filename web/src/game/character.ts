@@ -744,6 +744,10 @@ export class Character {
           break;
         case 'sit':
           [ll, rl, y] = [1.5, 1.5, -0.3];
+          if (a.ride) [la, ra, lo, ro] = [1.25, 1.25, -0.1, -0.1];
+          break;
+        case 'hang':
+          [la, ra, lo, ro, ll, rl] = [2.75, 2.75, 0.35, 0.35, 0.25 + s * 0.12, -0.1 - s * 0.12];
           break;
       }
     if (this.swing > 0) {

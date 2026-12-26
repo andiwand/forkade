@@ -280,6 +280,7 @@
     frozen: false,
     hidden: false,
     pose: 'stand',
+    ride: null,
     paint: null,
     look: null,
     nameHidden: false,
@@ -390,7 +391,8 @@
       this.alive = true;
       this.hp = this.maxHp || 100;
       cmd('A!', this.id, 'revive');
-      this.teleport(pos ?? spawnPoint(this));
+      const at = pos ?? spawnPoint(this);
+      this.teleport(at, Array.isArray(at) ? at[3] : undefined);
       if (!this.isNpc) hook('onRevive', { player: this });
     }
     give(weapon) {
@@ -562,13 +564,15 @@
     paintgun: { kind: 'gun', model: 'paintgun', damage: 100, range: 45, cooldown: 0.9, spread: 0.2, push: 0 },
   };
 
+  /** A place to start at. A fourth number is the turn. */
+  const spot = (v) => (typeof v[3] === 'number' ? [...vec(v), num(v[3])] : vec(v));
   const spawnPoint = (p) => {
     for (const k of [def, ...kits]) {
       const own =
         k.spawnPoint &&
         guard('spawnPoint', () => {
           const at = k.spawnPoint(game, p);
-          return at ? vec(at) : null;
+          return at ? spot(at) : null;
         });
       if (own) return own;
     }
@@ -977,7 +981,7 @@
     hook('setup');
     for (const p of game.players) {
       p.spawn = spawnPoint(p);
-      p.teleport(p.spawn, V.turn(p.spawn, [0, 0, 0]));
+      p.teleport(p.spawn, p.spawn[3] ?? V.turn(p.spawn, [0, 0, 0]));
     }
     return flush();
   };

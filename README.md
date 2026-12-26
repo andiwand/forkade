@@ -17,6 +17,8 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Longship | a ship at sea | Row, bail and patch together, duck under the big waves, all the way home. |
 | Thin Ice | a frozen bay, 3D | Roll a snowball until it is huge, let go, and knock the others off the melting ice. |
 | High Tide | a stack of ledges, 2D | The sea rises. Climb, use the heads of the others as steps, and shove. Then come wind and lightning. |
+| Dust Devils | a red canyon | Three kart races. Slide through the curves for a boost, and keep a turbo for the last bend. |
+| Whirlybirds | a lagoon | Helicopters over a sinking town. Pick up whoever waves, and shake the passengers out of the others. |
 | Last Circle | a meadow | A small battle royale, with supplies that come down by parachute. |
 | Long Worm, Brick Brunch, Saucer Season | the arcade machines, 2D | Three small ones for one or two, all about the best score. |
 
@@ -27,7 +29,8 @@ colours: a viking in a comic on the North Sea, a robot in the shining lines of t
 the big pixels of the Toy Factory, a guest in a painted Manor.
 
 The lobby is a game too, so you can [build your own](docs/making-games.md#make-a-lobby). The one that comes
-with Forkade has things to do: an archery range where you fly with your arrow, a hot-air balloon to ride, a football pitch, a
+with Forkade has things to do: an archery range where you fly with your arrow, a hot-air balloon and a
+helicopter to ride, a cable car up to a lookout, a parachute for whoever jumps, a jumping castle, a football pitch, a
 trampoline that sends you higher when you jump at the right moment, a carousel, a dance floor, and arcade machines
 that show the best score.
 

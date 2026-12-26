@@ -15,7 +15,7 @@
 
 type Pos = [number, number, number];
 type Color = string; // "#rrggbb" and nothing else
-type RealmName = 'arcade' | 'manor' | 'plaza' | 'gallery' | 'nightwood' | 'neon' | 'toyfactory' | 'north';
+type RealmName = 'arcade' | 'manor' | 'plaza' | 'gallery' | 'nightwood' | 'neon' | 'toyfactory' | 'north' | 'canyon' | 'lagoon';
 // arcade: cosy dusk, grass. manor: posh, NO ground (build floors; falling is deadly). plaza: sunny
 // town, slower walk. gallery: bright studio. nightwood: dark forest, needs lights. neon: rooftop at
 // night, glow looks great. toyfactory: seen from above. north: ship at sea, NO ground, water at y=-1.1.
@@ -113,6 +113,10 @@ type ModelName =
   | 'sauce'
   | 'cheese'
   | 'spaghetti'
+  | 'kart' // for player.ride: attach them to who sits in them, in the middle and on the ground
+  | 'helicopter' // without its rotor, which goes 2.32 m above with spin: 3
+  | 'rotor'
+  | 'parachute'
   | 'ship'
   | 'mast'
   | 'oar'
@@ -184,7 +188,7 @@ type MusicStyle = 'cosy' | 'waltz' | 'sunny' | 'quirky' | 'dark' | 'synthwave' |
 type FxName = 'explosion' | 'sparks' | 'smoke' | 'splash' | 'confetti' | 'dust' | 'paint' | 'tracer' | 'ring' | 'hearts' | 'lightning';
 type EmoteName =
   'wave' | 'bow' | 'dance' | 'laugh' | 'cry' | 'point' | 'clap' | 'angry' | 'sit' | 'sweep' | 'water' | 'read' | 'hammer' | 'row' | 'bail' | 'browse' | 'pray'; // players can do the first eight with keys
-type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit';
+type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit' | 'hang';
 type Pattern = 'none' | 'checker' | 'tiles' | 'planks' | 'bricks' | 'grass' | 'grid' | 'stripes' | 'dots' | 'carpet';
 
 interface ThingOptions {
@@ -374,6 +378,10 @@ interface Player {
   ghost: boolean;
   nameHidden: boolean;
   pose: Pose;
+  /** Moves in another way, with the same buttons: 'drive' is a car (forward, back and steering; jump makes
+   *  it slide), 'fly' a helicopter (jump goes up, crouch goes down), 'glide' a parachute that brakes every
+   *  fall. `speed` and the speed of the world count here too. Show it with a model: kart.attach(player). */
+  ride: 'drive' | 'fly' | 'glide' | null;
   /** Colours over the normal clothes. */
   paint: { head?: Color; top?: Color; legs?: Color } | null;
   look: Look;
@@ -475,7 +483,7 @@ interface Game {
   team(n: number): Player[];
   teamScore(n: number): number;
   /** Where players start and revive. Set it in setup. */
-  spawnPoints: Pos[];
+  spawnPoints: SpawnPoint[];
   /** Below this height a character has fallen (-12). */
   killY: number;
   /** No names, no scores by character, no way to tell players from NPCs. */
@@ -629,6 +637,9 @@ interface Game {
   end(o?: { winners?: Player | Player[]; team?: number; reason?: string }): void;
 }
 
+/** A place to start at. A fourth number is the turn; without it one looks to the middle. */
+type SpawnPoint = Pos | [number, number, number, number];
+
 interface GameDefinition {
   name: string;
   /** One or two sentences: the aim and the twist. */
@@ -646,7 +657,7 @@ interface GameDefinition {
   /** What everybody is in this game: each realm dresses the characters for the place (manor guest,
    *  nightwood ranger, neon robot, toyfactory worker, north viking), and here you choose another one, or
    *  'own' for the clothes from the wardrobe. Colours, face and build stay. player.look has the result. */
-  costume?: 'own' | 'viking' | 'winter' | 'robot' | 'ranger' | 'worker' | 'guest';
+  costume?: 'own' | 'viking' | 'winter' | 'robot' | 'ranger' | 'worker' | 'guest' | 'racer' | 'pilot';
   /** fill: bots join up to this number. */
   players: { min?: number; max: number; fill?: number };
   /** Seconds; 0 for no timer. */
@@ -684,7 +695,7 @@ interface GameDefinition {
   /** 5 times a second for every living bot: give it orders. Without this hook the engine plays for them:
    *  they fight, run to things with touch, use things and wander. Write it when the game has a trick. */
   bot?(game: Game, bot: Player, dt: number): void;
-  spawnPoint?(game: Game, player: Player): Pos | null;
+  spawnPoint?(game: Game, player: Player): SpawnPoint | null;
 
   onUse?(game: Game, e: { player: Player; thing: Thing }): void;
   /** In a lobby: 'games' when game.games has changed. */
@@ -714,6 +725,9 @@ interface GameDefinition {
   /** "primary" (left click), "secondary" (right click), "ability" (Q), "reload" (R), "1" to "9". */
   onAction?(game: Game, e: { player: Player; action: string }): void;
   onEmote?(game: Game, e: { player: Player; emote: EmoteName }): void;
+  /** In a lobby, where people come and go: game.players has them already, or not any more. */
+  onJoin?(game: Game, e: { player: Player }): void;
+  onPart?(game: Game, e: { player: Player }): void;
   /** Somebody takes over from a bot, or a bot from somebody who has left. player.data stays. */
   onSwap?(game: Game, e: { player: Player }): void;
   /** An NPC has done its order. */

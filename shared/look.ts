@@ -112,6 +112,8 @@ export const COSTUMES = {
   robot: () => ({ outfit: 'robot', hat: 'antenna', hair: 'none', skin: '#c3ccda' }),
   ranger: () => ({ outfit: 'ranger', hat: 'hood' }),
   worker: () => ({ outfit: 'overalls', hat: 'helmet' }),
+  racer: () => ({ outfit: 'overalls', hat: 'helmet', back: 'none' }),
+  pilot: () => ({ outfit: 'badge', hat: 'headphones', back: 'none' }),
   guest: (l) => ({ outfit: l.outfit === 'dress' ? 'dress' : 'suit' }),
 } satisfies Record<string, (l: Look) => Partial<Look>>;
 export type Costume = keyof typeof COSTUMES;

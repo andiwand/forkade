@@ -1,6 +1,6 @@
 // The messages between the browser and the server, as JSON over one WebSocket.
 import type { Fits, Plays } from './devices.ts';
-import type { CameraMode, CharParams, Vec3 } from './physics.ts';
+import type { CameraMode, CharParams, Ride, Vec3 } from './physics.ts';
 import type { Costume, Look, Outfit } from './look.ts';
 import type { Realm, RealmId } from './realms.ts';
 
@@ -54,6 +54,7 @@ export interface ActorView {
   maxHp?: number;
   emote?: string | null;
   pose?: string;
+  ride?: Ride | null;
   paint?: Paint | null;
   weapon?: string | null;
   hidden?: boolean;

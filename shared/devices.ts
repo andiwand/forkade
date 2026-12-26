@@ -95,7 +95,9 @@ export function touchButtons(camera: CameraMode, controls: Control[], has: { gun
   if (camera === 'top') out.delete('primary');
   const jumps = camera !== 'top' || controls.some((c) => acts(c.key).includes('jump'));
   const order: Act[] = ['primary', 'jump', 'secondary', 'ability', 'emote', 'reload', 'crouch'];
-  if (jumps) out.set('jump', 'Jump');
+  // A button that only this game has gets its own word: a helicopter goes "Up" with it.
+  const jump = controls.find((c) => acts(c.key).join() === 'jump');
+  if (jumps) out.set('jump', jump ? short(jump.label) : 'Jump');
   const rank = (a: Act) => (order.includes(a) ? order.indexOf(a) : 9);
   return [...out].map(([act, text]) => ({ act, text })).sort((a, b) => rank(a.act) - rank(b.act));
 }

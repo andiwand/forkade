@@ -102,6 +102,11 @@ export const MODELS: Record<string, ModelDef> = {
   sauce: m('factory', 0.4, 0.42, 0.4),
   cheese: m('factory', 0.5, 0.3, 0.42),
   spaghetti: m('factory', 0.62, 0.4, 0.62),
+  // To ride: the driver sits in the middle, and it points to -z
+  kart: m('ride', 1.5, 1, 2.2),
+  helicopter: m('ride', 2.2, 2.4, 5.6),
+  rotor: m('ride', 5.6, 0.2, 5.6),
+  parachute: m('ride', 4, 4.2, 1.5),
   // At sea
   ship: m('sea', 6.4, 3.2, 19),
   mast: m('sea', 6, 8.5, 1.4),

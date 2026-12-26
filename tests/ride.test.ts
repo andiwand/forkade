@@ -1,4 +1,4 @@
-// Standing on things that move.
+// Standing on things that move, and sitting in them.
 import { expect, test } from 'vitest';
 import { Room } from '../engine/room.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
@@ -219,4 +219,59 @@ test('a thing that is dropped on a train stays there', async () => {
   for (let k = 0; k < 60; k++) tick();
   expect(box.holder).toBeNull();
   expect(Math.abs(box.pos[2] - me().z)).toBeLessThan(1.5);
+});
+
+test('a car goes where it points to, a helicopter hangs in the air, and a parachute brakes', async () => {
+  const errors: string[] = [];
+  const room = await Room.open({
+    code: `defineGame({ name: 'T', about: 'x', realm: 'plaza', players: { max: 2 }, duration: 0,
+      setup(g) { g.world({ move: { speed: 12 } }); g.spawnPoints = [[0, 0, 0, 90]]; },
+      start(g) { g.players[0].ride = 'drive'; g.after(4, () => { g.players[0].teleport([0, 0, 0], 0); g.players[0].ride = 'fly'; });
+        g.after(8, () => { g.players[0].ride = 'glide'; }); g.after(12, () => { g.players[0].ride = 'rocket'; }); } });`,
+    match: 't',
+    settings: {},
+    seed: 1,
+    seats: [{ pid: 'p', name: 'Ada', look: DEFAULT_LOOK }],
+    send() {},
+    onEnd() {},
+    onLog: (kind, text) => kind === 'error' && errors.push(text),
+  });
+  room.connect('p', 'Ada', DEFAULT_LOOK);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const a = [...(room as any).actors.values()][0];
+  let s = 0;
+  const go = (secs: number, o: object) => {
+    for (let k = 0; k < secs * 30; k++) {
+      room.message('p', { t: 'in', i: [0, 1].map(() => ({ s: ++s, mx: 0, mz: 0, b: 0, r: 0, p: 0, ...o })) } as unknown as ClientMsg);
+      room.tick();
+    }
+  };
+  // The fourth number of the place is the turn.
+  room.tick();
+  expect(a.yaw).toBeCloseTo(Math.PI / 2, 2);
+  while (a.ride !== 'drive') go(0.1, { r: Math.PI / 2 });
+  go(0.2, { r: Math.PI / 2 });
+  // Sideways does nothing, and nobody turns around at once.
+  go(0.5, { mz: 1, r: Math.PI / 2 });
+  expect(Math.hypot(a.c.x, a.c.z)).toBeLessThan(0.1);
+  go(0.1, { r: -Math.PI / 2 });
+  expect(Math.abs(a.yaw)).toBeGreaterThan(1);
+  go(1.5, { mx: 1, r: -Math.PI / 2 });
+  go(0.5, { mx: 1, r: -Math.PI / 2 });
+  expect(a.c.vx).toBeGreaterThan(5);
+  expect(Math.abs(a.c.vz)).toBeLessThan(1);
+  while (a.ride !== 'fly') go(0.1, {});
+  go(2, { b: BTN.jump });
+  const high = a.c.y;
+  expect(high).toBeGreaterThan(6);
+  go(1, {});
+  const hangs = a.c.y;
+  go(0.7, {});
+  expect(a.c.y).toBeCloseTo(hangs, 0);
+  while (a.ride !== 'glide') go(0.1, {});
+  go(1, {});
+  expect(a.c.vy).toBeCloseTo(-2.6, 1);
+  // What there is not is no ride.
+  while (a.ride) go(0.1, {});
+  expect(errors).toEqual([]);
 });

@@ -25,6 +25,15 @@ const DECOR = {
   north: ['barrel', 'crate'],
   arcade: ['stool', 'plant'],
 };
+/** The cable car, from here up to the lookout, and the way to its doors on the left. */
+const LIFT = [
+  [27.5, 0.1, -16],
+  [45, 10, -40],
+];
+const AHEAD = V.norm([LIFT[1][0] - LIFT[0][0], 0, LIFT[1][2] - LIFT[0][2]]);
+const LEFT = [AHEAD[2], 0, -AHEAD[0]];
+const PAD = [-34, 0.1, 15];
+const CASTLE = [25.6, 0, 25.5];
 const FIELD = [23, 0, 6];
 const JUMP = [-21, 0, 6];
 const DANCE = [5.4, 0.14, 7];
@@ -67,6 +76,8 @@ defineGame({
   controls: [
     { key: 'E', label: 'Doors, computer, wardrobe' },
     { key: 'Click', label: 'Kick the ball, shoot the bow' },
+    { key: 'Space', label: 'Jump' },
+    { key: 'C', label: 'Down' },
     { key: 'F G H J', label: 'Bow, wave, laugh, dance' },
   ],
 
@@ -151,9 +162,20 @@ defineGame({
     this.range(game);
     this.balloon(game);
     this.carousel(game);
+    this.cable(game);
+    this.castle(game);
+    this.helicopter(game);
 
     // Nothing grows where one plays.
     const keep = [JUMP, DOCK];
+    for (let k = -0.2; k <= 1.2; k += 0.08) keep.push(V.lerp(...LIFT, k));
+    for (const [c, r] of [
+      [V.add(LIFT[0], V.scale(LEFT, 4.7)), 4],
+      [V.add(LIFT[1], V.scale(LEFT, 4.7)), 4],
+      [PAD, 5],
+      [CASTLE, 6],
+    ])
+      for (let x = -r; x <= r; x += 2) for (let z = -r; z <= r; z += 2) keep.push([c[0] + x, 0, c[2] + z]);
     for (let x = -5; x <= 5; x += 2) for (let z = -5; z <= 5; z += 2) keep.push(V.add(ROUND, [x, 0, z]));
     for (let x = -7; x <= 7; x += 2) for (let z = -3; z <= 27; z += 2) keep.push(V.add(RANGE, [x, 0, z]));
     for (let x = -4; x <= 4; x += 2) for (let z = -4; z <= 4; z += 2) keep.push(V.add(DOCK, [x, 0, z]));
@@ -258,7 +280,8 @@ defineGame({
   around(game) {
     for (let i = 0; i < 13; i++) {
       const [w, h] = [rand(34, 58), rand(9, 20)];
-      const p = V.circle(rand(74, 100), i, 13);
+      // Far enough that nobody can walk or fall into one.
+      const p = V.circle(w / 2 + rand(66, 78), i, 13);
       game.spawn({ shape: 'sphere', pos: [p[0], -h * 0.45, p[2]], size: [w, h, w], color: ['#6aa583', '#7db58a', '#8f9fc0', '#a795bf'][i % 4] });
     }
     game.model('balloon', {
@@ -682,6 +705,284 @@ defineGame({
     s.wait = -6;
   },
 
+  // --- The cable car, up to the lookout ---
+
+  cable(game) {
+    const [a, b] = LIFT;
+    const turn = V.turn(a, b);
+    // The rope hangs above the way of the car, from mast to mast.
+    const [from, to] = [V.add(a, V.scale(AHEAD, -2.6)), V.add(b, V.scale(AHEAD, 2.6))];
+    const rise = (b[1] - a[1]) / V.flat(a, b);
+    const up = (p, k) => [p[0], a[1] + 4.1 + (V.flat(a, b) * k + (k ? 2.6 : -2.6)) * rise, p[2]];
+    const [low, high] = [up(from, 0), up(to, 1)];
+    game.spawn({ pos: V.lerp(low, high, 0.5), turn, size: [0.09, 0.09, V.dist(low, high)], tilt: [Math.atan(rise) * 57.3, 0, 0], color: '#30343f' });
+    for (const [p, top] of [
+      [from, low],
+      [to, high],
+    ]) {
+      game.spawn({ shape: 'cyl', pos: [p[0], 0, p[2]], size: [0.5, top[1] + 0.4, 0.5], color: '#5d5ab4', solid: true });
+      game.spawn({ shape: 'cyl', pos: [top[0], top[1] - 0.45, top[2]], turn, tilt: [0, 0, 90], size: [0.9, 0.24, 0.9], color: '#ffd23f' });
+    }
+    game.model('cabin', {
+      size: [2.7, 4.3, 2.7],
+      parts: [
+        { at: [0, 0.08, 0], size: [2.7, 0.16, 2.7], color: '#8a5a3c' },
+        ...[-1, 1].flatMap((x) => [-1, 1].map((z) => ({ at: [x * 1.27, 1.25, z * 1.27], size: [0.12, 2.3, 0.12], color: 'B' }))),
+        ...[-1, 1].flatMap((z) => [
+          { at: [0, 0.6, z * 1.28], size: [2.6, 0.9, 0.12], color: 'A' },
+          { at: [0, 1.08, z * 1.28], size: [2.7, 0.1, 0.18], color: 'B' },
+        ]),
+        { at: [1.28, 0.6, 0], size: [0.12, 0.9, 2.6], color: 'A' },
+        { at: [1.28, 1.08, 0], size: [0.18, 0.1, 2.7], color: 'B' },
+        { at: [0, 2.45, 0], size: [2.9, 0.16, 2.9], color: 'A' },
+        { at: [0, 2.6, 0], size: [2.2, 0.16, 2.2], color: 'B' },
+        { at: [0, 3.35, 0], size: [0.14, 1.5, 0.14], color: '#30343f' },
+        { at: [0, 4.1, 0], size: [0.24, 0.24, 1], color: '#30343f' },
+      ],
+    });
+    const car = game.spawn({ model: 'cabin', pos: a, turn, color: '#e8604c', color2: '#fff3e0', solid: false, label: 'Cable car' });
+    const right = V.scale(LEFT, -1);
+    const wall = (x, y, z, size, o) =>
+      game.spawn({ shape: 'none', on: car, pos: V.add(V.add(a, V.scale(right, x)), V.add([0, y, 0], V.scale(AHEAD, z))), turn, size, solid: true, ...o });
+    wall(0, 0, 0, [2.7, 0.16, 2.7]);
+    wall(0, 0.16, 1.3, [2.7, 0.95, 0.14]);
+    wall(0, 0.16, -1.3, [2.7, 0.95, 0.14]);
+    wall(1.3, 0.16, 0, [0.14, 0.95, 2.7]);
+    wall(0, 2.4, 0, [2.8, 0.2, 2.8]);
+    // A bar across the door while it goes. It waits under the floor.
+    const bar = wall(-1.3, 0.75, 0, [0.12, 0.12, 2.5], { shape: 'box', color: '#ffd23f', solid: false, hidden: true });
+    Object.assign(game.state, { car, bar, lift: { at: 0, k: 0, wait: 0, going: 0 } });
+
+    // A few planks to step in from, and the lookout: a rock with a deck on top.
+    const deck = (p, y) => V.add([p[0], y, p[2]], V.scale(LEFT, 4.75));
+    game.spawn({ shape: 'cyl', pos: deck(a, 0), size: [6.6, 0.16, 6.6], color: '#cf9d6c', pattern: 'planks', solid: true });
+    const top = b[1];
+    game.spawn({ shape: 'cyl', pos: deck(b, 0), size: [5, top - 0.3, 5], color: '#8f7f9c', solid: true });
+    game.spawn({ shape: 'cone', pos: deck(b, 0), size: [11, 7, 11], color: '#7f7090' });
+    game.spawn({ shape: 'cyl', pos: deck(b, top - 0.3), size: [6.8, 0.42, 6.8], color: '#cf9d6c', pattern: 'planks', solid: true });
+    const at = V.add(deck(b, top + 0.12), V.scale(LEFT, 4.4));
+    game.spawn({ pos: V.add(at, [0, -0.13, 0]), turn, size: [3.4, 0.14, 1], color: '#e8604c', solid: true });
+    game.spawn({ shape: 'none', pos: V.add(at, [0, 1.9, 0]), size: [0.1, 0.1, 0.1], label: 'Jump! You have a parachute' });
+    game.spawn({ model: 'flag', pos: V.add(deck(b, top + 0.12), V.scale(AHEAD, 2.6)), color: '#ffd23f', solid: false });
+    game.spawn({ model: 'log', pos: V.add(deck(b, top + 0.12), V.scale(AHEAD, -2.2)), turn: V.turn(LIFT[1], LIFT[0]), use: 'Sit', reach: 1.6, tag: 'seat' });
+  },
+  /** It goes when somebody is in, and comes when somebody waits on the other side. */
+  ropeway(game, dt) {
+    const { car, bar, lift } = game.state;
+    if (!lift.going) {
+      const here = LIFT[lift.at];
+      const there = V.add(LIFT[1 - lift.at], V.scale(LEFT, 3));
+      const inside = game.players.some((p) => V.flat(p, here) < 1.5 && Math.abs(p.pos[1] - here[1]) < 1);
+      const called = !inside && game.players.some((p) => V.flat(p, there) < 4 && Math.abs(p.pos[1] - there[1]) < 1);
+      lift.wait = inside || called ? lift.wait + dt : 0;
+      const label = inside ? 'Off in ' + Math.max(1, Math.ceil(4 - lift.wait)) : 'Cable car';
+      if (car.label !== label) car.label = label;
+      if (lift.wait < (inside ? 4 : 1.5)) return;
+      lift.going = lift.at ? -1 : 1;
+      lift.wait = 0;
+      bar.hidden = false;
+      bar.solid = true;
+      car.label = null;
+      game.sound('bell', car);
+    }
+    lift.k = clamp(lift.k + (lift.going * dt) / 13, 0, 1);
+    const k = lift.k * lift.k * (3 - 2 * lift.k);
+    car.moveTo(V.lerp(...LIFT, k), dt);
+    if (lift.k > 0 && lift.k < 1) return;
+    Object.assign(lift, { at: lift.k, going: 0, wait: -4 });
+    bar.hidden = true;
+    bar.solid = false;
+    game.sound('ding', car);
+  },
+
+  // --- The jumping castle ---
+
+  castle(game) {
+    const [pink, yellow, blue] = ['#ff8ad1', '#ffd23f', '#5fb8ff'];
+    const at = (x, y, z) => V.add(CASTLE, [x, y, z]);
+    game.model('castle', {
+      size: [9, 6, 9],
+      parts: [
+        ...Array.from({ length: 8 }, (_, i) => ({
+          shape: 'cyl',
+          at: [0, 0.18, i - 3.5],
+          size: [1.04, 8, 0.5],
+          turn: [0, 0, 90],
+          color: i % 2 ? pink : yellow,
+        })),
+        { at: [0, 0.12, 0], size: [8.4, 0.24, 8.4], color: blue },
+        // Fat tubes on three sides.
+        ...[0.75, 1.45, 2.1].flatMap((y, i) => [
+          ...[-1, 1].map((k) => ({ shape: 'cyl', at: [0, y, k * 4], size: [0.8, 7.4, 0.8], turn: [0, 0, 90], color: [blue, pink, yellow][i] })),
+          { shape: 'cyl', at: [4, y, 0], size: [0.8, 7.4, 0.8], turn: [90, 0, 0], color: [blue, pink, yellow][i] },
+        ]),
+        ...[-1, 1].flatMap((x) =>
+          [-1, 1].flatMap((z) => [
+            { shape: 'cyl', at: [x * 4, 1.8, z * 4], size: [1.5, 3.6, 1.5], color: x * z > 0 ? blue : pink },
+            { shape: 'cyl', at: [x * 4, 3.5, z * 4], size: [1.7, 0.4, 1.7], color: yellow },
+            { shape: 'cone', at: [x * 4, 4.5, z * 4], size: [1.7, 1.7, 1.7], color: '#e8604c' },
+            { shape: 'sphere', at: [x * 4, 5.4, z * 4], size: [0.34, 0.34, 0.34], color: yellow },
+          ]),
+        ),
+        // An arch over the way in.
+        ...Array.from({ length: 9 }, (_, i) => {
+          const a = ((i - 4) * 20) / 57.3;
+          return { shape: 'sphere', at: [-4, 2.6 + Math.cos(a) * 1.3, Math.sin(a) * 3.3], size: [0.9, 0.9, 1.25], color: i % 2 ? pink : yellow };
+        }),
+      ],
+    });
+    game.spawn({ model: 'castle', pos: CASTLE, solid: false });
+    game.spawn({ shape: 'none', pos: at(-4, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Jumping castle' });
+    game.spawn({ shape: 'none', pos: CASTLE, size: [8.6, 0.42, 8.6], solid: true });
+    // Nobody flies over the walls.
+    for (const k of [-1, 1]) game.spawn({ shape: 'none', pos: at(0, 0, k * 4.1), size: [8.8, 6, 0.8], solid: true });
+    game.spawn({ shape: 'none', pos: at(4.1, 0, 0), size: [0.8, 6, 8.8], solid: true });
+    for (const k of [-1, 1]) game.spawn({ shape: 'none', pos: at(-4, 0, k * 4), size: [1.4, 6, 1.4], solid: true });
+    game.spawn({ shape: 'none', pos: at(-4.1, 0, 0), size: [0.4, 7, 7], solid: 'things' });
+    for (const [i, color] of ['#e8604c', '#5fe0ff', '#9be37a'].entries())
+      game.spawn({ model: 'ball', pos: at(i - 1, 1.5, i * 1.6 - 1.6), size: [0.9, 0.9, 0.9], loose: true, stay: 6, bounce: 0.9, color, color2: '#fff6e6' });
+  },
+  /** The floor throws everybody up again, a little less each time. */
+  bouncy(game) {
+    for (const p of game.players) {
+      const d = (p.data ??= {});
+      const inside = Math.abs(p.pos[0] - CASTLE[0]) < 4 && Math.abs(p.pos[2] - CASTLE[2]) < 4 && p.pos[1] < 7;
+      if (inside !== !!d.soft) {
+        d.soft = inside;
+        p.jump = inside ? 1.3 : 1;
+      }
+      if (inside && p.onGround && d.fell < -3.5) {
+        p.push([0, Math.min(8.5, -d.fell * 0.74), 0]);
+        game.sound('jump', p, { volume: 0.5 });
+      }
+      d.fell = p.onGround ? 0 : p.vel[1];
+    }
+  },
+
+  // --- The helicopter ---
+
+  helicopter(game) {
+    game.spawn({ shape: 'cyl', pos: [PAD[0], -0.05, PAD[2]], size: [8, 0.15, 8], color: '#4d4a6b', solid: true });
+    game.spawn({ shape: 'ring', pos: PAD, size: [7, 0.06, 7], color: '#ffd23f' });
+    for (const [x, w, d] of [
+      [-1, 0.5, 3],
+      [1, 0.5, 3],
+      [0, 2, 0.5],
+    ])
+      game.spawn({ pos: V.add(PAD, [x, 0, 0]), size: [w, 0.05, d], color: '#fff3e0' });
+    const heli = game.spawn({
+      model: 'helicopter',
+      pos: PAD,
+      turn: -60,
+      color: '#e8604c',
+      solid: false,
+      use: 'Fly',
+      reach: 2.2,
+      tag: 'helicopter',
+      label: 'Helicopter',
+    });
+    const rotor = game.spawn({ model: 'rotor', pos: V.add(PAD, [0, 2.3, 0]), turn: -60 });
+    game.state.heli = { heli, rotor, pilot: null, until: 0 };
+  },
+  takeOff(game, p) {
+    const h = game.state.heli;
+    if (h.pilot || h.home) return void p.tip('Wait until it is back');
+    this.fold(p);
+    Object.assign(h, { pilot: p, until: game.time + 90 });
+    p.teleport(h.heli.pos, h.heli.turn);
+    p.ride = 'fly';
+    p.speed = 2.5;
+    h.heli.turn = h.rotor.turn = 0;
+    h.heli.attach(p);
+    h.rotor.attach(p, [0, 2.3, 0]);
+    h.rotor.spin = 3;
+    Object.assign(h.heli, { use: 'Get out', reach: 0.8, label: null });
+    p.tip('Jump goes up. The tank is full for a minute and a half');
+    game.sound('whoosh', p);
+  },
+  /** The pilot gets out, also in the air, and the helicopter finds its way back alone. */
+  getOut(game) {
+    const h = game.state.heli;
+    const p = h.pilot;
+    if (!p) return;
+    const pos = [...p.pos];
+    h.pilot = null;
+    p.ride = null;
+    p.speed = 1;
+    if (game.players.includes(p)) p.teleport(V.add(pos, V.scale(V.dir(p.turn + 90), 2)));
+    const { heli, rotor } = h;
+    Object.assign(heli, { use: null, tilt: null });
+    rotor.tilt = null;
+    h.home = true;
+    const y = Math.max(pos[1], 13);
+    const far = V.flat(pos, PAD);
+    const way = [
+      [pos, 0.1],
+      [[pos[0], y, pos[2]], (y - pos[1]) / 6 + 0.1],
+      [[PAD[0], y, PAD[2]], far / 9 + 0.1],
+      [PAD, y / 5],
+    ];
+    let at = 0;
+    for (const [to, secs] of way) {
+      game.after(at, () => {
+        heli.moveTo(to, secs, -60);
+        rotor.moveTo(V.add(to, [0, 2.3, 0]), secs, -60);
+      });
+      at += secs;
+    }
+    game.after(at + 0.3, () => {
+      h.home = false;
+      rotor.spin = 0;
+      Object.assign(heli, { use: 'Fly', reach: 2.2, label: 'Helicopter' });
+    });
+  },
+  flight(game, dt) {
+    const h = game.state.heli;
+    const p = h.pilot;
+    if (!p) return;
+    if (!game.players.includes(p)) return this.getOut(game);
+    if (game.time > h.until) {
+      p.tip('The tank is empty');
+      return this.getOut(game);
+    }
+    const dir = V.dir(p.turn);
+    const tilt = [-Math.round(p.vel[0] * dir[0] + p.vel[2] * dir[2]), 0, -Math.round(p.vel[2] * dir[0] - p.vel[0] * dir[2])];
+    if (String(tilt) !== h.lean) {
+      h.lean = String(tilt);
+      h.heli.tilt = h.rotor.tilt = tilt;
+    }
+    const far = V.flat(p, [0, 0, 0]);
+    p.push([far > 58 ? (-p.pos[0] * 24 * dt) / far : 0, p.pos[1] > 30 ? -30 * dt : 0, far > 58 ? (-p.pos[2] * 24 * dt) / far : 0]);
+  },
+
+  // --- Parachutes, for everybody who falls from high above ---
+
+  chutes(game) {
+    for (const p of game.players) {
+      const d = (p.data ??= {});
+      if (d.chute) {
+        if (p.onGround || p.ride !== 'glide') this.fold(p);
+        continue;
+      }
+      if (p.ride || p.onGround || p.vel[1] > -4 || p.pos[1] < 3.6 || game.time - (d.jumped ?? -9) < 4 || d.soft) continue;
+      if (p.pos[1] - (game.floorAt(p.pos[0], p.pos[2]) ?? 0) < 3) continue;
+      p.ride = 'glide';
+      d.chute = game.spawn({ model: 'parachute', pos: p.pos, color: p.look.shirt, color2: '#fff3e0' });
+      d.chute.attach(p);
+      game.sound('whoosh', p);
+    }
+  },
+  fold(p) {
+    if (!p.data?.chute) return;
+    p.data.chute.remove();
+    p.data.chute = null;
+    if (p.ride === 'glide') p.ride = null;
+  },
+  onPart(game, { player }) {
+    this.fold(player);
+    if (game.state.heli.pilot === player) this.getOut(game);
+  },
+
   /** Small games on old machines, with the best score above, and one machine that chooses. */
   machines(game) {
     const list = game.games.filter((g) => g.arcade).slice(0, MACHINES);
@@ -760,6 +1061,8 @@ defineGame({
   },
 
   onUse(game, { player, thing }) {
+    if (game.state.heli.pilot === player) return thing.tag === 'helicopter' && this.getOut(game);
+    if (thing.tag === 'helicopter') return this.takeOff(game, player);
     if (thing.tag === 'door') player.open('game', thing.data.id);
     if (thing.tag === 'bow') this.takeBow(game, player);
     if (thing.tag === 'machine' && game.games.length) {
@@ -854,6 +1157,10 @@ defineGame({
     this.turnRound(game, dt);
     this.timing(game);
     this.jumpers(game);
+    this.ropeway(game, dt);
+    this.bouncy(game);
+    this.flight(game, dt);
+    this.chutes(game);
     for (const p of game.players) {
       if (!p.moving || V.flat(p, DANCE) > 3.2) continue;
       const t = p.nearest(game.state.dance);
