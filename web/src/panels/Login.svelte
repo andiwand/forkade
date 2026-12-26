@@ -24,7 +24,8 @@
     try {
       if (reset) await api('reset', { code: reset, password });
       else await api(fresh ? 'register' : 'login', { code, name, password });
-      if (invite || reset) history.replaceState(null, '', '/');
+      if (reset) return location.replace('/');
+      if (invite) history.replaceState(null, '', '/');
       await app.load();
     } catch (err) {
       error = (err as Error).message;

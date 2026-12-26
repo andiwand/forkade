@@ -3,11 +3,13 @@
   import Login from './panels/Login.svelte';
   import { app } from './lib/store.svelte.ts';
 
+  /** A link for a new password counts also when somebody is signed in. */
+  const reset = new URL(location.href).searchParams.has('reset');
   let failed = $state('');
   app.load().catch((e: Error) => (failed = e.message));
 </script>
 
-{#if app.me}
+{#if app.me && !reset}
   <Game />
 {:else if app.loaded}
   <Login />
