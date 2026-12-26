@@ -15,7 +15,7 @@ const JOBS = [
 defineGame({
   name: 'Odd One Out',
   about:
-    'Everybody in town looks like an NPC. Do your three secret errands without looking like a player, because a hunter with only a few bullets is watching. When you hunt: who does not belong here?',
+    'Everybody in town looks like an NPC. Do your three secret errands without looking like a player, because a hunter with only a few bullets is watching. When the hunter says hello, wave back like everybody else. When you hunt: who does not belong here?',
   realm: 'plaza',
   players: { min: 1, max: 8, fill: 5 },
   duration: 0,
@@ -24,12 +24,13 @@ defineGame({
     rounds({ count: 3, seconds: 110, pause: 5.5, roles: { hunter: (n) => (n >= 6 ? 2 : 1) }, turns: true, banner: false, reason: 'The town goes to sleep' }),
   ],
   settings: {
-    crowd: { type: 'number', label: 'NPCs', default: 26, min: 8, max: 50, step: 1 },
-    bullets: { type: 'number', label: 'Bullets', default: 3, min: 1, max: 9, step: 1 },
+    crowd: { type: 'number', label: 'NPCs', default: 18, min: 8, max: 50, step: 1 },
+    bullets: { type: 'number', label: 'Bullets', default: 4, min: 1, max: 9, step: 1 },
   },
   controls: [
     { key: 'Hold E', label: 'Do an errand (golden rings, only you see them)' },
     { key: 'Click', label: 'Shoot, when you are the hunter' },
+    { key: 'Q', label: 'Greet: the hunter says hello, and people wave back' },
     { key: 'Walk', label: 'NPCs never run. Usually.' },
   ],
   tags: ['deception', 'stealth'],
@@ -129,7 +130,7 @@ defineGame({
           shape: 'normal',
         };
         p.give({ ...WEAPONS.pistol, damage: 100, ammo: game.settings.bullets, spread: 0.1, cooldown: 0.8 });
-        p.banner('You are the hunter', { sub: 'Shoot the players, not the people', color: '#ff5d5d' });
+        p.banner('You are the hunter', { sub: 'Say hello. Who does not wave back?', color: '#ff5d5d' });
         p.hud({ objective: 'Find who does not belong here', crosshair: true });
       } else {
         p.look = game.randomLook();
@@ -177,12 +178,16 @@ defineGame({
     player.score += 1;
     player.sound('coin');
     this.list(player);
-    // Everybody hears it, a moment later.
-    game.after(rand(1.5, 4), () => {
+    // Everybody hears it, a moment later, and the hunter sees where.
+    game.after(rand(1, 2), () => {
       if (!game.live) return;
       game.sound('bell', job.at);
       game.feed('Somebody was busy: ' + job.name.toLowerCase());
-      for (const h of game.state.hunters) h.data.hint = { at: job.front, until: game.time + 6 };
+      for (const h of game.state.hunters) {
+        h.data.hint = { at: job.front, until: game.time + 6 };
+        const beam = game.spawn({ shape: 'cyl', pos: job.front, size: [0.5, 14, 0.5], color: '#ff5d5d', mat: 'ghost', only: h, tag: 'mark' });
+        game.after(6, () => beam.remove());
+      }
     });
     if (player.data.left === 0) {
       player.score += 3;
@@ -195,6 +200,22 @@ defineGame({
         game.feed('A player has slipped away');
         this.check(game);
       });
+    }
+  },
+
+  /** The hunter says hello. Citizens wave back at once: who doesn't, or is late, is somebody else. */
+  onAction(game, { player, action }) {
+    if (action !== 'ability' || !game.live || !player.alive || player.data.out) return;
+    if (!player.data.hunts) return void (player.ready('wave', 1) && player.emote('wave', 1.6));
+    if (!player.ready('hello', 9)) return player.tip('Again in ' + Math.ceil(player.wait('hello')) + ' s');
+    player.emote('wave', 1.6);
+    player.say('Good day!');
+    for (const o of game.everyone) {
+      if (o === player || !o.alive || o.hidden || o.data.hunts || o.distance(player) > 8) continue;
+      if (o.isNpc || o.isBot) {
+        // A bot is not always awake.
+        if (o.isNpc || chance(0.7)) game.after(o.isNpc ? rand(0.5, 1.5) : rand(0.8, 2.6), () => o.alive && o.emote('wave', 1.6));
+      } else o.banner('Good day!', { sub: 'Wave back, like everybody else', color: '#9be37a', secs: 1.6 });
     }
   },
 
@@ -269,6 +290,7 @@ defineGame({
     if (!d.target) {
       const near = game.everyone.filter((o) => o !== p && o.alive && !o.hidden && !o.data.hunts && p.canSee(o, 18));
       const hint = d.hint && d.hint.until > game.time ? near.filter((o) => o.distance(d.hint.at) < 3.2) : [];
+      if (chance(0.01)) p.press('ability');
       if (hint.length && chance(0.05)) d.target = pick(hint);
       else if (near.length && chance(0.003)) d.target = pick(near);
       d.until = game.time + 4;

@@ -3,12 +3,14 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { breaker, plank, railing, sail, strake } from './loft.ts';
 import { MODELS, type ModelDef } from '../../../shared/models.ts';
 import type { OwnModel } from '../../../shared/protocol.ts';
 
 /** b box, c cylinder, h six-sided cylinder, s ball, i rough stone, k cone, t ring, p thin plane,
- *  r very round box, o slice of a round box, to go around one like a belt */
-type Shape = 'b' | 'c' | 'h' | 's' | 'i' | 'k' | 't' | 'p' | 'r' | 'o';
+ *  r very round box, o slice of a round box, to go around one like a belt. From loft.ts, with numbers
+ *  instead of a size: w plank of a hull, e its rail, d plank of its deck, v stripe of a sail, q wave */
+type Shape = 'b' | 'c' | 'h' | 's' | 'i' | 'k' | 't' | 'p' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
 type Mat = 'glow' | 'metal' | 'glass';
 /** Shape, colour (A and B are the thing's own), middle, size, turn in degrees, material. */
 type Part = [Shape, string, [number, number, number], [number, number, number], [number, number, number]?, Mat?];
@@ -1008,20 +1010,38 @@ const SHAPES: Record<string, [Part[], string, string]> = {
 
   ship: [
     [
-      ['b', 'A', [0, 1.55, 0.2], [5.4, 0.2, 13.8]],
-      ...row(9, (i) => ['b', i % 2 ? 'A' : 'dark', [0, 1.64, -6 + i * 1.55], [5.3, 0.03, 0.08]] as Part),
       ...[-1, 1].flatMap((k) => [
-        ['b', 'dark', [k * 2.75, 0.95, 0], [0.3, 1.7, 14.4], [0, 0, k * -8]] as Part,
-        ['b', 'A', [k * 2.92, 2, 0], [0.26, 0.6, 14.8]] as Part,
-        ['b', 'dark', [k * 1.6, 0.4, 0], [2.4, 0.5, 13.6], [0, 0, k * 28]] as Part,
-        ...row(6, (i) => ['c', i % 2 ? 'B' : '#e8dcc4', [k * 3.1, 2.05, -5.4 + i * 2.15], [0.95, 0.12, 0.95], [0, 0, 90]] as Part),
-        ...row(6, (i) => ['s', GOLD, [k * 3.18, 2.05, -5.4 + i * 2.15], [0.14, 0.26, 0.26], undefined, 'metal'] as Part),
+        ...row(7, (i) => ['w', i === 6 ? 'A' : i % 2 ? 'dark' : '#744a30', [0, 0, 0], [k, i / 7, (i + 1) / 7]] as Part),
+        ['e', 'A', [0, 0, 0], [k, 0, 0]] as Part,
+        // Shields hang over the side, with room for the oars.
+        ...[-6.3, -3, -1.5, 0, 3.1, 4.6, 6.1].flatMap((z, i): Part[] => {
+          const x = k * (3.36 - 3.2 * (z / 9.5) ** 4);
+          const y = 2.25 + 0.9 * Math.abs(z / 9.5) ** 3.5;
+          return [
+            ['c', i % 2 ? 'B' : '#e8dcc4', [x, y, z], [1.05, 0.1, 1.05], [0, 0, 90]],
+            ['t', DARK, [x + k * 0.03, y, z], [1.1, 0.1, 1.1], [0, 0, 90]],
+            ['s', GOLD, [x + k * 0.06, y, z], [0.16, 0.3, 0.3], undefined, 'metal'],
+          ];
+        }),
       ]),
-      ...[-1, 1].flatMap((k) => [
-        ['b', 'A', [0, 1.6, k * 7.6], [3.8, 1.3, 1.2]] as Part,
-        ['b', 'dark', [0, 1.9, k * 8.6], [2, 1.3, 1.3], [k * -18, 0, 0]] as Part,
-        ['b', 'dark', [0, 2.7, k * 9.2], [0.5, 2.2, 0.55], [k * 12, 0, 0]] as Part,
+      ...row(12, (i) => ['d', i % 2 ? 'A' : '#7c5136', [0, 0, 0], [(i - 6) / 6, (i - 5) / 6 - 0.012, 0]] as Part),
+      // Stem and stern curl up. A dragon looks ahead.
+      ...[-1, 1].flatMap((k) =>
+        [
+          [9.3, 2.7, 28],
+          [9.72, 3.6, 20],
+          [9.9, 4.5, 2],
+          [9.72, 5.3, -26],
+        ].map(([z, y, t], i) => ['b', i % 2 ? 'A' : 'dark', [0, y, k * z!], [0.42 - i * 0.03, 1.1, 0.5 - i * 0.04], [k * t!, 0, 0]] as Part),
+      ),
+      ['r', 'dark', [0, 5.85, -9.75], [0.56, 0.6, 0.8]],
+      ['r', 'dark', [0, 5.72, -10.4], [0.4, 0.34, 0.8]],
+      ['b', '#e8dcc4', [0, 5.52, -10.45], [0.3, 0.08, 0.6]],
+      ...[-1, 1].flatMap((k): Part[] => [
+        ['s', '#ffd23f', [k * 0.27, 5.98, -10], [0.1, 0.16, 0.16], undefined, 'glow'],
+        ['k', '#e8dcc4', [k * 0.18, 6.25, -9.5], [0.14, 0.5, 0.14], [35, 0, 0]],
       ]),
+      ['t', 'dark', [0, 5.6, 9.35], [0.9, 0.3, 0.9], [0, 0, 90]],
     ],
     WOOD,
     '#c44536',
@@ -1029,22 +1049,21 @@ const SHAPES: Record<string, [Part[], string, string]> = {
   mast: [
     [
       ['c', DARK, [0, 4.2, 0], [0.32, 8.4, 0.32]],
-      ['c', DARK, [0, 7.3, -0.1], [0.18, 6, 0.18], [0, 0, 90]],
-      ...row(
-        6,
-        (i) =>
-          [
-            'b',
-            i % 2 ? 'B' : 'A',
-            [-2.4 + i * 0.96, 5.35, -0.42 - Math.sin(((i + 0.5) / 6) * Math.PI) * 0.35],
-            [0.98, 3.6, 0.1],
-            [6, (2.5 - i) * -9, 0],
-          ] as Part,
-      ),
+      ['c', DARK, [0, 7.25, -0.18], [0.2, 6.3, 0.2], [0, 0, 90]],
+      ...row(6, (i) => ['v', i % 2 ? 'B' : 'A', [0, 0, 0], [i, 6, 0]] as Part),
+      ...[-1, 1].map((k) => ['c', '#c9b48a', [k * 1.35, 5.5, 1.2], [0.05, 6.2, 0.05], [-22, 0, k * 24]] as Part),
       ['b', 'B', [0.4, 8.35, 0], [0.8, 0.3, 0.04]],
     ],
     '#e8dcc4',
     '#c44536',
+  ],
+  wave: [
+    [
+      ['q', 'A', [0, 0, 0], [0, 0, 0]],
+      ['q', 'B', [0, 0, 0], [1, 0, 0]],
+    ],
+    '#2b6c86',
+    '#e9f5fa',
   ],
   oar: [
     [
@@ -1125,6 +1144,11 @@ const quat = new THREE.Quaternion();
 function basic(shape: Shape, size: [number, number, number]): THREE.BufferGeometry {
   const [w, h, d] = size;
   let g: THREE.BufferGeometry;
+  if (shape === 'w') return strake(w, h, d);
+  if (shape === 'e') return railing(w);
+  if (shape === 'd') return plank(w, h);
+  if (shape === 'v') return sail(w, h);
+  if (shape === 'q') return breaker(!!w);
   if (shape === 'b') {
     const r = Math.min(0.06, Math.min(w, h, d) * 0.22);
     g = Math.min(w, h, d) < 0.06 ? new THREE.BoxGeometry(w, h, d) : new RoundedBoxGeometry(w, h, d, 1, r);

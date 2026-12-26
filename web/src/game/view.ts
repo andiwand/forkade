@@ -907,6 +907,9 @@ export class View {
     cam.updateMatrixWorld();
     this.sound.ear = { p: [c.x, c.y + 1, c.z], yaw: this.mode === 'top' || this.mode === 'side' ? 0 : yaw };
     this.input.aimFrom(cam, [c.x, c.y + 0.95, c.z]);
+    let ship: THREE.Object3D | null = null;
+    for (const e of this.ents.values()) if (e.v.model === 'ship' && !e.v.hidden) ship = e.meshes[0] ?? null;
+    this.env.ship(ship);
     this.env.update(dt, this.focus, cam, wide);
   }
 

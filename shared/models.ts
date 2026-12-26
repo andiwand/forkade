@@ -106,6 +106,7 @@ export const MODELS: Record<string, ModelDef> = {
   ship: m('sea', 6.4, 3.2, 19),
   mast: m('sea', 6, 8.5, 1.4),
   oar: m('sea', 3.4, 0.5, 0.35),
+  wave: m('sea', 7, 4, 26),
   leak: m('sea', 0.8, 0.9, 0.8),
   tentacle: m('sea', 1.1, 4.2, 1.1, 'cyl'),
   fire: m('sea', 0.9, 1.2, 0.9),

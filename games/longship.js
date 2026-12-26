@@ -1,7 +1,11 @@
 // Longship: one ship, one crew, and always one job more than there are hands.
 const SIDE = 2.5;
+/** How an oar lies when nobody rows. */
+const OAR = [0, 0, 22];
 const FRONT = -7.2;
 const BACK = 7.2;
+/** How far from the middle one can stand: the ship gets narrow at both ends. */
+const wide = (z) => 2.72 * (1 - (z / 8.8) ** 4);
 
 defineGame({
   name: 'Longship',
@@ -27,12 +31,19 @@ defineGame({
   setup(game) {
     game.killY = -2.2;
     game.world({ rock: 0.35 });
-    game.spawn({ model: 'ship', pos: [0, -1.7, 0], size: [6.6, 3.2, 20], color: '#8a5a3c', color2: '#c44536' });
+    game.spawn({ model: 'ship', pos: [0, -1.7, 0], color: '#8a5a3c', color2: '#c44536' });
     game.spawn({ shape: 'none', pos: [0, -0.4, 0], size: [5.6, 0.4, 16.4], solid: true });
+    // The sides follow the hull in some straight pieces.
+    const ends = [-8, -7.2, -6, -4, 0, 4, 6, 7.2, 8];
     for (const k of [-1, 1]) {
-      game.spawn({ shape: 'none', pos: [k * 2.95, 0, 0], size: [0.3, 0.75, 16.4], solid: true });
-      game.spawn({ shape: 'none', pos: [0, 0, k * 8.1], size: [5.6, 0.75, 0.3], solid: true });
+      for (let i = 1; i < ends.length; i++) {
+        const [a, b] = [ends[i - 1], ends[i]].map((z) => [k * (wide(z) + 0.2), 0, z]);
+        game.spawn({ shape: 'none', pos: V.scale(V.add(a, b), 0.5), turn: V.turn(a, b), size: [0.3, 0.95, V.dist(a, b) + 0.15], solid: true });
+      }
+      game.spawn({ shape: 'none', pos: [0, 0, k * 8.1], size: [2.4, 1.3, 0.3], solid: true });
     }
+    // Water that has come in. It rises with the bar.
+    const bilge = game.spawn({ shape: 'cyl', pos: [0, -0.4, 0], size: [5, 0.3, 15.4], color: '#2b6c86', mat: 'glass', solid: false });
     game.spawn({ model: 'mast', pos: [0, 0, -0.5], color: '#e8dcc4', color2: '#c44536' });
     game.block([0, 0, -0.5], [0.4, 5, 0.4], '#6b4630');
     for (const [x, z] of [
@@ -41,7 +52,7 @@ defineGame({
       [-0.9, -3.6],
     ])
       game.spawn({ model: pick(['barrel', 'crate']), pos: [x, 0, z], size: [0.7, 0.8, 0.7] });
-    const s = (game.state = { gone: 0, speed: 1.5, water: 0, trouble: 8, ice: 30, iceHit: 0, sinking: false, level: 0 });
+    const s = (game.state = { bilge, gone: 0, speed: 1.5, water: 0, trouble: 8, ice: 30, iceHit: 0, sinking: false, level: 0 });
     s.hard = { calm: 0.75, rough: 1.5, furious: 3 }[game.settings.trouble];
     s.oars = [];
     for (const z of [-4.6, 1.6])
@@ -59,7 +70,9 @@ defineGame({
             data: { job: 'row' },
           }),
         );
-        game.spawn({ model: 'oar', pos: [k * 3.6, 0.35, z], turn: k > 0 ? 180 : 0, tag: 'oar', data: { k } });
+        game.spawn({ model: 'bench', pos: [k * 1.7, 0, z + 0.75], size: [1.3, 0.42, 0.4], color: '#8a5a3c' });
+        // Over the rail and down into the sea.
+        game.spawn({ model: 'oar', pos: [k * 4, 0.15, z], turn: k > 0 ? 180 : 0, size: [5.2, 0.5, 0.45], tilt: OAR, tag: 'oar', data: { k, beat: 0 } });
       }
     s.bails = [-1, 1].map((k) =>
       game.spawn({
@@ -73,14 +86,23 @@ defineGame({
         data: { job: 'bail' },
       }),
     );
+    // A steering oar at the side of the stern, with a bar to hold on to.
+    game.model('helm', {
+      size: [4, 2.4, 1],
+      parts: [
+        { shape: 'cyl', at: [1.55, 0.3, 0], size: [0.16, 3.6, 0.16], color: 'A' },
+        { at: [1.55, -1.75, 0.2], size: [0.12, 1.7, 0.9], color: 'A' },
+        { at: [0.65, 1.35, 0], size: [2, 0.11, 0.11], turn: [0, 0, 14], color: '#6b4630' },
+        { shape: 'sphere', at: [-0.35, 1.1, 0], size: [0.2, 0.2, 0.2], color: '#d9a441' },
+        { shape: 'ring', at: [1.55, 1.2, 0], size: [0.34, 0.1, 0.34], color: '#c9b48a' },
+      ],
+    });
     s.rudder = game.spawn({
-      model: 'sign',
-      pos: [0, 0, 7.3],
-      size: [1, 1.3, 0.2],
-      solid: true,
+      model: 'helm',
+      pos: [1, 0, 6.8],
       use: 'Hold the rudder',
       hold: 2,
-      color: '#6b4630',
+      color: '#8a5a3c',
       emote: 'point',
       data: { job: 'steer' },
     });
@@ -92,7 +114,7 @@ defineGame({
       [1.2, 0.1, 0.4],
       [-1.4, 0.1, 4.4],
       [1.4, 0.1, 4.4],
-      [0, 0.1, 5.8],
+      [0, 0.1, 4.6],
     ];
     for (let i = 0; i < 5; i++) this.scenery(game, rand(-90, 70));
   },
@@ -120,6 +142,13 @@ defineGame({
     game.sound('horn');
   },
 
+  /** The nearest place on the deck. */
+  onDeck([x, , z]) {
+    const to = clamp(z, FRONT, BACK - 1);
+    const w = Math.min(2.1, wide(to) - 0.4);
+    return [clamp(x, -w, w), 0, to];
+  },
+
   leak(game, at) {
     if (game.find('leak').length >= 9) return null;
     const pos = at ?? [rand(-1.9, 1.9), 0, rand(FRONT + 1, BACK - 1.5)];
@@ -127,7 +156,7 @@ defineGame({
     game.fx('splash', pos, { size: 0.8 });
     return game.spawn({
       model: 'leak',
-      pos: [clamp(pos[0], -2.1, 2.1), 0, clamp(pos[2], FRONT, BACK - 1)],
+      pos: this.onDeck(pos),
       tag: 'leak',
       use: 'Mend the leak',
       hold: 2.4,
@@ -137,7 +166,7 @@ defineGame({
   },
 
   fire(game) {
-    const pos = [rand(-1.9, 1.9), 0, rand(FRONT, BACK - 2)];
+    const pos = this.onDeck([rand(-1.9, 1.9), 0, rand(FRONT, BACK - 2)]);
     game.fx('lightning', pos);
     game.sound('thunder');
     game.shake(0.5);
@@ -165,11 +194,13 @@ defineGame({
     const k = pick([-1, 1]);
     game.banner('Big wave!', { sub: 'Hold C to duck', color: '#5fb7e5', secs: 2 });
     game.sound('horn', null, { volume: 0.6 });
-    const crest = game.spawn({ shape: 'sphere', pos: [k * 26, -3.4, 0], size: [7, 6.5, 26], color: '#3f8fb5' });
-    crest.moveTo([k * 4, -2.4, 0], 2.4);
+    // It grows on its way, breaks at the side of the ship and falls back.
+    const crest = game.spawn({ model: 'wave', pos: [k * 30, -4.2, 0], turn: k > 0 ? 0 : 180, solid: false });
+    crest.moveTo([k * 6.6, -1.1, 0], 2.4);
     game.after(2.4, () => {
-      crest.moveTo([-k * 22, -7, 0], 2);
-      game.after(2, () => crest.remove());
+      crest.moveTo([k * 5.6, -6, 0], 0.9);
+      game.after(0.9, () => crest.remove());
+      for (let i = 0; i < 6; i++) game.after(i * 0.07, () => game.fx('splash', [k * (2.2 - i * 0.8), 0.3, rand(-6, 6)], { size: 1.8 }));
       game.sound('splash');
       game.shake(0.6);
       for (let z = FRONT; z < BACK; z += 3) game.fx('splash', [k * 2.6, 0.4, z], { size: 2 });
@@ -220,6 +251,8 @@ defineGame({
       else if (r < 0.78) this.wave(game);
       else if (game.find('tentacle').length < 2) this.monster(game);
     }
+
+    this.stroke(game, dt);
 
     // Ice ahead: somebody has to hold the rudder in time.
     s.ice -= dt;
@@ -280,6 +313,7 @@ defineGame({
     const level = Math.round(s.water / 5);
     if (level !== s.level) {
       s.level = level;
+      s.bilge.moveTo([0, -0.36 + s.water * 0.004, 0], 0.8);
       game.world({ water: { level: -1.1 + s.water * 0.0085, waves: 0.8 + s.hard * 0.2 } });
     }
     const left = Math.max(0, Math.ceil(game.settings.distance - s.gone));
@@ -309,6 +343,23 @@ defineGame({
     }
   },
 
+  /** Oars go back through the air and forward through the water while somebody rows. */
+  stroke(game, dt) {
+    const s = game.state;
+    for (const o of game.find('oar')) {
+      const d = o.data;
+      const rower = game.alive.some((p) => p.busy && V.flat(p, [d.k * 1.7, 0, o.pos[2]]) < 1.4);
+      if (!rower && !d.beat) continue;
+      d.beat += dt * 3.6;
+      // The last stroke goes on to its end.
+      if (d.beat > Math.PI * 2) d.beat = rower ? d.beat - Math.PI * 2 : 0;
+      o.tilt = d.beat ? [0, d.k * -20 * Math.sin(d.beat), 22 - 7 * (1 - Math.cos(d.beat))] : OAR;
+    }
+    const held = game.alive.some((p) => p.busy && V.flat(p, s.rudder) < 1.6);
+    const turn = held ? 16 : 0;
+    if (s.rudder.turn !== turn) s.rudder.moveTo(s.rudder.pos, 0.5, turn);
+  },
+
   onUse(game, { player, thing }) {
     const s = game.state;
     const job = thing.data.job;
@@ -316,12 +367,6 @@ defineGame({
     if (job === 'row') {
       s.speed = Math.min(9, s.speed + 1.5);
       game.sound('splash', player, { volume: 0.4 });
-      for (const o of game.find('oar'))
-        if (Math.abs(o.pos[2] - thing.pos[2]) < 0.5 && o.data.k === Math.sign(thing.pos[0])) {
-          o.tilt = [0, 25, 0];
-          game.after(0.4, () => (o.tilt = [0, -20, 0]));
-          game.after(0.9, () => (o.tilt = null));
-        }
     } else if (job === 'bail') {
       s.water = Math.max(0, s.water - 7);
       game.sound('splash', player);

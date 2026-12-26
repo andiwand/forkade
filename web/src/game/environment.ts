@@ -114,6 +114,8 @@ export class Environment {
           waves: { value: 0 },
           time: { value: 0 },
           off: { value: new THREE.Vector2() },
+          ship: { value: new THREE.Matrix4() },
+          hull: { value: 0 },
         },
         vertexShader: `
           uniform float waves, time; uniform vec2 off; varying vec3 w; varying float h;
@@ -128,8 +130,14 @@ export class Environment {
             gl_Position = projectionMatrix * viewMatrix * p;
           }`,
         fragmentShader: `
-          uniform vec3 color, sky, sun, dir, fogColor; uniform float near, far; varying vec3 w; varying float h;
+          uniform vec3 color, sky, sun, dir, fogColor; uniform float near, far, hull; uniform mat4 ship; varying vec3 w; varying float h;
           void main() {
+            if (hull > 0.) {
+              // No sea inside of a ship. The same curves as in loft.ts.
+              vec3 s = (ship * vec4(w, 1.)).xyz;
+              float t = abs(s.z) / 9.5, low = 2.2 * pow(t, 5.), k = (s.y - low) / (2.4 + .9 * pow(t, 3.5) - low);
+              if (t < 1. && k > 0. && k < 1. && abs(s.x) < 3.2 * (1. - pow(t, 4.)) * pow(k, .3) - .06) discard;
+            }
             vec3 n = normalize(cross(dFdx(w), dFdy(w)));
             vec3 v = normalize(cameraPosition - w);
             float f = pow(1. - max(0., dot(n, v)), 3.);
@@ -260,6 +268,13 @@ export class Environment {
   private e = new THREE.Euler();
   private p = new THREE.Vector3();
   private s = new THREE.Vector3();
+
+  /** The ship that keeps the sea out, or nothing. */
+  ship(o: THREE.Object3D | null) {
+    const w = this.water.material.uniforms;
+    w.hull!.value = o ? 1 : 0;
+    if (o) (w.ship!.value as THREE.Matrix4).copy(o.matrixWorld).invert();
+  }
 
   update(dt: number, focus: THREE.Vector3, camera: THREE.Camera, wide: number) {
     this.time += dt;

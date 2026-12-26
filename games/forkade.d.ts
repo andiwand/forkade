@@ -116,6 +116,7 @@ type ModelName =
   | 'ship'
   | 'mast'
   | 'oar'
+  | 'wave'
   | 'leak'
   | 'tentacle'
   | 'fire'
