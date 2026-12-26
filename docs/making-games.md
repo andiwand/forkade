@@ -275,7 +275,7 @@ defineGame({
 
 ## What you can rely on
 
-Forkade is young (0.1). There is no promise yet that a name never changes. What we can say is how well
+Forkade is young (0.2). There is no promise yet that a name never changes. What we can say is how well
 each part is proven.
 
 **Solid.** Several of the built-in games are made of these, and bots play all of them in the tests:
