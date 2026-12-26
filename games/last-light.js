@@ -30,10 +30,12 @@ defineGame({
       [-7, 9, 0.6, 4, 1.4],
     ])
       ruins.push(game.block([x, 0, z], [w, h, d], '#59636b', { pattern: 'bricks' }));
-    game.scatter(['pine', 'pine', 'deadtree'], 26, { radius: 21, inner: 5, gap: 3, avoid: ruins, color: '#2f5a45' });
+    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(5.5, i, 8, 0.1));
+    const avoid = [...ruins, ...game.spawnPoints];
+    game.scatter(['pine', 'pine', 'deadtree'], 26, { radius: 21, inner: 5, gap: 3, avoid, color: '#2f5a45' });
     game.scatter(['pine', 'pine', 'rock'], 70, { radius: 36, inner: 23, gap: 1.9, color: '#264a3a' });
-    game.scatter(['rock', 'stump', 'log'], 12, { radius: 19, inner: 4, gap: 3, avoid: ruins });
-    game.scatter(['mushroom', 'bush'], 26, { radius: 22, inner: 2, gap: 1.6, color: '#3f7a5a' });
+    game.scatter(['rock', 'stump', 'log'], 12, { radius: 19, inner: 4, gap: 3, avoid });
+    game.scatter(['mushroom', 'bush'], 26, { radius: 22, inner: 2, gap: 1.6, avoid: game.spawnPoints, color: '#3f7a5a' });
     game.state = {
       r: game.settings.radius,
       lamp: game.spawn({
@@ -47,7 +49,6 @@ defineGame({
       }),
       ring: game.spawn({ shape: 'ring', pos: [0, 0.06, 0], size: [18, 0.08, 18], color: '#ffb454', mat: 'glow' }),
     };
-    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(5.5, i, 8, 0.1));
     for (const p of game.players) p.maxHp = p.hp = 100;
   },
 
@@ -101,7 +102,9 @@ defineGame({
       s.lamp.light = { color: '#ffb454', power: 14 + s.r * 3, range: s.r * 1.9 };
     }
     // Somebody who throws it out of the wood has to live with it here.
-    if (Math.hypot(c[0], c[2]) > 23 || c[1] < -3) s.lamp.pos = [0, 1, 0];
+    // On a rock or a tree nobody can reach it.
+    s.high = !s.lamp.holder && c[1] > 1.7 ? (s.high ?? 0) + dt : 0;
+    if (!s.lamp.holder && (Math.hypot(c[0], c[2]) > 23 || c[1] < -3 || s.high > 3)) s.lamp.pos = [0, 1, 0];
     for (const p of game.alive) {
       if (this.inLight(game, p)) p.heal(4 * dt);
       else {
@@ -143,6 +146,7 @@ defineGame({
     // A good hit knocks the lantern out of the hands.
     if (player.holding === game.state.lamp) {
       player.drop();
+      player.speed = 1;
       game.state.lamp.push([rand(-3, 3), 5, rand(-3, 3)]);
       game.feed(by.name + ' knocked the lantern out of ' + player.name + '’s hands');
     }

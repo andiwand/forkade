@@ -181,3 +181,60 @@ describe('ideas and history', () => {
     expect(() => ai.suggest(max, 'one more', null, 'longship')).toThrow('Five');
   });
 });
+
+test('each try of a request that another model finished has its price', { timeout: 30_000 }, async () => {
+  const one = { input_tokens: 1000, output_tokens: 1000, cache_creation: null, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  const m = {
+    model: 'claude-opus-4-8',
+    content: [{ type: 'text', text: 'No game today.' }],
+    stop_reason: 'end_turn',
+    usage: {
+      ...one,
+      iterations: [
+        { ...one, type: 'message', model: 'claude-opus-5-6' },
+        { ...one, type: 'fallback_message', model: 'claude-opus-4-8' },
+      ],
+    },
+  };
+  const ai = new Ai(db, games, { beta: { messages: { stream: () => ({ on() {}, finalMessage: async () => m }) } } } as unknown as Anthropic);
+  await ai.start(dev, 'a quiet evening', [], false);
+  while (ai.list()[0]!.state === 'working') await new Promise((r) => setTimeout(r, 10));
+  expect(ai.list()[0]!.costUsd).toBeCloseTo(0.024 + 0.03, 5);
+});
+
+test('what was stopped in the middle still counts for the budget', { timeout: 30_000 }, async () => {
+  const usage = { input_tokens: 100_000, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+  let fail = (_: Error) => {};
+  const stream = () => ({
+    on() {},
+    currentMessage: { model: 'claude-opus-5-6', content: [{ type: 'text', text: 'x'.repeat(3000) }], usage },
+    finalMessage: () => new Promise((_, no) => (fail = no)),
+  });
+  const ai = new Ai(db, games, { beta: { messages: { stream } } } as unknown as Anthropic);
+  const id = await ai.start(dev, 'something long', [], false);
+  await new Promise((r) => setTimeout(r, 30));
+  ai.stop(dev, id);
+  fail(new Error('Stopped'));
+  while (ai.list()[0]!.state === 'working') await new Promise((r) => setTimeout(r, 10));
+  expect(ai.list()[0]!.costUsd).toBeGreaterThan(0.4);
+});
+
+test('a change that somebody else was faster with becomes a game of its own', { timeout: 60_000 }, async () => {
+  const { id } = await games.create(dev, GOOD.replace('Duck Race', 'Goose Race'), { from: [], note: '', tested: true });
+  const mine = GOOD.replace('Duck Race', 'Goose Race').replace('count: 5', 'count: 7');
+  requests.length = 0;
+  let n = 0;
+  const steps = claude([{ tools: [['write_game', { code: mine }]] }, { tools: [['playtest', {}]] }, { say: 'There.' }]);
+  const inner = (steps.beta.messages as unknown as { stream: (o: unknown) => unknown }).stream;
+  (steps.beta.messages as unknown as { stream: (o: unknown) => unknown }).stream = (o) => {
+    if (n++ === 1) void games.library.save(id, mine.replace('count: 7', 'count: 9'), { author: 'Uwe', note: 'faster', base: 1 });
+    return inner(o);
+  };
+  const ai = new Ai(db, games, steps);
+  await ai.start(dev, 'more ducks', [id], true);
+  while (ai.list()[0]!.state === 'working') await new Promise((r) => setTimeout(r, 20));
+  const job = ai.list()[0]!;
+  expect([job.state, job.game]).toEqual(['done', id + '-2']);
+  expect(games.library.history(id).map((v) => v.author)).toEqual(['Dora', 'Uwe']);
+  expect(games.library.history(id + '-2')[0]!.from).toEqual([id + '/v1']);
+});

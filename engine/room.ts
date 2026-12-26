@@ -15,6 +15,7 @@ import {
   rayCylinder,
   raySolid,
   stepChar,
+  carry,
   stepProp,
   type CameraMode,
   type CharInput,
@@ -42,7 +43,8 @@ import {
 } from '../shared/protocol.ts';
 import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/look.ts';
 import { MODELS, type ModelDef } from '../shared/models.ts';
-import { REALMS, STYLES, type Realm, type Style } from '../shared/realms.ts';
+import { REALMS, type Realm } from '../shared/realms.ts';
+import { cleanEvent, cleanWorld, count, finite, vec, words } from './clean.ts';
 import { cleanManifest, cleanSettings, modelSize } from './manifest.ts';
 import { Nav } from './nav.ts';
 import { Sandbox, ScriptError, place } from './sandbox.ts';
@@ -54,11 +56,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 /** Gestures that go together with walking. */
 const ON_THE_WAY = new Set(['wave', 'laugh', 'point', 'clap', 'cry']);
-const finite = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-1e5, Math.min(1e5, v)) : d);
-const vec = (v: unknown): Vec3 => {
-  const a = Array.isArray(v) ? v : [];
-  return [finite(a[0]), finite(a[1]), finite(a[2])];
-};
+const LOTS = 3e6;
 
 export interface Seat {
   pid: string | null;
@@ -99,6 +97,15 @@ interface Actor {
   c: CharState;
   yaw: number;
   pitch: number;
+  /** Who played this character before a bot took over. */
+  last: string | null;
+  /** The nearest it has been to its goal, and for how long it has not come nearer. */
+  best: number;
+  bestT: number;
+  /** A place it could not get nearer to, and when. */
+  gaveUp: { p: Vec3; at: number } | null;
+  /** The mode of the camera that a game has set for this player alone. */
+  camera: CameraMode | null;
   buttons: number;
   was: number;
   inputs: InputStep[];
@@ -166,13 +173,18 @@ interface Ent {
   touch: boolean;
   inside: Set<number>;
   loose: PropState | null;
+  fence: boolean;
   bounce: number;
   holder: Actor | null;
+  /** The character that it moves along with, and where: x to the right, y up, -z ahead. */
+  stuck: { a: Actor; at: Vec3 } | null;
   thrower: Actor | null;
   thrownT: number;
   glide: { from: Vec3; to: Vec3; t: number; secs: number } | null;
   dirty: Record<string, unknown> | null;
   moved: boolean;
+  /** The last tick in which it glided. */
+  glided: number;
 }
 
 interface Viewer {
@@ -218,6 +230,8 @@ export class Room {
   private box!: Sandbox;
   private realm!: Realm;
   private world = new SolidWorld();
+  /** What stops only loose things. Nothing else needs to know of it, not even the browsers. */
+  private fences = new SolidWorld();
   private nav = new Nav(this.world);
   private navVersion = -1;
   private navT = 0;
@@ -234,6 +248,8 @@ export class Room {
   private camera: CameraMode = 'third';
   private hudAll: Hud = {};
   private hudOne = new Map<number, Hud>();
+  private left: number[] = [];
+  private saves = new Map<string, Record<string, unknown>>();
   private timeLeft: number | null = null;
   private anonymous = false;
   private killY = -12;
@@ -308,6 +324,11 @@ export class Room {
       c: newCharState(0, 0, 0),
       yaw: 0,
       pitch: 0,
+      camera: null,
+      last: null,
+      best: Infinity,
+      bestT: 0,
+      gaveUp: null,
       buttons: 0,
       was: 0,
       inputs: [],
@@ -376,13 +397,16 @@ export class Room {
       this.players.push(a);
       this.events.push(['join', this.row(a, saved)]);
     } else if (!a && !watch && this.phase !== 'over') {
-      a = this.players.find((p) => !p.pid && !p.dead) ?? this.players.find((p) => !p.pid) ?? null;
+      // Who comes back gets the own character again.
+      const free = this.players.filter((p) => !p.pid);
+      a = free.find((p) => p.last === pid) ?? free.find((p) => !p.dead && !p.last) ?? free.find((p) => !p.dead) ?? free[0] ?? null;
       if (a) {
         a.pid = pid;
         a.name = name;
         this.idle(a);
-        a.look = dressed(look, this.manifest.costume);
-        this.events.push(['swap', a.id, name, false, a.look, saved]);
+        // A new face in the crowd would tell who the player is.
+        if (!this.anonymous) a.look = dressed(look, this.manifest.costume);
+        this.events.push(['swap', a.id, name, false, this.anonymous ? null : a.look, saved]);
       }
     }
     if (a) {
@@ -402,11 +426,14 @@ export class Room {
     if (!a) return;
     if (this.o.lobby) {
       if (a.hold) this.letGo(a);
+      for (const e of this.ents.values()) if (e.inside.delete(a.id)) this.events.push(['leave', a.id, e.id]);
       this.events.push(['part', a.id]);
+      this.gone(a);
       this.players = this.players.filter((p) => p !== a);
       this.actors.delete(a.id);
       this.pubs.delete(a.pub);
     } else {
+      a.last = pid;
       a.pid = null;
       a.name += ' (bot)';
       a.inputs = [];
@@ -417,8 +444,18 @@ export class Room {
   setLook(pid: string, look: Look, name: string) {
     const a = this.players.find((p) => p.pid === pid);
     if (!a) return;
-    a.look = dressed(look, this.manifest.costume);
+    if (!this.anonymous) a.look = dressed(look, this.manifest.costume);
     a.name = name;
+  }
+
+  /** Nothing remembers a character that has left. The lobby runs for weeks. */
+  private gone(a: Actor) {
+    this.hudOne.delete(a.id);
+    for (const e of this.ents.values()) {
+      e.inside.delete(a.id);
+      if (e.stuck?.a === a) this.stick(e, null);
+    }
+    this.left.push(a.id);
   }
 
   /** Data for the script from outside, such as the list of games for the lobby. */
@@ -447,13 +484,15 @@ export class Room {
       // Steps for the room before this one may still be on their way.
       if (!Array.isArray(m.i) || (m.y !== undefined && m.y !== a.pub)) return;
       a.silent = 0;
-      a.viewTick = finite(m.k);
+      a.viewTick = Math.max(0, count(m.k));
       for (const i of m.i.slice(0, 20)) {
-        if (typeof i !== 'object' || !i || finite(i.s) <= (a.inputs.at(-1)?.s ?? a.ack)) continue;
+        if (typeof i !== 'object' || !i || count(i.s) <= (a.inputs.at(-1)?.s ?? a.ack)) continue;
+        const [mx, mz] = [finite(i.mx), finite(i.mz)];
+        const far = Math.max(1, Math.hypot(mx, mz));
         a.inputs.push({
-          s: finite(i.s),
-          mx: finite(i.mx),
-          mz: finite(i.mz),
+          s: count(i.s),
+          mx: mx / far,
+          mz: mz / far,
           b: finite(i.b) & 63,
           r: finite(i.r),
           p: Math.max(-1.55, Math.min(1.55, finite(i.p))),
@@ -462,10 +501,10 @@ export class Room {
       }
       if (a.inputs.length > 30) a.inputs.splice(0, a.inputs.length - 12);
     } else if (m.t === 'act') {
-      if (!a.dead && this.phase === 'play') this.events.push(['action', a.id, String(m.n).slice(0, 20)]);
+      if (typeof m.n === 'string' && !a.dead && this.phase === 'play') this.events.push(['action', a.id, m.n.slice(0, 20)]);
     } else if (m.t === 'emote') {
-      if (a.dead || a.stun > 0) return;
-      a.emote = String(m.n).slice(0, 16);
+      if (typeof m.n !== 'string' || a.dead || a.stun > 0) return;
+      a.emote = m.n.slice(0, 16);
       a.emoteT = 2.2;
       this.count('emote');
       this.events.push(['emote', a.id, a.emote]);
@@ -502,6 +541,7 @@ export class Room {
     }
     if (this.phase === 'play') this.time += dt;
 
+    if (this.ticks % 300 === 0) for (const [k, at] of this.bumps) if (at < this.ticks - 24) this.bumps.delete(k);
     this.navT += dt;
     if (this.world.version !== this.navVersion && this.navT > 0.8) {
       this.nav.reset();
@@ -531,6 +571,7 @@ export class Room {
   private finish() {
     if (this.finished) return;
     this.finished = true;
+    this.keep();
     this.close();
     this.o.onEnd?.(this.result ?? { rows: this.rows().map((r) => ({ ...r, won: false })), reason: '' });
   }
@@ -639,6 +680,19 @@ export class Room {
       else {
         const far = Math.hypot(t[0] - a.c.x, t[2] - a.c.z);
         a.pathT -= dt;
+        if (far < a.best - 0.3) {
+          a.best = far;
+          a.bestT = 0;
+        } else a.bestT += dt;
+        // Long enough for a way around a building. Whoever runs after a person goes on.
+        if (a.bestT > 9 && g.a === undefined) {
+          if (g.p) a.gaveUp = { p: g.p, at: this.ticks };
+          a.useEnt = null;
+          a.best = Infinity;
+          a.bestT = 0;
+          this.arrive(a);
+          return out;
+        }
         if (far <= g.near && Math.abs(t[1] - a.c.y) < (this.camera === 'side' ? 0.6 : 1.5) && a.useEnt === null) this.arrive(a);
         else if (this.camera === 'side') out = this.sideways(a, t, g.run);
         else {
@@ -657,6 +711,7 @@ export class Room {
           if (!next) {
             a.path = null;
             // As near as one can get.
+            if (g.p && far > g.near + 0.5) a.gaveUp = { p: g.p, at: this.ticks };
             if (g.p || far < g.near + 1) {
               if (a.useEnt !== null) {
                 a.useEnt = null;
@@ -866,6 +921,7 @@ export class Room {
 
   private take(a: Actor, e: Ent, tell: boolean) {
     if (a.hold) this.letGo(a);
+    this.stick(e, null);
     a.hold = e;
     e.holder = a;
     e.glide = null;
@@ -873,6 +929,24 @@ export class Room {
     this.patch(e, 'by', a.pub);
     if (tell) this.events.push(['pickup', a.id, e.id]);
     this.at('pop', [a.c.x, a.c.y, a.c.z], 0.5);
+  }
+
+  /** Fixes a thing to a character, or sets it free where it is. */
+  private stick(e: Ent, a: Actor | null, at: Vec3 = [0, 0, 0]) {
+    if (!a && !e.stuck) return;
+    if (a && e.holder) this.letGo(e.holder);
+    e.glide = null;
+    e.stuck = a && { a, at };
+    this.patch(e, 'to', a && [a.pub, ...at.map(r3)]);
+    if (a) this.follow(e);
+    this.place(e, e.pos);
+  }
+  private follow(e: Ent) {
+    const { a, at } = e.stuck!;
+    const cos = Math.cos(a.yaw);
+    const sin = Math.sin(a.yaw);
+    e.pos = [a.c.x + at[0] * cos + at[2] * sin, a.c.y + at[1], a.c.z - at[0] * sin + at[2] * cos];
+    e.moved = true;
   }
 
   private letGo(a: Actor, v?: Vec3, tell = true) {
@@ -947,7 +1021,7 @@ export class Room {
       return;
     }
     if (a.ammo > 0) a.ammo--;
-    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? this.camera : 'first');
+    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.camera) : 'first');
     const eye: Vec3 = [a.c.x, a.c.y + (this.camera === 'top' ? 0.95 : EYE), a.c.z];
     if (!this.clear(eye, ray.o)) ray = { o: eye, d: ray.d };
     const muzzle: Vec3 = [a.c.x - Math.sin(a.yaw) * 0.5 + Math.cos(a.yaw) * 0.25, a.c.y + 1.05, a.c.z - Math.cos(a.yaw) * 0.5 - Math.sin(a.yaw) * 0.25];
@@ -1012,7 +1086,7 @@ export class Room {
 
   private kick(e: Ent, v: Vec3, by: Actor | null) {
     const l = e.loose;
-    if (!l || e.holder) return;
+    if (!l || e.holder || e.stuck) return;
     l.vx += v[0];
     l.vy += v[1];
     l.vz += v[2];
@@ -1030,16 +1104,25 @@ export class Room {
       g.t = Math.min(g.secs, g.t + dt);
       const k = g.t / g.secs;
       const p: Vec3 = [0, 1, 2].map((i) => g.from[i]! + (g.to[i]! - g.from[i]!) * k) as Vec3;
-      const v: Vec3 = [0, 1, 2].map((i) => (p[i]! - e.pos[i]!) / dt) as Vec3;
-      this.place(e, p, v);
-      if (k >= 1) {
-        e.glide = null;
-        this.place(e, p);
-      }
+      const by = [0, 1, 2].map((i) => p[i]! - e.pos[i]!);
+      this.place(e, p);
+      e.glided = this.ticks;
+      if (e.v.solid) for (const a of this.actors.values()) carry(a.c, e.id, by);
+      if (e.v.solid)
+        for (const t of this.ents.values())
+          if (t.loose?.on === e.id && !t.holder) {
+            t.loose.x += by[0]!;
+            t.loose.y += by[1]!;
+            t.loose.z += by[2]!;
+            t.pos = [t.loose.x, t.loose.y, t.loose.z];
+            t.moved = true;
+            this.patch(t, 'p', t.pos.map(r2));
+          }
+      if (k >= 1) e.glide = null;
     }
   }
 
-  private place(e: Ent, p: Vec3, v?: Vec3) {
+  private place(e: Ent, p: Vec3) {
     e.pos = p;
     e.moved = true;
     this.patch(e, 'p', p.map(r2));
@@ -1047,20 +1130,20 @@ export class Room {
       e.loose.x = p[0];
       e.loose.y = p[1];
       e.loose.z = p[2];
+      e.loose.vx = e.loose.vy = e.loose.vz = 0;
       e.loose.rest = false;
+      e.loose.on = 0;
     }
-    this.body(e, v);
+    this.body(e);
   }
 
   /** Puts the body of a solid thing where the thing is. */
-  private body(e: Ent, v?: Vec3) {
-    if (!e.v.solid || e.holder || e.loose || e.v.hidden) {
-      if (this.world.solids.has(e.id)) this.world.remove(e.id);
-      return;
-    }
+  private body(e: Ent) {
+    this.world.remove(e.id);
+    this.fences.remove(e.id);
+    if (!(e.v.solid || e.fence) || e.holder || e.stuck || e.loose || e.v.hidden) return;
     const s = makeSolid(e.id, e.solidKind ?? 'box', e.pos, e.size, e.yaw, e.v.solid === 'top');
-    if (v) [s.vx, s.vy, s.vz] = v;
-    this.world.set(s);
+    (e.fence ? this.fences : this.world).set(s);
   }
 
   private patch(e: Ent, k: string, v: unknown) {
@@ -1070,6 +1153,10 @@ export class Room {
 
   private props(dt: number) {
     for (const e of this.ents.values()) {
+      if (e.stuck) {
+        this.follow(e);
+        continue;
+      }
       const l = e.loose;
       if (!l) continue;
       if (e.holder) {
@@ -1111,6 +1198,7 @@ export class Room {
         }
       }
       if (l.rest) {
+        if (l.y < this.killY - 10) continue;
         // The floor below may have gone.
         if ((this.ticks + e.id) % 6 === 0) {
           const f = this.world.floorAt(l.x, l.z, l.y + 0.05, l.r * 0.6);
@@ -1118,7 +1206,7 @@ export class Room {
         }
         continue;
       }
-      const hit = stepProp(l, this.world, this.move.gravity, dt);
+      const hit = stepProp(l, this.world, this.move.gravity, dt, this.fences);
       if (hit > 4) this.events.push(['propLand', e.id, r2(hit)]);
       e.pos = [l.x, l.y, l.z];
       e.moved = true;
@@ -1185,17 +1273,23 @@ export class Room {
     const start = this.startPending;
     this.startPending = false;
     const t0 = performance.now();
-    let out: string;
     try {
-      out = this.box.call('__frame', JSON.stringify({ dt, a, e, ev, run, start }), 400);
+      const out = this.box.call('__frame', JSON.stringify({ dt, a, e, ev, run, start }), 400);
+      if (out.length > LOTS) throw new ScriptError('The script says too much at once');
+      const ms = performance.now() - t0;
+      this.scriptMs += ms;
+      this.worstMs = Math.max(this.worstMs, ms);
+      this.apply(JSON.parse(out) as unknown[][]);
     } catch (err) {
       this.fail(err instanceof ScriptError ? err.message : String(err), err instanceof ScriptError ? err.where : '');
-      return;
     }
-    const ms = performance.now() - t0;
-    this.scriptMs += ms;
-    this.worstMs = Math.max(this.worstMs, ms);
-    this.apply(JSON.parse(out) as unknown[][]);
+    if (this.ticks % 30 === 0) this.keep();
+  }
+
+  /** What games save goes to the database once a second at most, and only the last of it. */
+  private keep() {
+    for (const [pid, data] of this.saves) this.o.onSave?.(pid, data);
+    this.saves.clear();
   }
 
   /** A script that can't go on ends the match. */
@@ -1223,10 +1317,14 @@ export class Room {
         return modelSize(String(args[1]));
       case 'look': {
         let s = finite(args[0]) + 1;
-        return randomLook(() => {
-          s = Math.sin(s * 12.9898 + 4.1) * 43758.5453;
-          return (s = s - Math.floor(s));
-        });
+        // NPCs wear what the players wear. Otherwise the clothes would tell them apart.
+        return dressed(
+          randomLook(() => {
+            s = Math.sin(s * 12.9898 + 4.1) * 43758.5453;
+            return (s = s - Math.floor(s));
+          }),
+          this.manifest.costume,
+        );
       }
       case 'floor':
         return this.world.floorAt(finite(args[0]), finite(args[1]), 100);
@@ -1236,9 +1334,9 @@ export class Room {
         return this.clear([a[0], a[1] + 1, a[2]], [b[0], b[1] + 1, b[2]]);
       }
       case 'see': {
-        const a = this.actors.get(finite(args[0]));
+        const a = this.actors.get(count(args[0]));
         const o = (args[1] ?? {}) as { a?: number; p?: unknown };
-        const t = o.a !== undefined ? this.where(finite(o.a)) : vec(o.p);
+        const t = o.a !== undefined ? this.where(count(o.a)) : vec(o.p);
         if (!a || !t || (o.a !== undefined && this.actors.get(o.a)?.hidden)) return false;
         if (Math.hypot(t[0] - a.c.x, t[2] - a.c.z) > finite(args[2], 60)) return false;
         return this.clear([a.c.x, a.c.y + EYE, a.c.z], [t[0], t[1] + 1, t[2]]);
@@ -1252,7 +1350,7 @@ export class Room {
         if (what === 'aim') {
           self = this.actors.get(finite(args[0])) ?? null;
           if (!self) return { pos: [0, 0, 0], dist: 0, color: '#ffffff' };
-          ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? this.camera : 'first'));
+          ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first'));
         } else [o, d] = [vec(args[0]), vec(args[1])];
         const h = this.trace(o, d, range, self);
         if (what === 'ray' && h.miss) return null;
@@ -1272,31 +1370,39 @@ export class Room {
 
   private apply(cmds: unknown[][]) {
     let tells = 0;
+    let logs = 0;
     for (const c of cmds) {
       switch (c[0]) {
         case 'E+':
-          this.spawn(finite(c[1]), c[2] as Record<string, unknown>);
+          this.spawn(count(c[1]), c[2] as Record<string, unknown>);
           break;
         case 'E=': {
-          const e = this.ents.get(finite(c[1]));
+          const e = this.ents.get(count(c[1]));
           if (e) this.change(e, c[2] as Record<string, unknown>);
           break;
         }
         case 'E-': {
-          const e = this.ents.get(finite(c[1]));
+          const e = this.ents.get(count(c[1]));
           if (!e) break;
           if (e.holder) e.holder.hold = null;
           this.ents.delete(e.id);
+          this.fences.remove(e.id);
           this.world.remove(e.id);
           break;
         }
+        case 'stick': {
+          const e = this.ents.get(count(c[1]));
+          if (e) this.stick(e, this.actors.get(count(c[2])) ?? null, vec(c[3]));
+          break;
+        }
         case 'glide': {
-          const e = this.ents.get(finite(c[1]));
+          const e = this.ents.get(count(c[1]));
+          if (e) this.stick(e, null);
           if (e) e.glide = { from: [...e.pos], to: vec(c[2]), t: 0, secs: Math.max(TICK, finite(c[3], 1)) };
           break;
         }
         case 'push': {
-          const e = this.ents.get(finite(c[1]));
+          const e = this.ents.get(count(c[1]));
           if (e) this.kick(e, vec(c[2]), null);
           break;
         }
@@ -1306,32 +1412,33 @@ export class Room {
             break;
           }
           const o = c[2] as Record<string, unknown>;
-          const a = this.makeActor(finite(c[1]), { pid: null, name: typeof o.name === 'string' ? o.name.slice(0, 24) : '', look: cleanLook(o.look) }, true);
+          const a = this.makeActor(count(c[1]), { pid: null, name: typeof o.name === 'string' ? o.name.slice(0, 24) : '', look: cleanLook(o.look) }, true);
           const p = vec(o.pos);
           a.c = newCharState(...p);
           a.yaw = finite(o.turn);
           break;
         }
         case 'N-': {
-          const a = this.actors.get(finite(c[1]));
+          const a = this.actors.get(count(c[1]));
           if (!a?.npc) break;
           if (a.hold) this.letGo(a, undefined, false);
           this.actors.delete(a.id);
           this.pubs.delete(a.pub);
+          this.gone(a);
           break;
         }
         case 'A=': {
-          const a = this.actors.get(finite(c[1]));
+          const a = this.actors.get(count(c[1]));
           if (a) this.changeActor(a, c[2] as Record<string, unknown>);
           break;
         }
         case 'A!': {
-          const a = this.actors.get(finite(c[1]));
-          if (a) this.order(a, String(c[2]), c[3], c[4]);
+          const a = this.actors.get(count(c[1]));
+          if (a) this.order(a, words(c[2], 20), c[3], c[4]);
           break;
         }
         case 'model':
-          this.addModel(String(c[1]), c[2] as Record<string, unknown>);
+          this.addModel(words(c[1], 60), c[2] as Record<string, unknown>);
           break;
         case 'world':
           this.changeWorld(c[1] as Record<string, unknown>);
@@ -1339,16 +1446,20 @@ export class Room {
         case 'hud': {
           const h = cleanHud(c[2]);
           if (c[1] === null) this.hudAll = h;
-          else this.hudOne.set(finite(c[1]), h);
+          else this.hudOne.set(count(c[1]), h);
           break;
         }
         case 'tell': {
           if (tells++ > 150) break;
-          const ev = c[2] as GameEvent;
+          const ev = cleanEvent(c[2]);
+          if (!ev) break;
           if (c[1] === null) this.all(ev);
           else {
-            const a = this.actors.get(finite(c[1]));
-            for (const v of this.viewers.values()) if (v.actor === a) v.events.push(ev);
+            const a = this.actors.get(count(c[1]));
+            if (!a) break;
+            // A camera of one's own also changes where one aims.
+            if (ev.e === 'camera') a.camera = ev.cam?.mode ?? null;
+            for (const v of this.viewers.values()) if (v.actor === a && v.events.length < 300) v.events.push(ev);
           }
           break;
         }
@@ -1358,19 +1469,20 @@ export class Room {
           this.killY = finite(c[3], -12);
           break;
         case 'save': {
-          const a = this.actors.get(finite(c[1]));
-          const text = JSON.stringify(c[2] ?? {});
-          if (a?.pid && text.length <= 8192) this.o.onSave?.(a.pid, c[2] as Record<string, unknown>);
+          const a = this.actors.get(count(c[1]));
+          const data = c[2];
+          if (!a?.pid || !data || typeof data !== 'object' || Array.isArray(data)) break;
+          if (JSON.stringify(data).length <= 8192) this.saves.set(a.pid, data as Record<string, unknown>);
           break;
         }
         case 'end':
-          this.end(c[1] as number[], String(c[2]).slice(0, 200));
+          this.end(Array.isArray(c[1]) ? c[1].map(count) : [], words(c[2], 200));
           break;
         case 'log':
-          this.o.onLog?.('log', String(c[1]));
+          if (logs++ < 20) this.o.onLog?.('log', words(c[1], 500));
           break;
         case 'err':
-          this.error(String(c[1]), String(c[2]), String(c[3]));
+          this.error(words(c[1], 40), words(c[2], 500), words(c[3], 2000));
           break;
       }
       if (this.finished) return;
@@ -1413,6 +1525,7 @@ export class Room {
   }
 
   private spawn(id: number, o: Record<string, unknown>) {
+    if (id < 1) return;
     if (this.ents.size >= MAX_THINGS) {
       if (this.ents.size === MAX_THINGS) this.error('spawn', 'at most ' + MAX_THINGS + ' things');
       return;
@@ -1435,13 +1548,16 @@ export class Room {
       touch: false,
       inside: new Set(),
       loose: null,
+      fence: false,
       bounce: 0.25,
       holder: null,
+      stuck: null,
       thrower: null,
       thrownT: 0,
       glide: null,
       dirty: null,
       moved: true,
+      glided: -1,
     };
     if (def) e.v.size = [...def.size];
     this.ents.set(id, e);
@@ -1456,6 +1572,7 @@ export class Room {
       switch (k) {
         case 'pos':
           e.glide = null;
+          this.stick(e, null);
           this.place(e, vec(v));
           break;
         case 'turn':
@@ -1471,7 +1588,7 @@ export class Room {
           break;
         case 'shape': {
           const s = ['box', 'cyl', 'sphere', 'cone', 'ring', 'none'].includes(v as string) ? (v as string) : 'box';
-          if (s !== v) this.error('spawn', 'unknown shape "' + String(v) + '"');
+          if (s !== v) this.error('spawn', 'unknown shape "' + words(v, 30) + '"');
           this.patch(e, 'shape', s);
           e.solidKind = s === 'box' || s === 'none' ? 'box' : 'cyl';
           body = true;
@@ -1490,7 +1607,8 @@ export class Room {
           this.patch(e, k, v);
           break;
         case 'solid':
-          this.patch(e, 'solid', v === 'top' ? 'top' : !!v);
+          e.fence = v === 'things';
+          this.patch(e, 'solid', v === 'top' ? 'top' : !!v && !e.fence);
           body = true;
           break;
         case 'hidden':
@@ -1498,7 +1616,7 @@ export class Room {
           body = true;
           break;
         case 'loose':
-          e.loose = v ? { x: e.pos[0], y: e.pos[1], z: e.pos[2], vx: 0, vy: 0, vz: 0, r: 0.2, h: 0.4, bounce: e.bounce, rest: false } : null;
+          e.loose = v ? { x: e.pos[0], y: e.pos[1], z: e.pos[2], vx: 0, vy: 0, vz: 0, r: 0.2, h: 0.4, bounce: e.bounce, rest: false, on: 0 } : null;
           this.patch(e, 'loose', !!v);
           body = true;
           break;
@@ -1510,7 +1628,7 @@ export class Room {
           e.touch = !!v;
           break;
         case 'only':
-          e.only = Array.isArray(v) ? new Set(v.map((x) => finite(x))) : null;
+          e.only = Array.isArray(v) ? new Set(v.map(count)) : null;
           break;
         case 'reach':
           e.reach = Math.max(0.8, Math.min(8, finite(v, 2)));
@@ -1557,7 +1675,8 @@ export class Room {
 
   private changeActor(a: Actor, o: Record<string, unknown>) {
     for (const [k, v] of Object.entries(o)) {
-      if (k === 'team' || k === 'score') a[k] = Math.round(finite(v) * 10) / 10;
+      if (k === 'score') a.score = typeof v === 'number' && Math.abs(v) < 1e12 ? Math.round(v * 10) / 10 : 0;
+      else if (k === 'team') a.team = Math.round(finite(v, -1));
       else if (k === 'hp' || k === 'maxHp') a[k] = finite(v);
       else if (k === 'speed' || k === 'jump') a[k] = Math.max(0, Math.min(5, finite(v, 1)));
       else if (k === 'scale') a.scale = Math.max(0.3, Math.min(3, finite(v, 1)));
@@ -1623,7 +1742,7 @@ export class Room {
         } else this.letGo(a, undefined, false);
         break;
       case 'say':
-        a.say = String(x).slice(0, 120);
+        a.say = words(x, 120);
         a.sayT = finite(y, 2.5);
         break;
       case 'emote':
@@ -1632,19 +1751,28 @@ export class Room {
         break;
       case 'go': {
         const g = x as Record<string, unknown>;
-        const same = a.go && a.go.a === g.a && a.go.e === g.e && !g.p;
+        const p = g.p ? vec(g.p) : null;
+        const near = (q: Vec3 | undefined) => !!p && !!q && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 0.5;
+        const same = a.go && a.go.a === g.a && a.go.e === g.e && (p ? near(a.go.p) : !a.go.p);
+        // It was as near as it can get a moment ago: looking for the same way again finds nothing new.
+        if (near(a.gaveUp?.p) && this.ticks - a.gaveUp!.at < 45) {
+          this.arrive(a);
+          break;
+        }
+        if (!same) a.best = Infinity;
         a.useEnt = null;
         a.lookTo = null;
         a.go = { run: !!g.run, near: Math.max(0.3, finite(g.near, 0.5)) };
-        if (g.p) a.go.p = vec(g.p);
+        if (p) a.go.p = p;
         if (typeof g.a === 'number') a.go.a = g.a;
         if (typeof g.e === 'number') a.go.e = g.e;
         if (!same) a.path = null;
         break;
       }
       case 'useThing':
-        if (a.useEnt === finite(x)) break;
-        a.useEnt = finite(x);
+        if (a.useEnt === count(x)) break;
+        a.useEnt = count(x);
+        a.best = Infinity;
         a.usedUp = false;
         a.lookTo = null;
         a.path = null;
@@ -1660,7 +1788,7 @@ export class Room {
         const t = x as { a: number; error: number; delay: number } | null;
         if (!t) a.attack = null;
         else if (a.attack?.a === t.a) Object.assign(a.attack, { error: finite(t.error, 4), delay: finite(t.delay, 0.3) });
-        else a.attack = { a: finite(t.a), error: finite(t.error, 4), delay: finite(t.delay, 0.3), seen: 0, off: 0 };
+        else a.attack = { a: count(t.a), error: finite(t.error, 4), delay: finite(t.delay, 0.3), seen: 0, off: 0 };
         break;
       }
       case 'press':
@@ -1702,20 +1830,13 @@ export class Room {
         const v = (o.move as Record<string, unknown>)[k];
         if (typeof v === 'number') this.move[k] = Math.max(0.01, Math.min(60, v));
       }
-    const { move: _, camera, ...rest } = o;
-    for (const [k, v] of Object.entries(rest)) {
-      if (!['fog', 'sky', 'sun', 'ambient', 'ground', 'water', 'air', 'exposure', 'rock', 'height', 'zoom', 'music', 'style'].includes(k)) {
-        this.error('world', 'unknown property "' + k + '"');
-        continue;
-      }
-      if (k === 'style' && !STYLES.includes(v as Style)) {
-        this.error('world', 'the styles are ' + STYLES.join(', '));
-        continue;
-      }
+    const { move: _, ...rest } = o;
+    const { camera, ...clean } = cleanWorld(rest, (text) => this.error('world', text));
+    for (const [k, v] of Object.entries(clean)) {
       const base = (this.view as Record<string, unknown>)[k] ?? (this.realm as unknown as Record<string, unknown>)[k];
       (this.view as Record<string, unknown>)[k] = v && typeof v === 'object' && base && typeof base === 'object' ? { ...base, ...v } : v;
     }
-    if (typeof camera === 'string') this.view.camera = this.camera = camera as CameraMode;
+    if (camera) this.view.camera = this.camera = camera;
     this.viewDirty = true;
   }
 
@@ -1745,8 +1866,8 @@ export class Room {
       pitch: r2(a.pitch),
       name: a.nameHidden || secret ? null : a.name || null,
       look: a.look,
-      team: a.team,
-      teamColor: this.manifest.teams[a.team]?.color ?? null,
+      team: secret ? -1 : a.team,
+      teamColor: secret ? null : (this.manifest.teams[a.team]?.color ?? null),
       f: this.flags(a) & (secret ? ~32 : ~0),
       hp: a.maxHp > 0 && !secret ? Math.round(a.hp) : null,
       maxHp: secret ? 0 : a.maxHp,
@@ -1759,12 +1880,14 @@ export class Room {
       scale: a.scale,
       glow: null,
       ...a.view,
+      on: a.c.on && this.ents.get(a.c.on)?.glided === this.ticks ? a.c.on : 0,
     };
   }
 
   private snapshots() {
     if (!this.viewers.size) {
       for (const e of this.ents.values()) e.dirty = null;
+      for (const id of this.left.splice(0)) this.pubOf.delete(id);
       return;
     }
     const full = new Map<number, string>();
@@ -1797,13 +1920,16 @@ export class Room {
       return s;
     };
     const rows = this.o.lobby ? null : this.rows().map((r) => (this.anonymous ? { ...r, id: 0, alive: true } : r));
-    const count = this.phase === 'countdown' ? Math.ceil(3.6 - this.phaseT) : null;
+    // The order of the list must not tell who was here first.
+    const crowd = [...this.actors.values()];
+    if (this.anonymous) crowd.sort((x, y) => x.pub - y.pub);
+    const begins = this.phase === 'countdown' ? Math.ceil(3.6 - this.phaseT) : null;
     const time = this.timeLeft === null ? null : Math.ceil(this.timeLeft);
 
     for (const v of this.viewers.values()) {
       const me = v.actor;
       const a: string[] = [];
-      for (const x of this.actors.values()) {
+      for (const x of crowd) {
         if (!v.actors.has(x.id)) {
           v.actors.add(x.id);
           a.push(full.get(x.id)!);
@@ -1838,7 +1964,7 @@ export class Room {
         const using = me.using?.v.hold ? Math.min(1, me.used / me.using.v.hold) : 0;
         const s = JSON.stringify({
           ack: me.ack,
-          s: [r3(c.x), r3(c.y), r3(c.z), r3(c.vx), r3(c.vy), r3(c.vz), c.ground ? 1 : 0, r3(c.air)],
+          s: [r3(c.x), r3(c.y), r3(c.z), r3(c.vx), r3(c.vy), r3(c.vz), c.ground ? 1 : 0, r3(c.air), c.on],
           params: this.params(me),
           ammo: me.weapon?.kind === 'gun' && me.ammo >= 0 ? me.ammo : null,
           using: r2(using),
@@ -1857,12 +1983,13 @@ export class Room {
         v.hud = hud;
         out += ',"hud":' + hud;
       }
-      const top = JSON.stringify({ time: this.phase === 'countdown' ? count : time, scores: rows, you: me?.pub ?? null, phase: this.phase });
+      const top = JSON.stringify({ time: this.phase === 'countdown' ? begins : time, scores: rows, you: me?.pub ?? null, phase: this.phase });
       if (v.fresh || this.topSent !== top || this.ticks % 60 === 0) out += ',"top":' + top;
       this.topNext = top;
       v.fresh = false;
       this.o.send(v.pid, new Raw(out + '}') as unknown as ServerMsg);
     }
+    for (const id of this.left.splice(0)) this.pubOf.delete(id);
     this.topSent = this.topNext;
     this.viewDirty = false;
   }
@@ -1908,23 +2035,23 @@ function cleanHud(v: unknown): Hud {
   const o = v as Hud;
   const h: Hud = {};
   if (typeof o.objective === 'string') h.objective = o.objective.slice(0, 200);
-  if (Array.isArray(o.lines)) h.lines = o.lines.slice(0, 12).map((l) => String(l).slice(0, 100));
+  if (Array.isArray(o.lines)) h.lines = o.lines.slice(0, 12).map((l) => words(l, 100));
   if (Array.isArray(o.bars))
     h.bars = o.bars.slice(0, 6).map((b) => ({
-      label: String(b?.label ?? '').slice(0, 30),
+      label: words(b?.label, 30),
       value: finite(b?.value),
       max: finite(b?.max, 100) || 1,
       color: isColor(b?.color) ? b.color : '#63c74d',
     }));
   if (Array.isArray(o.slots))
     h.slots = o.slots.slice(0, 9).map((s) => ({
-      key: String(s?.key ?? '').slice(0, 4),
-      label: String(s?.label ?? '').slice(0, 20),
+      key: words(s?.key, 4),
+      label: words(s?.label, 20),
       active: !!s?.active,
       ...(isColor(s?.color) ? { color: s.color } : {}),
       ...(typeof s?.count === 'number' ? { count: s.count } : {}),
     }));
-  if (Array.isArray(o.keys)) h.keys = o.keys.slice(0, 8).map((k) => ({ key: String(k?.key ?? '').slice(0, 12), label: String(k?.label ?? '').slice(0, 40) }));
+  if (Array.isArray(o.keys)) h.keys = o.keys.slice(0, 8).map((k) => ({ key: words(k?.key, 12), label: words(k?.label, 40) }));
   if (o.crosshair) h.crosshair = true;
   if (Array.isArray(o.draw))
     h.draw = o.draw.slice(0, 40).map((d) => ({
@@ -1934,7 +2061,7 @@ function cleanHud(v: unknown): Hud {
       ...(typeof d?.w === 'number' ? { w: r2(d.w) } : {}),
       ...(typeof d?.h === 'number' ? { h: r2(d.h) } : {}),
       ...(typeof d?.size === 'number' ? { size: r2(d.size) } : {}),
-      ...(d?.text !== undefined ? { text: String(d.text).slice(0, 200) } : {}),
+      ...(d?.text !== undefined ? { text: words(d.text, 200) } : {}),
       ...(isColor(d?.color) ? { color: d.color } : {}),
       ...(d?.align === 'left' || d?.align === 'right' ? { align: d.align } : {}),
     }));

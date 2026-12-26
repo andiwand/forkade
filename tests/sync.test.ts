@@ -65,7 +65,7 @@ test('what does not pass is not taken', { timeout: 60_000 }, async () => {
 });
 
 test('who has changed a game here keeps it', { timeout: 60_000 }, async () => {
-  await games.save({ id: 'x', name: 'Uwe' }, 'dash', code(4), 'My own');
+  await games.save({ id: 'x', name: 'Uwe' }, 'dash', code(4), 'My own', 2);
   expect(await sync.offer('dash', code(5), 'c5')).toContain('changed on this server');
   expect(games.library.latest('dash')).toBe(3);
 });

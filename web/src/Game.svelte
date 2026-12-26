@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import type { CameraMode } from '../../shared/physics.ts';
   import { EMOTES } from '../../shared/models.ts';
   import { PHRASES } from '../../shared/protocol.ts';
   import { CHOICES, loadGraphics, type Graphics } from './game/graphics.ts';
@@ -25,6 +26,7 @@
   let text = $state('');
   let chatBox = $state<HTMLInputElement>();
   let chatLog = $state<HTMLElement>();
+  let atEnd = true;
   let clock = $state(Date.now());
   let failed = $state('');
   let volume = $state(0.7);
@@ -48,7 +50,8 @@
   ];
 
   const inMatch = $derived(!!app.scene?.match);
-  const needsLock = $derived(app.scene?.camera === 'third' || app.scene?.camera === 'first');
+  let mode = $state<CameraMode>('third');
+  const needsLock = $derived(mode === 'third' || mode === 'first');
   const lines = $derived(app.typing ? app.chat : app.chat.filter((c) => c.seen > clock - 12_000).slice(-6));
   const scores = $derived([...(app.top.scores ?? [])].sort((a, b) => b.score - a.score));
   const teams = $derived(app.scene?.teams ?? []);
@@ -60,7 +63,12 @@
     const i = new Input(canvas);
     input = i;
     try {
-      view = new View(canvas, i, (m) => app.send(m), { onEvent: (e) => app.event(e), onPrompt: (p) => (prompt = p), onStats: (s) => (stats = s) });
+      view = new View(canvas, i, (m) => app.send(m), {
+        onEvent: (e) => app.event(e),
+        onMode: (m) => (mode = m),
+        onPrompt: (p) => (prompt = p),
+        onStats: (s) => (stats = s),
+      });
     } catch (e) {
       failed = 'This browser can’t draw in 3D: ' + (e as Error).message;
       return;
@@ -101,8 +109,8 @@
   // A panel or the chat takes the keys and gives the cursor back.
   $effect(() => {
     if (!input) return;
-    input.blocked = !!app.panel || app.typing;
-    if (app.panel) input.unlock();
+    input.blocked = !!app.panel || app.typing || !app.connected;
+    if (app.panel || app.replaced) input.unlock();
     if (input.blocked) input.release();
     if (view) view.paused = app.panel?.kind === 'code';
   });
@@ -110,23 +118,25 @@
     if (app.typing) chatBox?.focus();
   });
   $effect(() => {
-    void lines.length;
-    if (chatLog) chatLog.scrollTop = chatLog.scrollHeight;
+    void lines;
+    // Who reads further up stays there.
+    if (chatLog && (atEnd || !app.typing)) chatLog.scrollTop = chatLog.scrollHeight;
   });
 
-  function key(code: string): boolean {
+  function key(code: string, letter: string): boolean {
+    if (!app.connected) return false;
     if (code === 'Escape') {
       app.panel = app.panel ? null : { kind: 'menu' };
       return true;
     }
     if (app.panel) return false;
-    if (code === 'KeyT' || code === 'Enter') {
+    if (letter === 't' || code === 'Enter') {
       if (app.me?.kid) app.panel = { kind: 'phrases' };
       else app.typing = true;
-    } else if (code === 'KeyB') app.panel = { kind: 'emotes' };
-    else if (code === 'KeyM') app.panel = { kind: 'menu' };
-    else if (code === 'KeyP' && app.match && app.match.state !== 'playing') app.panel = { kind: 'party' };
-    else if (code === 'KeyY' && invited?.match) app.send({ t: 'match.join', id: invited.match });
+    } else if (letter === 'b') app.panel = { kind: 'emotes' };
+    else if (letter === 'm') app.panel = { kind: 'menu' };
+    else if (letter === 'p' && app.match && app.match.state !== 'playing') app.panel = { kind: 'party' };
+    else if (letter === 'y' && invited?.match) app.send({ t: 'match.join', id: invited.match });
     else return false;
     return true;
   }
@@ -153,6 +163,7 @@
       <h3>Forkade</h3>
       <p class="small dim">{app.online.length} online{app.me ? ' · ★ ' + app.me.stars : ''}</p>
       {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
+      {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
       {#each app.online.filter((o) => o.id !== app.me?.id).slice(0, 8) as o (o.id)}<p class="small">{o.name} <span class="dim">{o.where}</span></p>{/each}
       {#if app.match && app.match.state !== 'playing'}<p class="party">
           <b>{app.match.title}</b><br />{app.match.members.map((m) => m.name).join(', ')}<br /><kbd>P</kbd>
@@ -167,7 +178,7 @@
       {#key app.top.time}<div class="big">{app.top.time}</div>{/key}
       <p>{app.scene?.about}</p>
       <p class="keys">
-        {#each app.scene?.controls ?? [] as c (c.key)}<span><kbd>{c.key}</kbd> {c.label}</span>{/each}
+        {#each app.scene?.controls ?? [] as c, i (i)}<span><kbd>{c.key}</kbd> {c.label}</span>{/each}
       </p>
     </div>
   {/if}
@@ -221,23 +232,31 @@
   {/if}
 
   <div class="bottom">
-    {#each app.hud.bars ?? [] as b (b.label)}<div class="bar">
+    {#each app.hud.bars ?? [] as b, i (i)}<div class="bar">
         <span>{b.label}</span>
         <div><i style:width={Math.max(0, Math.min(1, b.value / b.max)) * 100 + '%'} style:background={b.color}></i></div>
       </div>{/each}
     <div class="row slots">
-      {#each app.hud.slots ?? [] as s (s.key)}<div class:active={s.active}>
+      {#each app.hud.slots ?? [] as s, i (i)}<div class:active={s.active}>
           <i style:background={s.color ?? 'transparent'}></i><kbd>{s.key}</kbd><span>{s.label}{s.count !== undefined ? ' ' + s.count : ''}</span>
         </div>{/each}
       {#if app.ammo !== null && inMatch}<div class="ammo">{app.ammo}</div>{/if}
     </div>
     {#if app.hud.keys?.length}<p class="keys small">
-        {#each app.hud.keys as k (k.key)}<span><kbd>{k.key}</kbd> {k.label}</span>{/each}
+        {#each app.hud.keys as k, i (i)}<span><kbd>{k.key}</kbd> {k.label}</span>{/each}
       </p>{/if}
   </div>
 
   <div class="chat" class:open={app.typing}>
-    <div class="lines" bind:this={chatLog} aria-live="polite">
+    <div
+      class="lines"
+      bind:this={chatLog}
+      aria-live="polite"
+      onscroll={(e) => {
+        const l = e.currentTarget;
+        atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 30;
+      }}
+    >
       {#each lines as c, i (c.at + c.from + i)}<p><b>{c.from}</b> {c.text}</p>{/each}
     </div>
     {#if app.typing}
@@ -270,6 +289,7 @@
 {:else if app.replaced}<div class="lost">
     <p>You are playing in another window.</p>
     <button
+      {@attach (b) => b.focus()}
       onclick={() => {
         app.replaced = false;
         app.connect();
@@ -390,7 +410,7 @@
         {#if inMatch && app.scene?.controls.length}<div class="card">
             <h3>In this game</h3>
             <dl class="keylist">
-              {#each app.scene.controls as c (c.key)}<dt><kbd>{c.key}</kbd></dt>
+              {#each app.scene.controls as c, i (i)}<dt><kbd>{c.key}</kbd></dt>
                 <dd>{c.label}</dd>{/each}
             </dl>
           </div>{/if}

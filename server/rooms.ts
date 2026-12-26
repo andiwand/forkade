@@ -11,6 +11,8 @@ export class RoomProcess {
   private child: ChildProcess;
   private on: (m: FromRoom) => void;
   dead = false;
+  private missed = 0;
+  private watch: ReturnType<typeof setInterval> | null = null;
 
   constructor(on: (m: FromRoom) => void) {
     this.on = on;
@@ -21,30 +23,51 @@ export class RoomProcess {
       execArgv: ['--permission', ...read, '--max-old-space-size=256', '--disable-warning=ExperimentalWarning'],
       stdio: ['ignore', 'ignore', 'inherit', 'ipc'],
     });
-    this.child.on('message', (m) => this.on(m as FromRoom));
+    this.child.on('message', (raw) => {
+      const m = raw as FromRoom;
+      this.missed = 0;
+      // From now on it has to say every second that it is alive. The count, not the clock: the computer may sleep.
+      if (m.t === 'opened')
+        this.watch = setInterval(() => {
+          if (++this.missed < 8) return;
+          this.child.kill('SIGKILL');
+          this.gone('The game hung');
+        }, 1000);
+      if (m.t === 'beat' || this.dead) return;
+      try {
+        this.on(m);
+      } catch (e) {
+        console.error('room:', e);
+        this.child.kill('SIGKILL');
+        this.gone('The game crashed');
+      }
+    });
     this.child.on('error', () => this.gone());
     this.child.on('exit', () => this.gone());
   }
-  private gone() {
+  private gone(error = 'The process of the game has stopped') {
+    if (this.watch) clearInterval(this.watch);
     if (this.dead) return;
     this.dead = true;
-    this.on({ t: 'failed', error: 'The process of the game has stopped' });
+    this.on({ t: 'failed', error });
   }
   send(m: ToRoom) {
     if (!this.dead && this.child.connected) this.child.send(m, () => undefined);
   }
   stop() {
     this.dead = true;
+    if (this.watch) clearInterval(this.watch);
     this.child.kill('SIGKILL');
   }
 }
 
+const LATE = 'It took too long';
 /** Asks a fresh process one question. */
 function once<T>(ask: ToRoom, ms: number, read: (m: FromRoom) => T | undefined): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       p.stop();
-      reject(new Error('It took too long'));
+      reject(new Error(LATE));
     }, ms);
     const p = new RoomProcess((m) => {
       const v = read(m);
@@ -58,13 +81,14 @@ function once<T>(ask: ToRoom, ms: number, read: (m: FromRoom) => T | undefined):
   });
 }
 
-export async function manifestOf(code: string): Promise<{ manifest: Manifest } | { error: string }> {
+export async function manifestOf(code: string): Promise<{ manifest: Manifest } | { error: string; late?: boolean }> {
   try {
     return await once({ t: 'manifest', code }, 8000, (m) =>
       m.t === 'manifest' ? (m.manifest ? { manifest: m.manifest as Manifest } : { error: m.error ?? 'It does not load' }) : undefined,
     );
   } catch (e) {
-    return { error: (e as Error).message };
+    const error = (e as Error).message;
+    return { error, late: error === LATE };
   }
 }
 

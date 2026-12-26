@@ -19,7 +19,7 @@
     if (start) app.send({ t: 'match.start' });
     app.panel = start ? null : { kind: 'party' };
   }
-  const status = (s: string) => api('games/' + id + '/status', { status: s }).catch(say);
+  const status = (s: string) => api('games/' + id + '/status', { status: s, version: g?.version }).catch(say);
 </script>
 
 <Panel title={g?.title ?? (app.me?.kid ? 'This one is not for you yet' : 'This game is gone')}>
@@ -31,7 +31,7 @@
         {#if g.secs}<span class="chip">{about(g.secs)}</span>{/if}
         <span class="chip">{m.players.min}–{m.players.max} players</span>
         <span class="chip">{m.rating === 'everyone' ? 'For everyone' : '12+'}</span>
-        {#each m.tags as t (t)}<span class="chip">{t}</span>{/each}
+        {#each m.tags as t, i (i)}<span class="chip">{t}</span>{/each}
         <span class="chip">v{g.version} · {STATUS[g.status]}</span>
         {#if g.ownerName}<span class="chip">by {g.ownerName}</span>{/if}
         {#if g.from.length}<span class="chip">from {g.from.join(' + ')}</span>{/if}
@@ -73,7 +73,7 @@
           </button>{/if}
       </div>
       {#if m.controls.length}<dl class="keylist">
-          {#each m.controls as c (c.key)}<dt><kbd>{c.key}</kbd></dt>
+          {#each m.controls as c, i (i)}<dt><kbd>{c.key}</kbd></dt>
             <dd>{c.label}</dd>{/each}
         </dl>{/if}
       {#if canEdit && app.me}

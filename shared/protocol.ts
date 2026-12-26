@@ -31,6 +31,8 @@ export interface EntView {
   carry?: boolean;
   /** The character that holds it. */
   by?: number | null;
+  /** The character that it is fixed to, and where. */
+  to?: [who: number, x: number, y: number, z: number] | null;
   loose?: boolean;
   shake?: number;
   hidden?: boolean;
@@ -54,6 +56,8 @@ export interface ActorView {
   paint?: Paint | null;
   weapon?: string | null;
   hidden?: boolean;
+  /** The moving thing that carries it, or 0. */
+  on?: number;
   say?: string | null;
   scale?: number;
   glow?: string | null;
@@ -100,7 +104,7 @@ export interface ScoreRow {
 export interface MeState {
   /** The last input that the server has used. */
   ack: number;
-  s: [number, number, number, number, number, number, number, number];
+  s: [number, number, number, number, number, number, number, number, number];
   params: CharParams;
   ammo: number | null;
   /** How far the held "use" is, 0 to 1. */
@@ -274,6 +278,8 @@ export interface AiJob {
   user: string;
   userName: string;
   game: string | null;
+  /** The games that it reads or mixes. */
+  about: string[];
   state: 'working' | 'done' | 'failed';
   prompt: string;
   log: TalkLine[];
@@ -333,7 +339,6 @@ export type ClientMsg =
   | { t: 'match.join'; id: string }
   | { t: 'match.leave' }
   | { t: 'match.start' }
-  | { t: 'match.lobby' }
   | { t: 'ping'; n: number };
 
 export type ServerMsg =

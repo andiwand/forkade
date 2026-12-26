@@ -28,6 +28,7 @@
         settings: { [setting]: { type: 'number', label: o.wins ? 'Rounds to win' : 'Rounds', default: o.wins ?? o.count ?? 3, min: 1, max: 12, step: 1 } },
         setup(game) {
           game.round = 0;
+          game.rounds = game.settings[setting];
           game.live = false;
           game.roundWins = game.teams.map(() => 0);
           game.endRound = (e) => kit.finish(game, e ?? {});
@@ -37,6 +38,13 @@
         },
         next(game) {
           if (game.ended) return;
+          if (!game.round && o.turns && !o.wins) {
+            // At least as many rounds as it takes until everybody has had the role.
+            for (const n of Object.values(o.roles ?? {})) {
+              const count = Math.min(game.players.length - 1, typeof n === 'function' ? n(game.players.length) : n);
+              if (count > 0) game.rounds = Math.max(game.rounds, Math.ceil(game.players.length / count));
+            }
+          }
           game.round++;
           let at = 0;
           for (const p of game.players) p.role = 'player';
@@ -50,7 +58,7 @@
           game.live = true;
           if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
           if (o.banner !== false)
-            game.banner('Round ' + game.round + (o.wins ? '' : ' of ' + game.settings.rounds), { sub: Array.isArray(o.sub) ? pick(o.sub) : o.sub, secs: 2.5 });
+            game.banner('Round ' + game.round + (o.wins ? '' : ' of ' + game.rounds), { sub: Array.isArray(o.sub) ? pick(o.sub) : o.sub, secs: 2.5 });
           game.hook('onRound', { round: game.round });
         },
         /** Who still stands: players, or the players of teams. */
@@ -59,14 +67,16 @@
         },
         tick(game) {
           if (!game.live || !o.last) return;
-          const sides = game.teams.length ? game.teams.length : game.players.length;
+          const sides = game.teams.length ? game.teams.filter((_, i) => game.team(i).length).length : game.players.length;
           const up = kit.standing(game);
           if (up.length <= (sides > 1 ? 1 : 0)) game.endRound({ winners: up[0] ?? [] });
         },
         onTimeUp(game) {
           if (!game.live || game.has('onTimeUp')) return;
-          const up = kit.standing(game).sort((a, b) => b.length - a.length);
-          game.endRound({ winners: o.last && up[0] && up[0].length !== up[1]?.length ? up[0] : [], text: 'Time is up' });
+          // In teams that are not of the same size, the share that still stands counts.
+          const share = (l) => l.length / (game.teams.length ? game.team(l[0].team).length : 1);
+          const up = kit.standing(game).sort((a, b) => share(b) - share(a));
+          game.endRound({ winners: o.last && up[0] && (!up[1] || share(up[0]) > share(up[1])) ? up[0] : [], text: 'Time is up' });
           return false;
         },
         finish(game, e) {
@@ -94,11 +104,14 @@
           game.sound(winners.length ? 'fanfare' : 'lose');
           game.hook('onRoundEnd', { round: game.round, winners });
           game.after(o.pause ?? 4, () => {
-            const n = game.settings[setting];
+            const n = game.rounds;
             if (o.wins) {
               const best = Math.max(...game.roundWins);
-              if (best >= n || game.round >= n * 3) game.end({ team: game.roundWins.indexOf(best), reason: game.roundWins.join(' : ') });
-              else kit.next(game);
+              if (best >= n || game.round >= n * 3) {
+                const first = game.roundWins.indexOf(best);
+                const tie = game.roundWins.lastIndexOf(best) !== first;
+                game.end({ ...(tie ? { winners: [] } : { team: first }), reason: game.roundWins.join(' : ') });
+              } else kit.next(game);
             } else if (game.round >= n) game.end({ reason: o.reason ?? '' });
             else kit.next(game);
           });
@@ -242,13 +255,15 @@
           const foe = p.foes()[0];
           if (p.holding) {
             if (!foe) return;
+            // Who still swings at somebody doesn't throw.
+            p.attack(null);
             p.lookAt(foe);
             if (p.distance(foe) < 7 && chance(0.3)) p.press('primary');
             else p.goTo(foe, { near: 4 });
             return;
           }
           if (p.weapon && p.ammo !== 0 && foe && (p.weapon.kind === 'gun' || p.distance(foe) < (o.temper ?? 9))) return p.fight(foe);
-          const goal = p.nearest(game.things.filter((t) => t.touch && !t.solid && !t.hidden && !t.holder));
+          const goal = p.nearest(game.things.filter((t) => t.touch && !t.solid && !t.hidden && !t.holder && p.distance(t) > Math.max(0.5, t.size[0] / 2)));
           if (goal) return p.goTo(goal, { run: p.distance(goal) > 5, near: 0.2 });
           const job = p.arrived ? p.nearest(game.things.filter((t) => (t.use || t.carry) && !t.holder && !t.hidden)) : null;
           if (job && chance(0.4)) return p.useThing(job);

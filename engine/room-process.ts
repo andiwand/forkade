@@ -21,6 +21,8 @@ export type ToRoom =
 export type FromRoom =
   | { t: 'ready' }
   | { t: 'opened' }
+  /** Still alive. A script can hang in a way that no time limit inside the process sees. */
+  | { t: 'beat' }
   | { t: 'failed'; error: string }
   | { t: 'send'; pid: string; json: string }
   | { t: 'end'; result: MatchResult }
@@ -34,6 +36,7 @@ let room: Room | null = null;
 const early: ToRoom[] = [];
 
 function run() {
+  setInterval(() => post({ t: 'beat' }), 1000);
   let next = performance.now();
   const loop = () => {
     if (!room || room.finished) return;
@@ -91,7 +94,14 @@ process.on('message', async (m: ToRoom) => {
       const where = (e as { where?: string }).where;
       post({ t: 'failed', error: (e as Error).message + (where ? '\n' + where : '') });
     }
-  } else handle(m);
+  } else {
+    try {
+      handle(m);
+    } catch (e) {
+      // One bad message is the trouble of its sender, not of everybody in the room.
+      post({ t: 'log', kind: 'error', text: 'message: ' + String((e as Error)?.message) });
+    }
+  }
 });
 process.on('disconnect', () => process.exit(0));
 post({ t: 'ready' });

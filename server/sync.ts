@@ -40,6 +40,9 @@ export class Sync {
   private dir: string;
   private timer: ReturnType<typeof setInterval> | null = null;
   private running: Promise<void> | null = null;
+  /** Counts up with every new address: a run for an old one stops. */
+  private era = 0;
+  private ran = -1;
   /** Versions that did not pass, so that they are not tried again and again. */
   private refused = new Map<string, string>();
   state: SyncState = { url: '', at: 0, commit: '', notes: [], error: '' };
@@ -64,6 +67,7 @@ export class Sync {
 
   set(url: string) {
     if (url) parseUrl(url);
+    this.era++;
     this.db.setConfig('sync.url', url);
     this.refused.clear();
     this.state = { url, at: 0, commit: '', notes: [], error: '' };
@@ -71,7 +75,8 @@ export class Sync {
 
   now(): Promise<void> {
     if (!this.state.url) return Promise.resolve();
-    return (this.running ??= this.look().finally(() => (this.running = null)));
+    const era = this.era;
+    return (this.running ??= this.look().finally(() => (this.running = null))).then(() => (era === this.era && this.ran !== era ? this.now() : undefined));
   }
 
   private async git(...args: string[]): Promise<string> {
@@ -85,24 +90,28 @@ export class Sync {
 
   private async look(): Promise<void> {
     const { url } = this.state;
+    const era = (this.ran = this.era);
     try {
       const { repo, branch } = parseUrl(url);
       mkdirSync(this.dir, { recursive: true });
       if (!existsSync(join(this.dir, 'HEAD'))) await this.git('init', '-q', '--bare');
       await this.git('fetch', '-q', '--depth', '1', '--no-tags', '--', repo, branch);
       const commit = (await this.git('rev-parse', 'FETCH_HEAD')).trim();
-      if (commit !== this.state.commit) await this.take(commit);
+      if (era !== this.era) return;
+      if (commit !== this.state.commit) await this.take(commit, era);
+      if (era !== this.era) return;
       Object.assign(this.state, { commit, at: Date.now(), error: '' });
     } catch (e) {
       const said = String((e as { stderr?: string }).stderr || (e as Error).message);
-      if (this.state.url === url) Object.assign(this.state, { at: Date.now(), error: said.trim().split('\n').at(-1)!.slice(0, 200) });
+      if (era === this.era) Object.assign(this.state, { at: Date.now(), error: said.trim().split('\n').at(-1)!.slice(0, 200) });
     }
   }
 
-  private async take(commit: string) {
+  private async take(commit: string, era: number) {
     const notes: string[] = [];
     const tree = (await this.git('ls-tree', '-l', commit, 'games/')).split('\n').slice(0, MAX_GAMES);
     for (const line of tree) {
+      if (era !== this.era) return;
       const m = /^100\d{3} blob [0-9a-f]+ +(\d+)\tgames\/([^/]+)\.js$/.exec(line);
       if (!m || m[2] === 'lobby' || !isSlug(m[2])) continue;
       const id = m[2];
@@ -125,13 +134,15 @@ export class Sync {
     const key = id + ' ' + lib.hash(code);
     const before = this.refused.get(key);
     if (before) return before;
+    // The playtest takes a while. Who saves here in that time wins.
+    const base = lib.latest(id);
     const report = await playtestOf(code);
     if (!report.ok) {
       const why = 'did not pass the playtest: ' + (report.errors[0] ?? 'it crashed').slice(0, 200);
       this.refused.set(key, why);
       return why;
     }
-    const version = await this.games.synced(id, code, commit, report);
+    const version = await this.games.synced(id, code, commit, report, base);
     this.onNews((version > 1 ? 'A new version of ' : 'A new game: ') + (this.games.manifestNow(id)?.name ?? id));
     return 'v' + version + ' is here';
   }

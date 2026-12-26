@@ -22,7 +22,18 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
       throw new ScriptError(`setting "${k}" needs a type (number, boolean or choice) and a default`);
     if (v.type === 'choice' && !(Array.isArray(v.options) && v.options.includes(String(v.default))))
       throw new ScriptError(`setting "${k}" needs options that contain its default`);
-    settings[k.slice(0, 30)] = { ...v, label: text(v.label, 60, k) };
+    const n = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
+    if (typeof v.default !== (v.type === 'choice' ? 'string' : v.type) || (v.type === 'number' && !n(v.default)))
+      throw new ScriptError(`the default of setting "${k}" is not a ${v.type}`);
+    settings[k.slice(0, 30)] = {
+      type: v.type,
+      label: text(v.label, 60, k),
+      default: typeof v.default === 'string' ? v.default.slice(0, 40) : v.default,
+      ...(v.type === 'choice' ? { options: v.options!.slice(0, 20).map((x) => String(x).slice(0, 40)) } : {}),
+      ...(n(v.min) ? { min: v.min } : {}),
+      ...(n(v.max) ? { max: v.max } : {}),
+      ...(n(v.step) ? { step: v.step } : {}),
+    };
   }
   const camera = ['third', 'first', 'top', 'side'].includes(raw.camera as string) ? (raw.camera as Manifest['camera']) : REALMS[raw.realm].camera;
   return {

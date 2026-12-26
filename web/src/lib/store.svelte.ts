@@ -161,6 +161,8 @@ class Store {
         break;
       case 'toast':
         this.note(m.text, m.match);
+        // Joining did not work out.
+        if (!m.match && !this.match && this.panel?.kind === 'party') this.panel = null;
         break;
       case 'chats':
         this.chat = m.list.map((l) => ({ ...l, seen: 0 }));
@@ -193,6 +195,31 @@ class Store {
     }
   }
 }
+
+/** Code that is not saved yet, for each game. It outlives the editor, and a reload of the page. */
+export interface Draft {
+  code: string;
+  note: string;
+  /** The version that it was made from. */
+  base: number;
+}
+export const drafts = {
+  get(id: string | null): Draft | null {
+    try {
+      return JSON.parse(sessionStorage.getItem('forkade.draft.' + (id ?? '')) ?? 'null') as Draft | null;
+    } catch {
+      return null;
+    }
+  },
+  set(id: string | null, d: Draft | null) {
+    try {
+      if (d) sessionStorage.setItem('forkade.draft.' + (id ?? ''), JSON.stringify(d));
+      else sessionStorage.removeItem('forkade.draft.' + (id ?? ''));
+    } catch {
+      // No room: then it is as it was before.
+    }
+  },
+};
 
 export const app = new Store();
 export const rank = (r: Role) => ({ user: 0, dev: 1, admin: 2 })[r];

@@ -55,6 +55,8 @@
     return () => {
       cancelAnimationFrame(id);
       r.dispose();
+      // Browsers allow few of these at once, and close the oldest: that would be the game itself.
+      r.forceContextLoss();
     };
   });
   const save = () => api('look', { look }).then(() => (app.panel = null), say);

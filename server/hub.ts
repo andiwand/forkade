@@ -62,6 +62,8 @@ export class Hub {
   jobs: () => { jobs: AiJob[]; ideas: Idea[]; role: Role } = () => ({ jobs: [], ideas: [], role: 'dev' });
   /** The last things that were said, for whoever comes in later. */
   private chats: { from: string; text: string; at: number; kids: boolean }[] = [];
+  /** When each person has said something lately, also over a new connection. */
+  private said = new Map<string, number[]>();
   private jobsTimer: NodeJS.Timeout | null = null;
 
   constructor(db: Db, auth: Auth, games: Games, lobbyFile: string) {
@@ -118,9 +120,9 @@ export class Hub {
       } catch {
         return;
       }
-      if (typeof m !== 'object' || !m) return;
+      if (typeof m !== 'object' || !m || typeof m.t !== 'string') return;
       const run = () => this.message(c, m).catch((e: Error) => this.send(c, { t: 'toast', text: e.message }));
-      if (String(m.t).startsWith('match.')) c.queue = c.queue.then(run);
+      if (m.t.startsWith('match.')) c.queue = c.queue.then(run);
       else void run();
     });
     ws.on('close', () => {
@@ -146,12 +148,37 @@ export class Hub {
     // Whoever can't keep up closes and comes back, instead of falling behind more and more.
     if (!c || c.match !== from || c.ws.readyState !== 1) return;
     if (c.ws.bufferedAmount > 4_000_000) c.ws.close(4002, 'Too slow');
-    else c.ws.send(json);
+    else c.ws.send(!from && c.user.kid ? this.forKid(json) : json);
   }
 
-  /** News about the computer and its games. Children don't get them. */
-  toast(text: string) {
-    for (const c of this.clients.values()) if (!c.user.kid) this.send(c, { t: 'toast', text });
+  /** The doors of the lobby carry the names of all games. A child reads only those of its own. */
+  private forKid(json: string): string {
+    if (!json.includes('"label"') && !json.includes('"use"')) return json;
+    for (const g of this.games.doors()) {
+      const row = this.games.row(g.id);
+      if (row && this.games.forKids(g.id, row.approved)) continue;
+      const name = JSON.stringify(g.title).slice(1, -1);
+      const more = g.status === 'published' ? '' : ' (' + g.status + ')';
+      json = json.replaceAll('"label":"' + name + more + '"', '"label":"Not for you yet"').replaceAll('"use":"Play ' + name + '"', '"use":"Closed"');
+    }
+    return json;
+  }
+
+  /** News about the computer and its games. Children don't get them, nor who can't see one of the games. */
+  toast(text: string, about: string[] = []) {
+    for (const c of this.clients.values()) if (!c.user.kid && about.every((id) => this.open(c.user, id))) this.send(c, { t: 'toast', text });
+  }
+
+  /** Five lines in five seconds are enough. */
+  private mayTalk(c: Client): boolean {
+    const now = Date.now();
+    const said = (this.said.get(c.user.id) ?? []).filter((t) => t > now - 5000);
+    if (said.length >= 5) {
+      this.send(c, { t: 'toast', text: 'Slowly! Wait a moment before you say more.' });
+      return false;
+    }
+    this.said.set(c.user.id, [...said, now]);
+    return true;
   }
 
   private plays(u: User, m: Match): boolean {
@@ -198,11 +225,13 @@ export class Hub {
   private visible(u: User): { jobs: AiJob[]; ideas: Idea[]; role: Role } {
     if (u.kid) return { jobs: [], ideas: [], role: 'admin' };
     const { jobs, ideas, role } = this.jobs();
-    const open = (id: string | null) => {
-      const g = id ? this.games.row(id) : null;
-      return !g || this.games.sees(u, g);
-    };
-    return { jobs: jobs.filter((j) => open(j.game)), ideas: ideas.filter((i) => open(i.game)), role };
+    const shown = jobs.filter((j) => [j.game, ...j.about].every((id) => this.open(u, id)));
+    const hidden = new Set(jobs.filter((j) => !shown.includes(j)).map((j) => j.id));
+    return { jobs: shown, ideas: ideas.filter((i) => this.open(u, i.game) && !(i.job && hidden.has(i.job))), role };
+  }
+  private open(u: User, id: string | null): boolean {
+    const g = id ? this.games.row(id) : null;
+    return !g || this.games.sees(u, g);
   }
 
   jobsChanged() {
@@ -285,22 +314,21 @@ export class Hub {
         this.send(c, { t: 'pong', n: Number(m.n) || 0 });
         return;
       case 'chat': {
-        const text = String(m.text ?? '')
-          .trim()
-          .slice(0, 300);
-        if (text && !c.user.kid) this.chat(c, text, false);
+        const text = typeof m.text === 'string' ? m.text.trim().slice(0, 300) : '';
+        if (text && !c.user.kid && this.mayTalk(c)) this.chat(c, text, false);
         return;
       }
       case 'phrase': {
-        const text = PHRASES[Number(m.n)];
-        if (text) this.chat(c, text, true);
+        const text = typeof m.n === 'number' ? PHRASES[m.n] : undefined;
+        if (text && this.mayTalk(c)) this.chat(c, text, true);
         return;
       }
       case 'match.create':
         return this.create(c, m);
       case 'match.join': {
-        const match = this.matches.get(String(m.id));
-        if (!match || !this.plays(c.user, match)) throw new Error('This match is over');
+        const match = typeof m.id === 'string' ? this.matches.get(m.id) : undefined;
+        // Who is in it already may come back, also when a newer version was published since.
+        if (!match || (c.party !== match && !this.plays(c.user, match))) throw new Error('This match is over');
         if (c.party === match) {
           if (match.state === 'playing' && c.match !== match) this.go(c, match);
           return this.everyoneChanged();
@@ -313,7 +341,6 @@ export class Hub {
         return this.everyoneChanged();
       }
       case 'match.leave':
-      case 'match.lobby':
         if (c.party) this.quit(c.party, c.user.id);
         return;
       case 'match.set': {
@@ -338,6 +365,8 @@ export class Hub {
     const version = c.user.kid ? latest : Number.isInteger(m.version) && m.version! > 0 && m.version! <= latest ? m.version! : latest;
     const man = await this.games.manifest(g.id, version);
     if (!man) throw new Error('This version does not load');
+    // Gone, or here again over a new connection, while the game was loading.
+    if (this.clients.get(c.user.id) !== c) return;
     if (c.party) this.quit(c.party, c.user.id);
     const match: Match = {
       id: randomUUID().slice(0, 8),

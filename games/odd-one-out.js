@@ -19,7 +19,10 @@ defineGame({
   realm: 'plaza',
   players: { min: 1, max: 8, fill: 5 },
   duration: 0,
-  use: [rounds({ count: 3, seconds: 110, pause: 5.5, roles: { hunter: (n) => (n >= 7 ? 2 : 1) }, banner: false, reason: 'The town goes to sleep' })],
+  use: [
+    bounds({ radius: 18 }),
+    rounds({ count: 3, seconds: 110, pause: 5.5, roles: { hunter: (n) => (n >= 6 ? 2 : 1) }, turns: true, banner: false, reason: 'The town goes to sleep' }),
+  ],
   settings: {
     crowd: { type: 'number', label: 'NPCs', default: 26, min: 8, max: 50, step: 1 },
     bullets: { type: 'number', label: 'Bullets', default: 3, min: 1, max: 9, step: 1 },
@@ -155,7 +158,7 @@ defineGame({
         this.list(p);
       }
     }
-    game.feed('Round ' + round + ' of ' + game.settings.rounds);
+    game.feed('Round ' + round + ' of ' + game.rounds);
   },
 
   list(p) {
@@ -214,6 +217,8 @@ defineGame({
     game.after(0.1, () => this.check(game));
   },
 
+  onHit: (game, { player }) => game.live && !player.data.hunts,
+
   onDeath(game, { player, by }) {
     if (!by || !by.data.hunts) return;
     if (player.isNpc) {
@@ -222,7 +227,7 @@ defineGame({
       by.sound('error');
       game.feed('An innocent citizen was shot');
     } else {
-      by.score += 3;
+      by.score += 5;
       game.banner(player.name + ' was found!', { color: '#ff5d5d', secs: 2 });
       game.fx('confetti', player);
     }

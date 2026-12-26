@@ -29,7 +29,7 @@ const JUMP = [-21, 0, 6];
 const DANCE = [5.4, 0.14, 7];
 /** The archery range: one stands here and shoots to +z. */
 const RANGE = [-12, 0, 19];
-const ARROWS = 8;
+const ARROWS = 10;
 /** Where the balloon waits, and its way around the place: angle, distance, height. */
 const DOCK = [-19.5, 0.1, -9];
 const RIDE = [
@@ -125,6 +125,7 @@ defineGame({
     game.state = { goals: [0, 0], dance: [], arrows: [], targets: [], best: 0, high: 0, fly: null };
     game.state.ball = game.spawn({ model: 'ball', pos: [FIELD[0], 1, FIELD[2]], loose: true, bounce: 0.82, color: '#f5efe6', color2: '#ff5d5d' });
     game.spawn({ pos: [FIELD[0], 0.01, FIELD[2]], size: [9, 0.03, 15], color: '#6fa866', pattern: 'stripes' });
+    this.boards(game);
     for (const k of [-1, 1]) {
       const c = k < 0 ? '#ff5d5d' : '#3f8cff';
       for (const x of [-1.6, 1.6]) game.block([FIELD[0] + x, 0, FIELD[2] + k * 7.6], [0.18, 2, 0.18], c);
@@ -146,7 +147,7 @@ defineGame({
 
     // Nothing grows where one plays.
     const keep = [JUMP, DOCK];
-    for (let x = -7; x <= 7; x += 2) for (let z = -3; z <= 23; z += 2) keep.push(V.add(RANGE, [x, 0, z]));
+    for (let x = -7; x <= 7; x += 2) for (let z = -3; z <= 27; z += 2) keep.push(V.add(RANGE, [x, 0, z]));
     for (let x = -4; x <= 4; x += 2) for (let z = -4; z <= 4; z += 2) keep.push(V.add(DOCK, [x, 0, z]));
     for (let x = -4; x <= 4; x += 2) for (let z = -8; z <= 8; z += 2) keep.push(V.add(FIELD, [x, 0, z]));
     for (let x = -8; x <= 8; x += 2) keep.push([x, 0, -17.5]);
@@ -159,6 +160,25 @@ defineGame({
       avoid: keep,
     });
     this.doors(game);
+  },
+
+  /** Low boards around the field to step over. Above them, only the ball is stopped. */
+  boards(game) {
+    const [w, l] = [4.6, 7.6];
+    const side = (x, z, dx, dz) => {
+      game.block(V.add(FIELD, [x, 0, z]), [dx, 0.3, dz], '#f5ead8');
+      fence(x, z, dx, dz);
+    };
+    const fence = (x, z, dx, dz, y = 0) => game.spawn({ shape: 'none', pos: V.add(FIELD, [x, y, z]), size: [dx, 14 - y, dz], solid: 'things' });
+    for (const k of [-1, 1]) {
+      side(k * w, 0, 0.2, 2 * l + 0.2);
+      for (const x of [-1, 1]) {
+        side(x * 3.1, k * l, 2.8, 0.2);
+        fence(x * 1.75, k * 8.2, 0.2, 1.4);
+      }
+      fence(0, k * 8.9, 3.6, 0.2);
+      fence(0, k * l, 3.4, 0.2, 2.1);
+    }
   },
 
   /** The name of the place, in lamps on a frame behind the doors. */
@@ -267,15 +287,32 @@ defineGame({
   // --- Archery ---
 
   range(game) {
-    game.model('bow', {
-      size: [0.1, 1.1, 0.4],
-      parts: [
-        { at: [0, 0.55, -0.12], size: [0.05, 0.3, 0.06], color: 'B' },
-        { at: [0, 0.8, -0.06], size: [0.045, 0.34, 0.05], turn: [28, 0, 0], color: 'A' },
-        { at: [0, 0.3, -0.06], size: [0.045, 0.34, 0.05], turn: [-28, 0, 0], color: 'A' },
-        { at: [0, 0.55, 0.04], size: [0.012, 0.82, 0.012], color: '#f5efe6' },
-      ],
-    });
+    // The bow in five steps from loose to drawn, with an arrow on the string.
+    for (let i = 0; i < 5; i++) {
+      const bend = 28 + i * 5;
+      const [c, s] = [Math.cos(bend / 57.3) * 0.17, Math.sin(bend / 57.3) * 0.17];
+      const nock = 0.04 + i * 0.085;
+      const lean = Math.atan2(s - 0.06 - nock, 0.25 + c);
+      const half = Math.hypot(s - 0.06 - nock, 0.25 + c);
+      game.model('bow' + i, {
+        size: [0.1, 1.1, 0.4],
+        parts: [
+          { at: [0, 0.55, -0.12], size: [0.05, 0.3, 0.06], color: '#e8604c' },
+          ...[1, -1].flatMap((k) => [
+            { at: [0, 0.55 + k * 0.25, -0.06], size: [0.045, 0.34, 0.05], turn: [k * bend, 0, 0], color: '#8a5a3c' },
+            {
+              at: [0, 0.55 + (k * (0.25 + c)) / 2, (s - 0.06 + nock) / 2],
+              size: [0.01, half, 0.01],
+              turn: [(k * lean * 180) / Math.PI, 0, 0],
+              color: '#f5efe6',
+            },
+          ]),
+          { at: [0.03, 0.55, nock - 0.36], size: [0.022, 0.022, 0.72], color: '#d9b27c' },
+          { shape: 'cone', at: [0.03, 0.55, nock - 0.74], size: [0.05, 0.09, 0.05], turn: [-90, 0, 0], color: '#4b5160' },
+          { at: [0.03, 0.55, nock - 0.07], size: [0.09, 0.01, 0.12], color: '#ffd23f' },
+        ],
+      });
+    }
     // It lies along -z, like everything that looks somewhere.
     game.model('arrow', {
       size: [0.14, 0.14, 0.9],
@@ -313,8 +350,8 @@ defineGame({
       game.spawn({ model: 'arrow', pos: V.add(RANGE, [-4.75 + i * 0.08, 0.9, -0.8 + (i % 2) * 0.2]), tilt: [80, 0, i * 5 - 10], color: LIGHTS[i] });
     for (const [x, y, z, points, slide] of [
       [-3.6, 0.5, 10, 1, 0],
-      [3.2, 0.7, 14, 2, 0],
-      [0, 1.1, 19, 3, 3.6],
+      [2.4, 0.8, 16, 2, 2.6],
+      [-1, 1.5, 24, 3, 0.9],
     ]) {
       const pos = V.add(RANGE, [x, y, z]);
       const t = game.spawn({ model: 'target', pos, turn: 0 });
@@ -325,33 +362,47 @@ defineGame({
   },
   /** A small balloon that floats up behind the targets. */
   toy(game) {
+    const gold = chance(0.2);
     game.spawn({
       shape: 'sphere',
-      pos: V.add(RANGE, [rand(-5.5, 5.5), rand(-1, 3), rand(9, 21)]),
-      size: [0.6, 0.72, 0.6],
-      color: pick(LIGHTS),
+      pos: V.add(RANGE, [rand(-5.5, 5.5), rand(-1, 3), rand(9, 22)]),
+      size: gold ? [0.45, 0.54, 0.45] : [0.6, 0.72, 0.6],
+      color: gold ? '#ffd23f' : pick(LIGHTS.slice(1)),
+      mat: gold ? 'glow' : 'matte',
       tag: 'toy',
-      data: { up: rand(0.5, 1.1), sway: rand(6) },
+      data: { up: gold ? 1.7 : rand(0.5, 1.1), sway: rand(6), gold },
     });
   },
   takeBow(game, p) {
     if (p.data?.bow) return this.leaveBow(game, p);
-    p.data = { ...p.data, bow: { left: ARROWS, sum: 0, pull: 0 } };
-    p.give({ kind: 'gun', model: 'bow', ammo: 0, damage: 0, push: 0, range: 1, cooldown: 0.4 });
+    p.data = { ...p.data, bow: { left: ARROWS, sum: 0, pull: 0, row: 0, step: -1 } };
     p.tip('Hold the button to draw, let go to shoot');
     game.sound('reload', p);
-    this.bowHud(p);
+    this.holdBow(p);
   },
   leaveBow(game, p) {
     p.data.bow = null;
     p.give(null);
+    p.camera(null);
     p.hud({});
+  },
+  /** One looks along the arrow, and closer the further the bow is drawn. */
+  holdBow(p) {
+    const b = p.data.bow;
+    const step = Math.round(b.pull * 4);
+    if (step !== b.step) {
+      b.step = step;
+      p.give({ kind: 'gun', model: 'bow' + step, ammo: 0, damage: 0, push: 0, range: 1, cooldown: 0.4 });
+      p.camera({ mode: 'first', fov: 68 - step * 6 });
+    }
+    this.bowHud(p);
   },
   bowHud(p) {
     const b = p.data.bow;
     p.hud({
       crosshair: true,
-      objective: 'Arrows ' + b.left + '   Points ' + b.sum,
+      objective: b.sum + ' points',
+      lines: [b.left + ' arrows left', b.row > 1 ? b.row + ' hits in a row: points ×' + Math.min(5, b.row) : 'Hit after hit counts more and more'],
       bars: [{ label: 'Draw', value: Math.round(b.pull * 20) / 20, max: 1, color: b.pull >= 1 ? '#ffd23f' : '#5fe0ff' }],
     });
   },
@@ -366,20 +417,20 @@ defineGame({
       if (p.input.primary && b.left > 0) {
         if (!b.pull) game.synth([{ from: 90, to: 190, secs: 0.35, volume: 0.25, type: 'triangle' }], p);
         b.pull = Math.min(1, b.pull + dt * 1.5);
-        this.bowHud(p);
+        this.holdBow(p);
       } else if (b.pull) {
         if (b.pull > 0.2) this.shoot(game, p, b);
         b.pull = 0;
-        this.bowHud(p);
+        this.holdBow(p);
       }
     }
   },
   shoot(game, p, b) {
     b.left--;
-    const from = V.add(p.pos, [0, 1.35, 0]);
+    const from = V.add(p.pos, [0, 1.38, 0]);
     const d = V.norm(V.sub(p.aim(60).pos, from));
     const thing = game.spawn({ model: 'arrow', pos: from, color: pick(LIGHTS) });
-    game.state.arrows.push({ p, b, thing, v: V.scale(d, 12 + b.pull * 24), age: 0 });
+    game.state.arrows.push({ p, b, thing, v: V.scale(d, 16 + b.pull * 34), age: 0 });
     game.sound('whoosh', p);
     if (b.left === 0)
       game.after(2.5, () => {
@@ -393,15 +444,17 @@ defineGame({
         }
         p.banner(b.sum + ' points', { sub: best ? 'The best so far!' : 'The best so far: ' + s.best, secs: 3 });
         if (p.data.bow === b) {
-          Object.assign(b, { left: ARROWS, sum: 0, pull: 0 });
-          this.bowHud(p);
+          Object.assign(b, { left: ARROWS, sum: 0, pull: 0, row: 0 });
+          this.holdBow(p);
         }
       });
   },
   points(game, a, n, what) {
+    a.b.row++;
+    n *= Math.min(5, a.b.row);
     a.b.sum += n;
     a.p.tip(what + ' +' + n);
-    a.p.sound('ding');
+    a.p.sound(a.b.row > 2 ? 'coin' : 'ding');
     if (a.p.data?.bow === a.b) this.bowHud(a.p);
   },
   fly(game, dt) {
@@ -422,7 +475,7 @@ defineGame({
     for (const a of s.arrows) {
       const from = a.thing.pos;
       a.age += dt;
-      a.v = V.add(a.v, [0, -7.5 * dt, 0]);
+      a.v = V.add(a.v, [0, -6 * dt, 0]);
       const to = V.add(from, V.scale(a.v, dt));
       const flat = Math.hypot(a.v[0], a.v[2]);
       a.thing.pos = to;
@@ -439,21 +492,30 @@ defineGame({
           game.sound('pop', t);
           t.remove();
           game.after(1, () => this.toy(game));
-          this.points(game, a, 5, 'Pop!');
+          this.points(game, a, t.data.gold ? 10 : 4, t.data.gold ? 'Gold!' : 'Pop!');
+          a.hit = true;
         }
-      const g = s.targets.find(({ t }) => (from[2] - t.pos[2]) * (to[2] - t.pos[2]) <= 0 && Math.hypot(to[0] - t.pos[0], to[1] - t.pos[1] - 0.85) < 0.87);
+      // Where the arrow goes through the face of a target, not where it is at the end of the step.
+      const through = (t) => V.lerp(from, to, clamp((t.pos[2] - from[2]) / (to[2] - from[2] || 1), 0, 1));
+      const away = (t) => Math.hypot(through(t)[0] - t.pos[0], through(t)[1] - t.pos[1] - 0.85);
+      const g = s.targets.find(({ t }) => from[2] < t.pos[2] && to[2] >= t.pos[2] && away(t) < 0.87);
       if (g) {
-        const off = Math.hypot(to[0] - g.t.pos[0], to[1] - g.t.pos[1] - 0.85);
+        const off = away(g.t);
+        const at = through(g.t);
         const ring = Math.max(1, 5 - Math.floor(off / 0.17));
         this.points(game, a, ring * g.points, ring === 5 ? 'Bullseye!' : 'Hit!');
         game.sound('punch', a.thing);
         if (ring === 5) game.fx('sparks', a.thing, { color: '#ffd23f' });
-        a.thing.pos = [to[0], to[1], g.t.pos[2] - 0.3];
+        a.thing.pos = [at[0], at[1], g.t.pos[2] - 0.3];
         g.stuck.push(a.thing);
         if (g.stuck.length > 7) g.stuck.shift().remove();
         a.done = true;
       } else if (to[1] < 0.05 || a.age > 5) {
         a.done = true;
+        if (!a.hit && a.b.row) {
+          a.b.row = 0;
+          if (a.p.data?.bow === a.b) this.bowHud(a.p);
+        }
         game.after(4, () => a.thing.remove());
       }
     }
@@ -649,18 +711,27 @@ defineGame({
       const t = p.nearest(game.state.dance);
       if (V.flat(p, t) < 0.6) t.color = p.look.shirt;
     }
-    const b = game.state.ball;
-    const x = b.pos[0] - FIELD[0];
+    this.football(game);
+  },
+
+  football(game) {
+    const s = game.state;
+    const b = s.ball;
     const z = b.pos[2] - FIELD[2];
-    if (Math.abs(x) < 1.5 && Math.abs(z) > 7.7 && Math.abs(z) < 9 && b.pos[1] < 2) {
-      const k = z > 0 ? 0 : 1;
-      game.state.goals[k]++;
-      game.fx('confetti', b);
-      game.sound('fanfare', b);
-      game.state.board.label = 'Red ' + game.state.goals[0] + ' : ' + game.state.goals[1] + ' Blue';
-      game.feed('Goal! Red ' + game.state.goals[0] + ' : ' + game.state.goals[1] + ' Blue');
-      b.pos = V.add(FIELD, [0, 2, 0]);
-    } else if (Math.hypot(b.pos[0], b.pos[2]) > 50) b.pos = V.add(FIELD, [0, 2, 0]);
+    if (Math.abs(b.pos[0] - FIELD[0]) > 6 || Math.abs(z) > 10) b.pos = V.add(FIELD, [0, 1, 0]);
+    if (s.scored || Math.abs(z) < 7.9 || Math.abs(z) > 10) return;
+    s.scored = true;
+    s.goals[z > 0 ? 0 : 1]++;
+    const text = 'Red ' + s.goals[0] + ' : ' + s.goals[1] + ' Blue';
+    s.board.label = text;
+    game.feed('Goal! ' + text);
+    game.fx('confetti', b);
+    game.sound('fanfare', b);
+    // The ball stays in the net for a moment, then the next kick-off.
+    game.after(1.5, () => {
+      b.pos = V.add(FIELD, [0, 1.5, 0]);
+      s.scored = false;
+    });
   },
 
   onFall(game, { player }) {

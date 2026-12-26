@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { editor as M } from 'monaco-editor';
-  import { api, app } from '../lib/store.svelte.ts';
+  import { api, app, drafts } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
 
   let { id }: { id: string | null } = $props();
@@ -38,6 +38,8 @@ defineGame({
   let shown = $state(0);
   let note = $state('');
   let changed = $state(false);
+  /** The changes from last time are here again. */
+  let back = $state(false);
   let busy = $state('');
   let report = $state.raw<Report | null>(null);
   let error = $state('');
@@ -51,28 +53,51 @@ defineGame({
       if (gone) return;
       info = last = c;
       shown = c?.version ?? 0;
+      const d = drafts.get(id);
       ed = lib.open(
         el,
-        c?.code ?? START,
+        d?.code ?? c?.code ?? START,
         () => (changed = true),
         () => void save(),
       );
-      changed = !c;
+      changed = !c || !!d;
+      if (d) {
+        note = d.note;
+        // Somebody may have saved since: then the server says so, instead of losing their version.
+        if (info) info = { ...info, version: d.base };
+        back = true;
+      }
     })().catch((e: Error) => (error = e.message));
+    const keep = () => {
+      if (!ed) return;
+      const code = ed.getValue();
+      const mine = changed && code !== START;
+      drafts.set(id, mine ? { code, note, base: info?.version ?? 0 } : null);
+      return mine;
+    };
+    addEventListener('pagehide', keep);
     return () => {
       gone = true;
+      removeEventListener('pagehide', keep);
+      if (keep()) app.note('Your changes are kept for when you open the code again');
       ed?.dispose();
     };
   });
 
-  async function version(v: number) {
-    if (changed && !confirm('Throw away your changes?')) return;
+  async function version(v: number, el: HTMLSelectElement) {
+    if (changed && !confirm('Throw away your changes?')) {
+      el.value = String(shown);
+      return;
+    }
     try {
       const c = await api<Loaded>('games/' + id + '/code?v=' + v);
       ed?.setValue(c.code);
       shown = v;
       changed = last!.version !== v;
+      info = last;
+      back = false;
     } catch (e) {
+      el.value = String(shown);
       error = (e as Error).message;
     }
   }
@@ -111,6 +136,7 @@ defineGame({
       const r = await api<{ id: string; report: Report | null }>(id ? 'games/' + id + '/fork' : 'new', { code: ed!.getValue(), note, version: shown });
       report = r.report;
       if (!r.id) return;
+      changed = false;
       app.note('Saved as your own game');
       app.panel = { kind: 'code', id: r.id };
     });
@@ -119,7 +145,7 @@ defineGame({
 <Panel {title} wide>
   {#snippet extra()}
     {#if info}
-      <select value={shown} onchange={(e) => version(+e.currentTarget.value)} aria-label="Version" style="width: 300px">
+      <select value={shown} onchange={(e) => void version(+e.currentTarget.value, e.currentTarget)} aria-label="Version" style="width: 300px">
         {#each info.history as h (h.n)}<option value={h.n}>v{h.n} · {h.author} · {h.note}</option>{/each}
       </select>
     {/if}
@@ -135,9 +161,9 @@ defineGame({
       <button class:soft={id && info?.edit} disabled={!!busy || (!!id && !changed)} onclick={fork}>{id ? 'Save as my fork' : 'Create'}</button>
       {#if id}<button class="soft" onclick={() => (app.panel = { kind: 'game', id: id! })}>Play</button>{/if}
     </div>
-    {#if busy}<p class="small dim">{busy}</p>{:else if id && info && !info.edit}<p class="small dim">
-        This isn’t your game, so your changes become a fork. A dev can make it public.
-      </p>{/if}
+    {#if busy}<p class="small dim">{busy}</p>{:else if back}<p class="small dim">
+        These are your changes from last time. They are not saved yet. Choose a version above to start from that instead.
+      </p>{:else if id && info && !info.edit}<p class="small dim">This isn’t your game, so your changes become a fork. A dev can make it public.</p>{/if}
   </div>
 </Panel>
 

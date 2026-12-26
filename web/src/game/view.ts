@@ -1,7 +1,7 @@
 // The picture of a room: it keeps what the server has told, moves everything smoothly between two
 // messages, runs the player's own steps ahead of the server, and draws.
 import * as THREE from 'three';
-import { loadGraphics, saveGraphics, type Graphics } from './graphics.ts';
+import { Pace, loadGraphics, saveGraphics, type Graphics } from './graphics.ts';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
@@ -19,6 +19,7 @@ import {
   lookDir,
   makeSolid,
   newCharState,
+  carry,
   stepChar,
   type CameraMode,
   type CharParams,
@@ -37,7 +38,7 @@ import {
   type ServerMsg,
   type WorldView,
 } from '../../../shared/protocol.ts';
-import { Character, forgetCharacters, heldAt } from './character.ts';
+import { Character, forgetCharacters, heldAt, pointed } from './character.ts';
 import { Environment } from './environment.ts';
 import { Fx } from './fx.ts';
 import type { Input } from './input.ts';
@@ -48,6 +49,7 @@ import { TextSprite } from './text.ts';
 
 /** How far behind the server the others are shown, in ticks. Two messages are then always there. */
 const BEHIND = 3;
+const MOST_BEHIND = 9;
 const LIGHTS = 8;
 
 interface Sample {
@@ -111,10 +113,15 @@ interface Ent {
   p: Vec3;
   r: number;
   phase: number;
+  /** The tick in which it was set free from a character, and how far its picture was from its place then. */
+  freed: number;
+  slip: THREE.Vector3;
+  was: EntView['to'];
 }
 
 export interface ViewEvents {
   onEvent(e: GameEvent): void;
+  onMode(m: CameraMode): void;
   onPrompt(p: { text: string; using: number; at: { x: number; y: number } | null } | null): void;
   onStats(s: { fps: number; ping: number; calls: number }): void;
 }
@@ -138,12 +145,20 @@ export class View {
   private mode: CameraMode = 'third';
 
   private offset = Infinity;
+  /** How many ticks behind the server things are drawn: more while its messages come unevenly. */
+  private behind = BEHIND;
+  private uneven = 0;
   private k = 0;
   private renderK = 0;
 
   private char: CharState = newCharState(0, 0, 0);
   private prev: CharState = newCharState(0, 0, 0);
+  /** The weapon in the picture, when one sees through the own eyes. */
+  private hands = new THREE.Group();
+  private inHands: string | null = null;
   private slip = new THREE.Vector3();
+  /** How far the picture of the floor under the character is behind the real one. */
+  private late: { on: number; by: Vec3 } = { on: 0, by: [0, 0, 0] };
   private params: CharParams | null = null;
   private pending: InputStep[] = [];
   private outbox: InputStep[] = [];
@@ -195,6 +210,8 @@ export class View {
     }
     const target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4) });
     this.composer = new EffectComposer(r, target);
+    this.camera.add(this.hands);
+    this.scene.add(this.camera);
     this.style = new StylePass(this.camera);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.4, 0.5, 0.95);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
@@ -219,12 +236,12 @@ export class View {
     this.ents.clear();
     this.world.clear();
     this.fx.clear();
+    this.hold(null);
     forgetModels();
     forgetCharacters();
     this.info = s;
     this.wv = {};
-    this.mode = s.camera;
-    this.input.mode = s.camera;
+    this.setMode(s.camera);
     this.offset = Infinity;
     this.k = 0;
     this.pending = [];
@@ -252,8 +269,7 @@ export class View {
     ownModels(this.wv.models ?? {});
     this.sound.music.play(this.wv.music === null ? null : { style: r.music, ...this.wv.music }, this.tuneSeed);
     if (this.wv.camera) {
-      this.mode = this.wv.camera;
-      this.input.mode = this.mode;
+      this.setMode(this.wv.camera);
     }
   }
 
@@ -263,6 +279,7 @@ export class View {
     const o = now - m.k * TICK;
     // The fastest message shows the clock of the server best; the estimate follows slowly.
     this.offset = this.offset === Infinity || Math.abs(o - this.offset) > 1 ? o : o < this.offset ? o : this.offset + (o - this.offset) * 0.01;
+    this.uneven = Math.min(MOST_BEHIND, Math.max(this.uneven - 0.02, (o - this.offset) * TICK_HZ + 1.5));
     if (m.w) {
       this.wv = { ...this.wv, ...m.w };
       this.realm();
@@ -301,6 +318,7 @@ export class View {
       if (v.look || v.paint !== undefined || v.weapon !== undefined || v.glow !== undefined)
         a.ch.dress(a.v.look ?? DEFAULT_LOOK, a.v.paint, a.v.weapon, a.v.glow);
     }
+    const under = this.world.solids.get(this.char.on);
     for (const [key, v] of Object.entries(m.e ?? {})) {
       const id = Number(key);
       let e = this.ents.get(id);
@@ -315,14 +333,42 @@ export class View {
         const body = new THREE.Group();
         g.add(body);
         this.scene.add(g);
-        e = { id, v: {}, track: new Track(), g, body, meshes: [], own: [], size: [1, 1, 1], tag: null, p: [0, 0, 0], r: 0, phase: (id * 2.399) % 6.28 };
+        e = {
+          id,
+          v: {},
+          track: new Track(),
+          g,
+          body,
+          meshes: [],
+          own: [],
+          size: [1, 1, 1],
+          tag: null,
+          p: [0, 0, 0],
+          r: 0,
+          phase: (id * 2.399) % 6.28,
+          freed: -1,
+          slip: new THREE.Vector3(),
+          was: null,
+        };
         this.ents.set(id, e);
       }
       const old = { ...e.v };
       Object.assign(e.v, v);
+      if (old.to && v.to === null) {
+        // It stays with the character until the picture has come to this moment.
+        e.was = old.to;
+        e.freed = m.k;
+        e.track.list = [];
+      }
       if (v.p || v.r !== undefined) e.track.push(m.k, v.p, v.r);
       if (v.shape !== undefined || v.model !== undefined || v.size || v.color || v.color2 !== undefined || v.mat || v.pattern) this.shape(e, old);
       if (v.p || v.r !== undefined || v.size || v.solid !== undefined || v.hidden !== undefined || v.by !== undefined || v.loose !== undefined) this.solid(e);
+    }
+    // The floor has moved on, and takes the character along.
+    const floor = under && this.world.solids.get(under.id);
+    if (floor) {
+      const by = [floor.x - under.x, floor.y - under.y, floor.z - under.z];
+      if (Math.hypot(...by) < 1.5) for (const c of [this.char, this.prev]) carry(c, under.id, by);
     }
     if (m.me) this.correct(m.me);
     for (const ev of m.ev ?? []) this.event(ev);
@@ -336,19 +382,11 @@ export class View {
     const v = e.v;
     const def = v.model ? modelDef(v.model) : null;
     const kind = def ? (def.solid ?? 'box') : v.shape === 'box' || v.shape === 'none' ? 'box' : 'cyl';
-    if (!v.solid || v.loose || v.hidden || (v.by ?? null) !== null) {
+    if (!v.solid || v.loose || v.hidden || (v.by ?? null) !== null || v.to) {
       this.world.remove(e.id);
       return;
     }
     const s = makeSolid(e.id, kind, v.p ?? [0, 0, 0], v.size ?? [1, 1, 1], v.r ?? 0, v.solid === 'top');
-    const l = e.track.list;
-    const a = l.at(-2);
-    const b = l.at(-1);
-    // A solid that glides carries whoever stands on it.
-    if (a && b && b.k - a.k === 1) {
-      const d = [0, 1, 2].map((i) => (b.p[i]! - a.p[i]!) * TICK_HZ);
-      if (Math.hypot(...d) < 15) [s.vx, s.vy, s.vz] = d as Vec3;
-    }
     this.world.set(s);
   }
 
@@ -410,6 +448,8 @@ export class View {
   private event(e: GameEvent) {
     if (e.e === 'sound') this.sound.play(e.n, e.p, e.v);
     else if (e.e === 'fx') {
+      // Nothing is drawn, so nothing would ever go away again.
+      if (document.hidden) return;
       const near = Math.hypot(e.p[0] - this.focus.x, e.p[2] - this.focus.z) < 90;
       if (near) this.fx.play(e.n, e.p, e.color, e.size, e.to);
       if (e.n === 'lightning') this.shaking = Math.max(this.shaking, 0.25);
@@ -424,8 +464,7 @@ export class View {
     else if (e.e === 'synth') this.sound.synth(e.tones, e.p, e.v);
     else if (e.e === 'camera') {
       this.shot = e.cam;
-      this.mode = e.cam?.mode ?? this.wv.camera ?? this.info!.camera;
-      this.input.mode = this.mode;
+      this.setMode(e.cam?.mode ?? this.wv.camera ?? this.info!.camera);
     } else this.on.onEvent(e);
   }
 
@@ -442,8 +481,8 @@ export class View {
     const first = !this.params;
     this.params = m.params;
     const before = { ...this.char };
-    const [x, y, z, vx, vy, vz, ground, air] = m.s;
-    this.char = { x, y, z, vx, vy, vz, ground: !!ground, air };
+    const [x, y, z, vx, vy, vz, ground, air, on] = m.s;
+    this.char = { x, y, z, vx, vy, vz, ground: !!ground, air, on };
     this.pending = this.pending.filter((i) => i.s > m.ack);
     for (const i of this.pending) this.step(i);
     const d = new THREE.Vector3(before.x - this.char.x, before.y - this.char.y, before.z - this.char.z);
@@ -460,6 +499,22 @@ export class View {
     }
   }
 
+  private hold(weapon: string | null) {
+    if (weapon === this.inHands) return;
+    this.inHands = weapon;
+    this.hands.clear();
+    if (!weapon) return;
+    for (const p of model(weapon)) this.hands.add(new THREE.Mesh(p.geometry, material(p.kind)));
+    const h = normalSize(weapon)[1];
+    if (weapon.startsWith('bow')) {
+      this.hands.position.set(0.2, -h / 2 - 0.12, -0.72);
+      this.hands.rotation.set(0, 0.06, -0.3);
+    } else {
+      this.hands.position.set(0.3, pointed(weapon) ? -h - 0.14 : -h * 0.6, -0.62);
+      this.hands.rotation.set(pointed(weapon) ? 0 : -0.5, 0.05, 0);
+    }
+  }
+
   private step(i: InputStep) {
     if (this.params) stepChar(this.char, { mx: i.mx, mz: i.mz, jump: !!(i.b & BTN.jump), sprint: !!(i.b & BTN.sprint) }, this.params, this.world);
   }
@@ -468,13 +523,15 @@ export class View {
 
   private loop = (t: number) => {
     this.frame = requestAnimationFrame(this.loop);
+    if (!this.pace.draws(t, this.graphics.rate)) return;
     const now = t / 1000;
     const real = now - this.last;
     const dt = Math.min(0.1, Math.max(0.0001, real));
     this.last = now;
     if (!this.info) return;
     this.quality(real);
-    this.renderK = (performance.now() / 1000 - this.offset) * TICK_HZ - BEHIND;
+    this.behind += (Math.max(BEHIND, this.uneven) - this.behind) * (1 - Math.exp(-dt * 4));
+    this.renderK = (performance.now() / 1000 - this.offset) * TICK_HZ - this.behind;
     const own = this.actors.get(String(this.info.you));
     this.acc = Math.min(0.2, this.acc + dt);
     while (this.acc >= STEP) {
@@ -493,7 +550,7 @@ export class View {
     }
     this.slip.multiplyScalar(Math.exp(-dt * 12));
     this.moveActors(dt, own);
-    this.moveEnts(now);
+    this.moveEnts(dt, now);
     this.look(dt, now, own);
     this.lamps(dt, now);
     this.fx.update(dt);
@@ -505,9 +562,10 @@ export class View {
 
   private moveActors(dt: number, own: Actor | undefined) {
     const at = { p: [0, 0, 0] as Vec3, r: 0 };
+    const floor = { p: [0, 0, 0] as Vec3, r: 0 };
     const now = performance.now();
     for (const a of this.actors.values()) {
-      const old = a.p;
+      let old = a.p;
       const me = a === own && this.params;
       if (me) {
         const k = this.acc / STEP;
@@ -515,8 +573,29 @@ export class View {
         const b = this.prev;
         at.p = [b.x + (c.x - b.x) * k + this.slip.x, b.y + (c.y - b.y) * k + this.slip.y, b.z + (c.z - b.z) * k + this.slip.z];
         at.r = this.input.yaw;
+        // Things are drawn a moment late. Who stands on one is drawn where the picture of it is.
+        const e = c.on ? this.ents.get(c.on) : undefined;
+        const late: Vec3 = [0, 0, 0];
+        if (e?.v.p) {
+          e.track.at(this.renderK, floor);
+          for (const i of [0, 1, 2]) late[i] = floor.p[i]! - e.v.p[i]!;
+        }
+        if (c.on !== this.late.on) {
+          // Getting on or off is smooth.
+          const o = this.late.by;
+          this.slip.add(new THREE.Vector3(o[0] - late[0], o[1] - late[1], o[2] - late[2]).clampLength(0, 2));
+          at.p = [at.p[0] + o[0] - late[0], at.p[1] + o[1] - late[1], at.p[2] + o[2] - late[2]];
+        }
+        this.late = { on: c.on, by: late };
+        at.p = [at.p[0] + late[0], at.p[1] + late[1], at.p[2] + late[2]];
       } else a.track.at(this.renderK, at);
       a.p = [...at.p];
+      // Being carried is not walking: speed counts from the floor.
+      const ride = a.v.on ? this.ents.get(a.v.on) : undefined;
+      if (ride) {
+        ride.track.at(this.renderK, floor);
+        old = [old[0] + floor.p[0] - ride.p[0], old[1] + floor.p[1] - ride.p[1], old[2] + floor.p[2] - ride.p[2]];
+      }
       const dx = at.p[0] - old[0];
       const dz = at.p[2] - old[2];
       const far = Math.hypot(dx, dz) > 2;
@@ -525,7 +604,14 @@ export class View {
       a.vy += ((far ? 0 : (at.p[1] - old[1]) / dt) - a.vy) * (1 - Math.exp(-dt * 18));
       // Characters look where they walk, or where they aim when that matters. Players and NPCs
       // follow the same rule, so nobody can be told by it.
-      const aims = !!a.v.weapon || this.mode === 'first' || !!a.v.emote || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
+      let holds = false;
+      let stuck = false;
+      for (const e of this.ents.values()) {
+        if (e.v.by === Number(a.id)) holds = true;
+        if (e.v.to?.[0] === Number(a.id)) stuck = true;
+      }
+      const aims =
+        stuck || !!a.v.weapon || this.mode === 'first' || !!a.v.emote || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
       // Who sits stays the way the seat stands.
       if (a.v.emote === 'sit') a.seat ??= me ? at.r : (a.v.r ?? at.r);
       else a.seat = null;
@@ -538,8 +624,6 @@ export class View {
       const hidden = !!a.v.hidden || (this.mode === 'first' && a === own && !this.watching);
       root.visible = !hidden;
       const d = this.camera.position.distanceTo(root.position);
-      let holds = false;
-      for (const e of this.ents.values()) if (e.v.by === Number(a.id)) holds = true;
       a.ch.animate(dt, a.v, a.speed, a.vy, holds, me ? this.input.pitch : (a.v.pitch ?? 0));
       // Names over the heads of the others.
       const high = 1.95 * (a.v.scale ?? 1);
@@ -568,7 +652,7 @@ export class View {
     }
   }
 
-  private moveEnts(now: number) {
+  private moveEnts(dt: number, now: number) {
     const at = { p: [0, 0, 0] as Vec3, r: 0 };
     for (const e of this.ents.values()) {
       const v = e.v;
@@ -587,7 +671,28 @@ export class View {
         at.r = y;
         k = h.k;
         e.g.visible = holder.ch.root.visible || this.mode === 'first';
-      } else e.track.at(this.renderK, at);
+      } else {
+        // What is fixed to a character is drawn from the picture of the character, so the two never part.
+        if (e.was && this.renderK >= e.freed) {
+          e.track.at(this.renderK, at);
+          e.slip.set(e.p[0] - at.p[0], e.p[1] - at.p[1], e.p[2] - at.p[2]).clampLength(0, 3);
+          e.was = null;
+        }
+        const to = v.to ?? e.was;
+        const a = to && this.actors.get(String(to[0]));
+        if (a) {
+          const cos = Math.cos(a.yaw);
+          const sin = Math.sin(a.yaw);
+          at.p = [a.p[0] + to[1] * cos + to[3] * sin, a.p[1] + to[2], a.p[2] - to[1] * sin + to[3] * cos];
+          at.r = a.yaw + (v.r ?? 0);
+          e.g.visible = a.ch.root.visible || this.mode === 'first';
+        } else {
+          e.was = null;
+          e.track.at(this.renderK, at);
+          e.slip.multiplyScalar(Math.exp(-dt * 7));
+          at.p = [at.p[0] + e.slip.x, at.p[1] + e.slip.y, at.p[2] + e.slip.z];
+        }
+      }
       // Rolling balls turn.
       if (v.model === 'ball' && !holder) {
         const dx = at.p[0] - e.p[0];
@@ -652,6 +757,7 @@ export class View {
     this.focus.y += (p[1] - this.focus.y) * (jump ? 1 : 1 - Math.exp(-dt * 16));
     const c = { x: this.focus.x, y: this.focus.y, z: this.focus.z };
     const { yaw, pitch } = this.input;
+    this.hold(this.mode === 'first' && f && f === own && !this.shot?.at ? (own.v.weapon ?? null) : null);
     let wide = 24;
     let fov = 62;
     if (this.mode === 'top') {
@@ -692,6 +798,10 @@ export class View {
       cam.lookAt(...(this.shot.to ?? [c.x, c.y + 1, c.z]));
     }
     if (this.shot?.fov) fov = Math.max(15, Math.min(110, this.shot.fov));
+    // A closer picture turns slower, so aiming feels the same.
+    this.input.zoom = this.mode === 'first' ? Math.min(1, cam.fov / 74) : 1;
+    // The weapon keeps its size in the picture.
+    this.hands.scale.setScalar(0.8 * Math.tan((cam.fov * Math.PI) / 360) * 1.33);
     if (Math.abs(cam.fov - fov) > 0.05) {
       cam.fov += (fov - cam.fov) * (1 - Math.exp(-dt * 7));
       cam.updateProjectionMatrix();
@@ -812,6 +922,12 @@ export class View {
     this.composer.setSize(this.size.w, this.size.h);
   }
 
+  private pace = new Pace();
+  private good = 0;
+  private patience = 10;
+  private tried = false;
+  private before = 0;
+  private rest = 0;
   private counted = 0;
   private since = 0;
   /** Fewer pixels when frames take too long, more again when there is time. */
@@ -823,13 +939,38 @@ export class View {
     this.counted = this.since = 0;
     this.on.onStats({ fps: this.fps, ping: this.ping, calls: this.renderer.info.render.calls });
     if (document.hidden || this.graphics.sharp !== 'auto') return;
-    if (this.fps < 48 && this.scale > 0.45) {
-      if (++this.slow >= 2) {
+    this.rest = Math.max(0, this.rest - 1);
+    // With a limit, fewer frames are no sign of a slow machine.
+    const most = this.graphics.rate === 'off' ? 60 : Math.min(60, Number(this.graphics.rate));
+    if (this.fps < most * 0.8 && this.scale > 0.45 && !this.rest) {
+      this.good = 0;
+      if (++this.slow < 2) return;
+      this.slow = -4;
+      if (this.before && this.fps < this.before * 1.05) {
+        // The last step has not helped, so it isn't the pixels. Then they may as well be sharp.
+        this.scale = Math.min(1, this.scale + 0.12);
+        this.before = 0;
+        this.rest = 120;
+      } else {
+        this.before = this.fps;
         this.scale = Math.max(0.45, this.scale - 0.12);
-        this.slow = -4;
-        this.apply();
+        // It was too much again: longer until the next try.
+        if (this.tried) this.patience = Math.min(300, this.patience * 3);
+        this.tried = false;
       }
-    } else if (this.slow > 0) this.slow = 0;
+      this.apply();
+      return;
+    }
+    if (this.slow > 0) this.slow = 0;
+    else if (this.slow < 0) this.slow++;
+    else this.before = 0;
+    this.good = this.fps >= most * 0.95 ? this.good + 1 : 0;
+    if (this.scale < 1 && this.good >= this.patience) {
+      this.good = 0;
+      this.tried = true;
+      this.scale = Math.min(1, this.scale + 0.12);
+      this.apply();
+    }
   }
 
   /** For tests and for the curious. */
@@ -854,11 +995,19 @@ export class View {
     cancelAnimationFrame(this.frame);
     for (const a of this.actors.values()) this.dropActor(a);
     for (const e of this.ents.values()) this.dropEnt(e);
-    this.sound.music.stop();
+    this.sound.dispose();
     this.env.dispose();
     this.style.dispose();
     this.composer.dispose();
     this.renderer.dispose();
+    this.renderer.forceContextLoss();
+  }
+
+  /** How one looks at the world. A game can change it at any time. */
+  private setMode(mode: CameraMode) {
+    this.mode = this.input.mode = mode;
+    if (!this.input.needsLock) this.input.unlock();
+    this.on.onMode(mode);
   }
 }
 export { lookDir };

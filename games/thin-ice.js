@@ -62,9 +62,18 @@ defineGame({
 
   /** The land around the lake: snow, trees, cabins with warm windows, northern lights and an audience. */
   shore(game) {
+    const banks = [];
+    // The top of the snow, some metres from the middle of a bank to the lake and some to the side.
+    const snow = (i, ahead, side) => {
+      const to = V.norm(V.sub([0, 0, 0], [banks[i][0], 0, banks[i][2]]));
+      const p = V.add(banks[i], [to[0] * ahead - to[2] * side, 0, to[2] * ahead + to[0] * side]);
+      return [p[0], Math.max(...banks.filter((b) => V.flat(b, p) < 8.5).map((b) => b[1])), p[2]];
+    };
     for (let i = 0; i < 14; i++) {
       const p = V.circle(33 + (i % 3) * 2, i, 14, -1.6);
-      game.spawn({ shape: 'cyl', pos: p, size: [17, 1.5 + (i % 2) * 0.35, 17], color: i % 2 ? '#e4eefb' : '#f3f8ff' });
+      const high = 1.5 + (i % 2) * 0.35;
+      game.spawn({ shape: 'cyl', pos: p, size: [17, high, 17], color: i % 2 ? '#e4eefb' : '#f3f8ff' });
+      banks.push(V.add(p, [0, high, 0]));
       for (let k = 0; k < 3; k++)
         game.spawn({
           model: 'pine',
@@ -80,18 +89,18 @@ defineGame({
       [9, '#c98b3c'],
       [12, '#7a4f86'],
     ]) {
-      const p = V.circle(29, i, 14, -0.05);
+      const p = snow(i, 4.5, 0);
       game.spawn({ model: 'house', pos: p, turn: V.turn(p, [0, 0, 0]), size: [4.6, 4.2, 4], color, color2: '#ffffff', solid: false });
       game.spawn({ shape: 'none', pos: V.add(V.scale(p, 0.9), [0, 1.5, 0]), light: { color: '#ffb35c', power: 30, range: 15 } });
     }
     for (let i = 0; i < 14; i++) {
-      const p = V.circle(24.6, i * 2 + rand(-0.5, 0.5), 28, -0.05);
+      const p = snow(i, 7.3, rand(-2.5, 2.5));
       game.spawn({
         model: 'penguin',
         pos: p,
         turn: V.turn(p, [0, 0, 0]),
         color: pick(['#ff5d5d', '#ffd23f', '#63c74d', '#5ab8ff']),
-        bob: rand(0.05, 0.35),
+        shake: i % 3 ? 0 : 0.35,
         solid: false,
       });
     }
@@ -131,8 +140,9 @@ defineGame({
   },
 
   ball(game, owner) {
-    const b = { owner, r: 0.3, v: null, rolled: 0, age: 0, hit: new Set(), thing: null };
+    const b = { owner, r: 0.3, v: null, age: 0, hit: new Set(), thing: null };
     b.thing = game.spawn({ shape: 'sphere', pos: owner.pos, size: [0.6, 0.6, 0.6], color: '#ffffff' });
+    this.push(b);
     game.state.balls.push(b);
     return b;
   },
@@ -167,6 +177,7 @@ defineGame({
   letGo(game, p) {
     const b = p.data.ball;
     if (!b || !game.live || b.r < 0.36) return;
+    b.thing.attach(null);
     b.v = V.scale(p.data.dir, 11.5 - b.r * 2.5);
     b.age = 0;
     p.data.ball = null;
@@ -211,7 +222,7 @@ defineGame({
     for (const p of game.alive) {
       const v = [p.vel[0], 0, p.vel[2]];
       const speed = V.len(v);
-      if (p.isBot ? speed > 0.8 : true) p.data.dir = p.isBot ? V.norm(v) : V.dir(p.turn);
+      p.data.dir = V.dir(p.turn);
       p.data.wait -= dt;
       if (!p.data.ball && p.data.wait <= 0) p.data.ball = this.ball(game, p);
       const b = p.data.ball;
@@ -226,14 +237,14 @@ defineGame({
         }
       }
       p.speed = 1.12 - b.r * 0.38;
-      this.roll(b, V.add(p.pos, V.scale(p.data.dir, b.r + 0.42)), speed * dt);
+      if (b.r * 2 - b.thing.size[0] > 0.03) this.push(b);
     }
     for (const b of [...s.balls]) {
       if (!b.v) continue;
       b.age += dt;
       b.v = V.scale(b.v, 1 - dt * 0.35);
       const at = V.add([b.thing.pos[0], 0, b.thing.pos[2]], V.scale(b.v, dt));
-      this.roll(b, at, V.len(b.v) * dt);
+      b.thing.pos = at;
       if (!this.tileAt(game, at)) {
         game.fx('splash', at, { size: 0.6 + b.r });
         b.r = 0.3;
@@ -252,15 +263,15 @@ defineGame({
       s.melt = game.time + 0.55;
       const left = s.tiles.filter((t) => t.data.hurt < 2);
       const edge = Math.max(0, ...left.map((t) => t.data.far));
-      if (left.length > 4) this.crack(game, pick(left.filter((t) => t.data.far > edge - 0.9)), 2);
+      if (left.length) this.crack(game, pick(left.filter((t) => t.data.far > edge - 0.9)), 2);
     }
   },
 
-  roll(b, at, way) {
-    b.rolled += (way / b.r) * 57.3;
+  /** The ball of a player rolls ahead of them, further away the bigger it is. */
+  push(b) {
     const d = b.r * 2;
-    b.thing.pos = [at[0], Math.max(0, at[1] ?? 0), at[2]];
-    if (Math.abs(d - b.thing.size[0]) > 0.03) b.thing.size = [d, d, d];
+    b.thing.size = [d, d, d];
+    b.thing.attach(b.owner, [0, 0, -(b.r + 0.42)]);
   },
 
   /** What a rolling ball runs into. A big one goes on through the small ones. */
@@ -306,7 +317,10 @@ defineGame({
         d.want = rand(0.45, 1.05);
         return bot.press('primary');
       }
-      if (this.tileAt(game, ahead)) return bot.goTo(foe, { near: 2.5 });
+      if (this.tileAt(game, ahead)) {
+        if (bot.distance(foe) < 3) return bot.lookAt(foe);
+        return bot.goTo(foe, { near: 2.5 });
+      }
     }
     if (bot.arrived || chance(0.04)) {
       const snowy = safe.filter((t) => t.data.snow > 0.3 && V.flat(t, bot) > 2.5 && V.flat(t, bot) < 9 && t.data.far < 4.6);

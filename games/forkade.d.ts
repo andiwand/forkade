@@ -201,8 +201,9 @@ interface ThingOptions {
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: Pattern;
   /** Characters bump into it and stand on it. Furniture-like models are solid by default, shapes are not.
-   *  'top': one can jump up through it and stand on it, like a platform in a game seen from the side. */
-  solid?: boolean | 'top';
+   *  'top': one can jump up through it and stand on it, like a platform in a game seen from the side.
+   *  'things': stops only loose things, such as a ball that has to stay in the field. */
+  solid?: boolean | 'top' | 'things';
   /** Lean, in degrees around x, y, z. For the eyes only. */
   tilt?: Pos | null;
   /** Turns per second and bobbing in metres, for the eyes only. */
@@ -240,6 +241,7 @@ interface ThingOptions {
 interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   readonly id: number;
   /** Set it to jump there; read it for where it is now. Don't change its numbers in place. */
+  /** A loose thing that is put somewhere stands still there, until something moves it again. */
   pos: Pos;
   size: Pos;
   readonly exists: boolean;
@@ -248,6 +250,10 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   moveTo(pos: Pos, seconds?: number): Thing;
   /** Adds speed to a loose thing. */
   push(speed: Pos): Thing;
+  /** Fixes it to a player, who then always looks where they aim. `at` counts from the feet: x to the right,
+   *  y up, z back, so [0, 0, -1] is one metre ahead. Everybody sees it exactly there, which setting `pos` in
+   *  every tick can't do. null, moveTo or a new `pos` set it free. */
+  attach(player: Player | null, at?: Pos): Thing;
   remove(): void;
   distance(to: Pos | Thing | Player): number;
 }
@@ -535,9 +541,12 @@ interface Game {
   ranking(): Player[];
   /** Calls a hook of the kits and of this game, also one of your own making. */
   hook(name: string, e?: any): any;
+  /** Does this game have a hook of that name itself? For kits. */
+  has(name: string): boolean;
 
   // With the rounds kit:
   readonly round: number;
+  readonly rounds: number;
   /** false between rounds. */
   readonly live: boolean;
   readonly roundWins: number[];
@@ -621,6 +630,8 @@ interface GameDefinition {
   /** "primary" (left click), "secondary" (right click), "ability" (Q), "reload" (R), "1" to "9". */
   onAction?(game: Game, e: { player: Player; action: string }): void;
   onEmote?(game: Game, e: { player: Player; emote: EmoteName }): void;
+  /** Somebody takes over from a bot, or a bot from somebody who has left. player.data stays. */
+  onSwap?(game: Game, e: { player: Player }): void;
   /** An NPC has done its order. */
   onArrive?(game: Game, e: { npc: Player }): void;
   onTimeUp?(game: Game): void;
@@ -655,6 +666,8 @@ declare function rounds(o?: {
   pause?: number;
   /** Who is something special, in turn: { hunter: 1 } or { hunter: (n) => (n > 6 ? 2 : 1) }. Read p.role. */
   roles?: Record<string, number | ((players: number) => number)>;
+  /** At least so many rounds that everybody has had a role once. game.rounds is the number. */
+  turns?: boolean;
   sub?: string | string[];
   banner?: false;
   reason?: string;

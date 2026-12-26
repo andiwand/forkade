@@ -25,6 +25,7 @@ defineGame({
     { name: 'Al Dente', color: '#e4572e' },
     { name: 'Al Forno', color: '#17bebb' },
   ],
+  use: [bounds({ size: [21.3, 23.9] })],
   settings: {
     plates: { type: 'number', label: 'Plates to win', default: 25, min: 3, max: 50, step: 1 },
     speed: { type: 'number', label: 'Speed of the belts', default: 1.8, min: 0.8, max: 4, step: 0.2 },
@@ -91,7 +92,12 @@ defineGame({
       for (let x = 10; x < 14; x++) add(x, 3, 0);
       return cells;
     });
-    for (const p of game.players) p.data = { cursor: null, shove: 0, d: 0, drag: null };
+    const sizes = [0, 1].map((t) => game.team(t).length);
+    for (const p of game.players) {
+      p.data = { cursor: null, shove: 0, d: 0, drag: null };
+      // A smaller team is quicker on its feet.
+      if (sizes[p.team] < sizes[1 - p.team]) p.speed = 1.25;
+    }
     this.board(game);
   },
 

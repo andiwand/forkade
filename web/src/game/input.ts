@@ -19,11 +19,11 @@ const HOLD: Record<string, number> = {
   ShiftRight: BTN.sprint,
   KeyE: BTN.use,
   KeyC: BTN.crouch,
-  ControlLeft: BTN.crouch,
 };
 export const EMOTE_KEYS: Record<string, string> = { KeyF: 'bow', KeyG: 'wave', KeyH: 'laugh', KeyJ: 'dance' };
 
 export class Input {
+  zoom = 1;
   yaw = 0;
   pitch = -0.12;
   mode: CameraMode = 'third';
@@ -32,7 +32,7 @@ export class Input {
   speed = Number(localStorage.getItem('forkade.mouse') ?? 1);
   /** From above: the place on the floor under the mouse. */
   private floor: [number, number] | null = null;
-  onKey: (code: string) => boolean = () => false;
+  onKey: (code: string, letter: string) => boolean = () => false;
   onAct: (n: string) => void = () => undefined;
   onEmote: (n: string) => void = () => undefined;
   onLock: (locked: boolean) => void = () => undefined;
@@ -82,7 +82,7 @@ export class Input {
       'mousemove',
       (e) => {
         if (this.locked) {
-          const k = 0.0022 * this.speed;
+          const k = 0.0022 * this.speed * this.zoom;
           this.yaw -= e.movementX * k;
           this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch - e.movementY * k));
         } else {
@@ -124,17 +124,21 @@ export class Input {
   private key(e: KeyboardEvent) {
     const t = e.target as HTMLElement;
     if (t.closest?.('input, textarea, select, .monaco-editor')) return;
-    if (!e.repeat && this.onKey(e.code)) {
+    // Shortcuts of the browser are not for the game.
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    // What a key is called differs between keyboards; where it is, matters only for walking.
+    const letter = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
+    if (!e.repeat && this.onKey(e.code, letter)) {
       e.preventDefault();
       return;
     }
-    if (this.blocked || e.metaKey || e.altKey) return;
+    if (this.blocked) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
     this.down.add(e.code);
     this.tapped |= HOLD[e.code] ?? 0;
     if (e.code === 'KeyQ') this.onAct('ability');
-    if (e.code === 'KeyR') this.onAct('reload');
+    if (letter === 'r') this.onAct('reload');
     if (/^Digit[1-9]$/.test(e.code)) this.onAct(e.code.slice(5));
     const m = EMOTE_KEYS[e.code];
     if (m) this.onEmote(m);

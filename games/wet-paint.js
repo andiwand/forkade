@@ -16,7 +16,10 @@ defineGame({
   players: { min: 1, max: 8, fill: 6 },
   duration: 0,
   rating: 'everyone',
-  use: [rounds({ count: 2, pause: 5, roles: { critic: (n) => Math.max(1, Math.floor(n / 4)) }, banner: false, reason: 'The gallery closes' })],
+  use: [
+    bounds({ size: [W + 0.6, D + 0.6] }),
+    rounds({ count: 2, pause: 5, roles: { critic: (n) => Math.max(1, Math.floor(n / 4)) }, banner: false, reason: 'The gallery closes' }),
+  ],
   settings: {
     hide: { type: 'number', label: 'Seconds to hide', default: 35, min: 10, max: 90, step: 5 },
     seek: { type: 'number', label: 'Seconds to seek', default: 110, min: 40, max: 300, step: 10 },
@@ -130,6 +133,16 @@ defineGame({
     game.setTimer(game.settings.hide);
   },
 
+  /** Somebody else plays on: under the paint is now their look. */
+  onSwap(game, { player }) {
+    if (!player.data.home) return;
+    const home = player.look;
+    player.data.home = home;
+    player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
+    if (player.data.seeks) player.hud({ objective: 'Find the fakes and splash them.', crosshair: true });
+    else this.palette(player);
+  },
+
   makeSeeker(game, p, first) {
     p.data.seeks = true;
     p.nameHidden = false;
@@ -142,7 +155,7 @@ defineGame({
       p.frozen = true;
       p.hud({ objective: 'No peeking! They are painting themselves.', dark: 0.985 });
       p.banner('You are the critic', { sub: 'Find the fakes', color: '#ff2e88' });
-    } else p.hud({ objective: 'Now help the critics. Shoot the fakes.', crosshair: true });
+    } else p.hud({ objective: 'Now help the critics. Splash the fakes.', crosshair: true });
   },
 
   palette(p, text) {
@@ -221,15 +234,16 @@ defineGame({
       for (const p of game.players)
         if (p.data.seeks) {
           p.frozen = false;
-          p.hud({ objective: 'Shoot everything that looks too alive. 6 shots, then a pause.', crosshair: true });
+          p.hud({ objective: 'Splash everything that looks too alive. 6 splashes, then a pause.', crosshair: true });
         } else if (!p.isBot) this.palette(p);
+      const r = game.round;
       const stop = game.every(5, () => {
-        if (s.phase !== 'seek') return stop();
+        if (s.phase !== 'seek' || game.round !== r) return stop();
         for (const p of game.players) if (!p.data.seeks) p.score += 1;
       });
       if (game.settings.whistle) {
         const quiet = game.every(20, () => {
-          if (s.phase !== 'seek') return quiet();
+          if (s.phase !== 'seek' || game.round !== r) return quiet();
           for (const p of game.players)
             if (!p.data.seeks) game.after(rand(3), () => s.phase === 'seek' && !p.data.seeks && game.sound('whistle', p, { volume: 0.5 }));
         });

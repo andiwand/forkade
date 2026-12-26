@@ -36,7 +36,7 @@ defineGame({
   setup(game) {
     game.killY = -7;
     game.state = { tiles: [] };
-    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(6.5, i, 8, 0.1));
+    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(7, i + 0.5, 8, 0.1));
     // The rest of the house floats around the room.
     const edge = (N * TILE) / 2 + 2.2;
     for (let i = 0; i < 4; i++) {
@@ -137,7 +137,7 @@ defineGame({
       game.fx('dust', [tile.pos[0], 0, tile.pos[2]], { size: 2 });
       game.after(1.7, () => tile.remove());
       for (const t of game.find('room'))
-        if (t.data.heavy && t !== tile && Math.abs(t.pos[0] - tile.pos[0]) < TILE / 2 && Math.abs(t.pos[2] - tile.pos[2]) < TILE / 2 + 0.4) {
+        if (t.data.heavy && t !== tile && Math.abs(t.pos[0] - tile.pos[0]) < TILE / 2 + 0.4 && Math.abs(t.pos[2] - tile.pos[2]) < TILE / 2 + 0.4) {
           t.solid = false;
           t.tilt = [rand(-40, 40), 0, rand(-40, 40)];
           t.moveTo([t.pos[0], -26, t.pos[2]], 1.8);
@@ -154,7 +154,7 @@ defineGame({
       s.gap = Math.max(0.35, s.gap * 0.985);
       const up = s.tiles.filter((t) => t.data.up);
       // The outer tiles go first, more or less.
-      if (up.length > 1) this.fall(game, up.sort((a, b) => V.len(b.pos) + rand(5) - V.len(a.pos) - rand(5))[0]);
+      if (up.length) this.fall(game, up.sort((a, b) => V.len(b.pos) + rand(5) - V.len(a.pos) - rand(5))[0]);
     }
     for (const p of game.alive) {
       const o = p.data.owes;
@@ -236,6 +236,7 @@ defineGame({
     const foe = p.foes()[0];
     if (!foe) return;
     if (p.holding) {
+      p.attack(null);
       p.lookAt(foe);
       if (p.distance(foe) < 7 && chance(0.4)) p.press('primary');
       else p.goTo(foe, { near: 4 });

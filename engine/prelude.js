@@ -2,6 +2,8 @@
 // objects a script works with (game, players, things), and what the script changes into commands.
 // The script's view is documented in games/forkade.d.ts; keep the two in step.
 (() => {
+  // The engine's own, whatever a script does to the global one.
+  const JSON = { stringify: globalThis.JSON.stringify, parse: globalThis.JSON.parse };
   const ask = globalThis.__ask;
   delete globalThis.__ask;
   let cmds = [];
@@ -141,6 +143,11 @@
       if (this.exists) cmd('push', this.id, vec(v));
       return this;
     }
+    attach(player, at = [0, 0, 0]) {
+      if (player !== null && !(player instanceof Actor)) throw new TypeError('attach: a player, or null to set it free');
+      if (this.exists) cmd('stick', this.id, player ? player.id : -1, vec(at));
+      return this;
+    }
     remove() {
       if (!this.exists) return;
       this.exists = false;
@@ -180,7 +187,6 @@
     nameHidden: false,
     glow: null,
     scale: 1,
-    title: null,
     ghost: false,
   };
   class Actor {
@@ -430,7 +436,12 @@
 
   const spawnPoint = (p) => {
     for (const k of [def, ...kits]) {
-      const own = k.spawnPoint?.(game, p);
+      const own =
+        k.spawnPoint &&
+        guard('spawnPoint', () => {
+          const at = k.spawnPoint(game, p);
+          return at ? vec(at) : null;
+        });
       if (own) return own;
     }
     const l = game.spawnPoints;
@@ -651,8 +662,6 @@
     /** Ends the match. Without winners, the best score wins (or the best team). */
     end(o = {}) {
       if (game.ended) return;
-      game.ended = true;
-      game.playing = false;
       let w = o.winners;
       if (w === undefined && o.team !== undefined) w = game.team(o.team);
       if (w === undefined) {
@@ -666,7 +675,9 @@
           w = game.players.filter((p) => p.score === best && (best > 0 || p.alive));
         }
       }
-      if (!Array.isArray(w)) w = w ? [w] : [];
+      w = (Array.isArray(w) ? w : [w]).filter((p) => p instanceof Actor);
+      game.ended = true;
+      game.playing = false;
       cmd(
         'end',
         w.map((p) => p.id),

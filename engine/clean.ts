@@ -1,0 +1,119 @@
+// What a script says to the players is copied field by field: only what the browsers know, with the
+// right types and in a sensible size. Nothing else of a script's objects gets out of the room.
+import { isColor } from '../shared/look.ts';
+import type { GameEvent, Tone, WorldView } from '../shared/protocol.ts';
+import { STYLES } from '../shared/realms.ts';
+import type { CameraMode, Vec3 } from '../shared/physics.ts';
+
+type Raw = Record<string, unknown>;
+const LIMIT = 1e5;
+/** A number to calculate with, kept in the size of a world. */
+export const finite = (v: unknown, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(-LIMIT, Math.min(LIMIT, v)) : d);
+/** A number that counts or names something. It must never be cut: -1 is none. */
+export const count = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : -1);
+export const vec = (v: unknown): Vec3 => {
+  const a = Array.isArray(v) ? v : [];
+  return [finite(a[0]), finite(a[1]), finite(a[2])];
+};
+const within = (v: unknown, lo: number, hi: number, d: number) => Math.max(lo, Math.min(hi, finite(v, d)));
+/** Text out of whatever a script gives, also when it can't be made into text. */
+export const words = (v: unknown, max: number): string => (['string', 'number', 'boolean'].includes(typeof v) ? String(v).slice(0, max) : '');
+const isMode = (v: unknown): v is CameraMode => ['third', 'first', 'top', 'side'].includes(v as string);
+const plain = (v: unknown): Raw => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : {});
+
+export function cleanEvent(raw: unknown): GameEvent | null {
+  const o = plain(raw);
+  const color = isColor(o.color) ? { color: o.color } : {};
+  switch (o.e) {
+    case 'sound':
+      return { e: 'sound', n: words(o.n, 24), ...(o.p ? { p: vec(o.p) } : {}), v: within(o.v, 0, 2, 1) };
+    case 'fx':
+      return { e: 'fx', n: words(o.n, 24), p: vec(o.p), size: within(o.size, 0.05, 30, 1), ...color, ...(o.to ? { to: vec(o.to) } : {}) };
+    case 'banner':
+      return { e: 'banner', text: words(o.text, 120), sub: words(o.sub, 200), secs: within(o.secs, 0.3, 20, 2.5), ...color };
+    case 'feed':
+      return { e: 'feed', text: words(o.text, 200) };
+    case 'tip':
+      return { e: 'tip', text: words(o.text, 200) };
+    case 'shake':
+      return { e: 'shake', v: within(o.v, 0, 2, 0.4) };
+    case 'ui':
+      return { e: 'ui', panel: words(o.panel, 20), arg: words(o.arg, 100) };
+    case 'camera': {
+      if (!o.cam) return { e: 'camera', cam: null };
+      const c = plain(o.cam);
+      return {
+        e: 'camera',
+        cam: {
+          ...(isMode(c.mode) ? { mode: c.mode } : {}),
+          ...(c.at ? { at: vec(c.at) } : {}),
+          ...(c.to ? { to: vec(c.to) } : {}),
+          ...(c.fov ? { fov: within(c.fov, 15, 110, 62) } : {}),
+        },
+      };
+    }
+    case 'synth':
+      return {
+        e: 'synth',
+        ...(o.p ? { p: vec(o.p) } : {}),
+        v: within(o.v, 0, 2, 1),
+        tones: (Array.isArray(o.tones) ? o.tones : []).slice(0, 24).map((t: unknown): Tone => {
+          const x = plain(t);
+          return {
+            from: within(x.from, 20, 12000, 440),
+            ...(x.to !== undefined ? { to: within(x.to, 20, 12000, 440) } : {}),
+            ...(x.secs !== undefined ? { secs: within(x.secs, 0.01, 6, 0.2) } : {}),
+            ...(x.at !== undefined ? { at: within(x.at, 0, 10, 0) } : {}),
+            ...(x.volume !== undefined ? { volume: within(x.volume, 0, 2, 1) } : {}),
+            ...(['sine', 'square', 'triangle', 'sawtooth', 'noise'].includes(x.type as string) ? { type: x.type as Tone['type'] } : {}),
+          };
+        }),
+      };
+  }
+  return null;
+}
+
+type Check = (v: unknown) => boolean;
+const num: Check = (v) => typeof v === 'number' && Math.abs(v) <= LIMIT;
+const bool: Check = (v) => typeof v === 'boolean';
+const word: Check = (v) => typeof v === 'string' && v.length <= 24;
+const place: Check = (v) => Array.isArray(v) && v.length === 3 && v.every(num);
+const WORLD: Record<string, Check | Record<string, Check>> = {
+  fog: { color: isColor, near: num, far: num },
+  sky: { top: isColor, bottom: isColor, stars: bool, clouds: bool, aurora: bool },
+  sun: { color: isColor, intensity: num, dir: place },
+  ambient: { sky: isColor, ground: isColor, intensity: num },
+  ground: { color: isColor, pattern: word, on: bool },
+  water: { on: bool, color: isColor, level: num, waves: num, flow: num },
+  music: { style: word, tempo: num, energy: num, key: num },
+  air: (v) => ['none', 'dust', 'fireflies', 'rain', 'snow', 'leaves'].includes(v as string),
+  style: (v) => (STYLES as readonly unknown[]).includes(v),
+  camera: isMode,
+  exposure: num,
+  rock: num,
+  height: num,
+  zoom: num,
+};
+
+/** The parts of a world that a script may change. What is wrong is left out and told. */
+export function cleanWorld(raw: unknown, wrong: (text: string) => void): WorldView {
+  const out: Raw = {};
+  for (const [k, v] of Object.entries(plain(raw))) {
+    const check = Object.hasOwn(WORLD, k) ? WORLD[k]! : null;
+    if (!check) wrong('unknown property "' + k.slice(0, 30) + '"');
+    else if (typeof check === 'function') {
+      if (check(v)) out[k] = v;
+      else wrong(k === 'style' ? 'the styles are ' + STYLES.join(', ') : k + ' has a wrong value');
+    } else if (k === 'music' && v === null) out[k] = null;
+    else {
+      const part: Raw = {};
+      for (const [x, y] of Object.entries(plain(v))) {
+        if (y === undefined || y === null) continue;
+        if (Object.hasOwn(check, x) && check[x]!(y)) part[x] = y;
+        else wrong(k + '.' + x.slice(0, 30) + ' is unknown or has a wrong value');
+      }
+      out[k] = part;
+    }
+  }
+  return out as WorldView;
+}

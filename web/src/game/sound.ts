@@ -10,6 +10,8 @@ export class Sound {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private bed: { stop: () => void; kind: string } | null = null;
+  /** What should be heard, also when there is no sound yet. */
+  private air = '';
   private last = new Map<string, number>();
   readonly music = new Music();
   ear: { p: Vec3; yaw: number } = { p: [0, 0, 0], yaw: 0 };
@@ -27,8 +29,15 @@ export class Sound {
       const d = this.noise.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       this.music.begin(this.ctx, this.noise);
+      this.ambience(this.air);
     }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  dispose() {
+    this.music.stop();
+    void this.ctx?.close();
+    this.ctx = this.master = this.bed = null;
   }
 
   setVolume(v: number) {
@@ -235,6 +244,7 @@ export class Sound {
 
   /** Wind, rain or crickets below everything else. */
   ambience(kind: string) {
+    this.air = kind;
     if (!this.ctx || !this.master || this.bed?.kind === kind) return;
     this.bed?.stop();
     this.bed = null;

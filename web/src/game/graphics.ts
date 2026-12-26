@@ -4,6 +4,8 @@ export interface Graphics {
   shadows: 'off' | 'simple' | 'fine';
   /** auto draws fewer pixels when frames take too long. */
   sharp: 'auto' | 'full' | 'less' | 'half';
+  /** At most so many pictures a second: cooler, quieter, and easier on the battery. */
+  rate: 'off' | '30' | '60' | '120';
   smooth: 'off' | 'on';
   style: 'off' | 'on';
   shake: 'off' | 'on';
@@ -43,11 +45,21 @@ export const CHOICES: Choice[] = [
       ['half', '50 %'],
     ],
   },
+  {
+    key: 'rate',
+    label: 'Frames per second, at most',
+    options: [
+      ['30', '30'],
+      ['60', '60'],
+      ['120', '120'],
+      ['off', 'No limit'],
+    ],
+  },
   { key: 'smooth', label: 'Smooth edges', options: ON_OFF },
   { key: 'style', label: 'Drawing styles of the realms', options: ON_OFF },
   { key: 'shake', label: 'Camera shake', options: ON_OFF },
 ];
-const DEFAULTS: Graphics = { glow: 'soft', shadows: 'fine', sharp: 'auto', smooth: 'on', style: 'on', shake: 'on' };
+const DEFAULTS: Graphics = { glow: 'soft', shadows: 'fine', sharp: 'auto', rate: 'off', smooth: 'on', style: 'on', shake: 'on' };
 const KEY = 'forkade.graphics';
 
 export function loadGraphics(): Graphics {
@@ -61,3 +73,18 @@ export function loadGraphics(): Graphics {
   return { ...DEFAULTS, ...(Object.fromEntries(known) as Partial<Graphics>) };
 }
 export const saveGraphics = (g: Graphics) => localStorage.setItem(KEY, JSON.stringify(g));
+
+/** Says which pictures of the screen to draw, so that on average there are no more than wanted. */
+export class Pace {
+  private due = 0;
+  /** t in milliseconds, from requestAnimationFrame. */
+  draws(t: number, rate: Graphics['rate']): boolean {
+    if (rate === 'off') return true;
+    const each = 1000 / Number(rate);
+    // Pictures of the screen don't come at exactly the same distance.
+    if (t < this.due - 2) return false;
+    // After a pause it starts over, instead of catching up.
+    this.due = t - this.due > each ? t + each : this.due + each;
+    return true;
+  }
+}

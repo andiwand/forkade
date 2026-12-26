@@ -76,6 +76,7 @@ export class Fx {
     this.scene.add(o);
     step(0);
     this.flashes.push({ o, age: 0, life, step });
+    if (this.flashes.length > 160) this.drop(this.flashes.shift()!.o);
   }
 
   play(name: string, p: Vec3, color?: string, size = 1, to?: Vec3) {
@@ -199,17 +200,20 @@ export class Fx {
         f.step(f.age / f.life);
         return true;
       }
-      f.o.removeFromParent();
-      const m = f.o as THREE.Mesh;
-      m.geometry.dispose();
-      (m.material as THREE.Material).dispose();
+      this.drop(f.o);
       return false;
     });
   }
 
   clear() {
-    for (const f of this.flashes) f.o.removeFromParent();
+    for (const f of this.flashes) this.drop(f.o);
     this.flashes = [];
     this.bits = [[], []];
+  }
+  private drop(o: THREE.Object3D) {
+    o.removeFromParent();
+    const m = o as THREE.Mesh;
+    m.geometry.dispose();
+    (m.material as THREE.Material).dispose();
   }
 }

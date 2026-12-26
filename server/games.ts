@@ -59,10 +59,28 @@ export class Games {
     const key = id + '/v' + version;
     const known = this.manifests.get(key);
     if (known !== undefined) return known;
-    const r = await manifestOf(await this.library.code(id, version));
+    const code = await this.library.code(id, version);
+    const r = await this.few(() => manifestOf(code));
+    // The computer was too busy: that says nothing about the game.
+    if ('error' in r && r.late) return null;
     const m = 'manifest' in r ? r.manifest : null;
     this.manifests.set(key, m);
     return m;
+  }
+
+  private busy = 0;
+  private waiting: (() => void)[] = [];
+  /** Each question starts a process: not a hundred at once. */
+  private async few<T>(f: () => Promise<T>): Promise<T> {
+    if (this.busy >= 4) await new Promise<void>((r) => this.waiting.push(r));
+    else this.busy++;
+    try {
+      return await f();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.busy--;
+    }
   }
 
   /** What the newest version says about itself. */
@@ -71,9 +89,10 @@ export class Games {
   }
 
   /** A version from the repository that this server follows. Children wait until an admin publishes it. */
-  async synced(id: string, code: string, commit: string, report: PlaytestReport): Promise<number> {
-    const known = this.library.latest(id) > 0;
+  async synced(id: string, code: string, commit: string, report: PlaytestReport, base: number): Promise<number> {
+    const known = base > 0;
     const version = await this.library.save(id, code, {
+      base,
       author: 'Forkade',
       note: known ? 'Update from the repository' : 'From the repository',
       builtin: this.library.hash(code),
@@ -89,7 +108,8 @@ export class Games {
   // --- How long a game takes ---
 
   private took(id: string, version: number, report: PlaytestReport | null) {
-    if (report?.ended) this.db.run('INSERT OR REPLACE INTO lengths VALUES (?, ?, ?)', id, version, report.seconds);
+    // 0: the bots did not come to an end. Known too, so they don't try it again at every start.
+    if (report?.ok) this.db.run('INSERT OR REPLACE INTO lengths VALUES (?, ?, ?)', id, version, report.ended ? report.seconds : 0);
   }
 
   /** Seconds of a match: what the last real ones took, before that what the bots needed, before that the timer. */
@@ -99,7 +119,7 @@ export class Games {
       .map((r) => r.secs)
       .sort((a, b) => a - b);
     if (real.length >= 3) return real[real.length >> 1]!;
-    const bots = this.db.get<{ secs: number }>('SELECT secs FROM lengths WHERE game = ? ORDER BY version DESC LIMIT 1', id);
+    const bots = this.db.get<{ secs: number }>('SELECT secs FROM lengths WHERE game = ? AND secs > 0 ORDER BY version DESC LIMIT 1', id);
     return bots?.secs ?? (this.manifestNow(id)?.duration || null);
   }
 
@@ -107,10 +127,14 @@ export class Games {
   async measure() {
     if (this.measuring) return;
     this.measuring = true;
-    for (const id of this.library.list()) {
-      const v = this.library.latest(id);
-      if (!this.manifestNow(id) || this.db.get('SELECT 1 FROM lengths WHERE game = ? AND version = ?', id, v)) continue;
-      this.took(id, v, await playtestOf(await this.library.code(id, v)));
+    try {
+      for (const id of this.library.list()) {
+        const v = this.library.latest(id);
+        if (!this.manifestNow(id) || this.db.get('SELECT 1 FROM lengths WHERE game = ? AND version = ?', id, v)) continue;
+        this.took(id, v, await playtestOf(await this.library.code(id, v)));
+      }
+    } catch (e) {
+      console.error('measure:', (e as Error).message);
     }
     this.measuring = false;
     this.onChange();
@@ -191,12 +215,14 @@ export class Games {
     id: string,
     code: string,
     note: string,
+    /** The version that the code was made from: a conflict when there is a newer one. */
+    base: number,
     tested = false,
     ideas: string[] = [],
   ): Promise<{ version: number; report: PlaytestReport | null }> {
     const report = tested ? null : await playtestOf(code);
     if (report && !report.ok) return { version: 0, report };
-    const version = await this.library.save(id, code, { author: u.name, note, ideas });
+    const version = await this.library.save(id, code, { author: u.name, note, ideas, base });
     await this.manifest(id, version);
     this.took(id, version, report);
     this.onChange();
@@ -213,10 +239,9 @@ export class Games {
     if (report && !report.ok) return { id: '', report };
     const m = await manifestOf(code);
     if ('error' in m) throw new HttpError(400, m.error);
-    const id = this.library.slug(m.manifest.name);
     // Who can review games doesn't have to wait for a review.
     const status: GameStatus = rank(u.role) >= 1 ? 'beta' : 'draft';
-    await this.library.save(id, code, { author: u.name, note: o.note || 'First version', from: o.from, ideas: o.ideas ?? [] });
+    const id = await this.library.create(m.manifest.name, code, { author: u.name, note: o.note || 'First version', from: o.from, ideas: o.ideas ?? [] });
     this.db.run('INSERT INTO games (id, status, owner, created) VALUES (?, ?, ?, ?)', id, status, u.id, Date.now());
     await this.manifest(id);
     this.took(id, 1, report);
@@ -224,7 +249,7 @@ export class Games {
     return { id, report };
   }
 
-  setStatus(u: User, id: string, to: unknown) {
+  setStatus(u: User, id: string, to: unknown, seen: unknown) {
     const g = this.need(u, id);
     const steps: Record<string, [GameStatus[], Role, boolean]> = {
       // to: from, least role, or the owner
@@ -237,7 +262,10 @@ export class Games {
     const s = typeof to === 'string' && Object.hasOwn(steps, to) ? steps[to] : undefined;
     if (!s || !s[0].includes(g.status)) throw new HttpError(400, 'Not possible from ' + g.status);
     if (rank(u.role) < rank(s[1]) && !(s[2] && g.owner === u.id)) throw new HttpError(403, 'Only for ' + s[1] + 's');
-    this.db.run('UPDATE games SET status = ?, approved = ? WHERE id = ?', to as string, to === 'published' ? this.library.latest(id) : g.approved, id);
+    const latest = this.library.latest(id);
+    // What gets published is what the admin has looked at, not what came a second ago.
+    if (to === 'published' && Number(seen) !== latest) throw new HttpError(409, 'There is a newer version now, v' + latest + '. Look at it first.');
+    this.db.run('UPDATE games SET status = ?, approved = ? WHERE id = ?', to as string, to === 'published' ? latest : g.approved, id);
     this.onChange();
   }
 

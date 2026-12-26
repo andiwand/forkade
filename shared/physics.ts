@@ -29,10 +29,6 @@ export interface Solid {
   sin: number;
   /** Only its top counts: one jumps up through it and lands on it. */
   top?: boolean;
-  /** Speed of a moving solid, which carries what stands on it. */
-  vx?: number;
-  vy?: number;
-  vz?: number;
 }
 
 export function makeSolid(id: number, kind: 'box' | 'cyl', pos: readonly number[], size: readonly number[], yaw: number, top = false): Solid {
@@ -59,6 +55,8 @@ export class SolidWorld {
   solids = new Map<number, Solid>();
   private cells = new Map<number, Set<Solid>>();
   private where = new Map<number, number[]>();
+  /** Very large solids are looked at everywhere, and not written into thousands of cells. */
+  private wide = new Set<Solid>();
   /** Height of the endless ground, or null for none. */
   ground: number | null = 0;
   /** Changes with every change of the solids. */
@@ -69,6 +67,11 @@ export class SolidWorld {
     this.solids.set(s.id, s);
     const ex = s.kind === 'cyl' ? s.hx : Math.abs(s.hx * s.cos) + Math.abs(s.hz * s.sin);
     const ez = s.kind === 'cyl' ? s.hx : Math.abs(s.hx * s.sin) + Math.abs(s.hz * s.cos);
+    this.version++;
+    if ((ex * ez * 4) / CELL ** 2 > 2000) {
+      this.wide.add(s);
+      return;
+    }
     const keys: number[] = [];
     for (let cx = Math.floor((s.x - ex) / CELL); cx <= Math.floor((s.x + ex) / CELL); cx++)
       for (let cz = Math.floor((s.z - ez) / CELL); cz <= Math.floor((s.z + ez) / CELL); cz++) {
@@ -79,7 +82,6 @@ export class SolidWorld {
         keys.push(k);
       }
     this.where.set(s.id, keys);
-    this.version++;
   }
 
   remove(id: number) {
@@ -87,6 +89,7 @@ export class SolidWorld {
     if (!s) return;
     for (const k of this.where.get(id) ?? []) this.cells.get(k)?.delete(s);
     this.where.delete(id);
+    this.wide.delete(s);
     this.solids.delete(id);
     this.version++;
   }
@@ -94,6 +97,7 @@ export class SolidWorld {
   clear() {
     this.solids.clear();
     this.cells.clear();
+    this.wide.clear();
     this.where.clear();
     this.version++;
   }
@@ -103,8 +107,8 @@ export class SolidWorld {
     const x1 = Math.floor((x + r) / CELL);
     const z0 = Math.floor((z - r) / CELL);
     const z1 = Math.floor((z + r) / CELL);
-    if (x0 === x1 && z0 === z1) return [...(this.cells.get(key(x0, z0)) ?? [])];
-    const out = new Set<Solid>();
+    if (x0 === x1 && z0 === z1) return [...this.wide, ...(this.cells.get(key(x0, z0)) ?? [])];
+    const out = new Set<Solid>(this.wide);
     for (let cx = x0; cx <= x1; cx++) for (let cz = z0; cz <= z1; cz++) for (const s of this.cells.get(key(cx, cz)) ?? []) out.add(s);
     return [...out];
   }
@@ -204,6 +208,8 @@ export interface CharState {
   ground: boolean;
   /** Seconds since the feet were on something, for a late jump. */
   air: number;
+  /** The solid under the feet, 0 for none. Who jumps up from it stays with it until the landing. */
+  on: number;
 }
 
 export interface CharParams {
@@ -229,7 +235,15 @@ export interface CharInput {
 }
 
 export function newCharState(x: number, y: number, z: number): CharState {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: false, air: 1 };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: false, air: 1, on: 0 };
+}
+
+/** Takes a character along with the solid that it stands on. One step can't do it: the solids move once a tick. */
+export function carry(c: CharState, id: number, by: readonly number[]) {
+  if (!id || c.on !== id) return;
+  c.x += by[0]!;
+  c.z += by[2]!;
+  if (c.ground) c.y += by[1]!;
 }
 
 /** One step of a character. It changes c, and returns how fast it hit the floor, or 0. */
@@ -296,14 +310,12 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
     c.vy = 0;
     c.ground = true;
     c.air = 0;
-    if (on && (on.vx || on.vy || on.vz)) {
-      c.x += (on.vx ?? 0) * dt;
-      c.z += (on.vz ?? 0) * dt;
-      c.y += Math.max(0, on.vy ?? 0) * dt;
-    }
+    c.on = on?.id ?? 0;
   } else {
     c.ground = false;
     c.air += dt;
+    // A jump starts the count at 1. Falling and long flights let go of the floor.
+    if (c.air < 1 || c.air > 2) c.on = 0;
     if (c.vy > 0)
       for (const s of near)
         if (!s.top && s.y >= from + p.height - 0.05 && s.y < c.y + p.height && overlaps(s, c.x, c.z, RADIUS * 0.75)) {
@@ -378,11 +390,14 @@ export interface PropState {
   h: number;
   bounce: number;
   rest: boolean;
+  /** The solid that it lies on, 0 for none. */
+  on: number;
 }
 
-/** One step of a loose thing (a thrown chair, a ball). Returns the speed of a hit, or 0. */
-export function stepProp(p: PropState, world: SolidWorld, gravity: number, dt: number): number {
-  const parts = Math.min(6, Math.max(1, Math.ceil((Math.hypot(p.vx, p.vy, p.vz) * dt) / 0.3)));
+/** One step of a loose thing (a thrown chair, a ball). Fences stop only these. Returns the speed of a hit, or 0. */
+export function stepProp(p: PropState, world: SolidWorld, gravity: number, dt: number, fences?: SolidWorld): number {
+  // No step is longer than the thing is thick, so nothing gets through a wall.
+  const parts = Math.min(16, Math.max(1, Math.ceil((Math.hypot(p.vx, p.vy, p.vz) * dt) / Math.max(0.1, Math.min(0.3, p.r)))));
   const d = dt / parts;
   let hit = 0;
   for (let i = 0; i < parts; i++) {
@@ -390,6 +405,7 @@ export function stepProp(p: PropState, world: SolidWorld, gravity: number, dt: n
     p.x += p.vx * d;
     p.z += p.vz * d;
     const near = world.near(p.x, p.z, p.r + 0.5);
+    if (fences?.solids.size) near.push(...fences.near(p.x, p.z, p.r + 0.5));
     for (const s of near) {
       if (s.y >= p.y + p.h || s.y + s.h <= p.y + 0.1) continue;
       const before = Math.hypot(p.vx, p.vz);
@@ -398,9 +414,18 @@ export function stepProp(p: PropState, world: SolidWorld, gravity: number, dt: n
     const from = p.y;
     p.y += p.vy * d;
     let floor = world.ground ?? -Infinity;
+    p.on = 0;
     for (const s of near) {
       const top = s.y + s.h;
-      if (top > floor && top <= from + 0.12 && overlaps(s, p.x, p.z, p.r * 0.6)) floor = top;
+      if (!overlaps(s, p.x, p.z, p.r * 0.6)) continue;
+      if (top > floor && top <= from + 0.12) {
+        floor = top;
+        p.on = s.id;
+      }
+      if (p.vy > 0 && !s.top && s.y >= from + p.h - 0.05 && s.y < p.y + p.h) {
+        p.y = Math.max(from, s.y - p.h);
+        p.vy *= -p.bounce;
+      }
     }
     if (p.y <= floor && p.vy <= 0) {
       p.y = floor;

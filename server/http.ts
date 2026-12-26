@@ -2,6 +2,7 @@
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { pipeline } from 'node:stream/promises';
 import { extname, join, normalize, sep } from 'node:path';
 
 export class HttpError extends Error {
@@ -78,5 +79,6 @@ export async function asset(res: ServerResponse, root: string, path: string) {
     'content-length': s.size,
     'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
-  createReadStream(p).pipe(res);
+  // It closes the file also when the browser has gone in the middle of it.
+  await pipeline(createReadStream(p), res).catch(() => undefined);
 }

@@ -9,7 +9,7 @@ defineGame({
   use: [
     rounds({ count: 3, last: true, points: 5 }),
     credit({ points: 2 }),
-    zone({ from: 27, to: 3, seconds: 75, damage: 9 }),
+    zone({ from: 27, to: 0, seconds: 85, damage: 9 }),
     loot({ count: 9, area: 22 }),
     bounds({ radius: 30 }),
   ],
@@ -33,12 +33,7 @@ defineGame({
       radius: 27,
       inner: 3,
       gap: 3.2,
-      avoid: [
-        [-9, 0, -8],
-        [10, 0, -6],
-        [-8, 0, 10],
-        [9, 0, 10],
-      ],
+      avoid: [[-9, 0, -8], [10, 0, -6], [-8, 0, 10], [9, 0, 10], ...game.spawnPoints],
       color: undefined,
     });
     game.scatter(['pine', 'tree'], 50, { radius: 48, inner: 31, gap: 2.6 });

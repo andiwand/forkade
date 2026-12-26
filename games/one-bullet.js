@@ -10,7 +10,11 @@ defineGame({
     { name: 'Cyan', color: '#00e5ff' },
     { name: 'Magenta', color: '#ff2e88' },
   ],
-  use: [rounds({ wins: 4, last: true, seconds: 75, pause: 3.5, sub: 'One bullet. Make it count.' }), credit({ text: (by, who) => by + ' → ' + who })],
+  use: [
+    bounds({ size: [36, 26] }),
+    rounds({ wins: 4, last: true, seconds: 75, pause: 3.5, sub: 'One bullet. Make it count.' }),
+    credit({ text: (by, who) => by + ' → ' + who }),
+  ],
   settings: {
     bullets: { type: 'number', label: 'Bullets each', default: 1, min: 1, max: 5, step: 1 },
   },
@@ -81,6 +85,14 @@ defineGame({
 
   onRound(game) {
     for (const t of game.find('bullet')) t.remove();
+    // Fewer hands get more bullets, taking turns.
+    const sizes = game.teams.map((_, i) => game.team(i).length);
+    const extra = (p) => {
+      const missing = Math.max(...sizes) - sizes[p.team];
+      const team = game.team(p.team);
+      const i = (team.indexOf(p) + game.round) % team.length;
+      return Math.floor(missing / team.length) + (i < missing % team.length ? 1 : 0);
+    };
     for (const p of game.players) {
       p.data = { shove: 0 };
       p.frozen = true;
@@ -88,7 +100,7 @@ defineGame({
         kind: 'gun',
         model: 'pistol',
         damage: 100,
-        ammo: game.settings.bullets,
+        ammo: game.settings.bullets + extra(p),
         range: 90,
         cooldown: 0.45,
         spread: 0.05,
@@ -105,6 +117,9 @@ defineGame({
   leave(game, pos, from) {
     const back = V.norm(V.sub(from, pos));
     let p = V.add(pos, V.scale([back[0], 0, back[2]], 0.5));
+    // Not into a wall, and not behind one.
+    const flat = V.norm([from[0] - pos[0], 0, from[2] - pos[2]]);
+    for (let i = 0; i < 12 && (game.floorAt(clamp(p[0], -17, 17), clamp(p[2], -12, 12)) ?? 0) > p[1]; i++) p = V.add(p, V.scale(flat, 0.35));
     p = [clamp(p[0], -17, 17), Math.max(0.3, p[1]), clamp(p[2], -12, 12)];
     const floor = game.raycast(p, [0, -1, 0], 40);
     game.spawn({

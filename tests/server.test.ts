@@ -1,6 +1,7 @@
 // The whole server as a process of its own, with a new data folder: accounts, children, matches, code.
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
+import { connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
@@ -132,6 +133,53 @@ describe('games', () => {
   });
 });
 
+describe('trouble', () => {
+  test('strange messages and broken connections do no harm', async () => {
+    const p = user.ws;
+    for (const m of [
+      'null',
+      '5',
+      '[]',
+      '{"t":{"toString":1}}',
+      '{"t":"chat","text":{"toString":1}}',
+      '{"t":"match.join","id":{"toString":1}}',
+      '{"t":"phrase","n":"length"}',
+      '{',
+    ])
+      p.send(m);
+    for (let i = 0; i < 8; i++) {
+      const s = connect(PORT, '127.0.0.1');
+      s.on('error', () => undefined);
+      s.write('GET /ws HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n', () => s.resetAndDestroy());
+    }
+    await pause(200);
+    user.send({ t: 'ping', n: 77 });
+    await user.wait('pong', (m) => m.n === 77);
+  });
+  test('control characters in a note do not break the history', { timeout: 30_000 }, async () => {
+    const code = "defineGame({ name: 'Odd Note', about: 'x', realm: 'plaza', rating: 'everyone', duration: 5, use: [collect({ count: 4, area: 6 })] });";
+    const r = await user.api('new', {
+      code,
+      note: 'a' + String.fromCharCode(0) + 'b' + String.fromCharCode(30) + 'c' + String.fromCharCode(31) + 'd\nBuiltin: x',
+    });
+    expect([r.status, r.v.id]).toEqual([200, 'odd-note']);
+    expect((await user.api('games/odd-note/code')).v.history[0].note).toBe('a b c d Builtin: x');
+  });
+  test('two who make a game of the same name at once get two games', { timeout: 40_000 }, async () => {
+    const code = "defineGame({ name: 'Twins', about: 'x', realm: 'plaza', rating: 'everyone', duration: 5, use: [collect({ count: 4, area: 6 })] });";
+    const r = await Promise.all([user.api('new', { code }), admin.api('new', { code: code + '\n// b' })]);
+    expect(r.map((x) => x.v.id).sort()).toEqual(['twins', 'twins-2']);
+  });
+  test('nobody can flood the chat', async () => {
+    for (let i = 0; i < 30; i++) user.send({ t: 'chat', text: 'spam ' + i });
+    await user.wait('toast', (m) => m.text.startsWith('Slowly'));
+    await pause(100);
+    expect(admin.got.filter((m) => m.t === 'chat' && m.text.startsWith('spam')).length).toBeLessThanOrEqual(5);
+    // For the tests after this one.
+    await pause(5100);
+  });
+});
+
 describe('children', () => {
   test('are users, whatever the invite said', () => {
     expect(kid.me).toMatchObject({ kid: true, role: 'user' });
@@ -141,6 +189,12 @@ describe('children', () => {
     expect(list.length).toBeGreaterThan(3);
     expect(list.every((g) => g.manifest?.rating === 'everyone' && g.status === 'published')).toBe(true);
     expect(list.some((g) => g.id === 'one-bullet')).toBe(false);
+    // Nor on the doors of the lobby.
+    const doors = (p: Player) => JSON.stringify(p.got.filter((m) => m.t === 's'));
+    await admin.wait('s', (m) => JSON.stringify(m).includes('One Bullet'));
+    await kid.wait('s', (m) => JSON.stringify(m).includes('Not for you yet'));
+    expect(doors(kid)).toContain('Longship');
+    expect(doors(kid)).not.toContain('One Bullet');
   });
   test('get no code and no computer', async () => {
     for (const [path, o] of [
@@ -157,7 +211,7 @@ describe('children', () => {
     kid.send({ t: 'chat', text: 'my address is' });
     user.send({ t: 'chat', text: 'open words' });
     kid.send({ t: 'phrase', n: 0 });
-    expect((await admin.wait('chat', (m) => m.from === 'Uwe')).text).toBe('open words');
+    expect((await admin.wait('chat', (m) => m.from === 'Uwe' && !m.text.startsWith('spam'))).text).toBe('open words');
     expect((await admin.wait('chat', (m) => m.from === 'Kim')).text).toBe('Hi!');
     await pause(100);
     expect(admin.got.some((m) => m.t === 'chat' && m.text.includes('address'))).toBe(false);
@@ -179,14 +233,16 @@ describe('children', () => {
     user.send({ t: 'match.leave' });
   });
   test('get a new version only after an admin has published it', { timeout: 30_000 }, async () => {
-    await admin.api('games/mine/status', { status: 'published' });
+    await admin.api('games/mine/status', { status: 'published', version: 2 });
     expect((await kid.wait('games', (m) => m.games.some((g) => g.id === 'mine'))).games.find((g) => g.id === 'mine')!.version).toBe(2);
     const { code } = (await user.api('games/mine/code')).v;
     await user.api('games/mine/code', { code: code + '\n// three', base: 2 });
     await user.wait('games', (m) => m.games.some((g) => g.id === 'mine' && g.version === 3));
     await pause(100);
     expect((await kid.games()).find((g) => g.id === 'mine')!.version).toBe(2);
-    await admin.api('games/mine/status', { status: 'published' });
+    // What the admin has seen was version 2.
+    expect((await admin.api('games/mine/status', { status: 'published', version: 2 })).status).toBe(409);
+    await admin.api('games/mine/status', { status: 'published', version: 3 });
     await kid.wait('games', (m) => m.games.some((g) => g.id === 'mine' && g.version === 3));
   });
 });
@@ -260,4 +316,10 @@ describe('settings that count at once', () => {
     }
     expect(g!.secs).toBeGreaterThan(20);
   }, 60_000);
+});
+
+// The last one: afterwards this address has to wait.
+test('many tries at once are many tries', async () => {
+  const r = await Promise.all(Array.from({ length: 25 }, () => new Player().api('login', { name: 'Nobody', password: 'wrong one' })));
+  expect(r.filter((x) => x.status === 429).length).toBeGreaterThan(12);
 });

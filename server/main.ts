@@ -10,7 +10,7 @@ import { Db } from './db.ts';
 import { Games } from './games.ts';
 import { HttpError, asset, body, cookie, json } from './http.ts';
 import { Hub } from './hub.ts';
-import { Library } from './library.ts';
+import { Conflict, Library } from './library.ts';
 import { playtestOf } from './rooms.ts';
 import { Sync } from './sync.ts';
 
@@ -34,11 +34,10 @@ hub.aiReady = ai.ready;
 hub.jobs = () => ({ jobs: ai.list(), ideas: ai.ideas(), role: ai.settings().role });
 games.onChange = () => hub.gamesChanged();
 ai.onChange = () => hub.jobsChanged();
-ai.onIdea = (t) => hub.toast(t);
+ai.onIdea = (t, about) => hub.toast(t, about);
 ai.onDone = (job) => {
   void games.measure();
-  const m = job.game ? db.get<{ status: string }>('SELECT status FROM games WHERE id = ?', job.game) : undefined;
-  if (m && m.status !== 'draft') hub.toast('The computer has finished “' + job.game + '” for ' + job.userName);
+  if (job.game) hub.toast('The computer has finished “' + job.game + '” for ' + job.userName, [job.game]);
 };
 
 const sync = new Sync(db, games, join(DATA, 'sync'));
@@ -152,16 +151,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     if (!post && what === 'story') return { chapters: ai.story(u, g.id) };
     if (post && what === 'code') {
       if (!games.edits(u, g)) throw new HttpError(403, 'Make a fork to change this game');
-      if (Number(o.base) !== lib.latest(g.id))
-        throw new HttpError(409, 'Somebody saved version ' + lib.latest(g.id) + ' in the meantime. Copy your text, reload, and merge.');
-      return exclusive(u, () => games.save(u, g.id, code(o.code), text(o.note, 200)));
+      if (Number(o.base) !== lib.latest(g.id)) throw new Conflict(lib.latest(g.id));
+      return exclusive(u, () => games.save(u, g.id, code(o.code), text(o.note, 200), Number(o.base)));
     }
     if (post && what === 'fork') {
       const v = Number(o.version) || lib.latest(g.id);
       return exclusive(u, () => games.create(u, code(o.code), { from: [g.id + '/v' + v], note: text(o.note, 200) }));
     }
     if (post && what === 'status') {
-      games.setStatus(u, g.id, o.status);
+      games.setStatus(u, g.id, o.status, o.version);
       return { ok: true };
     }
     if (post && what === 'like') {
@@ -201,6 +199,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         proxy,
         sync: sync.state,
       };
+    if (!post) throw new HttpError(405, 'POST');
     if (path[1] === 'sync') {
       if (typeof o.url === 'string') sync.set(text(o.url, 300));
       await sync.now();
@@ -257,6 +256,8 @@ const server = createServer(async (req, res) => {
 
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (req, socket, head) => {
+  // Without this, a connection that breaks here takes the server down.
+  socket.on('error', () => socket.destroy());
   const u = auth.bySession(cookie(req, COOKIE));
   if (req.url !== '/ws' || !u || !sameSite(req)) {
     socket.end('HTTP/1.1 ' + (u ? '403 Forbidden' : '401 Unauthorized') + '\r\nConnection: close\r\n\r\n');
@@ -274,9 +275,11 @@ server.listen(PORT, HOST, () => {
 });
 
 for (const s of ['SIGINT', 'SIGTERM'] as const)
-  process.on(s, () => {
+  process.once(s, async () => {
     sync.stop();
     hub.stop();
+    // A version that is being saved is finished first.
+    await Promise.race([games.library.settled(), new Promise((r) => setTimeout(r, 5000))]);
     db.close();
     process.exit(0);
   });

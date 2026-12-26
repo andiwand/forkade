@@ -5,6 +5,12 @@ services:
     build: .
     image: forkade
     restart: unless-stopped
+    init: true
+    # Scripts of strangers run in here (in a sandbox). The container has no more rights than it needs.
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    pids_limit: 300
+    mem_limit: 3g
     ports:
       - '8080:8080'
     volumes:

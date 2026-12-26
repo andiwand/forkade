@@ -6,7 +6,14 @@ import { cleanLook, randomLook, type Look } from '../shared/look.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http.ts';
 
-const derive = promisify(scrypt) as (p: string, s: Buffer, n: number) => Promise<Buffer>;
+const slow = promisify(scrypt) as (p: string, s: Buffer, n: number) => Promise<Buffer>;
+/** One after the other: each takes 16 MB and a thread that the files need too. */
+let turn: Promise<unknown> = Promise.resolve();
+function derive(p: string, s: Buffer, n: number): Promise<Buffer> {
+  const mine = turn.then(() => slow(p, s, n));
+  turn = mine.catch(() => undefined);
+  return mine;
+}
 const DAY = 86_400_000;
 const SESSION = 60 * DAY;
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
@@ -66,6 +73,7 @@ export class Auth {
     if (t && t.until <= Date.now()) this.tries.delete(key);
   }
   private miss(key: string) {
+    if (this.tries.size > 5000) for (const [k, t] of this.tries) if (t.until <= Date.now()) this.tries.delete(k);
     const t = this.tries.get(key) ?? { n: 0, until: 0 };
     this.tries.set(key, { n: t.n + 1, until: Date.now() + 5 * 60_000 });
   }
@@ -73,14 +81,17 @@ export class Auth {
   async login(name: string, password: string, ip: string): Promise<string> {
     const keys = ['n:' + name.toLowerCase(), 'i:' + ip];
     keys.forEach((k) => this.guard(k));
+    // Counted before the slow part, so that a hundred tries at once are a hundred tries.
+    keys.forEach((k) => this.miss(k));
     const u = this.db.get<User>('SELECT * FROM users WHERE name = ?', name);
     // The same work with an unknown name, so the time says nothing.
     const [salt, want] = (u?.password ?? '00:' + '00'.repeat(64)).split(':');
     const got = await derive(password, Buffer.from(salt!, 'hex'), 64);
-    if (!u || !timingSafeEqual(got, Buffer.from(want!, 'hex'))) {
-      keys.forEach((k) => this.miss(k));
-      throw new HttpError(403, 'Wrong name or password');
-    }
+    if (!u || !timingSafeEqual(got, Buffer.from(want!, 'hex'))) throw new HttpError(403, 'Wrong name or password');
+    // The own name is free again. The address only loses this one try: it may belong to somebody who guesses names.
+    this.tries.delete(keys[0]!);
+    const t = this.tries.get(keys[1]!);
+    if (t) t.n--;
     return this.open(u.id);
   }
 

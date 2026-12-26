@@ -186,13 +186,16 @@ each part is proven.
 **Solid.** Several of the built-in games are made of these, and bots play all of them in the tests:
 
 - things: `spawn`, `block`, `scatter`, models, shapes, labels, lights, `use`, `touch`, `moveTo`, `remove`
+- `thing.attach(player, at)` for what somebody pushes, wears or carries in a place of your choice. Everybody
+  sees it exactly there. Setting `pos` every tick instead looks late, because people see themselves a moment
+  ahead of the server
 - players: `score`, `hp`, `alive`, `speed`, `scale`, `glow`, `give`, `push`, `stun`, `kill`, `revive`, `teleport`
 - what people see and hear: `hud`, `banner`, `tip`, `feed`, `sound`, `fx`
 - flow: `after`, `every`, `setTimer`, `end`, `settings`, teams, and all six kits
 - bots: `goTo`, `wander`, `flee`, `useThing`, `lookAt`, `attack`, `fight`
 - the cameras `third`, `top` and `side`. From the side everybody stays on one line (z = 0), W jumps too, and
   bots jump over gaps and up to higher ledges. `solid: 'top'` makes a ledge that one can jump through from
-  below
+  below, and `solid: 'things'` a fence that stops only loose things, to keep a ball in the field
 
 **Works, but little used.** One game or only a test uses these, so look closely when you do:
 

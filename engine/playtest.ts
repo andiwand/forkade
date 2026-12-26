@@ -31,7 +31,6 @@ export async function playtest(
     const { manifest, hooks } = await readManifest(code);
     const n = Math.max(manifest.players.min, Math.min(manifest.players.max, o.players ?? Math.max(4, manifest.players.fill)));
     let result: MatchResult | null = null;
-    let bytes = 0;
     let first = 0;
     room = await Room.open({
       code,
@@ -42,7 +41,6 @@ export async function playtest(
       send: (_pid, m) => {
         const size = m instanceof Raw ? m.json.length : 0;
         if (!first) first = size;
-        bytes += size;
       },
       onEnd: (r) => (result = r),
       onLog: (kind, t) => {

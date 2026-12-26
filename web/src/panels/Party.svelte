@@ -45,6 +45,8 @@
       </div>
     </div>
   </Panel>
+{:else}
+  <Panel title="One moment"><p>Joining …</p></Panel>
 {/if}
 
 <style>

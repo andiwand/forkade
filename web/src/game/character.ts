@@ -8,10 +8,18 @@ import { canvas, material } from './materials.ts';
 
 type Parts = Parameters<typeof build>[0];
 const cache = new Map<string, Built>();
+const MOST = 400;
 const get = (key: string, parts: () => Parts, a: string, b: string): Built => {
   const k = key + a + b;
-  let m = cache.get(k);
-  if (!m) cache.set(k, (m = build(parts(), a, b)));
+  const m = cache.get(k) ?? build(parts(), a, b);
+  // The newest are at the end. What is dropped here and still in use is loaded again when it is drawn.
+  cache.delete(k);
+  cache.set(k, m);
+  if (cache.size > MOST) {
+    const [old, parts] = cache.entries().next().value!;
+    for (const p of parts) p.geometry.dispose();
+    cache.delete(old);
+  }
   return m;
 };
 export function forgetCharacters() {
@@ -404,6 +412,9 @@ const FACE = (() => {
 const RING = new THREE.TorusGeometry(0.48, 0.035, 6, 32).rotateX(Math.PI / 2);
 const SHAPE: Record<string, [number, number]> = { normal: [1, 1], round: [1.24, 0.97], tall: [0.92, 1.09], small: [0.92, 0.86] };
 
+/** Weapons that are held out and point to where one aims. Bows are models of the games. */
+export const pointed = (weapon: string) => ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(weapon) || weapon.startsWith('bow');
+
 export class Character {
   readonly root = new THREE.Group();
   /** Falls over and lies, apart from where the character is. */
@@ -467,7 +478,7 @@ export class Character {
       if (weapon) {
         const g = new THREE.Group();
         this.fill(g, model(weapon));
-        const gun = ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(weapon);
+        const gun = pointed(weapon);
         if (gun) {
           // The barrel looks to where the arm points.
           g.rotation.x = -Math.PI / 2;
@@ -656,7 +667,7 @@ export class Character {
       ll += 0.5;
       rl -= 0.4;
     }
-    if (this.weapon) ra = ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(this.weapon) ? Math.PI / 2 + pitch : 0.9;
+    if (this.weapon) ra = pointed(this.weapon) ? Math.PI / 2 + pitch : 0.9;
     if (holding) {
       la = ra = 1.75;
       lo = ro = -0.12;
@@ -727,7 +738,7 @@ export class Character {
       }
     if (this.swing > 0) {
       const w = Math.sin(this.swing * Math.PI);
-      if (this.weapon && ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(this.weapon)) ra += w * 0.3;
+      if (this.weapon && pointed(this.weapon)) ra += w * 0.3;
       else {
         ra = 0.6 + w * 1.9;
         spin += w * 0.5;

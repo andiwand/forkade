@@ -11,6 +11,7 @@ import type { AiJob, Role, Chapter, Idea, TalkLine } from '../shared/protocol.ts
 import { isRole, rank, type User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
+import { Conflict } from './library.ts';
 import { HttpError } from './http.ts';
 import { manifestOf, playtestOf } from './rooms.ts';
 
@@ -26,6 +27,15 @@ const PRICES: Record<string, [number, number, number]> = {
   'claude-haiku-5-5': [0.1, 0.5, 0.01],
   'claude-fable-5-2': [8, 40, 0.2],
 };
+
+/** Models that may take over when a filter stops the chosen one. */
+const OTHERS: typeof PRICES = {
+  'claude-opus-5-5': [4, 20, 0.2],
+  'claude-opus-4-8': [5, 25, 0.5],
+  'claude-sonnet-5-5': [2, 10, 0.1],
+  'claude-sonnet-5': [2, 10, 0.2],
+};
+const KEEP_JOBS = 20;
 
 const ROOT = join(import.meta.dirname, '..');
 const read = (f: string) => readFileSync(join(ROOT, 'games', f), 'utf8');
@@ -107,9 +117,11 @@ const TOOLS = [
 interface Job extends AiJob {
   /** The game that is changed; null makes a new one. */
   target: string | null;
+  /** The newest version of it when Claude read it. */
+  base: number;
   from: string[];
   draft: string;
-  /** The draft before this wish. */
+  /** What is saved already, or what it began with. */
   start: string;
   /** The draft as it was when a playtest found nothing wrong. */
   good: string;
@@ -136,7 +148,8 @@ export class Ai {
   private system: Anthropic.Beta.Messages.BetaTextBlockParam[];
   onChange: () => void = () => undefined;
   onDone: (job: AiJob) => void = () => undefined;
-  onIdea: (text: string) => void = () => undefined;
+  /** News, and the games that they tell about: whoever can't see one of them must not hear it. */
+  onIdea: (text: string, about: string[]) => void = () => undefined;
 
   constructor(db: Db, games: Games, client?: Anthropic) {
     this.db = db;
@@ -162,11 +175,12 @@ export class Ai {
   }
 
   list(): AiJob[] {
-    return [...this.jobs.values()].slice(-6).map(({ id, user, userName, game, state, prompt, log, costUsd }) => ({
+    return [...this.jobs.values()].slice(-6).map(({ id, user, userName, game, about, state, prompt, log, costUsd }) => ({
       id,
       user,
       userName,
       game,
+      about,
       state,
       prompt,
       log: log.slice(-30),
@@ -216,7 +230,8 @@ export class Ai {
       this.onChange();
       throw e;
     }
-    this.onIdea(u.name + ' takes the idea of ' + idea.userName + ': ' + idea.text.slice(0, 80));
+    const about = [idea.game, job?.game, ...(job?.about ?? [])].filter((id) => typeof id === 'string');
+    this.onIdea(u.name + ' takes the idea of ' + idea.userName + ': ' + idea.text.slice(0, 80), about);
   }
   private settle(idea: Idea, state: 'taken' | 'declined'): boolean {
     const ok = this.db.run("UPDATE ideas SET state = ? WHERE id = ? AND state = 'open'", state, idea.id) > 0;
@@ -262,7 +277,7 @@ export class Ai {
     const env = process.env;
     const effort = EFFORTS.find((e) => e === env.FORKADE_EFFORT) ?? 'medium';
     return {
-      budget: this.db.config('ai.budget', Number(env.FORKADE_AI_BUDGET) || 10),
+      budget: this.db.config('ai.budget', env.FORKADE_AI_BUDGET && Number(env.FORKADE_AI_BUDGET) >= 0 ? Number(env.FORKADE_AI_BUDGET) : 10),
       role: this.db.config<Role>('ai.role', 'dev'),
       model: this.db.config('ai.model', env.FORKADE_MODEL || DEFAULT_MODEL),
       effort: this.db.config<Effort>('ai.effort', effort),
@@ -302,8 +317,9 @@ export class Ai {
     const rows = ids.slice(0, 3).map((id) => this.games.need(u, id));
     const target = change && rows.length === 1 && this.games.edits(u, rows[0]!) ? rows[0]!.id : null;
     const lib = this.games.library;
+    const base = target ? lib.latest(target) : 0;
     const from = rows.map((r) => r.id + '/v' + lib.latest(r.id));
-    const codes = await Promise.all(rows.map((r) => lib.code(r.id)));
+    const codes = await Promise.all(rows.map((r) => lib.code(r.id, lib.latest(r.id))));
     const text =
       codes.map((c, i) => '<game id="' + rows[i]!.id + '">\n' + c + '</game>\n').join('') +
       (target
@@ -321,6 +337,7 @@ export class Ai {
       user: u.id,
       userName: u.name,
       game: target,
+      about: rows.map((r) => r.id),
       state: 'working',
       prompt,
       log: [{ kind: 'you', text: prompt, by }],
@@ -330,6 +347,7 @@ export class Ai {
       credit: by === u.name ? [] : [by],
       costUsd: 0,
       target,
+      base,
       from: target ? [] : from,
       draft: rows.length === 1 ? codes[0]! : '',
       start: rows.length === 1 ? codes[0]! : '',
@@ -340,6 +358,8 @@ export class Ai {
       abort: new AbortController(),
     };
     this.jobs.set(job.id, job);
+    const old = [...this.jobs.values()].filter((j) => j.state !== 'working');
+    for (const j of old.slice(0, Math.max(0, old.length - KEEP_JOBS))) this.jobs.delete(j.id);
     void this.work(job, u);
     return job.id;
   }
@@ -349,10 +369,11 @@ export class Ai {
     const job = this.jobs.get(id);
     if (!job || job.user !== u.id) throw new HttpError(404, 'The computer does not remember this');
     this.check(u);
+    if (job.game && this.games.library.latest(job.game) !== job.base)
+      throw new HttpError(409, 'Somebody has changed ' + job.game + ' since then. Start again from the game as it is now.');
     job.state = 'working';
     job.abort = new AbortController();
     job.prompt = prompt;
-    job.start = job.draft;
     job.chapter = job.log.length;
     job.note = prompt.slice(0, 120);
     job.credit = by === u.name ? [] : [by];
@@ -410,19 +431,23 @@ export class Ai {
         return await this.work(job, u);
       }
       const note = job.note.slice(0, 200);
-      if (job.target) {
-        const { version } = await this.games.save({ id: u.id, name: u.name + ' & Claude' }, job.target, job.draft, note, true, job.credit);
+      const saved = job.target ? await this.change(job, u, note) : 0;
+      if (job.target && saved) {
+        const version = saved;
         job.game = job.target;
+        job.base = version;
         this.say(job, 'do', 'Saved as ' + job.target + '/v' + version);
         this.keep(job, job.target, version);
       } else {
         const { id } = await this.games.create({ ...u, name: u.name + ' & Claude' }, job.draft, { from: job.from, note, tested: true, ideas: job.credit });
         job.game = id;
+        job.base = 1;
         this.say(job, 'do', 'Saved as ' + id + '/v1');
         this.keep(job, id, 1);
         // Ideas for the work are now ideas for the game.
         this.db.run('UPDATE ideas SET game = ? WHERE job = ? AND game IS NULL', id, job.id);
       }
+      job.start = job.draft;
       job.state = 'done';
       this.onDone(job);
     } catch (e) {
@@ -432,6 +457,19 @@ export class Ai {
       this.say(job, 'error', explain(e));
     }
     this.onChange();
+  }
+
+  /** Saves a new version of the game. 0 when somebody else was faster: then it becomes a game of its own. */
+  private async change(job: Job, u: User, note: string): Promise<number> {
+    try {
+      const { version } = await this.games.save({ id: u.id, name: u.name + ' & Claude' }, job.target!, job.draft, note, job.base, true, job.credit);
+      return version;
+    } catch (e) {
+      if (!(e instanceof Conflict)) throw e;
+      this.say(job, 'do', 'Somebody has changed ' + job.target + ' in the meantime, so this becomes a game of its own');
+      job.from = [job.target + '/v' + job.base];
+      return 0;
+    }
   }
 
   /** The loop: Claude answers, tools run, until it has nothing more to do. */
@@ -472,6 +510,12 @@ export class Ai {
         m = await stream.finalMessage();
         broken = 0;
       } catch (e) {
+        // What came until here costs money too. How long it is, is only known at the end.
+        const part = stream.currentMessage;
+        if (part) {
+          const chars = JSON.stringify(part.content).length;
+          this.bill(job, { ...part, usage: { ...part.usage, output_tokens: Math.max(part.usage.output_tokens, Math.round(chars / 3)), iterations: null } });
+        }
         // An input that is not JSON, or a lost connection: the same request again.
         if (e instanceof Anthropic.APIError || job.abort.signal.aborted || broken++ >= 2) throw e;
         continue;
@@ -503,14 +547,19 @@ export class Ai {
   }
 
   private bill(job: Job, m: Anthropic.Beta.Messages.BetaMessage) {
-    const [i, o, r] = PRICES[m.model] ?? PRICES[job.model] ?? PRICES[DEFAULT_MODEL]!;
-    const u = m.usage;
-    const long = u.cache_creation?.ephemeral_1h_input_tokens ?? 0;
-    const short = (u.cache_creation_input_tokens ?? 0) - long;
-    // Haiku costs five times as much when the request is long.
-    const all = u.input_tokens + (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
-    const times = m.model.includes('haiku') && all > 100_000 ? 5 : 1;
-    const usd = (times * (u.input_tokens * i + short * i * 1.25 + long * i * 2 + (u.cache_read_input_tokens ?? 0) * r + u.output_tokens * o)) / 1e6;
+    // When another model took over, each try has its own line and its own price.
+    const tries = (m.usage.iterations ?? []).filter((t) => t.type === 'message' || t.type === 'fallback_message');
+    let usd = 0;
+    for (const t of tries.length > 1 ? tries : [{ ...m.usage, model: m.model }]) {
+      const model = t.model ?? m.model;
+      const [i, o, r] = PRICES[model] ?? OTHERS[model] ?? PRICES[job.model] ?? PRICES[DEFAULT_MODEL]!;
+      const long = t.cache_creation?.ephemeral_1h_input_tokens ?? 0;
+      const made = t.cache_creation_input_tokens ?? 0;
+      const kept = t.cache_read_input_tokens ?? 0;
+      // Haiku costs five times as much when the request is long.
+      const times = model.includes('haiku') && t.input_tokens + made + kept > 100_000 ? 5 : 1;
+      usd += (times * (t.input_tokens * i + (made - long) * i * 1.25 + long * i * 2 + kept * r + t.output_tokens * o)) / 1e6;
+    }
     job.costUsd += usd;
     this.db.run('INSERT INTO ai_usage VALUES (?, ?, ?)', Date.now(), job.user, usd);
     this.onChange();

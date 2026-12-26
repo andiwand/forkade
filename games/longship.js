@@ -324,13 +324,17 @@ defineGame({
     }
   },
 
+  /** Whoever takes the place of the saboteur has to know. */
+  onSwap(game, { player }) {
+    if (player === game.state.traitor) player.banner('You are the saboteur', { sub: 'Sink the ship. Q drills a hole.', color: '#ff5d5d', secs: 5 });
+  },
+
   onAction(game, { player, action }) {
     if (action === 'primary') this.chop(game, player);
     if (action === 'ability' && player === game.state.traitor) {
       if (game.time < player.data.drill) return player.tip('The drill is hot: ' + Math.ceil(player.data.drill - game.time) + ' s');
       player.data.drill = game.time + 22;
-      this.leak(game, player.pos);
-      player.score += 2;
+      if (this.leak(game, player.pos)) player.score += 2;
     }
   },
 

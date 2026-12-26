@@ -13,24 +13,35 @@
   let role = $state('user');
   let uses = $state(1);
   let link = $state('');
-  const load = () => api<Data>('admin').then((x) => (d = x), say);
+  /** Reads again only what has changed, so that what is being typed elsewhere stays. */
+  const load = (...parts: (keyof Data)[]) =>
+    api<Data>('admin').then((x) => (d = d && parts.length ? { ...d, ...Object.fromEntries(parts.map((k) => [k, x[k]])) } : x), say);
   void load();
-  const run = (path: string, o: unknown) => api(path, o).then(load, say);
+  const run = (path: string, o: unknown, ...parts: (keyof Data)[]) => api(path, o).then(() => load(...parts), say);
+  async function change(u: Data['users'][0], el: HTMLSelectElement) {
+    try {
+      await api('admin/role', { id: u.id, ...who(el.value) });
+      await load('users');
+    } catch (e) {
+      say(e);
+      el.value = u.kid ? 'child' : u.role;
+    }
+  }
   async function invite() {
     try {
       const { code } = await api<{ code: string }>('admin/invite', { ...who(role), uses });
       link = location.origin + '/?invite=' + code;
       await navigator.clipboard?.writeText(link).catch(() => undefined);
-      await load();
+      await load('invites');
     } catch (e) {
       say(e);
     }
   }
-  const save = (path: string, o: unknown) => api(path, o).then(() => (say('Saved'), load()), say);
+  const save = (path: string, o: unknown, part: keyof Data) => api(path, o).then(() => (say('Saved'), load(part)), say);
   let looking = $state(false);
   async function look() {
     looking = true;
-    await run('admin/sync', { url: d!.sync.url });
+    await run('admin/sync', { url: d!.sync.url }, 'sync');
     looking = false;
   }
   const ROLES: Role[] = ['user', 'dev', 'admin'];
@@ -71,7 +82,7 @@
         {#each d.invites as i (i.code)}<div class="row small">
             <span class="grow dim">{i.code} · {i.kid ? 'child' : i.role} · {i.uses} left · until {new Date(i.expires).toLocaleDateString()}</span><button
               class="plain"
-              onclick={() => run('admin/uninvite', { code: i.code })}
+              onclick={() => run('admin/uninvite', { code: i.code }, 'invites')}
             >
               Take back
             </button>
@@ -88,7 +99,7 @@
               style="width: 110px"
               value={u.kid ? 'child' : u.role}
               disabled={u.id === app.me?.id}
-              onchange={(e) => run('admin/role', { id: u.id, ...who(e.currentTarget.value) })}
+              onchange={(e) => void change(u, e.currentTarget)}
             >
               {#each PEOPLE as r (r)}<option>{r}</option>{/each}
             </select>
@@ -121,7 +132,7 @@
           </select>
         </div>
         <p class="small dim">More effort is slower and costs more. Model and effort count for new conversations, the rest at once.</p>
-        <div><button class="soft" onclick={() => save('admin/ai', { ...d!.ai })}>Save</button></div>
+        <div><button class="soft" onclick={() => save('admin/ai', { ...d!.ai }, 'ai')}>Save</button></div>
       </section>
       <section class="card col">
         <h3>The server</h3>
@@ -131,7 +142,7 @@
             checked={d.proxy}
             onchange={(e) => {
               const box = e.currentTarget;
-              void run('admin/proxy', { on: box.checked }).then(() => (box.checked = d!.proxy));
+              void run('admin/proxy', { on: box.checked }, 'proxy').then(() => (box.checked = d!.proxy));
             }}
           />
         </label>
