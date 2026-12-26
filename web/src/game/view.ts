@@ -591,6 +591,20 @@ export class View {
     this.composer.render(dt);
   };
 
+  /** What one sees right now, without the texts of the page, as a data URL. */
+  picture(type = 'image/jpeg', width = 960): string {
+    // The picture is gone after the frame, so it is drawn again right before.
+    this.composer.render(0);
+    const from = this.renderer.domElement;
+    const c = document.createElement('canvas');
+    c.width = width;
+    c.height = Math.round((width * 9) / 16);
+    const k = Math.min(from.width / c.width, from.height / c.height);
+    const [w, h] = [c.width * k, c.height * k];
+    c.getContext('2d')!.drawImage(from, (from.width - w) / 2, (from.height - h) / 2, w, h, 0, 0, c.width, c.height);
+    return c.toDataURL(type, 0.8);
+  }
+
   private moveActors(dt: number, own: Actor | undefined) {
     const at = { p: [0, 0, 0] as Vec3, r: 0 };
     const floor = { p: [0, 0, 0] as Vec3, r: 0 };
@@ -662,7 +676,8 @@ export class View {
       const hidden = !!a.v.hidden || (this.mode === 'first' && a === own && !this.watching);
       root.visible = !hidden;
       const d = this.camera.position.distanceTo(root.position);
-      a.ch.animate(dt, a.v, a.speed, a.vy, holds, me ? this.input.pitch : (a.v.pitch ?? 0));
+      // Who is carried stands still: the last bit is only the network.
+      a.ch.animate(dt, a.v, ride && a.speed < 0.7 ? 0 : a.speed, a.vy, holds, me ? this.input.pitch : (a.v.pitch ?? 0));
       // Names over the heads of the others.
       const high = 1.95 * (a.v.scale ?? 1);
       const name = a === own || hidden ? null : a.v.name;
@@ -835,6 +850,14 @@ export class View {
     if (this.shot?.at) {
       cam.position.set(...this.shot.at);
       cam.lookAt(...(this.shot.to ?? [c.x, c.y + 1, c.z]));
+    }
+    const lead = this.shot?.follow ? this.ents.get(this.shot.follow) : undefined;
+    if (lead) {
+      // One looks where one steers, and the thing comes after.
+      const d = lookDir(yaw, pitch);
+      const back = this.shot!.back ?? 3;
+      cam.position.set(lead.p[0] - d[0] * back, Math.max(0.3, lead.p[1] + 0.35 - d[1] * back), lead.p[2] - d[2] * back);
+      cam.rotation.set(pitch, yaw, 0, 'YXZ');
     }
     if (this.shot?.fov) fov = Math.max(15, Math.min(110, this.shot.fov));
     // A closer picture turns slower, so aiming feels the same.

@@ -4,8 +4,11 @@
   import { EMOTES } from '../../shared/models.ts';
   import { PHRASES } from '../../shared/protocol.ts';
   import { CHOICES, loadGraphics, type Graphics } from './game/graphics.ts';
+  import { acts } from '../../shared/devices.ts';
   import { Input } from './game/input.ts';
   import { View } from './game/view.ts';
+  import type { Stick } from './game/touch.ts';
+  import { keyName, playing } from './lib/device.svelte.ts';
   import { fullscreen } from './lib/fullscreen.svelte.ts';
   import { api, app, say } from './lib/store.svelte.ts';
   import Admin from './panels/Admin.svelte';
@@ -15,15 +18,20 @@
   import Panel from './panels/Panel.svelte';
   import Party from './panels/Party.svelte';
   import Password from './panels/Password.svelte';
+  import Players from './panels/Players.svelte';
+  import Devices from './panels/Devices.svelte';
   import Records from './panels/Records.svelte';
   import Story from './panels/Story.svelte';
+  import Touch from './panels/Touch.svelte';
   import Wardrobe from './panels/Wardrobe.svelte';
 
   let canvas: HTMLCanvasElement;
   let view: View | null = null;
   let input = $state.raw<Input | null>(null);
   let locked = $state(false);
-  let pad = $state(false);
+  const pad = $derived(playing.how === 'pad');
+  const touch = $derived(playing.how === 'touch');
+  let stick = $state.raw<Stick | null>(null);
   let point = $state.raw<{ x: number; y: number } | null>(null);
   let prompt = $state.raw<{ text: string; using: number; at: { x: number; y: number } | null } | null>(null);
   let stats = $state.raw({ fps: 0, ping: 0, calls: 0 });
@@ -52,6 +60,7 @@
     ['F G H J', 'Bow, wave, laugh, dance'],
     ['T', 'Chat'],
     ['B', 'All emotes'],
+    ['L', 'Who is here'],
     ['O', 'The whole screen'],
   ];
   const PAD_KEYS = [
@@ -65,7 +74,14 @@
     ['RB', 'Run'],
     ['LB', 'Reload (R)'],
     ['Cross', '1 2 3 4, clockwise from the top'],
+    ['R3', 'Bow (F)'],
     ['Back Start', 'Emotes, menu'],
+  ];
+  const TOUCH_KEYS = [
+    ['Left thumb', 'Walk. Pull it far out to run'],
+    ['Right side', 'Drag to look around and aim'],
+    ['Tap, drag', 'In games seen from above: on the place itself'],
+    ['Buttons', 'What the game needs, and what is near you'],
   ];
 
   const inMatch = $derived(!!app.scene?.match);
@@ -75,6 +91,19 @@
   const scores = $derived([...(app.top.scores ?? [])].sort((a, b) => b.score - a.score));
   const teams = $derived(app.scene?.teams ?? []);
   const hasTeams = $derived(teams.length > 1 && scores.some((s) => s.team >= 0));
+  /** On a touch screen the buttons say it already. */
+  const hints = $derived(
+    (app.hud.keys ?? []).filter((k) => {
+      const a = acts(k.key)[0];
+      return !touch || !a || a === 'drag' || (a === 'primary' && mode === 'top');
+    }),
+  );
+  /** What others would like to play. */
+  const proposals = $derived(
+    app.matches.filter((m) => m.state === 'gathering' && m.id !== app.mine && !app.games.find((g) => g.id === m.game)?.manifest?.lobby),
+  );
+  /** In the lobby the box on the left says it already, and what has begun is no news. */
+  const feed = $derived(app.feed.filter((f) => !f.match || (inMatch && proposals.some((m) => m.id === f.match))));
   const invited = $derived([...app.feed].reverse().find((f) => f.match && f.match !== app.mine));
   const time = (t: number) => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 
@@ -100,7 +129,9 @@
     app.onWorld = (m) => v.message(m);
     app.onChat = (from, t) => v.said(from, t);
     app.onPing = (ms) => (v.ping = Math.round(v.ping ? v.ping * 0.8 + ms * 0.2 : ms));
-    i.onPad = (on) => (pad = on);
+    playing.how = i.how;
+    i.onHow = (how) => (playing.how = how);
+    i.onStick = (s) => (stick = s);
     i.onPoint = (at) => (at || point) && (point = at);
     i.onLock = (l) => (locked = l);
     i.onAct = (n) => app.send({ t: 'act', n });
@@ -138,6 +169,27 @@
   $effect(() => {
     if (app.typing) chatBox?.focus();
   });
+  // The others see what one plays on. Not each time that somebody lays the pad down for a moment.
+  $effect(() => {
+    const { plays } = playing;
+    if (!app.connected) return;
+    const t = setTimeout(() => app.send({ t: 'plays', ...plays }), 600);
+    return () => clearTimeout(t);
+  });
+  // The screen of a phone stays on during a match.
+  $effect(() => {
+    if (!inMatch || !touch) return;
+    let off = false;
+    let lock: WakeLockSentinel | undefined;
+    navigator.wakeLock?.request('screen').then(
+      (l) => (off ? void l.release() : (lock = l)),
+      () => undefined,
+    );
+    return () => {
+      off = true;
+      void lock?.release();
+    };
+  });
   $effect(() => {
     void lines;
     // Who reads further up stays there.
@@ -156,9 +208,10 @@
       else app.typing = true;
     } else if (letter === 'b') app.panel = { kind: 'emotes' };
     else if (letter === 'o' && fullscreen.can) void fullscreen.toggle();
+    else if (letter === 'l') app.panel = { kind: 'players' };
     else if (letter === 'm') app.panel = { kind: 'menu' };
     else if (letter === 'p' && app.match && app.match.state !== 'playing') app.panel = { kind: 'party' };
-    else if (letter === 'y' && invited?.match) app.send({ t: 'match.join', id: invited.match });
+    else if (letter === 'y' && (invited?.match || proposals[0])) app.panel = { kind: 'party', id: invited?.match ?? proposals[0]!.id };
     else return false;
     return true;
   }
@@ -168,6 +221,13 @@
     if (text.trim()) app.send({ t: 'chat', text });
     text = '';
     app.typing = false;
+  }
+  const mayShow = $derived(!!app.me && !app.me.kid && (app.me.role !== 'user' || app.games.find((g) => g.id === app.match?.game)?.owner === app.me.id));
+  /** Others see it when they look at the game. */
+  function shoot() {
+    if (!view || !app.match) return;
+    api('games/' + app.match.game + '/picture', { image: view.picture() }).then(() => say('The card of the game has this picture now'), say);
+    app.panel = null;
   }
   const logout = () => api('logout', {}).then(() => location.reload(), say);
 </script>
@@ -183,14 +243,24 @@
       {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
     {:else}
       <h3>Forkade</h3>
-      <p class="small dim">{app.online.length} online{app.me ? ' · ★ ' + app.me.stars : ''}</p>
+      <button class="who small dim" onclick={() => (app.panel = { kind: 'players' })}>
+        {app.online.length} online{app.me ? ' · ★ ' + app.me.stars : ''}{touch ? ' ›' : ''}
+      </button>
       {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
       {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
-      {#each app.online.filter((o) => o.id !== app.me?.id).slice(0, 8) as o (o.id)}<p class="small">{o.name} <span class="dim">{o.where}</span></p>{/each}
-      {#if app.match && app.match.state !== 'playing'}<p class="party">
-          <b>{app.match.title}</b><br />{app.match.members.map((m) => m.name).join(', ')}<br /><kbd>P</kbd>
-          {app.match.host === app.me?.id ? 'Start' : 'Open'}
-        </p>{/if}
+      {#each app.online.filter((o) => o.id !== app.me?.id).slice(0, 8) as o (o.id)}<p class="small who2">
+          <Devices plays={o.plays} />
+          {o.name} <span class="dim">{o.where}</span>
+        </p>{/each}
+      {#if app.match && app.match.state !== 'playing'}<button class="party" onclick={() => (app.panel = { kind: 'party' })}>
+          <b>{app.match.title}</b><br />{app.match.members.map((m) => m.name).join(', ')}<br />{#if !touch}<kbd>P</kbd>{/if}
+          {app.match.host === app.me?.id ? 'Start' : 'Open'}{touch ? ' ›' : ''}
+        </button>{/if}
+      {#each proposals.slice(0, 3) as m, i (m.id)}<button class="party proposal" onclick={() => (app.panel = { kind: 'party', id: m.id })}>
+          <b>{m.members.find((x) => x.id === m.host)?.name} proposes {m.title}</b><br />{m.members.length} in{#if !touch && i === 0}
+            · <kbd>Y</kbd> look{:else}
+            · Look ›{/if}
+        </button>{/each}
     {/if}
   </div>
 
@@ -200,7 +270,7 @@
       {#key app.top.time}<div class="big">{app.top.time}</div>{/key}
       <p>{app.scene?.about}</p>
       <p class="keys">
-        {#each app.scene?.controls ?? [] as c, i (i)}<span><kbd>{c.key}</kbd> {c.label}</span>{/each}
+        {#each app.scene?.controls ?? [] as c, i (i)}<span><kbd>{keyName(c, playing.how, mode)}</kbd> {c.label}</span>{/each}
       </p>
     </div>
   {/if}
@@ -217,9 +287,9 @@
       </div>
     {/if}
     <div class="feed">
-      {#each app.feed as f (f.id)}<p>
+      {#each feed as f (f.id)}<p>
           {f.text}{#if f.match && f.match !== app.mine}
-            <kbd>Y</kbd> join{/if}
+            {#if touch}<button class="join" onclick={() => (app.panel = { kind: 'party', id: f.match! })}>Look</button>{:else}<kbd>Y</kbd> look{/if}{/if}
         </p>{/each}
     </div>
   </div>
@@ -246,9 +316,9 @@
   {#if app.tip}<div class="tip">{app.tip.text}</div>{/if}
   {#if inMatch ? needsLock : app.hud.crosshair}<div class="cross"></div>{/if}
 
-  {#if prompt && !app.panel && (locked || pad || !needsLock)}
+  {#if prompt && !app.panel && (locked || pad || touch || !needsLock)}
     <div class="prompt" class:free={!prompt.at} style:left={prompt.at ? prompt.at.x + 'px' : null} style:top={prompt.at ? prompt.at.y + 'px' : null}>
-      <kbd>{pad ? 'X' : 'E'}</kbd>
+      {#if !touch}<kbd>{pad ? 'X' : 'E'}</kbd>{/if}
       {prompt.text}{#if prompt.using > 0}<i style:width={prompt.using * 100 + '%'}></i>{/if}
     </div>
   {/if}
@@ -259,13 +329,20 @@
         <div><i style:width={Math.max(0, Math.min(1, b.value / b.max)) * 100 + '%'} style:background={b.color}></i></div>
       </div>{/each}
     <div class="row slots">
-      {#each app.hud.slots ?? [] as s, i (i)}<div class:active={s.active}>
-          <i style:background={s.color ?? 'transparent'}></i><kbd>{s.key}</kbd><span>{s.label}{s.count !== undefined ? ' ' + s.count : ''}</span>
+      {#each app.hud.slots ?? [] as s, i (i)}<div
+          class="slot"
+          class:active={s.active}
+          role="presentation"
+          onpointerdown={() => touch && /^[1-9]$/.test(s.key) && input?.onAct(s.key)}
+        >
+          <i style:background={s.color ?? 'transparent'}></i>{#if !touch}<kbd>{keyName({ key: s.key, label: s.label }, playing.how, mode)}</kbd>{/if}<span>
+            {s.label}{s.count !== undefined ? ' ' + s.count : ''}
+          </span>
         </div>{/each}
       {#if app.ammo !== null && inMatch}<div class="ammo">{app.ammo}</div>{/if}
     </div>
-    {#if app.hud.keys?.length}<p class="keys small">
-        {#each app.hud.keys as k, i (i)}<span><kbd>{k.key}</kbd> {k.label}</span>{/each}
+    {#if hints.length}<p class="keys small">
+        {#each hints as k, i (i)}<span><kbd>{keyName(k, playing.how, mode)}</kbd> {k.label}</span>{/each}
       </p>{/if}
   </div>
 
@@ -301,13 +378,23 @@
           onblur={() => (app.typing = false)}
         />
       </form>
+    {:else if touch}{:else if pad}<p class="small dim"><kbd>Back</kbd> emotes · <kbd>Start</kbd> menu</p>
     {:else}<p class="small dim"><kbd>T</kbd> chat · <kbd>B</kbd> emotes · <kbd>Esc</kbd> menu</p>{/if}
   </div>
   {#if showStats}<div class="stats">{stats.fps} fps · {stats.ping} ms · {stats.calls} draws</div>{/if}
 </div>
 
 {#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}vw" style:top="{(1 - point.y) * 50}vh"></div>{/if}
-{#if needsLock && !locked && !pad && !app.panel && !app.typing && app.connected}<div class="click"><p>Click to play</p></div>{/if}
+{#if touch && input && !app.panel && app.connected && !app.typing}
+  <Touch {input} {mode} {stick} use={prompt?.text ?? null} />
+  <div class="bar3">
+    <button aria-label="Menu" onclick={() => (app.panel = { kind: 'menu' })}>☰</button>
+    <button aria-label={app.me?.kid ? 'Say something' : 'Chat'} onclick={() => key('', 't')}>💬</button>
+    <button aria-label="Emotes" onclick={() => key('', 'b')}>☺</button>
+    {#if fullscreen.can && !fullscreen.on}<button aria-label="Fullscreen" onclick={() => void fullscreen.toggle()}>⛶</button>{/if}
+  </div>
+{/if}
+{#if needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && app.connected}<div class="click"><p>Click to play</p></div>{/if}
 {#if failed}<div class="lost"><p>{failed}</p></div>
 {:else if app.replaced}<div class="lost">
     <p>You are playing in another window.</p>
@@ -326,13 +413,14 @@
 {#if app.panel}
   {@const p = app.panel}
   {#if p.kind === 'game'}{#key p.id}<GameCard id={p.id} />{/key}
-  {:else if p.kind === 'party'}<Party />
+  {:else if p.kind === 'party'}{#key p.id}<Party id={p.id} />{/key}
   {:else if p.kind === 'computer'}{#key p}<Computer tab={p.tab ?? 'make'} job={p.job} />{/key}
   {:else if p.kind === 'story'}{#key p.id}<Story id={p.id} />{/key}
   {:else if p.kind === 'code'}{#key p.id}<Code id={p.id} />{/key}
   {:else if p.kind === 'wardrobe'}<Wardrobe />
   {:else if p.kind === 'admin'}<Admin />
   {:else if p.kind === 'records'}<Records />
+  {:else if p.kind === 'players'}<Players />
   {:else if p.kind === 'phrases'}
     <Panel title="Say something">
       <div class="phrases">
@@ -365,7 +453,7 @@
     <Panel title="Settings">
       <div class="col">
         <div class="card options">
-          <h3>Sound and mouse</h3>
+          <h3>Sound and view</h3>
           <label>
             <span>Sounds</span><input type="range" min="0" max="1" step="0.05" bind:value={volume} oninput={() => view?.sound.setVolume(volume)} />
           </label>
@@ -373,7 +461,7 @@
             <span>Music</span><input type="range" min="0" max="1" step="0.05" bind:value={tunes} oninput={() => view?.sound.music.setVolume(tunes)} />
           </label>
           <label>
-            <span>Mouse speed</span><input
+            <span>Speed of looking around</span><input
               type="range"
               min="0.2"
               max="3"
@@ -426,10 +514,12 @@
             >
               Back to the lobby
             </button>{/if}
+          {#if inMatch && mayShow}<button class="soft" onclick={shoot}>Picture for the card</button>{/if}
           <button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'games' })}>Games</button>
           {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'make' })}>Make a game</button>{/if}
           <button class="soft" onclick={() => (app.panel = { kind: 'wardrobe' })}>Wardrobe</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'records' })}>Records</button>
+          <button class="soft" onclick={() => (app.panel = { kind: 'players' })}>Who is here</button>
           <button class="soft" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
           {#if fullscreen.can}<button class="soft" onclick={() => void fullscreen.toggle()}>{fullscreen.on ? 'Leave fullscreen' : 'Fullscreen'}</button>{/if}
           {#if app.me?.role === 'admin'}<button class="soft" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}
@@ -437,14 +527,14 @@
         {#if inMatch && app.scene?.controls.length}<div class="card">
             <h3>In this game</h3>
             <dl class="keylist">
-              {#each app.scene.controls as c, i (i)}<dt><kbd>{c.key}</kbd></dt>
+              {#each app.scene.controls as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
                 <dd>{c.label}</dd>{/each}
             </dl>
           </div>{/if}
         <div class="card">
-          <h3>{pad ? 'With the gamepad' : 'Everywhere'}</h3>
+          <h3>{pad ? 'With the gamepad' : touch ? 'On the touch screen' : 'Everywhere'}</h3>
           <dl class="keylist">
-            {#each pad ? PAD_KEYS : KEYS as [k, what] (k)}<dt><kbd>{k}</kbd></dt>
+            {#each pad ? PAD_KEYS : touch ? TOUCH_KEYS : KEYS as [k, what] (k)}<dt><kbd>{k}</kbd></dt>
               <dd>{what}</dd>{/each}
           </dl>
         </div>
@@ -456,6 +546,9 @@
 
 <style>
   canvas {
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
     position: fixed;
     inset: 0;
     width: 100%;
@@ -508,6 +601,13 @@
     font-size: 17px;
   }
   .party {
+    display: block;
+    pointer-events: auto;
+    text-align: left;
+    font-weight: 600;
+    color: inherit;
+    text-shadow: inherit;
+    box-shadow: none;
     margin-top: 10px;
     background: #241c3dd9;
     padding: 9px 13px;
@@ -819,6 +919,151 @@
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 10px;
+  }
+  .who {
+    display: block;
+    pointer-events: auto;
+    padding: 0;
+    font-weight: 600;
+    text-shadow: inherit;
+    color: var(--dim);
+    background: none;
+    box-shadow: none;
+  }
+  .proposal {
+    border-left: 3px solid var(--sun);
+  }
+  .bar3 {
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top));
+    left: 50%;
+    translate: -50%;
+    display: flex;
+    gap: 8px;
+  }
+  .bar3 button {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+    font-size: 19px;
+    line-height: 1;
+    color: #fff;
+    background: #241c3db8;
+    box-shadow: none;
+  }
+  .join {
+    pointer-events: auto;
+    padding: 5px 13px;
+  }
+  /* Thumbs need the lower corners, so the rest moves up and gets smaller. */
+  :global(.touch) {
+    .hud {
+      font-size: 13px;
+    }
+    .tl {
+      left: calc(14px + env(safe-area-inset-left));
+      top: calc(10px + env(safe-area-inset-top));
+      max-width: min(300px, 34vw);
+    }
+    .right {
+      right: calc(14px + env(safe-area-inset-right));
+      top: calc(10px + env(safe-area-inset-top));
+      max-width: min(300px, 32vw);
+      max-height: calc(100% - 210px);
+      overflow: hidden;
+    }
+    .objective {
+      font-size: 14px;
+      line-height: 1.3;
+    }
+    .time {
+      top: calc(58px + env(safe-area-inset-top));
+      font-size: 24px;
+    }
+    .scores {
+      min-width: 128px;
+      padding: 5px 10px;
+      line-height: 1.35;
+    }
+    .slot {
+      pointer-events: auto;
+      min-height: 40px;
+    }
+    .bottom {
+      bottom: calc(14px + env(safe-area-inset-bottom));
+      max-width: calc(100vw - 460px);
+      min-width: 220px;
+    }
+    .bar {
+      grid-template-columns: auto minmax(70px, 150px);
+    }
+    .chat {
+      left: calc(14px + env(safe-area-inset-left));
+      bottom: calc(150px + env(safe-area-inset-bottom));
+    }
+    .chat.open {
+      top: 10px;
+      bottom: auto;
+      width: min(420px, 100vw - 28px);
+      z-index: 2;
+    }
+    .chat.open .lines {
+      max-height: 24vh;
+    }
+    .stats {
+      bottom: 2px;
+    }
+  }
+  @media (max-height: 520px) {
+    .count {
+      inset: 17% 0 auto;
+      gap: 6px;
+      font-size: 14px;
+      width: min(560px, 52vw);
+    }
+    .count .big {
+      font-size: 64px;
+    }
+    .banner {
+      inset: 24% 0 auto;
+    }
+    .banner span {
+      font-size: 14px;
+    }
+    .scores p:nth-child(n + 7) {
+      display: none;
+    }
+    .feed p:nth-last-child(n + 4) {
+      display: none;
+    }
+  }
+  @media (max-width: 600px) {
+    .count,
+    .banner {
+      inset: 27% 0 auto;
+      width: 92vw;
+    }
+    .banner p {
+      font-size: 30px;
+    }
+    :global(.touch) .tl,
+    :global(.touch) .right {
+      top: calc(62px + env(safe-area-inset-top));
+      max-width: 44vw;
+    }
+    .options label,
+    .option {
+      grid-template-columns: 1fr;
+      gap: 5px;
+    }
+    /* Upright there is no room between the thumbs. */
+    :global(.touch) .bottom {
+      bottom: calc(268px + env(safe-area-inset-bottom));
+      max-width: 94vw;
+    }
+    :global(.touch) .chat {
+      bottom: calc(300px + env(safe-area-inset-bottom));
+    }
   }
   @keyframes pop {
     from {

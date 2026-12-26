@@ -273,6 +273,23 @@ defineGame({
   has published. When it crashes, the one that comes with Forkade takes over.
 - The menu (Esc) always leads to the games, the wardrobe and the admin panel, also when a lobby has no doors.
 
+## Phones, tablets and gamepads
+
+A game runs on all of them without extra code, because the engine turns thumbs and sticks into the usual
+keys. For that it reads `controls`:
+
+- List every key that the game needs, and write it like this: `Click`, `Right click`, `Drag`, `E`, `Hold E`,
+  `Q`, `R`, `C`, `Space`, `1 2 3 4`, `F` (bow). A key that is not listed has no button on a phone.
+- Begin the label with a short verb: "Shove: the enemy drops the bullet" makes a button called "Shove".
+  For several keys, split the label by commas: `{ key: '1 2', label: 'All, head' }`.
+- Don't write "press Q" in a tip or a banner. Say what to do, and the screen shows how.
+
+The card of a game shows how well it plays on a phone, a tablet, a laptop, a PC and a gamepad. The engine
+guesses that from the camera and the controls: shooting and dragging need practice without a mouse. If it is
+wrong, say so: `devices: { phone: 'hard', gamepad: 'good' }`, with `good`, `ok` or `hard`.
+
+The card also has pictures. Play a match, open the menu and choose "Picture for the card". It keeps the last four.
+
 ## What you can rely on
 
 Forkade is young (0.2). There is no promise yet that a name never changes. What we can say is how well
@@ -301,12 +318,14 @@ each part is proven.
 - `stay`, `reload` and `onWork`
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
-- `game.model`, `game.synth`, `game.music`, `game.explode`, `hud.draw`, `player.camera`, the camera `first`
+- a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
+  round button. From above, a tap is a click on that place. See [Phones, tablets and gamepads](#phones-tablets-and-gamepads)
+- `game.model`, `game.synth`, `game.music`, `game.explode`, `hud.draw`, `player.camera` (also one that flies behind a thing, with `follow`), the camera `first`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 
 **Not there yet:**
 
-- No touch screen, no voice.
+- No voice.
 - No things that stay in the world between matches. `player.save` is the only memory.
 - No pictures, sound files or 3D files. Models are made of shapes (`game.model`), sounds of tones.
 

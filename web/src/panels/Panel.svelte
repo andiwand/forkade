@@ -58,6 +58,21 @@
     flex: 1;
     min-height: 0;
   }
+  @media (max-width: 600px), (max-height: 520px) {
+    .back {
+      padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    }
+    .panel {
+      border-radius: 14px;
+      width: min(720px, 100%);
+    }
+    header {
+      padding: 8px 8px 6px 14px;
+    }
+    .body {
+      padding: 4px 14px 14px;
+    }
+  }
   @keyframes in {
     from {
       transform: translateY(14px) scale(0.98);

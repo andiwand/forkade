@@ -31,6 +31,8 @@ export class Db {
         text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS resets (
         code TEXT PRIMARY KEY, user TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS pictures (
+        id INTEGER PRIMARY KEY, game TEXT NOT NULL, type TEXT NOT NULL, data BLOB NOT NULL, seen INTEGER NOT NULL, at INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS config (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
     this.column('users', 'kid', 'INTEGER NOT NULL DEFAULT 0');

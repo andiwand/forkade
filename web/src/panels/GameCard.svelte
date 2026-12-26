@@ -1,7 +1,8 @@
 <script lang="ts">
   import { REALMS } from '../../../shared/realms.ts';
   import type { GameRecords, Settings as S } from '../../../shared/protocol.ts';
-  import { app, rank, say, api, about, STATUS } from '../lib/store.svelte.ts';
+  import { app, rank, say, api } from '../lib/store.svelte.ts';
+  import About from './About.svelte';
   import Panel from './Panel.svelte';
   import Settings from './Settings.svelte';
 
@@ -32,27 +33,21 @@
 <Panel title={g?.title ?? (app.me?.kid ? 'This one is not for you yet' : 'This game is gone')}>
   {#if g && m}
     <div class="col">
-      <p>{m.about}</p>
+      <About {g} />
       <div class="row wrap small dim">
-        <span class="chip">{REALMS[m.realm].name}</span>
-        {#if g.secs}<span class="chip">{about(g.secs)}</span>{/if}
-        <span class="chip">{m.lobby ? 'Lobby' : m.players.min + '–' + m.players.max + ' players'}</span>
-        <span class="chip">{m.rating === 'everyone' ? 'For everyone' : '12+'}</span>
         {#each m.tags as t, i (i)}<span class="chip">{t}</span>{/each}
-        <span class="chip">v{g.version} · {STATUS[g.status]}</span>
+        <span class="chip">{REALMS[m.realm].name}</span>
+        <span class="chip">v{g.version}</span>
         {#if g.ownerName}<span class="chip">by {g.ownerName}</span>{/if}
         {#if g.from.length}<span class="chip">from {g.from.join(' + ')}</span>{/if}
         <span class="chip">{g.plays} plays</span>
       </div>
       {#each open as x (x.id)}
         <div class="card row">
-          <span class="grow">{x.members.map((p) => p.name).join(', ')} {x.state === 'playing' ? 'are playing' : 'wait for players'}</span><button
-            onclick={() => {
-              app.send({ t: 'match.join', id: x.id });
-              app.panel = x.state === 'playing' ? null : { kind: 'party' };
-            }}
+          <span class="grow">{x.members.map((p) => p.name).join(', ')} {x.state === 'playing' ? 'are playing' : 'propose this'}</span><button
+            onclick={() => (app.panel = { kind: 'party', id: x.id })}
           >
-            Join
+            Look
           </button>
         </div>
       {/each}
@@ -71,11 +66,11 @@
             }}
           />
         </div>{/if}
-      <div class="row wrap">
+      <div class="row wrap actions">
         {#if m.lobby}<button onclick={() => create(true)}>Look around</button>
           {#if app.me?.role === 'admin' && app.lobby !== id && g.status === 'published'}<button class="soft" onclick={useAsLobby}>Use as the lobby</button>{/if}
         {:else}<button onclick={() => create(true)}>Play now</button>
-          <button class="soft" onclick={() => create(false)}>Wait for friends</button>{/if}
+          <button class="soft" onclick={() => create(false)}>Propose it to everybody</button>{/if}
         <span class="grow"></span>
         <button class="plain" onclick={() => api('games/' + id + '/like', {}).catch(say)} aria-pressed={g.liked}>{g.liked ? '♥' : '♡'} {g.likes}</button>
         {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'story', id })}>History</button><button
@@ -97,10 +92,6 @@
                 </p>{/each}
             </div>{/if}
         </div>{/if}
-      {#if m.controls.length}<dl class="keylist">
-          {#each m.controls as c, i (i)}<dt><kbd>{c.key}</kbd></dt>
-            <dd>{c.label}</dd>{/each}
-        </dl>{/if}
       {#if canEdit && app.me}
         <div class="row wrap small">
           {#if g.status === 'draft'}<span class="dim grow">Only you and the devs see a draft.</span><button class="soft" onclick={() => status('review')}>

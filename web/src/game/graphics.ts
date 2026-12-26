@@ -59,7 +59,12 @@ export const CHOICES: Choice[] = [
   { key: 'style', label: 'Drawing styles of the realms', options: ON_OFF },
   { key: 'shake', label: 'Camera shake', options: ON_OFF },
 ];
-const DEFAULTS: Graphics = { glow: 'soft', shadows: 'fine', sharp: 'auto', rate: 'off', smooth: 'on', style: 'on', shake: 'on' };
+const coarse = (globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia?.('(pointer: coarse)').matches;
+const DEFAULTS: Graphics = {
+  ...{ glow: 'soft', shadows: 'fine', sharp: 'auto', rate: 'off', smooth: 'on', style: 'on', shake: 'on' },
+  // Phones and tablets: easy on the battery, and still pretty.
+  ...(coarse ? { glow: 'off', shadows: 'simple', rate: '60' } : {}),
+} as Graphics;
 const KEY = 'forkade.graphics';
 
 export function loadGraphics(): Graphics {

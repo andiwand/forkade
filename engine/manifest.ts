@@ -1,5 +1,6 @@
 // The facts about a game that its script gives to defineGame: read once in a sandbox, and checked.
 import type { Manifest, SettingDef, Settings } from '../shared/protocol.ts';
+import { fits } from '../shared/devices.ts';
 import { REALMS, isRealm } from '../shared/realms.ts';
 import { isColor, isCostume, randomLook } from '../shared/look.ts';
 import { MODELS } from '../shared/models.ts';
@@ -36,6 +37,10 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     };
   }
   const camera = ['third', 'first', 'top', 'side'].includes(raw.camera as string) ? (raw.camera as Manifest['camera']) : REALMS[raw.realm].camera;
+  const controls = (Array.isArray(raw.controls) ? raw.controls : [])
+    .slice(0, 10)
+    .map((c: Record<string, unknown>) => ({ key: text(c?.key, 16), label: text(c?.label, 60) }))
+    .filter((c) => c.key && c.label);
   return {
     name,
     about: text(raw.about, 400),
@@ -49,10 +54,8 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
       color: isColor(t?.color) ? (t.color as string) : TEAM_COLORS[i]!,
     })),
     settings,
-    controls: (Array.isArray(raw.controls) ? raw.controls : [])
-      .slice(0, 10)
-      .map((c: Record<string, unknown>) => ({ key: text(c?.key, 16), label: text(c?.label, 60) }))
-      .filter((c) => c.key && c.label),
+    controls,
+    devices: fits(camera, controls, raw.devices),
     rating: raw.rating === 'everyone' ? 'everyone' : '12',
     lobby: raw.lobby === true,
     tags: (Array.isArray(raw.tags) ? raw.tags : [])

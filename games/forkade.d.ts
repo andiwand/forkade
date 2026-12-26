@@ -418,8 +418,10 @@ interface Player {
   open(panel: 'computer' | 'wardrobe'): void;
   sound(name: SoundName, o?: { volume?: number }): void;
   shake(strength?: number): void;
-  /** A camera for this player alone: another mode, or a fixed place and what it looks at. null is normal. */
-  camera(o: { mode?: 'third' | 'first' | 'top' | 'side'; at?: Pos; to?: Pos | Player; fov?: number } | null): void;
+  /** A camera for this player alone: another mode, a fixed place and what it looks at, or one that flies
+   *  `back` metres (3) behind a thing. Then the player still looks around: steer the thing with `turn` and
+   *  `pitch`. null is normal. */
+  camera(o: { mode?: 'third' | 'first' | 'top' | 'side'; at?: Pos; to?: Pos | Player; fov?: number; follow?: Thing; back?: number } | null): void;
   // Everybody sees these.
   say(text: string, seconds?: number): void;
   emote(name: EmoteName, seconds?: number): void;
@@ -646,8 +648,14 @@ interface GameDefinition {
     string,
     { type: 'number' | 'boolean' | 'choice'; label: string; default: any; min?: number; max?: number; step?: number; options?: string[] }
   >;
-  /** Shown before the start. WASD, mouse, Space, Shift and E are known; name what is special. */
+  /** Shown before the start. WASD, mouse, Space, Shift and E are known; name what is special.
+   *  The buttons on a touch screen and the names for a gamepad come from here, so list every key that the
+   *  game needs and write it like this: 'Click', 'Right click', 'Drag', 'E', 'Hold E', 'Q', 'R', 'C',
+   *  'Space', '1 2 3 4', 'F' (bow). The label begins with a short verb, because the button shows it. */
   controls?: { key: string; label: string }[];
+  /** How well it plays on each device. The engine guesses it from the camera and the controls; name only
+   *  what it gets wrong. 'hard' still works, but others have it much easier. */
+  devices?: { [device in 'phone' | 'tablet' | 'laptop' | 'pc' | 'gamepad']?: 'good' | 'ok' | 'hard' };
   tags?: string[];
 
   /** Builds the world. The players are there and get their places afterwards. */

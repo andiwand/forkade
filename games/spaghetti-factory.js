@@ -48,7 +48,7 @@ defineGame({
     sabotage: { type: 'boolean', label: 'Others can turn your belts', default: true },
   },
   controls: [
-    { key: 'Drag', label: 'Lay a line of belts under the mouse' },
+    { key: 'Drag', label: 'Lay a line of belts' },
     { key: 'Click', label: 'Lay one belt, or turn the one that is there' },
     { key: 'R', label: 'Turn the next belt' },
     { key: 'Right click', label: 'Take belts away' },

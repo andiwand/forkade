@@ -531,6 +531,57 @@ describe('teams', () => {
   });
 });
 
+test('everybody sees what is proposed, and on what the others play', async () => {
+  user.send({ t: 'plays', on: 'phone', with: 'pad' });
+  user.send({ t: 'plays', on: 'toaster' as 'phone', with: 'keys' });
+  user.send({ t: 'match.create', game: 'high-tide', settings: {}, bots: 3 });
+  for (const p of [admin, kid]) {
+    const { matches, mine } = await p.wait('matches', (m) => m.matches.some((x) => x.host === user.me.id && x.bots === 3));
+    const m = matches.find((x) => x.host === user.me.id)!;
+    expect([mine === m.id, m.state, m.game, m.bots, m.members[0]!.plays]).toEqual([false, 'gathering', 'high-tide', 3, { on: 'phone', with: 'pad' }]);
+  }
+  user.send({ t: 'match.set', bots: 5 });
+  await admin.wait('matches', (m) => m.matches.some((x) => x.host === user.me.id && x.bots === 5));
+  user.send({ t: 'match.leave' });
+  await admin.wait('matches', (m) => !m.matches.some((x) => x.host === user.me.id));
+  expect((await admin.wait('online')).users.find((u) => u.id === user.me.id)?.plays).toEqual({ on: 'phone', with: 'pad' });
+});
+
+test('pictures on the cards', async () => {
+  const picture = (p: Player, name: string, game = 'thin-ice') => fetch(BASE + '/api/picture/' + game + '/' + name, { headers: { cookie: p.cookie } });
+  const of = async (p: Player) => (await p.games()).find((g) => g.id === 'thin-ice')!.pictures;
+  for (const p of [admin, user, kid]) p.got = p.got.filter((m) => m.t !== 'games');
+  await user.api('games/thin-ice/like', {});
+  expect(await of(admin)).toEqual(['0']);
+  const first = await picture(kid, '0');
+  expect([first.status, first.headers.get('content-type')]).toEqual([200, 'image/webp']);
+  expect((await fetch(BASE + '/api/picture/thin-ice/0')).status).toBe(401);
+
+  const jpeg = 'data:image/jpeg;base64,' + Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]).toString('base64');
+  const path = 'games/thin-ice/picture';
+  expect((await user.api(path, { image: jpeg })).status).toBe(403);
+  expect((await kid.api(path, { image: jpeg })).status).toBe(403);
+  for (const bad of ['data:image/svg+xml;base64,PHN2Zz4=', 'data:image/jpeg;base64,PHN2Zz4=', 'nothing', jpeg + '<'])
+    expect((await admin.api(path, { image: bad })).status, bad).toBe(400);
+
+  // Somebody who is no admin takes one: children don't see it before an admin has published the game.
+  const { code } = (await admin.api('admin/invite', { role: 'dev', uses: 1 })).v;
+  const dev = await Player.join('Dev', code);
+  expect((await dev.api(path, { image: jpeg })).status).toBe(200);
+  await dev.wait('games', (m) => m.games.some((g) => g.id === 'thin-ice' && g.pictures.length === 2));
+  const [name] = await of(dev);
+  expect((await picture(user, name!)).status).toBe(200);
+  expect((await picture(user, name!, 'high-tide')).status).toBe(404);
+  expect((await picture(kid, name!)).status).toBe(404);
+  expect(await of(kid)).toEqual(['0']);
+  const { version } = (await admin.games()).find((g) => g.id === 'thin-ice')!;
+  expect((await admin.api('games/thin-ice/status', { status: 'published', version })).status).toBe(200);
+  expect((await picture(kid, name!)).status).toBe(200);
+  expect((await dev.api(path, { remove: name })).status).toBe(200);
+  expect((await picture(user, name!)).status).toBe(404);
+  dev.ws.terminate();
+});
+
 test('records count people, and tell nobody about games they do not see', async () => {
   const db = new DatabaseSync(join(data, 'forkade.db'));
   const add = (game: string, rows: unknown[]) =>

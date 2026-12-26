@@ -14,6 +14,8 @@ class Fullscreen {
       } else {
         await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
         await keys?.lock?.(['Escape']);
+        // A phone turns to the wide side, where it can.
+        if (matchMedia('(pointer: coarse)').matches) await (screen.orientation as { lock?(o: string): Promise<void> }).lock?.('landscape');
       }
     } catch {
       // The browser doesn't want to: then it stays as it is.

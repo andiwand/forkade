@@ -1,5 +1,7 @@
 // Forkade's server: accounts, games, the LLM, and one WebSocket per player.
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
 import { WebSocketServer } from 'ws';
@@ -33,6 +35,11 @@ const records = new Records(db, games);
 const ai = new Ai(db, games);
 const hub = new Hub(db, auth, games, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
 hub.aiReady = ai.ready;
+// The page names its files by what is in them, so it says itself whether it is another one.
+hub.build = createHash('sha256')
+  .update(await readFile(join(WEB, 'index.html')).catch(() => ''))
+  .digest('hex')
+  .slice(0, 12);
 hub.jobs = () => ({ jobs: ai.list(), ideas: ai.ideas(), role: ai.settings().role });
 games.onChange = () => hub.gamesChanged();
 ai.onChange = () => hub.jobsChanged();
@@ -144,6 +151,13 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     hub.userChanged(u.id);
     return { ok: true };
   }
+  if (route === 'GET picture' && path[1]) {
+    const p = games.pictures.get(u, games.need(u, path[1]).id, path[2] ?? '');
+    // Its address never gets another picture, except for the one that comes with Forkade.
+    res.writeHead(200, { 'content-type': p.type, 'content-length': p.data.length, 'cache-control': 'private, max-age=' + (path[2] === '0' ? 600 : 864_000) });
+    res.end(p.data);
+    return;
+  }
   // From here on it is about code and the computer. Children may only like a game.
   if (u.kid && !(route === 'POST games' && path[2] === 'like')) throw new HttpError(403, 'Ask a grown-up for this');
   if (route === 'POST playtest') return exclusive(u, () => playtestOf(code(o.code)));
@@ -182,6 +196,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     }
     if (post && what === 'status') {
       games.setStatus(u, g.id, o.status, o.version);
+      return { ok: true };
+    }
+    if (post && what === 'picture') {
+      games.picture(u, g.id, typeof o.image === 'string' ? o.image : null, text(o.remove, 20));
       return { ok: true };
     }
     if (post && what === 'like') {
@@ -276,8 +294,10 @@ const server = createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? '/', 'http://x');
     if (url.pathname === '/healthz') json(res, 200, { ok: true });
-    else if (url.pathname.startsWith('/api/')) json(res, 200, await api(req, res, url));
-    else await asset(res, WEB, url.pathname);
+    else if (url.pathname.startsWith('/api/')) {
+      const out = await api(req, res, url);
+      if (!res.headersSent) json(res, 200, out);
+    } else await asset(res, WEB, url.pathname);
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     if (status === 500) console.error(e);

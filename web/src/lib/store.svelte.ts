@@ -1,4 +1,5 @@
 // Everything the page knows from the server, and the connection to it.
+import type { Plays } from '../../../shared/devices.ts';
 import type { AiJob, Idea, ClientMsg, GameEvent, GameInfo, Hud, MatchInfo, Me, Role, SceneInfo, ScoreRow, ServerMsg } from '../../../shared/protocol.ts';
 
 export async function api<T = { ok: boolean }>(path: string, data?: unknown): Promise<T> {
@@ -15,13 +16,15 @@ export type Panel =
   | { kind: 'menu' }
   | { kind: 'options' }
   | { kind: 'game'; id: string }
-  | { kind: 'party' }
+  /** One's own, or with an id what somebody else proposes. */
+  | { kind: 'party'; id?: string }
   | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string }
   | { kind: 'story'; id: string }
   | { kind: 'code'; id: string | null }
   | { kind: 'wardrobe' }
   | { kind: 'admin' }
   | { kind: 'records' }
+  | { kind: 'players' }
   | { kind: 'emotes' }
   | { kind: 'phrases' };
 
@@ -45,7 +48,7 @@ class Store {
   lobby = $state('lobby');
   matches = $state.raw<MatchInfo[]>([]);
   mine = $state<string | null>(null);
-  online = $state.raw<{ id: string; name: string; role: Role; where: string }[]>([]);
+  online = $state.raw<{ id: string; name: string; role: Role; where: string; plays: Plays }[]>([]);
   jobs = $state.raw<AiJob[]>([]);
   ideas = $state.raw<Idea[]>([]);
   aiRole = $state<Role>('dev');
@@ -71,6 +74,7 @@ class Store {
   onPing: (ms: number) => void = () => undefined;
   private ws: WebSocket | null = null;
   private n = 0;
+  private build = '';
   private waited = 0;
 
   async load() {
@@ -136,6 +140,9 @@ class Store {
   private message(m: ServerMsg) {
     switch (m.t) {
       case 'hello':
+        // The server is a newer one than this page. Code that isn't saved yet outlives this.
+        if (this.build && m.build !== this.build) return location.reload();
+        this.build = m.build;
         this.me = m.me;
         this.ai = m.ai;
         break;
@@ -152,7 +159,7 @@ class Store {
         this.mine = m.mine;
         const now = this.match;
         if (now?.state === 'results' && before?.state === 'playing') this.panel = { kind: 'party' };
-        if (!now && this.panel?.kind === 'party') this.panel = null;
+        if (!now && this.panel?.kind === 'party' && !this.panel.id) this.panel = null;
         break;
       }
       case 'online':
@@ -166,7 +173,7 @@ class Store {
       case 'toast':
         this.note(m.text, m.match);
         // Joining did not work out.
-        if (!m.match && !this.match && this.panel?.kind === 'party') this.panel = null;
+        if (!m.match && !this.match && this.panel?.kind === 'party' && !this.panel.id) this.panel = null;
         break;
       case 'chats':
         this.chat = m.list.map((l) => ({ ...l, seen: 0 }));

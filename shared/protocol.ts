@@ -1,4 +1,5 @@
 // The messages between the browser and the server, as JSON over one WebSocket.
+import type { Fits, Plays } from './devices.ts';
 import type { CameraMode, CharParams, Vec3 } from './physics.ts';
 import type { Costume, Look, Outfit } from './look.ts';
 import type { Realm, RealmId } from './realms.ts';
@@ -128,6 +129,9 @@ export interface CameraShot {
   at?: Vec3;
   to?: Vec3;
   fov?: number;
+  /** The id of a thing to stay behind, and how far. */
+  follow?: number;
+  back?: number;
 }
 export interface OwnModel {
   size: Vec3;
@@ -200,6 +204,8 @@ export interface Manifest {
   teams: { name: string; color: string }[];
   settings: Record<string, SettingDef>;
   controls: { key: string; label: string }[];
+  /** How well it plays on each device: a guess from the controls, or what the game says. */
+  devices: Fits;
   tags: string[];
   /** Who it is made for. Games that don't say count as "12". */
   rating: 'everyone' | '12';
@@ -224,6 +230,8 @@ export interface GameInfo {
   builtin: boolean;
   /** The version that an admin has published. Children play this one. */
   approved: number;
+  /** Names of its pictures, the newest first: /api/picture/<game>/<name>. */
+  pictures: string[];
   created: number;
 }
 
@@ -251,7 +259,7 @@ export interface MatchInfo {
   /** Empty for a game without teams. */
   teams: { name: string; color: string }[];
   /** The team that somebody has chosen, or null. Fixed: by the host (1) or an admin (2), who can change it. */
-  members: { id: string; name: string; team: number | null; fixed: number }[];
+  members: { id: string; name: string; team: number | null; fixed: number; plays: Plays }[];
   results: MatchResult | null;
 }
 
@@ -353,6 +361,8 @@ export type ClientMsg =
   | { t: 'emote'; n: string }
   | { t: 'chat'; text: string }
   | { t: 'phrase'; n: number }
+  /** What one plays on right now. */
+  | { t: 'plays'; on: Plays['on']; with: Plays['with'] }
   | { t: 'match.create'; game: string; settings: Settings; bots: number; version?: number }
   | { t: 'match.set'; settings?: Settings; bots?: number }
   /** Another game for the same people. */
@@ -365,7 +375,8 @@ export type ClientMsg =
   | { t: 'ping'; n: number };
 
 export type ServerMsg =
-  | { t: 'hello'; me: Me; ai: boolean }
+  /** build: which pages the server has. A page from before a new one starts again. */
+  | { t: 'hello'; me: Me; ai: boolean; build: string }
   | { t: 'me'; me: Me }
   | { t: 'scene'; scene: SceneInfo }
   | {
@@ -381,7 +392,7 @@ export type ServerMsg =
     }
   | { t: 'games'; games: GameInfo[]; lobby: string }
   | { t: 'matches'; matches: MatchInfo[]; mine: string | null }
-  | { t: 'online'; users: { id: string; name: string; role: Role; where: string }[] }
+  | { t: 'online'; users: { id: string; name: string; role: Role; where: string; plays: Plays }[] }
   | { t: 'chat'; from: string; text: string; at: number }
   | { t: 'chats'; list: { from: string; text: string; at: number }[] }
   | { t: 'toast'; text: string; match?: string }

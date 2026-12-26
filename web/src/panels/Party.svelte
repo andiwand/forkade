@@ -1,9 +1,18 @@
 <script lang="ts">
-  import { app, about } from '../lib/store.svelte.ts';
+  import { deviceOf } from '../../../shared/devices.ts';
+  import { harder } from '../lib/device.svelte.ts';
+  import { app } from '../lib/store.svelte.ts';
+  import About from './About.svelte';
+  import Devices from './Devices.svelte';
   import Games from './Games.svelte';
   import Panel from './Panel.svelte';
   import Settings from './Settings.svelte';
-  const p = $derived(app.match);
+  /** id: what somebody else proposes, to look at before one joins. */
+  let { id }: { id?: string } = $props();
+  const p = $derived(id ? (app.matches.find((m) => m.id === id) ?? null) : app.match);
+  const inside = $derived(!!p && p.id === app.mine);
+  const hostName = $derived(p?.members.find((m) => m.id === p.host)?.name ?? '');
+  const awkward = $derived(p?.members.filter((m) => harder(g?.manifest?.devices, [deviceOf(m.plays)]).length) ?? []);
   const host = $derived(p?.host === app.me?.id);
   const g = $derived(app.games.find((x) => x.id === p?.game));
   let other = $state(false);
@@ -25,7 +34,7 @@
     />
   </Panel>
 {:else if p}
-  <Panel title={p.title}>
+  <Panel title={inside || p.state !== 'gathering' ? p.title : hostName + ' proposes ' + p.title}>
     <div class="col">
       {#if p.state === 'results' && p.results}
         {#if p.results.error}<p class="error">The game crashed.</p>
@@ -37,7 +46,8 @@
             </li>{/each}
         </ol>
       {/if}
-      {#if p.teams.length && p.state !== 'playing'}
+      {#if g && p.state !== 'results'}<About {g} />{/if}
+      {#if inside && p.teams.length && p.state !== 'playing'}
         <div class="card">
           <h3>Teams</h3>
           {#each p.members as m (m.id)}
@@ -68,35 +78,53 @@
         </div>
       {/if}
       <div class="card">
-        <h3>{p.members.length === 1 ? 'You are alone so far' : 'Here'}</h3>
-        <p>{p.members.map((m) => m.name + (m.id === p.host ? ' (host)' : '')).join(', ')}</p>
-        {#if g?.secs}<p class="small dim">One match takes {about(g.secs)}</p>{/if}
+        <h3>{p.state === 'playing' ? 'Playing' : inside && p.members.length === 1 ? 'You are alone so far. Everybody can see it and join.' : 'Who plays'}</h3>
+        <p class="row wrap people">
+          {#each p.members as m (m.id)}<span>{m.name}{m.id === p.host ? ' (host)' : ''} <Devices plays={m.plays} /></span>{/each}
+        </p>
+        {#if awkward.length}<p class="small dim">It takes more practice on the device of {awkward.map((m) => m.name).join(', ')}.</p>{/if}
       </div>
       {#if g?.manifest}<details class="card" open={p.state === 'gathering'}>
           <summary>Settings</summary><Settings
             manifest={g.manifest}
             settings={p.settings}
             bots={p.bots}
-            disabled={!host}
+            disabled={!host || !inside}
             onset={(settings, bots) => app.send({ t: 'match.set', settings, bots })}
           />
         </details>{/if}
-      <div class="row">
-        {#if host}<button onclick={() => app.send({ t: 'match.start' })}>{p.state === 'results' ? 'Again!' : 'Start'}</button>{:else}<span class="dim">
-            Waiting for the host
-          </span>{/if}
-        {#if host && p.state !== 'playing'}<button class="soft" onclick={() => (other = true)}>Play something else</button>{/if}
-        <button class="soft" onclick={() => (app.panel = null)}>Walk around</button>
-        <span class="grow"></span>
-        <button class="plain" onclick={() => app.send({ t: 'match.leave' })}>Leave</button>
-      </div>
+      {#if !inside}<div class="row wrap actions">
+          <button onclick={() => app.send({ t: 'match.join', id: p.id })}>{p.state === 'playing' ? 'Join the match' : 'Join'}</button>
+          {#if app.match}<span class="small dim">You leave {app.match.title} then.</span>{/if}
+          <span class="grow"></span>
+          <button class="soft" onclick={() => (app.panel = null)}>Not now</button>
+        </div>{:else}<div class="row wrap actions">
+          {#if host}<button onclick={() => app.send({ t: 'match.start' })}>{p.state === 'results' ? 'Again!' : 'Start'}</button>{:else}<span class="dim">
+              Waiting for the host
+            </span>{/if}
+          {#if host && p.state !== 'playing'}<button class="soft" onclick={() => (other = true)}>Play something else</button>{/if}
+          <button class="soft" onclick={() => (app.panel = null)}>Walk around</button>
+          <span class="grow"></span>
+          <button
+            class="plain"
+            onclick={() => {
+              app.send({ t: 'match.leave' });
+              app.panel = null;
+            }}
+          >
+            Leave
+          </button>
+        </div>{/if}
     </div>
   </Panel>
 {:else}
-  <Panel title="One moment"><p>Joining …</p></Panel>
+  <Panel title={id ? 'Too late' : 'One moment'}><p>{id ? 'This one is over.' : 'Joining …'}</p></Panel>
 {/if}
 
 <style>
+  .people {
+    gap: 6px 18px;
+  }
   .member {
     margin: 7px 0;
   }

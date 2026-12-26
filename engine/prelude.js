@@ -524,7 +524,10 @@
     }
     /** Moves the picture of this player: a mode, or a place and what it looks at. null is normal again. */
     camera(o) {
-      cmd('tell', this.id, { e: 'camera', cam: o ? { mode: o.mode, at: o.at && vec(o.at), to: o.to && vec(o.to), fov: o.fov } : null });
+      cmd('tell', this.id, {
+        e: 'camera',
+        cam: o ? { mode: o.mode, at: o.at && vec(o.at), to: o.to && vec(o.to), fov: o.fov, follow: o.follow?.id, back: o.back } : null,
+      });
     }
     save(o) {
       Object.assign(this.saved, o);
@@ -956,10 +959,10 @@
 
   globalThis.__manifest = () => {
     if (!def) throw new Error('the script never called defineGame({ ... })');
-    const { name, about, realm, camera, costume, players, duration, teams, controls, tags, rating, lobby } = def;
+    const { name, about, realm, camera, costume, players, duration, teams, controls, devices, tags, rating, lobby } = def;
     const settings = Object.assign({}, ...kits.map((k) => k.settings ?? {}), def.settings);
     const hooks = Object.keys(def).filter((k) => typeof def[k] === 'function');
-    return JSON.stringify({ name, about, realm, camera, costume, players, duration, teams, settings, controls, tags, rating, lobby, hooks });
+    return JSON.stringify({ name, about, realm, camera, costume, players, duration, teams, settings, controls, devices, tags, rating, lobby, hooks });
   };
 
   globalThis.__setup = (json) => {

@@ -1,23 +1,26 @@
-// Last Light: only the lantern keeps the dark away. Whoever carries it scores, but can't fight.
-const GOAL = 'Stay in the light. Carry the lantern to score, best to the blue fire.';
+// Last Light: one lantern in a dark forest, and it burns down. Somebody has to go out and get wood.
+const GOAL = 'Stay in the light. Bring wood, or carry the lantern to the blue fire.';
+/** Seconds that somebody keeps the lantern before others can take it over. */
+const KEEP = 10;
 
 defineGame({
   name: 'Last Light',
   about:
-    'It is a very dark night, and there is one lantern. Outside its light you do not last long. Carry it to score, but then your hands are full, and everybody else has a club. On the ground the flame shrinks, so somebody has to. Bring the light to the fire that calls, and everybody in it scores.',
+    'It is a very dark night, there is one lantern, and it burns down. Whoever carries it scores and leads the way. The others go out into the dark for wood, not too far, because something waits there. Bring the light to the fire that calls, and everybody in it scores.',
   realm: 'nightwood',
   players: { min: 1, max: 8, fill: 6 },
-  duration: 160,
+  duration: 180,
   respawn: 4,
-  use: [bounds({ radius: 24 }), zone({ from: (game) => game.settings.radius, seconds: null, damage: (game) => game.settings.dark, heal: 4, color: '#ffb454' })],
+  use: [bounds({ radius: 24 }), zone({ from: (game) => game.settings.radius, seconds: null, damage: (game) => game.settings.dark, heal: 6, color: '#ffb454' })],
   settings: {
     radius: { type: 'number', label: 'Radius of the light', default: 9, min: 5, max: 16, step: 1 },
-    dark: { type: 'number', label: 'Damage in the dark per second', default: 11, min: 2, max: 40, step: 1 },
-    wraiths: { type: 'number', label: 'Wraiths', default: 4, min: 0, max: 12, step: 1 },
+    burn: { type: 'number', label: 'Metres of light that burn down in 10 seconds', default: 2.5, min: 0.5, max: 8, step: 0.5 },
+    dark: { type: 'number', label: 'Damage in the dark per second', default: 6, min: 1, max: 40, step: 1 },
+    wraiths: { type: 'number', label: 'Wraiths', default: 3, min: 0, max: 12, step: 1 },
   },
   controls: [
-    { key: 'E', label: 'Take the lantern' },
-    { key: 'Click', label: 'Swing your club, or throw the lantern' },
+    { key: 'E', label: 'Take the lantern, or wood' },
+    { key: 'Click', label: 'Take over the lantern from who has it, or throw what you hold' },
   ],
   tags: ['survival', 'king of the hill'],
 
@@ -37,7 +40,7 @@ defineGame({
     const avoid = [...ruins, ...game.spawnPoints, ...fires];
     game.scatter(['pine', 'pine', 'deadtree'], 26, { radius: 21, inner: 5, gap: 3, avoid, color: '#2f5a45' });
     game.scatter(['pine', 'pine', 'rock'], 70, { radius: 36, inner: 23, gap: 1.9, color: '#264a3a' });
-    game.scatter(['rock', 'stump', 'log'], 12, { radius: 19, inner: 4, gap: 3, avoid });
+    game.scatter(['rock', 'stump'], 12, { radius: 19, inner: 4, gap: 3, avoid });
     game.scatter(['mushroom', 'bush'], 26, { radius: 22, inner: 2, gap: 1.6, avoid: game.spawnPoints, color: '#3f7a5a' });
     game.state = {
       lamp: game.spawn({
@@ -52,7 +55,37 @@ defineGame({
       }),
     };
     this.fires(game, fires);
-    for (const p of game.players) p.maxHp = p.hp = 100;
+    for (const p of game.players) Object.assign(p, { maxHp: 100, hp: 100, speed: 0.92 });
+  },
+
+  // --- Wood lies in the dark, a few steps outside the light. ---
+  wood(game) {
+    const { lamp } = game.state;
+    let pos = null;
+    for (let i = 0; i < 30 && !pos; i++) {
+      const p = V.add(lamp.pos, V.circle(game.zone.radius + rand(1.5, 6), rand(1), 1));
+      if (Math.hypot(p[0], p[2]) < 21 && game.floorAt(p[0], p[2]) === 0) pos = [p[0], 0.1, p[2]];
+    }
+    game.spawn({
+      ...{ model: 'log', pos: pos ?? V.circle(12, rand(1), 1, 0.1), size: [0.8, 0.3, 0.3], carry: true, reach: 2.2, tag: 'wood', label: 'Wood' },
+      light: { color: '#9be37a', power: 3, range: 3 },
+    });
+  },
+  /** Wood that comes near the lantern goes into the flame. */
+  feed(game) {
+    const { lamp } = game.state;
+    for (const t of game.find('wood')) {
+      const p = t.holder;
+      if (!p || p.isNpc || V.flat(p, lamp) > 2.6) continue;
+      p.drop();
+      t.remove();
+      p.score += 4;
+      p.tip('+4');
+      game.zone.radius = Math.min(game.settings.radius, game.zone.radius + 2.5);
+      game.fx('sparks', lamp, { color: '#ff9b42' });
+      game.sound('powerup', lamp, { volume: 0.5 });
+      game.after(3, () => this.wood(game));
+    }
   },
 
   // --- Four cold fires far out in the dark. One of them calls, and wants the lantern. ---
@@ -85,17 +118,17 @@ defineGame({
     game.fx('ring', f.logs, { size: 3, color: '#ffb454' });
     game.sound('powerup', f.logs);
     game.banner(p.name + ' lights the fire', { sub: 'Everybody in the light scores', color: '#ffb454', secs: 2.5 });
-    game.after(6, () => {
+    game.after(14, () => {
       this.call(game);
       f.logs.light = null;
     });
   },
 
   start(game) {
-    for (const p of game.players) p.give({ ...WEAPONS.club, damage: 26, push: 9 });
+    for (let i = 0; i < Math.max(3, Math.ceil(game.players.length * 0.7)); i++) this.wood(game);
     for (let i = 0; i < game.settings.wraiths; i++) this.wraith(game);
     game.hud({ objective: GOAL });
-    game.after(8, () => this.call(game));
+    game.after(15, () => this.call(game));
     game.every(0.2, () => game.npcs.forEach((n) => this.haunt(game, n)));
     game.every(1, () => {
       const p = game.state.lamp.holder;
@@ -113,8 +146,8 @@ defineGame({
     });
     n.maxHp = n.hp = 60;
     n.glow = '#3fb6d8';
-    n.speed = 1.15;
-    n.give({ kind: 'melee', damage: 18, range: 1.7, cooldown: 1.1, push: 5, stun: 0.1 });
+    n.speed = 0.75;
+    n.give({ kind: 'melee', damage: 22, range: 1.6, cooldown: 2, push: 5, stun: 0.1 });
   },
 
   spawnPoint(game) {
@@ -131,7 +164,8 @@ defineGame({
     const { lamp } = game.state;
     const { zone } = game;
     zone.at = lamp.pos;
-    zone.radius = clamp(zone.radius + (lamp.holder ? 2.5 : -0.55) * dt, 3, game.settings.radius);
+    zone.radius = Math.max(3, zone.radius - (game.settings.burn / 10) * (lamp.holder ? 1 : 1.6) * dt);
+    this.feed(game);
     const { fire } = game.state;
     if (fire && lamp.holder && !lamp.holder.isNpc && V.flat(lamp.holder, fire.logs) < 2.4) this.kindle(game, lamp.holder);
     const range = Math.round(zone.radius * 5) / 5;
@@ -162,40 +196,33 @@ defineGame({
     }
   },
 
-  onHit(game, { player, by }) {
-    // A good hit knocks the lantern out of the hands.
-    if (player.holding === game.state.lamp) {
-      player.drop();
-      player.speed = 1;
-      game.state.lamp.push([rand(-3, 3), 5, rand(-3, 3)]);
-      game.feed(by.name + ' knocked the lantern out of ' + player.name + '’s hands');
-    }
+  /** Nobody fights here: a click close to whoever has the lantern takes it over, after a while. */
+  onAction(game, { player, action }) {
+    const { lamp } = game.state;
+    const p = lamp.holder;
+    if (action !== 'primary' || player.holding || !p || p === player || player.distance(p) > 2.4 || !player.ready('take', 1)) return;
+    const wait = Math.ceil(KEEP - (game.time - game.state.since));
+    if (wait > 0) return player.tip(p.name + ' has just got it. ' + wait + ' s');
+    p.drop();
+    player.pickUp(lamp);
+    game.sound('whoosh', player);
+    game.feed(player.name + ' leads the way now');
   },
 
   onPickup(game, { player, thing }) {
     if (thing !== game.state.lamp) return;
+    game.state.since = game.time;
     game.sound('powerup', player);
-    player.speed = 0.92;
+    player.speed = 0.8;
   },
   onDrop(game, { player }) {
-    player.speed = 1;
+    player.speed = 0.92;
   },
 
-  onDeath(game, { player, by }) {
-    if (player.isNpc) {
-      game.fx('smoke', player, { color: '#3fb6d8' });
-      if (by) by.score += 2;
-      game.after(6, () => {
-        player.removeNpc();
-        this.wraith(game);
-      });
-      return;
-    }
-    player.speed = 1;
-    if (by && !by.isNpc) {
-      by.score += 3;
-      game.feed(by.name + ' clubbed ' + player.name + ' (+3)');
-    } else game.feed(player.name + ' was lost in the dark');
+  onDeath(game, { player }) {
+    if (player.isNpc) return;
+    player.speed = 0.92;
+    game.feed(player.name + ' was lost in the dark');
   },
 
   onTimeUp(game) {
@@ -209,33 +236,30 @@ defineGame({
   },
 
   bot(game, p) {
-    const lamp = game.state.lamp;
-    const foes = p.foes();
+    const { lamp, fire, since } = game.state;
+    const d = (p.data ??= {});
     if (p.holding === lamp) {
-      p.attack(null);
-      const near = foes[0];
-      if (near && p.distance(near) < 5 && chance(0.6)) {
-        if (V.len(p.pos) > 15) p.goTo([0, 0, 0], { run: true });
-        else p.flee(near);
-      } else if (game.state.fire) p.goTo(game.state.fire.logs, { near: 1.5 });
-      else p.wander({ around: [0, 0, 0], radius: 11 });
-      return;
+      // A leader waits for the others, and goes to the fire when the flame is big enough.
+      if (fire && game.zone.radius > 5) return p.goTo(fire.logs, { near: 1.5 });
+      return p.wander({ around: [0, 0, 0], radius: 9 });
     }
-    if (!lamp.holder) {
-      p.attack(null);
-      return p.useThing(lamp, { run: true });
+    if (p.holding) return p.goTo(lamp, { near: 1.5, run: true });
+    if (!lamp.holder) return p.useThing(lamp, { run: true });
+    const edge = V.flat(p, lamp) - game.zone.radius;
+    if (edge > 7 || (edge > -1 && p.hp < 55)) d.wood = null;
+    if (d.wood?.exists && !d.wood.holder && p.hp > 50) return p.useThing(d.wood, { run: true });
+    d.wood = null;
+    if (edge > -1.5) return p.goTo(lamp, { run: true, near: 2.5 });
+    if (p.hp > 85 && p.ready('dare', 4) && chance(0.6)) {
+      d.wood = p.nearest(
+        game.find('wood').filter((t) => !t.holder && V.flat(t, lamp) < game.zone.radius + 7 && !game.bots.some((b) => b !== p && b.data?.wood === t)),
+      );
+      if (d.wood) return;
     }
-    if (!game.inZone(p) || V.flat(p, lamp) > game.zone.radius - 1.5) return p.goTo(lamp, { run: true, near: 2 });
-    const foe =
-      lamp.holder.isNpc || lamp.holder === p
-        ? foes[0]
-        : p.data.brave === undefined
-          ? ((p.data.brave = chance(0.7)), foes[0])
-          : p.data.brave
-            ? lamp.holder
-            : foes[0];
-    if (!foe) return;
-    p.goTo(foe, { near: 1.3, run: p.distance(foe) > 3 });
-    p.attack(foe, { error: 9, delay: 0.3 });
+    if (game.time - since > KEEP + 5 && p.ready('lead', 6) && chance(0.2)) d.lead = game.time + 4;
+    if (d.lead > game.time) {
+      p.goTo(lamp.holder, { near: 1.5 });
+      if (p.distance(lamp.holder) < 2.2) p.press('primary');
+    } else p.wander({ around: lamp, radius: Math.max(2, game.zone.radius - 2.5) });
   },
 });

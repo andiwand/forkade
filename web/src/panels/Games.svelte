@@ -1,11 +1,17 @@
 <script lang="ts">
-  import { app, about, STATUS } from '../lib/store.svelte.ts';
+  import { deviceOf } from '../../../shared/devices.ts';
+  import { DEVICE, playing } from '../lib/device.svelte.ts';
+  import { app } from '../lib/store.svelte.ts';
+  import Facts from './Facts.svelte';
   /** choose: for people who are together already, instead of opening the card of a game. */
   let { choose, now }: { choose?: (id: string) => void; now?: string } = $props();
   const SORT = { liked: 'Most liked', played: 'Most played', fresh: 'New first', short: 'Short first', name: 'By name' } as const;
   let sort = $state<keyof typeof SORT>('liked');
   let short = $state(false);
   let teams = $state(false);
+  let handy = $state(false);
+  /** What we play on: all of us when we choose together. */
+  const devices = $derived(choose && app.match ? [...new Set(app.match.members.map((m) => deviceOf(m.plays)))] : [playing.device]);
   // svelte-ignore state_referenced_locally
   let fits = $state(!!choose);
   const people = $derived(app.match?.members.length ?? Math.max(1, app.online.filter((o) => o.where === 'Lobby').length));
@@ -15,6 +21,7 @@
         const m = g.manifest;
         if (choose && (!m || m.lobby || g.id === now)) return false;
         if (fits && (!m || m.lobby || m.players.max < people)) return false;
+        if (handy && !devices.every((d) => m?.devices[d] === 'good')) return false;
         return !(short && !(g.secs && g.secs < 200)) && !(teams && !m?.teams.length);
       })
       .sort(
@@ -41,6 +48,11 @@
   <button class:soft={!fits} aria-pressed={fits} onclick={() => (fits = !fits)}>{people > 1 ? 'Fits the ' + people + ' of us' : 'Fits just me'}</button>
   <button class:soft={!short} aria-pressed={short} onclick={() => (short = !short)}>Short</button>
   <button class:soft={!teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Teams</button>
+  <button class:soft={!handy} aria-pressed={handy} onclick={() => (handy = !handy)}>
+    {devices.length > 1
+      ? 'Good on all our devices'
+      : 'Good on a ' + DEVICE[devices[0]!].split(' ')[0]!.replace('Phone', 'phone').replace('Tablet', 'tablet').replace('Gamepad', 'gamepad')}
+  </button>
   <span class="grow"></span>
   <button class="soft" disabled={!surprise.length} onclick={() => open(surprise[Math.floor(Math.random() * surprise.length)]!.id)}>Surprise us</button>
 </div>
@@ -48,21 +60,13 @@
   {#each list as g (g.id)}
     {@const m = g.manifest}
     <article class="card">
+      {#if g.pictures[0]}<img src={'/api/picture/' + g.id + '/' + g.pictures[0]} alt="" loading="lazy" />{/if}
       <h3>{g.title}</h3>
       <p class="small dim about">{m?.about ?? 'Does not load'}</p>
-      <p class="small dim">
-        {[
-          m && !m.lobby ? (m.players.min === m.players.max ? m.players.max : m.players.min + '–' + m.players.max) + ' players' : m ? 'Lobby' : '',
-          m?.lobby ? '' : about(g.secs),
-          m?.teams.length ? m.teams.length + ' teams' : '',
-          m?.rating === '12' ? '12+' : '',
-          g.likes ? '♥ ' + g.likes : '',
-          g.status === 'published' ? '' : STATUS[g.status],
-          g.ownerName ? 'by ' + g.ownerName : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
-      </p>
+      <Facts {g} />
+      {#if g.likes || g.ownerName}<p class="small dim">
+          {[g.likes ? '♥ ' + g.likes : '', g.ownerName ? 'by ' + g.ownerName : ''].filter(Boolean).join(' · ')}
+        </p>{/if}
       <div class="row">
         <button onclick={() => open(g.id)}>{choose ? 'Choose' : m?.lobby ? 'Look' : 'Play'}</button>
         {#if !choose && !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'code', id: g.id })}>Code</button>{/if}
@@ -88,12 +92,22 @@
     flex-direction: column;
     gap: 8px;
   }
+  article {
+    overflow: hidden;
+  }
+  img {
+    width: calc(100% + 30px);
+    margin: -13px -15px 2px;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: #0003;
+  }
   .about {
     flex: 1;
     display: -webkit-box;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 4;
-    line-clamp: 4;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
     overflow: hidden;
   }
 </style>

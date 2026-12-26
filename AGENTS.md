@@ -39,7 +39,10 @@ README.md for what it is, PLAN.md for what comes next.
 - Movement (`stepChar`) runs in the browser and on the server and must give the same result in both.
 - Node runs the TypeScript as it is: only syntax that can be erased, and imports end in `.ts`.
 - Models look to -z at turn 0. Units are metres, seconds and degrees in games, radians inside.
-- No asset files: models are built from shapes, sounds and music are synthesized.
+- No asset files: models are built from shapes, sounds and music are synthesized. The only pictures are
+  `games/pictures/`: one screenshot for the card of each built-in game.
+- Every game has to work with keys, a gamepad and touch. Both read `controls` (`shared/devices.ts`), so a game
+  never asks for a key by name in its texts.
 - The database gets new columns through `Db.column`, so older data keeps working.
 - The conversation with Claude is only ever appended to. Editing it breaks thinking and the cache.
 - Each version keeps the conversation that led to it (`talks`), and names whose ideas are in it

@@ -138,7 +138,7 @@ defineGame({
   onBump(game, { player, other, force }) {
     if (!game.live || !game.settings.manners || force < 3.6 || player.data.owes || !player.alive) return;
     player.data.owes = { to: other, until: game.time + 2.6 };
-    player.tip('You bumped into ' + other.name + '. Press F to bow!');
+    player.tip('You bumped into ' + other.name + '. Be polite and bow!');
     player.sound('tick');
   },
 

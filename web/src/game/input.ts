@@ -1,8 +1,10 @@
-// Keys and mouse, turned into the steps that the server understands.
+// Keys and mouse, a gamepad or a touch screen, turned into the steps that the server understands.
+import type { How } from '../../../shared/devices.ts';
 import * as THREE from 'three';
 import type { CameraMode, Vec3 } from '../../../shared/physics.ts';
 import { BTN, type InputStep } from '../../../shared/protocol.ts';
 import { Gamepads, PAD, PadMenu } from './gamepad.ts';
+import { Touches, type Stick } from './touch.ts';
 
 const MOVE: Record<string, [number, number]> = {
   KeyW: [0, -1],
@@ -54,11 +56,16 @@ export class Input {
   onAct: (n: string) => void = () => undefined;
   onEmote: (n: string) => void = () => undefined;
   onLock: (locked: boolean) => void = () => undefined;
-  /** Plays with a gamepad right now, until the mouse or a key is used again. */
-  onPad: (on: boolean) => void = () => undefined;
+  /** What one plays with right now: what was used last. */
+  how: How = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
+  onHow: (how: How) => void = () => undefined;
+  /** The stick under the thumb on a touch screen, for drawing it. */
+  onStick: (s: Stick | null) => void = () => undefined;
+  /** From above, a tap is a right click. */
+  second = false;
+  private touch = new Touches(this);
   /** Where the gamepad points, from -1 to 1, or null when it doesn't. */
   onPoint: (at: { x: number; y: number } | null) => void = () => undefined;
-  padded = false;
   private pad = new Gamepads();
   private menu = new PadMenu();
   private padHeld = 0;
@@ -69,7 +76,7 @@ export class Input {
   /** Presses that were shorter than a step still count once. */
   private tapped = 0;
   private clicks = false;
-  private cursor = { x: 0, y: 0 };
+  cursor = { x: 0, y: 0 };
   private el: HTMLElement;
   private off = new AbortController();
 
@@ -91,7 +98,8 @@ export class Input {
     el.addEventListener(
       'mousedown',
       (e) => {
-        this.usesPad(false);
+        if (this.touch.recent()) return;
+        this.uses('keys');
         if (this.blocked) return;
         e.preventDefault();
         if (this.needsLock && !this.locked) {
@@ -110,10 +118,9 @@ export class Input {
     addEventListener(
       'mousemove',
       (e) => {
+        if (this.touch.recent()) return;
         if (this.locked) {
-          const k = 0.0022 * this.speed * this.zoom;
-          this.yaw -= e.movementX * k;
-          this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch - e.movementY * k));
+          this.turn(-e.movementX * 0.0022, -e.movementY * 0.0022);
         } else {
           const r = el.getBoundingClientRect();
           this.cursor = { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2 };
@@ -121,6 +128,8 @@ export class Input {
       },
       o,
     );
+    this.touch.listen(el, o);
+    document.body.classList.toggle('touch', this.how === 'touch');
     document.addEventListener(
       'pointerlockchange',
       () => {
@@ -145,25 +154,54 @@ export class Input {
     if (this.locked) document.exitPointerLock();
   }
 
+  /** Looks around, by an angle that fits the mouse at its normal speed. */
+  turn(yaw: number, pitch: number) {
+    const k = this.speed * this.zoom;
+    this.yaw += yaw * k;
+    this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch + pitch * k));
+  }
+  /** A button on the screen goes down or up. */
+  press(bit: number, on: boolean) {
+    this.uses('touch');
+    this.touch.press(bit, on);
+    if (on) this.tap(bit);
+  }
+  /** A press that counts even when it is over before the next step. */
+  tap(bit: number) {
+    this.tapped |= bit;
+    if (bit & BTN.primary) this.clicks = true;
+  }
+
+  watchNext() {
+    this.clicks = true;
+  }
+  /** A finger on a button that also moves: who shoots can still aim. */
+  drag(dx: number, dy: number) {
+    this.touch.turn(dx, dy);
+  }
+
   release() {
     this.down.clear();
+    this.touch.release();
     this.mouse = this.tapped = this.padHeld = 0;
   }
 
-  private usesPad(on: boolean) {
-    if (this.padded === on) return;
-    this.padded = on;
-    document.body.classList.toggle('pad', on);
-    this.onPad(on);
-    if (!on) this.onPoint(null);
+  uses(how: How) {
+    if (this.how === how) return;
+    if (this.how === 'touch') this.touch.release();
+    this.how = how;
+    document.body.classList.toggle('pad', how === 'pad');
+    document.body.classList.toggle('touch', how === 'touch');
+    this.onHow(how);
+    if (how !== 'pad') this.onPoint(null);
   }
 
   /** Once a frame: what the gamepad does, in the game or in a panel. */
   poll(dt: number) {
     const { pad } = this;
-    if (pad.read()) this.usesPad(true);
+    if (pad.read()) this.uses('pad');
     this.padHeld = 0;
-    if (!this.padded || document.hidden) return;
+    if (this.how !== 'pad' || document.hidden) return;
     if (this.blocked) {
       this.onPoint(null);
       this.padStale = new Set(pad.down);
@@ -179,14 +217,10 @@ export class Input {
     }
     if (pad.pressed.has(PAD.rt)) this.clicks = true;
     for (const [b, n] of PAD_ACT) if (pad.pressed.has(b)) this.onAct(n);
+    if (pad.pressed.has(PAD.r3)) this.onEmote('bow');
     const [x, y] = pad.right;
-    if (this.needsLock) {
-      // A little is for aiming, a lot for looking around.
-      const k = dt * 3.4 * this.speed * this.zoom;
-      this.yaw -= x * Math.abs(x) * k;
-      this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch - y * Math.abs(y) * k * 0.7));
-      return;
-    }
+    // A little is for aiming, a lot for looking around.
+    if (this.needsLock) return void this.turn(-x * Math.abs(x) * dt * 3.4, -y * Math.abs(y) * dt * 2.4);
     const at = this.cursor;
     if (this.mode === 'side') at.x = pad.left[0] ? Math.sign(pad.left[0]) : at.x;
     else {
@@ -197,9 +231,10 @@ export class Input {
   }
 
   private key(e: KeyboardEvent) {
-    this.usesPad(false);
     const t = e.target as HTMLElement;
+    // Also the keyboard of a phone writes here, and then one still plays by touch.
     if (t.closest?.('input, textarea, select, .monaco-editor')) return;
+    this.uses('keys');
     // Shortcuts of the browser are not for the game.
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // What a key is called differs between keyboards; where it is, matters only for walking.
@@ -221,7 +256,7 @@ export class Input {
   }
 
   get buttons(): number {
-    let b = this.mouse | this.padHeld;
+    let b = this.mouse | this.padHeld | this.touch.held;
     for (const k of this.down) b |= HOLD[k] ?? 0;
     return b;
   }
@@ -247,8 +282,8 @@ export class Input {
     const len = Math.hypot(x, z) || 1;
     x /= len;
     z /= len;
-    if (this.padded && !this.blocked && !x && !z) [x, z] = this.pad.left;
-    const up = this.mode === 'side' && z < 0 && !this.padded;
+    if (!this.blocked && !x && !z && this.how !== 'keys') [x, z] = this.how === 'pad' ? this.pad.left : this.touch.walk;
+    const up = this.mode === 'side' && z < 0 && this.how === 'keys';
     if (this.mode === 'side') z = 0;
     else if (this.needsLock) {
       const c = Math.cos(this.yaw);
@@ -270,6 +305,7 @@ export class Input {
     this.ray.setFromCamera(new THREE.Vector2(this.cursor.x, this.cursor.y), cam);
     const p = new THREE.Vector3();
     if (this.mode === 'top' && this.ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0.95 - at[1]), p)) this.floor = [p.x, p.z];
+    this.touch.aimed();
     const plane = this.mode === 'top' ? new THREE.Plane(new THREE.Vector3(0, 1, 0), -at[1]) : new THREE.Plane(new THREE.Vector3(0, 0, 1), -at[2]);
     if (!this.ray.ray.intersectPlane(plane, p)) return;
     if (this.mode === 'side') this.yaw = p.x < at[0] ? Math.PI / 2 : -Math.PI / 2;

@@ -10,9 +10,9 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | --- | --- | --- |
 | Bad Manners | a dining hall without walls | Bow, shove, and throw the furniture. Rudeness has a price. |
 | Odd One Out | a sunny town | Behave like the townspeople, or a hunter finds you. |
-| Wet Paint | a gallery | Paint yourself like the wall, and hold still. |
+| Wet Paint | a gallery | Paint yourself like the wall, stripe by stripe, and hold still. Then the lights go out. |
 | One Bullet | a rooftop at night | Two teams, one bullet each. Pick it up again. |
-| Last Light | a dark forest | Everybody wants the lantern. Carry it to the fire that burns blue, before somebody clubs you. |
+| Last Light | a dark forest | One lantern keeps you all alive. Feed it with wood, take turns, and carry it to the fire that burns blue. |
 | Spaghetti Factory | a toy factory from above | Two teams lay belts from the hoppers to the pot. The dish changes, crates fall on the belts, and you can turn those of the others. |
 | Longship | a ship at sea | Row, bail and patch together, duck under the big waves, all the way home. |
 | Thin Ice | a frozen bay, 3D | Roll a snowball until it is huge, let go, and knock the others off the melting ice. |
@@ -26,8 +26,8 @@ colours: a viking in a comic on the North Sea, a robot in the shining lines of t
 the big pixels of the Toy Factory, a guest in a painted Manor.
 
 The lobby is a game too, so you can [build your own](docs/making-games.md#make-a-lobby). The one that comes
-with Forkade has things to do: an archery range, a hot-air balloon to ride, a football pitch, a
-trampoline that sends you higher with every jump, a carousel, and a dance floor.
+with Forkade has things to do: an archery range where you fly with your arrow, a hot-air balloon to ride, a football pitch, a
+trampoline that sends you higher when you jump at the right moment, a carousel, and a dance floor.
 
 ## Run it
 
@@ -112,6 +112,9 @@ Everybody can change their own password in the settings. That ends all their oth
 - **Records.** Best scores are on the card of each game. *Records* in the menu shows who has won how often, and how
   you do against each of the others.
 - **Fullscreen.** `O`, or the button in the menu.
+- **Phone and tablet.** Open the same address. The left thumb walks, the right one looks, and the buttons are what the game needs.
+- **Propose a game.** Everybody sees the game, its rules, pictures and settings, and can join before it starts. Icons show how many can play,
+  how long it takes, and how well it plays on a phone, a tablet, a laptop, a PC or a gamepad.
 - **Gamepad.** Press any button on it. It walks, looks, and works in the menus too; the menu shows which button does what.
 
 ## Make a game

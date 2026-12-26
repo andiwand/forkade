@@ -1,0 +1,55 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { describe, expect, test } from 'vitest';
+import { DEVICES, acts, fits, touchButtons } from '../shared/devices.ts';
+import { readManifest } from '../engine/manifest.ts';
+
+const c = (key: string, label = 'Do it') => ({ key, label });
+
+describe('devices', () => {
+  test('keys are understood the way people write them', () => {
+    expect(acts('Right click')).toEqual(['secondary']);
+    expect(acts('Hold E')).toEqual(['use']);
+    expect(acts('1 2 3 4')).toEqual(['1', '2', '3', '4']);
+    expect(acts('A D')).toEqual(['move']);
+    expect(acts('Walk over it')).toEqual([]);
+    expect(acts('constructor')).toEqual([]);
+  });
+
+  test('the guess, and what a game says itself', () => {
+    expect(fits('third', [c('Click', 'Shoove')], null)).toEqual({ phone: 'good', tablet: 'good', laptop: 'good', pc: 'good', gamepad: 'good' });
+    expect(fits('third', [c('Click', 'Shoot')], null)).toMatchObject({ phone: 'ok', laptop: 'ok', pc: 'good', gamepad: 'ok' });
+    expect(fits('top', [c('Click', 'Shoot')], null).tablet).toBe('good');
+    // Only known words for known devices count.
+    expect(fits('third', [], { phone: 'hard', pc: '<b>', toaster: 'good', tablet: { toString: () => 'hard' } })).toEqual({
+      ...{ phone: 'hard', tablet: 'good', laptop: 'good', pc: 'good', gamepad: 'good' },
+    });
+  });
+
+  test('every key of a game has a button', () => {
+    const list = (camera: 'third' | 'top', controls: { key: string; label: string }[], gun = false, slots = false) =>
+      touchButtons(camera, controls, { gun, slots }).map((b) => b.act + ':' + b.text);
+    expect(list('third', [c('Click', 'Fire your bullet'), c('Right click', 'Shove: the enemy drops it'), c('Hold E', 'Row')], true)).toEqual([
+      ...['primary:Fire', 'jump:Jump', 'secondary:Shove', 'reload:Reload'],
+    ]);
+    expect(list('top', [c('Drag', 'Lay belts'), c('Click', 'Lay one'), c('R', 'Turn')])).toEqual(['reload:Turn']);
+    expect(list('third', [c('1 2', 'All, head')])).toEqual(['jump:Jump', '1:All', '2:head']);
+    expect(list('third', [c('1 2', 'All, head')], false, true)).toEqual(['jump:Jump']);
+  });
+
+  test('all built-in games can be played by touch', () => {
+    for (const f of readdirSync('games').filter((f) => f.endsWith('.js'))) {
+      const controls = /controls: \[([\s\S]*?)\n {2}\],/.exec(readFileSync('games/' + f, 'utf8'))![1]!;
+      const keys = [...controls.matchAll(/key: '([^']+)'/g)].map((m) => m[1]!);
+      expect(keys.length, f).toBeGreaterThan(0);
+      for (const k of keys) if (!/^Walk/.test(k)) expect(acts(k), f + ' ' + k).not.toEqual([]);
+    }
+  });
+
+  test('the field goes through the engine and gets checked', async () => {
+    const { manifest } = await readManifest(
+      "defineGame({ name: 'T', about: 'x', realm: 'plaza', duration: 2, controls: [{ key: 'Click', label: 'Shoot' }], devices: { phone: 'hard', pc: 5 } });",
+    );
+    expect(Object.keys(manifest.devices)).toEqual([...DEVICES]);
+    expect(manifest.devices).toMatchObject({ phone: 'hard', pc: 'good', gamepad: 'ok' });
+  });
+});

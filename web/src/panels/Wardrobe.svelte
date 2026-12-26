@@ -209,7 +209,7 @@
   }
   canvas {
     width: 300px;
-    height: min(440px, 100vh - 330px);
+    height: max(170px, min(440px, 100vh - 330px));
     object-fit: contain;
     background: radial-gradient(circle at 50% 82%, #8a6bc4, #3a2f63 70%);
     border-radius: 18px;
@@ -299,5 +299,17 @@
     width: 34px;
     height: 28px;
     padding: 1px;
+  }
+  @media (max-width: 700px) {
+    .two {
+      grid-template-columns: 1fr;
+    }
+    .stage {
+      position: static;
+      justify-self: center;
+    }
+    canvas {
+      height: 260px;
+    }
   }
 </style>

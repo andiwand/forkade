@@ -45,6 +45,7 @@ const GUIDE = `You make minigames for Forkade, a browser party game for 2 to 8 f
 What makes a good game here:
 - One clear aim that fits in a sentence, and one twist that makes people laugh, bluff or betray each other. Simple rules, short rounds (1 to 4 minutes a match, or a few quick rounds).
 - Something happens all the time. Nobody waits long after a mistake: use respawn, short rounds, or another role for the dead.
+- It works on a phone too. Every key that a player needs stands in controls or hud.keys, because it becomes a button on the touch screen, and texts name what one does ("take the lantern") instead of a key.
 - The aim is visible: a hud objective, banners for big moments, sounds and fx for every action that matters, tips for the one player it concerns.
 - It is playable alone against bots. Without a bot() hook the engine fights, collects, uses and wanders for them, which is enough for simple fights and races. Write bot() when the game has a trick of its own.
 - It is small. The kits (rounds, credit, shove, floor, collect, loot, zone, bounds) hold the rules that games share: use them in use: [...] and write only what makes this game different. When a kit is in the way, leave it out and write the rule yourself: the API gives you everything the kits have, and models, sounds, cameras, screen drawing and raw input of your own.

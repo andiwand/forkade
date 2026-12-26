@@ -1,6 +1,18 @@
-// Wet Paint: hide by painting yourself like the wall behind you. Then the wall changes colour.
+// Wet Paint: hide by painting yourself like the wall behind you, stripe by stripe. Then the lights go out,
+// the walls change, and everybody needs a new place.
 const COLORS = ['#e63946', '#f4a261', '#ffd166', '#06a77d', '#3a86ff', '#8338ec', '#ff8fab', '#8d99ae', '#2b2d42', '#c08552'];
 const POSES = ['stand', 'flat', 'crouch', 'curl', 'star', 'lean', 'statue'];
+const PARTS = ['head', 'top', 'legs'];
+const BLANK = '#fbfaf6';
+/** The stripes of a wall, from above to below: as high as head, top and legs of somebody in front of it. */
+const STRIPES = [
+  [1, 2.2],
+  [0.44, 0.56],
+  [0, 0.44],
+];
+/** How long it stays dark, and how far one has to go in that time. */
+const DARK = 9;
+const AWAY = 4;
 const W = 30;
 const D = 24;
 
@@ -11,7 +23,7 @@ const differs = (a, b) => Math.min(1, Math.hypot(...mix(a).map((v, i) => v - mix
 defineGame({
   name: 'Wet Paint',
   about:
-    'You are a blank canvas. Dip your brush into anything you look at, paint yourself to match, strike a pose and hold still. But the paint in this gallery never dries for long: every half minute something changes its colour.',
+    'You are a blank canvas. Go close to a wall, dip your brush into its stripes for head, top and legs, strike a pose and hold still. You score when a critic comes near and does not notice. Now and then the lights go out: the walls change, and everybody has to be somewhere else when they come back. And not everything that looks like a person is one.',
   realm: 'gallery',
   players: { min: 1, max: 8, fill: 6 },
   duration: 0,
@@ -22,14 +34,15 @@ defineGame({
   ],
   settings: {
     hide: { type: 'number', label: 'Seconds to hide', default: 35, min: 10, max: 90, step: 5 },
-    seek: { type: 'number', label: 'Seconds to seek', default: 110, min: 40, max: 300, step: 10 },
-    wet: { type: 'number', label: 'New colour every … seconds', default: 28, min: 8, max: 90, step: 2 },
+    seek: { type: 'number', label: 'Seconds to seek', default: 125, min: 40, max: 300, step: 10 },
+    wet: { type: 'number', label: 'Seconds between two times of darkness', default: 28, min: 12, max: 90, step: 2 },
+    dummies: { type: 'number', label: 'Dummies', default: 6, min: 0, max: 14, step: 1 },
     whistle: { type: 'boolean', label: 'Hidden players whistle now and then', default: true },
   },
   controls: [
-    { key: 'Click', label: 'Paint yourself in the colour you look at' },
-    { key: '1 2 3 4', label: 'All, head, top, legs' },
-    { key: 'Q', label: 'Next pose' },
+    { key: 'Click', label: 'Paint: take the colour that you look at' },
+    { key: '1 2 3 4', label: 'Head, top, legs, all' },
+    { key: 'Q', label: 'Pose' },
   ],
   tags: ['hide and seek', 'painting'],
 
@@ -39,14 +52,20 @@ defineGame({
     const c = shuffle(COLORS);
     const group = (things, name) => game.state.groups.push({ name, things });
     // The outer walls, in four colours, then the inner ones.
-    const outer = game.room({ size: [W, D], height: 4, color: [c[0], c[1], c[2], c[3]] });
-    outer.forEach((t, i) => group([t], ['the north wall', 'the east wall', 'the south wall', 'the west wall'][i]));
-    const wall = (x, z, w, d, i, name) => group([game.block([x, 0, z], [w, 3, d], c[i], {})], name);
-    wall(-6, -5, 0.4, 9, 4, 'the long wall');
-    wall(6, 5, 0.4, 9, 5, 'the tall wall');
-    wall(-9.5, 4, 7, 0.4, 6, 'the short wall');
-    wall(9.5, -4, 7, 0.4, 7, 'the crooked wall');
-    wall(0, 0, 5, 0.4, 8, 'the middle wall');
+    const wall = (name, x, z, w, d) => {
+      const c = shuffle(COLORS);
+      const things = STRIPES.map(([y, h], i) => game.block([x, y, z], [w, h, d], c[i]));
+      game.state.groups.push({ name, things, wall: true });
+    };
+    wall('the north wall', 0, -D / 2 - 0.15, W, 0.3);
+    wall('the south wall', 0, D / 2 + 0.15, W, 0.3);
+    wall('the east wall', W / 2 + 0.15, 0, 0.3, D);
+    wall('the west wall', -W / 2 - 0.15, 0, 0.3, D);
+    wall('the long wall', -6, -5, 0.4, 9);
+    wall('the tall wall', 6, 5, 0.4, 9);
+    wall('the short wall', -9.5, 4, 7, 0.4);
+    wall('the crooked wall', 9.5, -4, 7, 0.4);
+    wall('the middle wall', 0, 0, 5, 0.4);
     // Things in sets of one colour.
     const set = (name, i, list) =>
       group(
@@ -111,26 +130,59 @@ defineGame({
       [-1, 0.1, -3],
     ];
     for (const p of game.players) p.data = { home: p.look };
+    for (let i = 0; i < game.settings.dummies; i++) {
+      const n = game.npc({ look: { hair: 'none', hat: 'none', back: 'none', shape: 'normal' }, data: { dummy: true } });
+      n.nameHidden = true;
+    }
   },
 
   onRound(game) {
     const s = game.state;
     s.phase = 'hide';
-    s.nextWet = game.time + game.settings.hide + game.settings.wet * 0.6;
+    s.dark = false;
+    s.nextDark = game.time + game.settings.hide + game.settings.wet;
+    this.dress(game);
     for (const p of game.players) {
-      Object.assign(p.data, { seeks: false, part: 0, pose: 0, spot: null, painted: false });
+      Object.assign(p.data, { seeks: false, part: 0, pose: 0, spot: null, painted: false, dare: 0, place: p.pos });
       if (p.role === 'critic') this.makeSeeker(game, p, true);
       else {
         p.nameHidden = true;
         p.look = { ...p.data.home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
-        p.paint = { head: '#fbfaf6', top: '#fbfaf6', legs: '#fbfaf6' };
+        p.paint = { head: BLANK, top: BLANK, legs: BLANK };
         p.pose = 'stand';
         p.give(null);
-        this.palette(p, 'Hide! Paint yourself like something in this room.');
-        p.banner('You are the canvas', { sub: 'Look at a colour and click', color: '#06a77d' });
+        this.palette(game, p);
+        p.banner('You are the canvas', { sub: 'Go to a wall and paint its stripes on you', color: '#06a77d' });
       }
     }
     game.setTimer(game.settings.hide);
+  },
+
+  /** A free place in front of a wall, and its three colours. */
+  place(game) {
+    const g = pick(game.state.groups.filter((g) => g.wall));
+    const t = g.things[2];
+    const along = rand(-0.42, 0.42);
+    const wide = t.size[0] > t.size[2];
+    const at = wide ? 2 : 0;
+    const side = Math.abs(t.pos[at]) > 10 ? -Math.sign(t.pos[at]) : pick([-1, 1]);
+    const off = side * 0.75;
+    return {
+      pos: wide ? [t.pos[0] + along * t.size[0], 0, t.pos[2] + off] : [t.pos[0] + off, 0, t.pos[2] + along * t.size[2]],
+      turn: wide ? (side > 0 ? 180 : 0) : side > 0 ? -90 : 90,
+      paint: Object.fromEntries(PARTS.map((k, i) => [k, g.things[i].color])),
+    };
+  },
+  /** The dummies stand somewhere else, some of them well painted. */
+  dress(game) {
+    for (const n of game.npcs) {
+      const to = this.place(game);
+      n.teleport(V.add(to.pos, [0, 0.05, 0]), to.turn);
+      n.paint = chance(0.6) ? to.paint : { ...to.paint, [pick(PARTS)]: pick(COLORS) };
+      n.pose = pick(POSES);
+      n.glow = null;
+      n.data.known = false;
+    }
   },
 
   /** Somebody else plays on: under the paint is now their look. */
@@ -140,7 +192,7 @@ defineGame({
     player.data.home = home;
     player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
     if (player.data.seeks) player.hud({ objective: 'Find the fakes and splash them.', crosshair: true });
-    else this.palette(player);
+    else this.palette(game, player);
   },
 
   makeSeeker(game, p, first) {
@@ -150,50 +202,67 @@ defineGame({
     p.paint = null;
     p.pose = 'stand';
     p.glow = '#ff2e88';
-    p.give({ ...WEAPONS.paintgun, damage: 0, ammo: 6, reload: 5, cooldown: 0.5, color: '#ff2e88' });
-    if (first) {
+    p.give({ ...WEAPONS.paintgun, damage: 0, ammo: 4, reload: 6, cooldown: 0.7, color: '#ff2e88' });
+    if (game.state.dark) this.blind(p, true);
+    else if (first) {
       p.frozen = true;
       p.hud({ objective: 'No peeking! They are painting themselves.', dark: 0.985 });
       p.banner('You are the critic', { sub: 'Find the fakes', color: '#ff2e88' });
-    } else p.hud({ objective: 'Now help the critics. Splash the fakes.', crosshair: true });
+    } else p.hud({ objective: 'Now help the critics. Splash the fakes, not the dummies.', crosshair: true });
   },
 
-  palette(p, text) {
-    const pt = p.paint ?? {};
+  blind(p, on) {
+    p.frozen = on;
+    p.hud(
+      on
+        ? { objective: 'Lights out! They all find a new place.', dark: 0.985 }
+        : { objective: 'Splash who is alive. The dummies cost you points.', crosshair: true },
+    );
+  },
+
+  palette(game, p) {
+    const d = p.data;
+    const s = game.state;
     p.hud({
-      objective: text ?? 'Hold still. Repaint when a colour changes.',
+      objective: s.dark
+        ? 'Run! Be at least ' + AWAY + ' m from here when the lights come back.'
+        : s.phase === 'hide'
+          ? 'Go close to a wall. Paint its stripes on head, top and legs.'
+          : 'Hold still. The nearer a critic who sees you, the more you score.',
+      lines: d.dare ? ['+' + d.dare + ' every second!'] : [],
       crosshair: true,
-      slots: ['All', 'Head', 'Top', 'Legs'].map((label, i) => ({
+      slots: ['Head', 'Top', 'Legs', 'All'].map((label, i) => ({
         key: String(i + 1),
         label,
-        active: p.data.part === i,
-        color: [pt.top, pt.head, pt.top, pt.legs][i],
+        active: d.part === i,
+        color: p.paint?.[PARTS[i] ?? 'top'] ?? BLANK,
       })),
       keys: [
         { key: 'Click', label: 'Paint' },
-        { key: 'Q', label: 'Pose: ' + POSES[p.data.pose] },
+        { key: 'Q', label: 'Pose: ' + POSES[d.pose] },
       ],
     });
   },
 
   onAction(game, { player, action }) {
     const d = player.data;
-    if (d.seeks) return;
+    if (d.seeks || !game.live) return;
     if (action >= '1' && action <= '4') d.part = Number(action) - 1;
     else if (action === 'ability') {
       d.pose = (d.pose + 1) % POSES.length;
       player.pose = POSES[d.pose];
     } else if (action === 'primary') {
-      const a = player.aim(30);
-      if (a.player) return;
-      const pt = { ...player.paint };
-      if (d.part === 0) pt.head = pt.top = pt.legs = a.color;
-      else pt[['', 'head', 'top', 'legs'][d.part]] = a.color;
-      player.paint = pt;
+      const a = player.aim(9);
+      if (a.player) return player.tip('That is somebody. Paint from the wall.');
+      if (!a.thing && d.part < 3) return player.tip('That is the floor. The stripe for ' + PARTS[d.part] + ' is on the wall, a little higher.');
+      if (a.dist > 5) return player.tip('Too far away for the brush. Go closer.');
+      player.paint = { ...player.paint, ...(d.part === 3 ? { head: a.color, top: a.color, legs: a.color } : { [PARTS[d.part]]: a.color }) };
+      // Then comes the next stripe.
+      if (d.part < 3) d.part = (d.part + 1) % 3;
       player.sound('squish');
       game.fx('paint', player, { color: a.color, size: 0.5 });
     }
-    this.palette(player);
+    this.palette(game, player);
   },
 
   tick(game) {
@@ -203,24 +272,59 @@ defineGame({
       if (p.data.seeks || !p.moving || !p.data.pose) continue;
       p.data.pose = 0;
       p.pose = 'stand';
-      if (!p.isBot) this.palette(p);
+      if (!p.isBot) this.palette(game, p);
     }
-    if (s.phase === 'seek' && game.time > s.nextWet) {
-      s.nextWet = game.time + game.settings.wet;
-      const g = pick(s.groups);
-      const color = pick(COLORS.filter((c) => c !== g.things[0].color));
-      game.banner('Wet paint: ' + g.name + '!', { sub: 'It changes in 4 seconds', color, secs: 3 });
-      game.sound('squish');
-      for (const t of g.things) t.shake = 0.15;
-      game.after(4, () => {
-        for (const t of g.things) {
-          t.shake = 0;
-          t.color = color;
-          game.fx('paint', V.add(t.pos, [0, 1.5, 0]), { color, size: 2 });
+    if (s.phase === 'seek' && !s.dark && game.time > s.nextDark && game.timeLeft > DARK + 8) this.lightsOut(game);
+  },
+
+  lightsOut(game) {
+    const s = game.state;
+    const { round } = game;
+    s.dark = true;
+    game.banner('Lights out!', { sub: 'The walls change. Everybody finds a new place', color: '#8338ec', secs: 3 });
+    game.sound('bell');
+    for (const g of shuffle(s.groups).slice(0, 5)) {
+      const c = shuffle(COLORS);
+      g.things.forEach((t, i) => (t.color = g.wall ? c[i] : c[0]));
+    }
+    this.dress(game);
+    for (const p of game.players) {
+      Object.assign(p.data, { place: p.pos, spot: null, painted: false, dare: 0 });
+      if (p.data.seeks) this.blind(p, true);
+      else this.palette(game, p);
+    }
+    game.after(DARK, () => {
+      if (s.phase !== 'seek' || game.round !== round) return;
+      s.dark = false;
+      s.nextDark = game.time + game.settings.wet;
+      game.sound('horn');
+      for (const p of game.players) {
+        if (p.data.seeks) {
+          this.blind(p, false);
+          continue;
         }
-        game.sound('splash', g.things[0]);
-        for (const p of game.bots) if (!p.data.seeks) p.data.repaint = game.time + rand(1.5, 9);
-      });
+        if (V.flat(p, p.data.place) < AWAY) {
+          p.paint = { head: BLANK, top: BLANK, legs: BLANK };
+          p.banner('Your paint ran down', { sub: 'You stayed in your old place', color: '#e63946' });
+          game.fx('paint', p, { color: BLANK, size: 1.5 });
+        }
+        this.palette(game, p);
+      }
+    });
+  },
+
+  /** Daring pays: points for everybody whom a critic could see right now. */
+  dare(game) {
+    const critics = game.players.filter((p) => p.data.seeks);
+    for (const p of game.players) {
+      if (p.data.seeks) continue;
+      const near = Math.min(99, ...critics.filter((c) => c.canSee(p, 9)).map((c) => c.distance(p)));
+      const dare = near < 4 ? 3 : near < 9 ? 1 : 0;
+      p.score += dare;
+      if (dare) p.sound('tick', { volume: 0.2 + dare * 0.15 });
+      if (dare === p.data.dare) continue;
+      p.data.dare = dare;
+      if (!p.isBot) this.palette(game, p);
     }
   },
 
@@ -233,13 +337,12 @@ defineGame({
       game.sound('horn');
       for (const p of game.players)
         if (p.data.seeks) {
-          p.frozen = false;
-          p.hud({ objective: 'Splash everything that looks too alive. 6 splashes, then a pause.', crosshair: true });
-        } else if (!p.isBot) this.palette(p);
+          this.blind(p, false);
+        } else if (!p.isBot) this.palette(game, p);
       const r = game.round;
-      const stop = game.every(5, () => {
+      const stop = game.every(1, () => {
         if (s.phase !== 'seek' || game.round !== r) return stop();
-        for (const p of game.players) if (!p.data.seeks) p.score += 1;
+        if (!s.dark) this.dare(game);
       });
       if (game.settings.whistle) {
         const quiet = game.every(20, () => {
@@ -257,11 +360,19 @@ defineGame({
   },
 
   onHit(game, { player, by }) {
-    if (player.data.seeks || game.state.phase !== 'seek') return false;
-    by.score += 5;
+    if (game.state.phase !== 'seek' || player.data.seeks || player.data.known) return false;
+    if (player.isNpc) {
+      player.data.known = true;
+      player.glow = '#8d99ae';
+      by.score -= 2;
+      by.tip('Only a dummy. −2');
+      by.sound('error');
+      return false;
+    }
+    by.score += 8;
     game.fx('confetti', player);
     game.sound('fanfare', player, { volume: 0.4 });
-    game.feed(by.name + ' found ' + player.name + ' (+5)');
+    game.feed(by.name + ' found ' + player.name + ' (+8)');
     this.makeSeeker(game, player, false);
     player.banner('Found!', { sub: 'Now you are a critic', color: '#ff2e88' });
     if (game.players.every((p) => p.data.seeks)) this.over(game);
@@ -279,30 +390,35 @@ defineGame({
     });
   },
 
-  /** The colour of what is right behind somebody, seen from a place. */
-  behind(game, p, from) {
+  /** How badly the paint of somebody fits what is right behind them, seen from a place: 0 to 1. */
+  misfit(game, p, from) {
     const eye = V.add(from, [0, 1.3, 0]);
-    const dir = V.sub(V.add(p.pos, [0, 0.9, 0]), eye);
-    const at = V.add(p.pos, V.add([0, 0.9, 0], V.scale(V.norm(dir), 0.6)));
-    const r = game.raycast(at, dir, 30);
-    return r?.thing ? r.thing.color : '#e0d4c3';
+    return PARTS.reduce((sum, part, i) => {
+      const at = V.add(p.pos, [0, [1.2, 0.7, 0.22][i], 0]);
+      const dir = V.sub(at, eye);
+      const r = game.raycast(V.add(at, V.scale(V.norm(dir), 0.6)), dir, 30);
+      return sum + differs(p.paint?.[part] ?? BLANK, r?.thing ? r.thing.color : '#e0d4c3') / 3;
+    }, 0);
   },
 
   bot(game, p) {
     const s = game.state;
     const d = p.data;
     if (d.seeks) {
-      if (s.phase !== 'seek') return;
-      if (d.target && (d.target.data.seeks || game.time > d.until)) {
+      if (s.phase !== 'seek' || s.dark) {
+        d.target = null;
+        return p.attack(null);
+      }
+      if (d.target && (d.target.data.seeks || d.target.data.known || game.time > d.until)) {
         d.target = null;
         p.attack(null);
       }
       if (!d.target)
-        for (const o of game.players) {
-          if (o.data.seeks || !p.canSee(o, 14)) continue;
+        for (const o of [...game.players, ...game.npcs]) {
+          if (o.data.seeks || o.data.known || !p.canSee(o, 14)) continue;
           // The better the paint, the longer it takes to notice.
-          const seen = differs(o.paint?.top ?? '#ffffff', this.behind(game, o, p.pos)) + (o.moving ? 0.7 : 0);
-          if (chance((0.01 + seen * 0.12) * (6 / Math.max(3, p.distance(o))))) {
+          const seen = this.misfit(game, o, p.pos) + (o.moving ? 0.7 : 0);
+          if (chance((0.0015 + seen * seen * 0.1) * (6 / Math.max(3, p.distance(o))))) {
             d.target = o;
             d.until = game.time + 5;
           }
@@ -314,25 +430,15 @@ defineGame({
       return;
     }
     if (!d.spot) {
-      const g = pick(s.groups.slice(0, 9));
-      const t = g.things[0];
-      const along = rand(-0.4, 0.4);
-      const wide = t.size[0] > t.size[2];
-      const side = Math.abs(t.pos[wide ? 2 : 0]) > 10 ? -Math.sign(t.pos[wide ? 2 : 0]) : pick([-1, 1]);
-      d.spot = { t, pos: wide ? [t.pos[0] + along * t.size[0], 0, t.pos[2] + side * 0.75] : [t.pos[0] + side * 0.75, 0, t.pos[2] + along * t.size[2]] };
-      p.goTo(d.spot.pos, { near: 0.4, run: true });
-      return;
+      for (let i = 0; i < 8 && (!d.spot || V.flat(d.spot.pos, d.place) < AWAY + 1 || V.flat(d.spot.pos, p) > 17); i++) d.spot = this.place(game);
+      return p.goTo(d.spot.pos, { near: 0.4, run: true });
     }
     if (p.arrived && !d.painted) {
       d.painted = true;
-      p.lookAt(V.add(p.pos, V.sub(p.pos, [d.spot.t.pos[0], 0, d.spot.t.pos[2]])));
-      p.paint = { head: d.spot.t.color, top: d.spot.t.color, legs: d.spot.t.color };
+      p.lookAt(V.add(p.pos, V.dir(d.spot.turn)));
+      p.paint = chance(0.7) ? d.spot.paint : { ...d.spot.paint, [pick(PARTS)]: pick(COLORS) };
       d.pose = 1;
       p.pose = 'flat';
-    }
-    if (d.repaint && game.time > d.repaint) {
-      d.repaint = 0;
-      d.painted = false;
     }
   },
 });

@@ -1,10 +1,12 @@
 // Which games there are, who may see and change them, and what they say about themselves.
+import { fileURLToPath } from 'node:url';
 import type { GameInfo, GameStatus, Manifest, Role } from '../shared/protocol.ts';
 import { REALMS } from '../shared/realms.ts';
 import { rank, type User } from './auth.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http.ts';
 import { isSlug, type Library } from './library.ts';
+import { Pictures } from './pictures.ts';
 import { manifestOf, playtestOf } from './rooms.ts';
 import type { PlaytestReport } from '../engine/playtest.ts';
 
@@ -21,6 +23,7 @@ interface Row {
 export class Games {
   private db: Db;
   readonly library: Library;
+  readonly pictures: Pictures;
   private manifests = new Map<string, Manifest | null>();
   private measuring = false;
   onChange: () => void = () => undefined;
@@ -28,6 +31,7 @@ export class Games {
   constructor(db: Db, library: Library) {
     this.db = db;
     this.library = library;
+    this.pictures = new Pictures(db, fileURLToPath(new URL('../games/pictures', import.meta.url)));
   }
 
   async open(builtin: string) {
@@ -196,6 +200,7 @@ export class Games {
           liked: mine.has(g.id),
           builtin: !!history[0]?.builtin,
           approved: g.approved,
+          pictures: this.pictures.list(u, g.id),
           created: g.created,
         };
       });
@@ -269,6 +274,15 @@ export class Games {
     // What gets published is what the admin has looked at, not what came a second ago.
     if (to === 'published' && Number(seen) !== latest) throw new HttpError(409, 'There is a newer version now, v' + latest + '. Look at it first.');
     this.db.run('UPDATE games SET status = ?, approved = ? WHERE id = ?', to as string, to === 'published' ? latest : g.approved, id);
+    if (to === 'published') this.pictures.approve(id);
+    this.onChange();
+  }
+
+  /** A picture for the card, or away with one. By whoever may change the game. */
+  picture(u: User, id: string, image: string | null, name = '') {
+    if (!this.edits(u, this.need(u, id))) throw new HttpError(403, 'This is not your game');
+    if (image !== null) this.pictures.add(u, id, image);
+    else this.pictures.remove(id, name);
     this.onChange();
   }
 

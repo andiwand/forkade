@@ -13,6 +13,8 @@
 - Games from a git repository while the server runs, and all settings of the admin without a restart
 - How long a game takes, measured with bots and then with real matches
 - Archery, a balloon ride and more in the lobby
+- Phones, tablets and gamepads: what each game is good for, buttons on the touch screen, who plays on what
+- Proposing a game: everybody sees its card, rules and settings, and joins before it begins
 
 ## Next
 
@@ -24,7 +26,6 @@
    store for things too
 5. Show the difference between two versions in the editor, and go back to an old one with one click
 6. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
-7. Gamepads and touch
 
 ## Decisions
 

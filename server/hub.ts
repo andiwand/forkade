@@ -13,6 +13,7 @@ import {
   type ServerMsg,
   type Settings,
 } from '../shared/protocol.ts';
+import { cleanPlays, type Plays } from '../shared/devices.ts';
 import { BOT_NAMES, cleanLook, randomLook } from '../shared/look.ts';
 import { cleanSettings } from '../engine/manifest.ts';
 import type { Auth, User } from './auth.ts';
@@ -27,6 +28,8 @@ interface Client {
   match: Match | null;
   /** The match it has signed up for. */
   party: Match | null;
+  /** What it plays on, as far as the browser can tell. */
+  plays: Plays;
   burst: number;
   /** What it asked about matches, one after the other: "create" takes a moment, and "start" must wait for it. */
   queue: Promise<void>;
@@ -71,6 +74,7 @@ export class Hub {
   private crashes: number[] = [];
   private changing: Promise<void> = Promise.resolve();
   aiReady = false;
+  build = '';
   /** What the computer does, and what people suggest. */
   jobs: () => { jobs: AiJob[]; ideas: Idea[]; role: Role } = () => ({ jobs: [], ideas: [], role: 'dev' });
   /** The last things that were said, for whoever comes in later. */
@@ -138,9 +142,9 @@ export class Hub {
       old.ws.close(4001, 'You came in from somewhere else');
     }
     const party = [...this.matches.values()].find((m) => m.members.includes(user.id)) ?? null;
-    const c: Client = { ws, user, match: null, party, burst: 0, queue: Promise.resolve() };
+    const c: Client = { ws, user, match: null, party, plays: old?.plays ?? { on: 'pc', with: 'keys' }, burst: 0, queue: Promise.resolve() };
     this.clients.set(user.id, c);
-    this.send(c, { t: 'hello', me: this.auth.me(user), ai: this.aiReady && !user.kid });
+    this.send(c, { t: 'hello', me: this.auth.me(user), ai: this.aiReady && !user.kid, build: this.build });
     this.send(c, this.gameList(user));
     this.send(c, { t: 'ai', ...this.visible(user) });
     this.send(c, { t: 'chats', list: this.chats.filter((l) => !user.kid || l.kids).map(({ from, text, at }) => ({ from, text, at })) });
@@ -302,7 +306,7 @@ export class Hub {
   /** The computer has got a key, or lost it. */
   power(on: boolean) {
     this.aiReady = on;
-    for (const c of this.clients.values()) this.send(c, { t: 'hello', me: this.auth.me(c.user), ai: on && !c.user.kid });
+    for (const c of this.clients.values()) this.send(c, { t: 'hello', me: this.auth.me(c.user), ai: on && !c.user.kid, build: this.build });
   }
   drop(id: string) {
     this.clients.get(id)?.ws.close(4003, 'Signed out');
@@ -317,6 +321,7 @@ export class Hub {
           id: o.user.id,
           name: o.user.name,
           role: o.user.role,
+          plays: o.plays,
           where: !o.match ? 'Lobby' : this.plays(c.user, o.match) ? o.match.title : 'In a game',
         })),
       });
@@ -343,7 +348,13 @@ export class Hub {
       settings: m.settings,
       bots: m.bots,
       teams: m.teams,
-      members: m.members.map((id) => ({ id, name: this.name(id), team: m.picks.get(id)?.team ?? null, fixed: m.picks.get(id)?.by ?? 0 })),
+      members: m.members.map((id) => ({
+        id,
+        name: this.name(id),
+        team: m.picks.get(id)?.team ?? null,
+        fixed: m.picks.get(id)?.by ?? 0,
+        plays: this.clients.get(id)?.plays ?? { on: 'pc', with: 'keys' },
+      })),
       results: m.results,
     };
   }
@@ -369,6 +380,12 @@ export class Hub {
         const text = typeof m.n === 'number' ? PHRASES[m.n] : undefined;
         if (text && this.mayTalk(c)) this.chat(c, text, true);
         return;
+      }
+      case 'plays': {
+        const plays = cleanPlays(m);
+        if (!plays || (plays.on === c.plays.on && plays.with === c.plays.with)) return;
+        c.plays = plays;
+        return this.everyoneChanged();
       }
       case 'match.create':
         return this.create(c, m);
@@ -468,7 +485,7 @@ export class Hub {
     this.matches.set(match.id, match);
     c.party = match;
     for (const o of this.clients.values())
-      if (o !== c && !lobby && this.plays(o.user, match)) this.send(o, { t: 'toast', text: c.user.name + ' wants to play ' + what.title, match: match.id });
+      if (o !== c && !lobby && this.plays(o.user, match)) this.send(o, { t: 'toast', text: c.user.name + ' proposes ' + what.title, match: match.id });
     this.everyoneChanged();
   }
 

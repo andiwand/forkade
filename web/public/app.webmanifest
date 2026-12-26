@@ -1,0 +1,16 @@
+{
+  "name": "Forkade",
+  "short_name": "Forkade",
+  "start_url": "/",
+  "display": "fullscreen",
+  "background_color": "#1a1430",
+  "theme_color": "#1a1430",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
