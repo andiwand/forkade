@@ -437,7 +437,7 @@ each part is proven.
   round button. From above, a tap is a click on that place. See [Phones, tablets and gamepads](#phones-tablets-and-gamepads)
 - `player.pet`, `player.horse` and `onDress`, with Giddy Up, Snow Paws, Counting Sheep and the lobby
 - a `hidden` player with a thing that shows them, with Counting Sheep and Night Shift
-- `game.model` (`mirror` is a real mirror), `game.synth`, `game.music` (also old tunes that everybody knows, with `tune`), `game.explode`, `hud.draw`, `player.camera` (also one that flies behind a thing, with `follow`), the camera `first`
+- `game.model` (`mirror` is a real mirror), `game.synth`, `game.music` (also old tunes that everybody knows, with `tune`), `game.explode`, `hud.draw`, `player.camera` (also one that flies behind and above a thing, with `follow` and `up`), the camera `first`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 
 **Not there yet:**
@@ -485,6 +485,7 @@ children don't see it.
 | [High Tide](../games/high-tide.js) | `camera: 'side'`, ledges with `solid: 'top'`, bots that climb |
 | [Thin Ice](../games/thin-ice.js) | things that grow and roll, breaking the `floor` kit yourself |
 | [Snowed Under](../games/snowed-under.js) | throwing in a curve with a drawn weapon, walls that players build, `teams` and `alone` in one game |
+| [Tee Party](../games/tee-party.js) | balls that roll by rules of its own, bots that try a putt in their heads first, the poses `putt` and `puttleft`, a camera that follows a ball |
 | [Longship](../games/longship.js) | playing together, jobs with `hold` |
 | [Dust Devils](../games/dust-devils.js) | `ride: 'drive'` and the kit `race` |
 | [Giddy Up](../games/giddy-up.js) | `ride: 'gallop'`, jumping at the right moment |
