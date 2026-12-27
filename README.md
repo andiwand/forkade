@@ -146,7 +146,7 @@ Accounts are by invite link, from the admin panel.
 
 - **Users** play, look at the code and make their own drafts.
 - **Devs** also change games, make them a beta, and use the computer.
-- **Admins** also publish games, invite people and set the budget.
+- **Admins** also publish games, invite people, block an account and set the budget.
 - **Children** see only games for everyone, in the version that an admin has published. They say
   phrases instead of using the chat, and have no code and no computer.
 

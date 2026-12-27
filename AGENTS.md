@@ -8,13 +8,13 @@ README.md for what it is, PLAN.md for what comes next.
 - `games/` the built-in games, the lobby, and `forkade.d.ts`: the API of a game. That file is the
   contract. People, the editor and Claude read it, so a change of the API starts there.
 - `engine/` runs a game: `sandbox.ts` (QuickJS), `types.ts` (takes the types out of a script), `script/prelude.ts` (the objects a script sees),
-  `script/kits.ts` (rules that games share; both run in the sandbox, so they import nothing and are checked against `games/forkade.d.ts`), `room.ts` (physics, players, snapshots),
+  `script/kits.ts` (rules that games share; both run in the sandbox, so they import nothing and are checked against `games/forkade.d.ts`), `room.ts` (physics, players, snapshots), `actors.ts` (what it knows about each of them), `bots.ts` (their legs),
   `clean.ts` (checks what a script says about the world), `playtest.ts` (bots at
   full speed), `room-process.ts` (the child process of a match).
 - `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.
 - `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
   (`hub.ts`), the agent loop (`ai.ts`), the tools to write a game (`desk.ts`), the same tools for the Claude of a
-  player over MCP (`mcp.ts`), HTTP (`main.ts`).
+  player over MCP (`mcp.ts`), HTTP (`main.ts`, and `admin.ts` for what only an admin may do).
 - `web/` Svelte 5 for the panels, three.js for the world (`web/src/game`).
 - `website/` https://andiwand.github.io/forkade/, plain HTML and CSS. A push to main publishes it.
 - `docs/making-games.md` the guide for people. The tests play the games in it. When the API changes,
