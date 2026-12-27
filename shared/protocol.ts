@@ -185,6 +185,19 @@ export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 
   models?: Record<string, OwnModel>;
 };
 
+/** The world without colour: a grid on the ground around `at`, nx cells to the right and nz to the back. */
+export interface GreyView {
+  at: Vec3;
+  nx: number;
+  nz: number;
+  cell: number;
+  /** How much colour each cell has: one digit, 0 to 9, row by row. */
+  cells: string;
+  flowers: string[];
+  /** Circles where nothing grows: x, z and the radius. */
+  bare: Vec3[];
+}
+
 export interface SceneInfo {
   match: string | null;
   game: string;
@@ -484,6 +497,8 @@ export type ServerMsg =
       me?: MeState;
       ev?: GameEvent[];
       w?: WorldView;
+      /** The whole grid, or what has changed in it: a cell, its new value, and so on. null: there is none any more. */
+      g?: GreyView | number[] | null;
       hud?: Hud;
       top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: 'countdown' | 'intro' | 'play' | 'over' };
     }

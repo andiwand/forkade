@@ -365,7 +365,7 @@ export class Dragon {
     const s = shapes(a);
     const add = (to: THREE.Object3D, part: string) => {
       for (const p of shelf.get([a, b, part].join(), () => build(s[part]!, a, b))) {
-        const m = new THREE.Mesh(p.geometry, material(p.kind));
+        const m = new THREE.Mesh(p.geometry, material(p.kind, undefined, true));
         m.castShadow = m.receiveShadow = true;
         to.add(m);
       }

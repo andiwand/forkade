@@ -60,6 +60,7 @@ import type { Input } from './input.ts';
 import { faint, material } from './materials.ts';
 import { box, COATS, forgetModels, model, modelDef, normalSize, ownModels, round } from './models.ts';
 import { Sound } from './sound.ts';
+import { Grey } from './grey.ts';
 import { Ribbon } from './ribbon.ts';
 import { dropMirror, MINE, mirror, mirrors, nextMirror } from './mirror.ts';
 import { TextSprite } from './text.ts';
@@ -201,6 +202,7 @@ export class View {
   private style: StylePass;
   readonly env: Environment;
   private fx: Fx;
+  private grey: Grey;
   readonly sound = new Sound();
   private lights: THREE.PointLight[] = [];
   private actors = new Map<string, Actor>();
@@ -287,6 +289,7 @@ export class View {
     r.info.autoReset = false;
     this.env = new Environment(r, this.scene);
     this.fx = new Fx(this.scene);
+    this.grey = new Grey(this.scene);
     for (let i = 0; i < LIGHTS; i++) {
       const l = new THREE.PointLight('#fff', 0, 10, 1.6);
       this.lights.push(l);
@@ -321,6 +324,7 @@ export class View {
     this.ents.clear();
     this.world.clear();
     this.fx.clear();
+    this.grey.clear();
     this.hold(null);
     forgetModels();
     forgetCharacters();
@@ -380,6 +384,7 @@ export class View {
       // The wind alone changes nothing else.
       if (Object.keys(m.w).some((k) => k !== 'wind')) this.realm();
     }
+    if (m.g !== undefined) this.grey.set(m.g);
     for (const [id, v] of Object.entries(m.a ?? {})) {
       let a = this.actors.get(id);
       if (!v) {
@@ -792,6 +797,8 @@ export class View {
     this.look(dt, now, own);
     this.sound.motor(!this.params?.soar && own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null, Math.hypot(this.char.vx, this.char.vz));
     this.lamps(dt, now);
+    this.grey.update(dt);
+    this.env.colour(this.grey.share);
     this.fx.update(dt);
     this.prompt();
     if (this.paused) return;
@@ -929,7 +936,7 @@ export class View {
         flies ? 0 : me ? this.input.pitch : (a.v.pitch ?? 0),
       );
       // Names over the heads of the others.
-      const high = (flies ? 2.7 : 1.95) * (a.v.scale ?? 1);
+      const high = (flies ? 2.7 : a.v.ride === 'gallop' ? 2.85 : 1.95) * (a.v.scale ?? 1);
       const name = a === own || hidden || a.faint ? null : a.v.name;
       if (name && d < 45) {
         if (!a.tag) this.scene.add((a.tag = new TextSprite()).sprite);
@@ -1574,6 +1581,7 @@ export class View {
     for (const a of this.actors.values()) this.dropActor(a);
     for (const e of this.ents.values()) this.dropEnt(e);
     this.sound.dispose();
+    this.grey.clear();
     this.env.dispose();
     this.style.dispose();
     this.composer.dispose();

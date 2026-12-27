@@ -561,7 +561,7 @@ export class Dino {
     const s = shapes(k, a);
     const add = (to: THREE.Object3D, part: string) => {
       for (const p of shelf.get([name, a, b, part].join(), () => build(s[part]!, a, b))) {
-        const m = new THREE.Mesh(p.geometry, material(p.kind === 'matte' ? 'char' : p.kind));
+        const m = new THREE.Mesh(p.geometry, material(p.kind === 'matte' ? 'char' : p.kind, undefined, true));
         this.skins.push([m, m.material]);
         m.castShadow = m.receiveShadow = true;
         to.add(m);

@@ -123,7 +123,7 @@ export class Critter {
     const s = SHAPES[name]!;
     const add = (to: THREE.Object3D, part: string, parts: Part[]) => {
       for (const p of shelf.get([name, a, b, part].join(), () => build(parts, a, b))) {
-        const m = new THREE.Mesh(p.geometry, material(p.kind));
+        const m = new THREE.Mesh(p.geometry, material(p.kind, undefined, true));
         m.castShadow = true;
         to.add(m);
       }

@@ -59,13 +59,14 @@ export class Environment {
           stars: { value: 0 },
           clouds: { value: 0 },
           aurora: { value: 0 },
+          colour: { value: 1 },
           time: { value: 0 },
         },
         vertexShader: `varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * mat4(mat3(modelViewMatrix)) * vec4(position, 1.); gl_Position = p.xyww; }`,
         fragmentShader:
           NOISE +
           `
-          varying vec3 d; uniform vec3 top, bottom, sun, dir; uniform float stars, clouds, aurora, time;
+          varying vec3 d; uniform vec3 top, bottom, sun, dir; uniform float stars, clouds, aurora, colour, time;
           void main() {
             vec3 n = normalize(d);
             float h = clamp(n.y, 0., 1.);
@@ -97,7 +98,8 @@ export class Environment {
               vec3 lit = mix(bottom, vec3(1.), .4) * (.88 + .3 * fbm(q * 2. + 3.));
               c = mix(c, lit, k * .75 * smoothstep(.02, .25, n.y));
             }
-            gl_FragColor = vec4(c, 1.);
+            vec3 pale = mix(vec3(dot(c, vec3(.3, .59, .11))), vec3(.62, .64, .7), .4);
+            gl_FragColor = vec4(mix(pale, c, colour), 1.);
           }`,
       }),
     );
@@ -264,6 +266,26 @@ export class Environment {
     m.opacity = opacity;
     this.air.count = count;
     this.air.visible = count > 0;
+  }
+
+  private fogColor = new THREE.Color();
+  private paler = 1;
+  /** How much colour the sky and the light have, 0 to 1. */
+  colour(k: number) {
+    if (k === this.paler && k === 1) return;
+    this.paler = k;
+    const { fog, sun, ambient } = this.realm;
+    this.sky.material.uniforms.colour!.value = k;
+    this.pale(this.scene.fog!.color, fog.color, k);
+    this.pale(this.hemi.color, ambient.sky, k);
+    this.pale(this.hemi.groundColor, ambient.ground, k);
+    this.pale(this.sun.color, sun.color, k);
+    this.sun.intensity = sun.intensity * (0.7 + 0.3 * k);
+  }
+  private pale(c: THREE.Color, hex: string, k: number) {
+    const own = this.fogColor.set(hex);
+    const l = own.r * 0.3 + own.g * 0.59 + own.b * 0.11;
+    c.setRGB(l * 0.93, l * 0.94, l).lerp(own, k);
   }
 
   private m = new THREE.Matrix4();

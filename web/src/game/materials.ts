@@ -132,8 +132,72 @@ export function faint(group: THREE.Object3D, on: boolean) {
   });
 }
 
-export function material(kind: string, patternName = 'none'): THREE.Material {
-  const key = kind + '/' + patternName;
+/** For a world without colour, see grey.ts: how much each place has, where the picture of it lies, and what the rest has. */
+export const GREY = {
+  greyMap: { value: null as THREE.DataTexture | null },
+  greyBox: { value: new THREE.Vector4(0, 0, 1, 1) },
+  greyRest: { value: 1 },
+};
+let grey = false;
+/** Switches the grey world on or off for everything that is made of the usual materials. */
+export function greyed(on: boolean) {
+  if (on === grey) return;
+  grey = on;
+  for (const m of materials.values()) if (m.userData.greys) greyOf(m);
+}
+function greyOf(m: THREE.Material) {
+  const { GREY: _, ...rest } = m.defines ?? {};
+  m.defines = grey ? { ...rest, GREY: '' } : rest;
+  m.needsUpdate = true;
+}
+function greys(s: THREE.WebGLProgramParametersWithUniforms) {
+  Object.assign(s.uniforms, GREY);
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef GREY\nvarying vec3 vGrey;\n#endif').replace(
+    '#include <project_vertex>',
+    `#include <project_vertex>
+      #ifdef GREY
+      vGrey = (modelMatrix * vec4(transformed, 1.)).xyz;
+      #endif`,
+  );
+  s.fragmentShader = s.fragmentShader
+    .replace(
+      '#include <common>',
+      `#include <common>
+      #ifdef GREY
+      varying vec3 vGrey; uniform sampler2D greyMap; uniform vec4 greyBox; uniform float greyRest;
+      float greyEdge = 0.;
+      // A wavy edge hides the cells, and the colour climbs up what is high.
+      float colourAt(vec3 p) {
+        vec2 q = p.xz + .5 * vec2(sin(p.z * 1.1) + .6 * sin(p.z * 2.7 + p.x * 1.3), sin(p.x * 1.2 + 1.) + .6 * sin(p.x * 2.9 - p.z * 1.1));
+        vec2 uv = (q - greyBox.xy) * greyBox.zw;
+        float beyond = smoothstep(0., 9., length(max(vec2(0.), abs(uv - .5) - .5) / greyBox.zw));
+        vec2 t = mix(texture2D(greyMap, clamp(uv, 0., 1.)).rg, vec2(greyRest, 0.), beyond);
+        float c = smoothstep(0., 1., t.r * 1.75 - .12 - clamp(p.y * .06, 0., .6));
+        greyEdge = t.g * c * (1. - c) * 4.;
+        return c;
+      }
+      #endif`,
+    )
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      #ifdef GREY
+      vec3 pale = mix(vec3(dot(diffuseColor.rgb, vec3(.3, .59, .11))), vec3(.47, .45, .45), .45) * .88;
+      diffuseColor.rgb = mix(pale, diffuseColor.rgb, colourAt(vGrey));
+      #endif`,
+    )
+    .replace(
+      '#include <opaque_fragment>',
+      `#ifdef GREY
+      outgoingLight += vec3(1., .82, .5) * greyEdge * .5;
+      #endif
+      #include <opaque_fragment>`,
+    );
+}
+
+/** own: it keeps its colours in a grey world. */
+export function material(kind: string, patternName = 'none', own = false): THREE.Material {
+  const key = kind + '/' + patternName + (own ? '/own' : '');
   let m = materials.get(key);
   if (m) return m;
   const map = patternName === 'none' ? null : pattern(patternName);
@@ -184,6 +248,11 @@ export function material(kind: string, patternName = 'none'): THREE.Material {
         .replace('#include <common>', '#include <common>\nvarying vec2 vBeam;')
         .replace('#include <opaque_fragment>', 'outgoingLight *= .42 * vBeam.x * smoothstep(0., .8, vBeam.y);\n#include <opaque_fragment>');
     };
+  if (!own && ['matte', 'metal', 'glass'].includes(kind)) {
+    m.onBeforeCompile = greys;
+    m.userData.greys = true;
+    if (grey) greyOf(m);
+  }
   materials.set(key, m);
   return m;
 }

@@ -45,6 +45,7 @@ import {
   type ClientMsg,
   type EntView,
   type GameEvent,
+  type GreyView,
   type Hud,
   type InputStep,
   type OwnModel,
@@ -61,7 +62,7 @@ import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/lo
 import { EMOTES, FX, MODELS, PATTERNS, SOUNDS, bodyKind, type ModelDef } from '../shared/models.ts';
 import { fillTeams } from '../shared/teams.ts';
 import { REALMS, type Realm } from '../shared/realms.ts';
-import { cleanEvent, cleanWorld, count, finite, vec, words } from './clean.ts';
+import { cleanEvent, cleanGrey, cleanWorld, count, finite, vec, words } from './clean.ts';
 import { aboutModel, cleanManifest, cleanSettings, teamsOf } from './manifest.ts';
 import { Nav } from './nav.ts';
 import { MAX_ERROR, Sandbox, ScriptError, place } from './sandbox.ts';
@@ -339,6 +340,10 @@ export class Room {
   private ownModels = new Map<string, ModelDef>();
   /** What has changed in the view since the last message. */
   private viewNews: WorldView | null = null;
+  /** The world without colour, and what has changed in it since the last message: each cell once, or all of it. */
+  private grey: { view: Omit<GreyView, 'cells'>; cells: Uint8Array } | null = null;
+  private greyNews = new Map<number, number>();
+  private greyAll = false;
   private move!: Realm['move'];
   private camera: CameraMode = 'third';
   private hudAll: Hud = {};
@@ -1849,6 +1854,24 @@ export class Room {
         case 'world':
           this.changeWorld(c[1] as Record<string, unknown>);
           break;
+        case 'grey': {
+          const view = cleanGrey(c[1]);
+          this.grey = view && { view, cells: new Uint8Array(view.nx * view.nz) };
+          this.greyNews.clear();
+          this.greyAll = true;
+          break;
+        }
+        case 'grey=': {
+          const { cells } = this.grey ?? {};
+          const list = Array.isArray(c[1]) ? c[1] : [];
+          for (let i = 0; cells && i < Math.min(list.length, cells.length * 2); i += 2) {
+            const at = count(list[i]);
+            if (at < 0 || at >= cells.length) continue;
+            cells[at] = Math.max(0, Math.min(9, Math.round(finite(list[i + 1]))));
+            this.greyNews.set(at, cells[at]!);
+          }
+          break;
+        }
         case 'hud': {
           const h = cleanHud(c[2]);
           if (c[1] === null) this.hudAll = h;
@@ -2372,6 +2395,7 @@ export class Room {
   private snapshots() {
     if (!this.viewers.size) {
       for (const e of this.ents.values()) e.dirty = null;
+      this.greyNews.clear();
       for (const id of this.left.splice(0)) this.pubOf.delete(id);
       return;
     }
@@ -2411,6 +2435,10 @@ export class Room {
     const begins = this.phase === 'countdown' ? Math.ceil(3.6 - this.phaseT) : null;
     const time = this.timeLeft === null ? null : Math.ceil(this.timeLeft);
     const phase = this.manifest.counts && this.phase === 'play' && this.time < this.manifest.counts ? 'intro' : this.phase;
+
+    // Whoever is new gets the whole grid, the others what has changed.
+    const greyFull = () => JSON.stringify(this.grey && { ...this.grey.view, cells: this.grey.cells.join('') });
+    const greyPatch = this.greyAll ? greyFull() : this.greyNews.size ? JSON.stringify([...this.greyNews].flat()) : '';
 
     for (const v of this.viewers.values()) {
       const me = v.actor;
@@ -2479,6 +2507,8 @@ export class Room {
       v.events = [];
       const news = v.fresh ? this.view : this.viewNews;
       if (news && Object.keys(news).length) out += ',"w":' + JSON.stringify(news);
+      const grey = v.fresh && this.grey ? greyFull() : greyPatch;
+      if (grey) out += ',"g":' + grey;
       const hud = JSON.stringify({ ...this.hudAll, ...(me ? this.hudOne.get(me.id) : {}) });
       if (hud !== v.hud) {
         v.hud = hud;
@@ -2494,6 +2524,8 @@ export class Room {
     }
     for (const id of this.left.splice(0)) this.pubOf.delete(id);
     this.viewNews = null;
+    this.greyNews.clear();
+    this.greyAll = false;
   }
 }
 

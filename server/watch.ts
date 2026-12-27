@@ -19,7 +19,7 @@ const HOW = ['Brave', 'Quick', 'Happy', 'Clever', 'Sunny', 'Merry', 'Bold', 'Luc
 const WHO = ['Otter', 'Fox', 'Badger', 'Heron', 'Lynx', 'Panda', 'Robin', 'Seal', 'Tiger', 'Wombat', 'Koala', 'Falcon', 'Beaver', 'Dolphin'];
 
 /** Fields that are names for the engine, not words for people. */
-export const INNER = new Set(['t', 'e', 'n', 'model', 'shape', 'mat', 'color', 'color2', 'color3', 'ears', 'tail', 'wears']);
+export const INNER = new Set(['t', 'e', 'n', 'model', 'shape', 'mat', 'color', 'color2', 'color3', 'ears', 'tail', 'wears', 'cells']);
 
 /** Hides the names of people wherever a script may have written them. */
 export class Nicknames {

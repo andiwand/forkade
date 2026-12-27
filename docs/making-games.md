@@ -135,6 +135,8 @@ What it shows:
 - `V` does the sums with places and directions: `V.go(p, p.turn, 2)` is two metres in front of somebody,
   `V.bend(a, b)` how far one has to turn, and `V.lean(turn, 20)` the tilt of something that leans that way.
 - `game.world({ wind: [4, 0, 1] })` carries leaves, snow and dust along. What it does to the game is up to you.
+- `const land = game.grey({ size: [80, 60] })` takes the colour out of the world. `land.paint(p, 2)` brings it back in soft
+  patches around somebody, `land.wash(place, 3)` takes it away again, and `land.share()` says how much is done.
 - Units are metres, seconds and degrees. A position is `[x, y, z]` with y up, and means the middle of
   the *bottom* of a thing. Turn 0 looks to -z.
 - A character is 1.6 m tall. In most realms it walks 4.6 m/s and jumps about 1.5 m high.
@@ -442,6 +444,7 @@ each part is proven.
   attached to a player they roar with the emote `'angry'`, sit, dance, and roll over when stunned
 - `game.world({ follow: 1.7 })`: the view turns along with who walks to the side, so that one thumb is enough
 - `game.model` (`mirror` is a real mirror), `game.synth`, `game.music` (also old tunes that everybody knows, with `tune`), `game.explode`, `hud.draw`, `player.camera` (also one that flies behind and above a thing, with `follow` and `up`), the camera `first`
+- `game.grey`, a world that gets its colour back, with Neigh More Grey. One at a time, and the flowers don't look what stands there: name such places in `bare`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 
 **Not there yet:**
@@ -458,6 +461,7 @@ each part is proven.
 | Things in the world | 2000; stay under about 400, with 20 lights that change |
 | NPCs | 80 |
 | Own models | 60 |
+| `game.grey` | 64 cells to each side, 12 colours of flowers, 200 circles without flowers |
 | Time for one tick of your script | aim below 10 ms; at 400 ms the match is stopped |
 | Memory of the script | 64 MB |
 | Errors | the match goes on after an error in a hook; after 60 it is stopped |
@@ -493,6 +497,7 @@ children don't see it.
 | [Longship](../games/longship.js) | playing together, jobs with `hold` |
 | [Dust Devils](../games/dust-devils.js) | `ride: 'drive'` and the kit `race` |
 | [Giddy Up](../games/giddy-up.js) | `ride: 'gallop'`, jumping at the right moment |
+| [Neigh More Grey](../games/neigh-more-grey.js) | `game.grey`, everybody together, help for who forgets to jump, big moments with a name |
 | [Snow Paws](../games/snow-paws.js) | `ride: 'sled'`, many things that follow one player |
 | [Quiver River](../games/quiver-river.js) | the `archery` kit, the camera `first`, a raft that carries everybody |
 | [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |

@@ -486,7 +486,7 @@ export class Character {
 
   private fill(g: THREE.Object3D, b: Built, matte = 'matte') {
     for (const p of b) {
-      const m = new THREE.Mesh(p.geometry, material(p.kind === 'matte' ? matte : p.kind));
+      const m = new THREE.Mesh(p.geometry, material(p.kind === 'matte' ? matte : p.kind, undefined, true));
       m.castShadow = m.userData.shadow = p.kind !== 'glow';
       m.receiveShadow = true;
       g.add(m);

@@ -1,7 +1,7 @@
 // What a script says to the players is copied field by field: only what the browsers know, with the
 // right types and in a sensible size. Nothing else of a script's objects gets out of the room.
 import { isColor } from '../shared/look.ts';
-import type { GameEvent, Tone, WorldView } from '../shared/protocol.ts';
+import type { GameEvent, GreyView, Tone, WorldView } from '../shared/protocol.ts';
 import { MUSIC, PATTERNS, TUNES } from '../shared/models.ts';
 import { STYLES } from '../shared/realms.ts';
 import type { CameraMode, Vec3 } from '../shared/physics.ts';
@@ -73,6 +73,21 @@ export function cleanEvent(raw: unknown): GameEvent | null {
       };
   }
   return null;
+}
+
+/** The world without colour. The cells begin with 0. */
+export function cleanGrey(raw: unknown): Omit<GreyView, 'cells'> | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = plain(raw);
+  const side = (v: unknown) => Math.floor(within(v, 1, 64, 1));
+  return {
+    at: vec(o.at),
+    nx: side(o.nx),
+    nz: side(o.nz),
+    cell: within(o.cell, 0.5, 8, 2),
+    flowers: (Array.isArray(o.flowers) ? o.flowers : []).filter(isColor).slice(0, 12) as string[],
+    bare: (Array.isArray(o.bare) ? o.bare : []).slice(0, 200).map((b: unknown) => vec(b).map((x) => Math.round(x * 10) / 10) as Vec3),
+  };
 }
 
 type Check = (v: unknown) => boolean;

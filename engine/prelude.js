@@ -913,6 +913,51 @@
       if (o.sound) game.sound(o.sound, at, o);
     },
     shake: (v = 0.4) => cmd('tell', null, { e: 'shake', v }),
+    /** Takes the colour out of the world, and gives it back where the game paints. */
+    grey(o) {
+      if (!o) return cmd('grey', null);
+      const cell = clamp(num(o.cell, 2), 0.5, 8);
+      const [nx, nz] = [0, 1].map((i) => clamp(Math.ceil(num(o.size?.[i], 40) / cell), 1, 64));
+      const at = vec(o.at ?? [0, 0, 0]);
+      const [x0, z0] = [at[0] - (nx * cell) / 2, at[2] - (nz * cell) / 2];
+      const bare = (o.bare ?? []).map((b) => (b.at && !Array.isArray(b) ? [vec(b.at)[0], vec(b.at)[2], num(b.radius, 1)] : [vec(b)[0], vec(b)[2], 1]));
+      cmd('grey', { at, nx, nz, cell, flowers: o.flowers ?? [], bare });
+      // Each cell has 0 to 9, so that all of them fit into one line of digits.
+      const cells = new Uint8Array(nx * nz);
+      let sum = 0;
+      /** Calls f(index, how much of it the circle covers) for each cell. */
+      const each = (to, r, f) => {
+        const [x, , z] = vec(to);
+        for (let k = Math.max(0, Math.floor((z - r - z0) / cell)); k < Math.min(nz, (z + r - z0) / cell + 1); k++)
+          for (let i = Math.max(0, Math.floor((x - r - x0) / cell)); i < Math.min(nx, (x + r - x0) / cell + 1); i++) {
+            const part = (r - Math.hypot(x0 + (i + 0.5) * cell - x, z0 + (k + 0.5) * cell - z)) / cell + 0.5;
+            if (part > 0) f(k * nx + i, Math.min(1, part));
+          }
+      };
+      const change = (to, r, how) => {
+        const list = [];
+        let by = 0;
+        each(to, num(r, 1), (i, part) => {
+          const v = how(cells[i], Math.round(part * 9));
+          if (v === cells[i]) return;
+          by += v - cells[i];
+          list.push(i, (cells[i] = v));
+        });
+        sum += by;
+        if (list.length) cmd('grey=', list);
+        return (Math.abs(by) / 9) * cell * cell;
+      };
+      return {
+        paint: (to, r) => change(to, r, Math.max),
+        wash: (to, r) => change(to, r, (old, v) => Math.min(old, 9 - v)),
+        share(to, r) {
+          if (!to) return sum / 9 / cells.length;
+          let [has, all] = [0, 0];
+          each(to, num(r, 1), (i, part) => ((has += cells[i] * part), (all += 9 * part)));
+          return all ? has / all : 1;
+        },
+      };
+    },
     hud: (h) => cmd('hud', null, h),
     after(secs, f) {
       const t = { id: ++timerId, at: game.time + num(secs), f, every: 0 };

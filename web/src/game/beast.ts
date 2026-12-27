@@ -683,7 +683,7 @@ export class Beast {
     const coat = [kind, a, b, third].join();
     const add = (to: THREE.Object3D, part: string, parts: Part[]) => {
       for (const p of shelf.get(coat + part, () => build(parts, a, b, third))) {
-        const m = new THREE.Mesh(p.geometry, material(p.kind));
+        const m = new THREE.Mesh(p.geometry, material(p.kind, undefined, true));
         m.castShadow = m.receiveShadow = true;
         to.add(m);
       }

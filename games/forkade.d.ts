@@ -731,6 +731,13 @@ interface Game {
   /** sound: heard at the same place, as loud as volume says. */
   fx(name: FxName, at: Pos | Thing | Player, o?: { color?: Color; size?: number; to?: Pos; sound?: SoundName; volume?: number }): void;
   shake(strength?: number): void;
+  /** Takes the colour out of the world, for the eyes only. It comes back in soft patches where the game paints, and climbs up
+   *  what stands there. Things with mat 'glow', animals, characters and streamers keep theirs. What lies outside of size
+   *  [width, depth], the sky and the light follow the share of all. cell: how fine it is, in metres (2); at most 64 cells to
+   *  each side. flowers: colours of the flowers that grow where there is colour, but not in the circles of bare. null: all
+   *  colours are back. There is one at a time: a new one begins grey again. */
+  grey(o: { size: [number, number]; at?: Pos; cell?: number; flowers?: Color[]; bare?: (Pos | { at: Pos; radius: number })[] }): Grey;
+  grey(o: null): void;
   explode(at: Pos | Thing | Player, o?: { radius?: number; push?: number; damage?: number; by?: Player; color?: Color }): void;
 
   /** Both return a function that cancels. */
@@ -843,6 +850,15 @@ interface Game {
 
   /** Ends the match. Without winners the best score (or team) wins. */
   end(o?: { winners?: Player | Player[]; team?: number; reason?: string }): void;
+}
+
+/** What game.grey gives. Painting a place again costs nothing, so a game may do it all the time. */
+interface Grey {
+  /** Brings the colour back in a circle, or takes it away. Returns how many square metres have changed. */
+  paint(at: Pos | Thing | Player, radius: number): number;
+  wash(at: Pos | Thing | Player, radius: number): number;
+  /** How much has its colour, 0 to 1: of everything, or of a circle. */
+  share(at?: Pos | Thing | Player, radius?: number): number;
 }
 
 /** A place to start at. A fourth number is the turn; without it one looks to the middle. */
