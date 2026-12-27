@@ -162,7 +162,7 @@ test('ropes: only so many, only so long, and always numbers', async () => {
     for (let i = 0; i < 200; i++) set('many', { points: [[i, 0, 0]] });
   }, tick(g) { g.find('gone')[0].rope = null; }`);
   run(0.2);
-  expect(errors).toEqual([]);
+  expect(errors).toEqual(['rope: at most 60 ropes']);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const all = [...inside.ents.values()] as any[];
   const names = ['end', 'good', 'bad', 'long', 'odd', 'gone'];

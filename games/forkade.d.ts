@@ -123,7 +123,7 @@ type ModelName =
   | 'plane' // for the ride 'plane'. Without its propeller, which goes to [0, 1.05, -1.98] with tilt: [90, 0, 0], spin: 4
   | 'propeller'
   | 'parachute'
-  | 'dragon' // with a saddle for who it is attached to. It flaps, glides and leans by itself, and sits when it stands still. color3 is
+  | 'dragon' // with a saddle for who it is attached to. It flaps, glides and leans by itself, and sits when nobody rides it. color3 is
   // the fire that comes out of its mouth right now, about 7 m far: null is none
   | 'beam' // the light of a torch in the air: from its place 7.5 m to where it looks, 2.4 m to each side at the end
   | 'trex' // dinosaurs: they stomp, chew when they grow, and sit down when they stand for long. With size they are babies (0.4 of the
@@ -550,7 +550,7 @@ interface Player {
   shake(strength?: number): void;
   /** A camera for this player alone: another mode, a fixed place and what it looks at, or one that flies
    *  `back` metres (3) behind a thing, and `up` metres (0) higher. Then the player still looks around, also with left
-   *  and right: steer the thing with `turn` and `pitch`. What stands in front of the thing gets faint. null is normal. */
+   *  and right: steer the thing with `turn` and `pitch` (x and z of `input` are 0). What stands in front of the thing gets faint. null is normal. */
   camera(o: { mode?: 'third' | 'first' | 'top' | 'side'; at?: Pos; to?: Pos | Player; fov?: number; follow?: Thing; back?: number; up?: number } | null): void;
   // Everybody sees these.
   say(text: string, seconds?: number): void;

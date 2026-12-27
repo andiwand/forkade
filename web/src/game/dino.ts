@@ -622,7 +622,7 @@ export class Dino {
   veil(on: boolean) {
     if (on === this.veiled) return;
     this.veiled = on;
-    for (const [m, own] of this.skins) m.material = on ? material('veil') : own;
+    for (const [m, own] of this.skins) m.material = on ? material('veil', undefined, true) : own;
   }
   private shape(big: number) {
     this.big = big;

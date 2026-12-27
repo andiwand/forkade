@@ -464,6 +464,7 @@ each part is proven.
 | Things in the world | 2000; stay under about 400, with 20 lights that change |
 | NPCs | 80 |
 | Own models | 60 |
+| Things with `rope` | 60, with 40 places each |
 | `game.grey` | 64 cells to each side, 12 colours of flowers, 200 circles without flowers |
 | Time for one tick of your script | aim below 10 ms; at 400 ms the match is stopped |
 | Memory of the script | 64 MB |

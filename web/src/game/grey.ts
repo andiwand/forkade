@@ -97,11 +97,19 @@ export class Grey {
       this.busy = true;
       return;
     }
+    const n = g ? g.nx * g.nz : 0;
+    const want = Float32Array.from({ length: n }, (_, i) => Number(g!.cells[i] ?? 0) / 9);
+    // Much of the same world has changed at once: the flowers stay.
+    if (g && this.view && JSON.stringify({ ...g, cells: '' }) === JSON.stringify({ ...this.view, cells: '' })) {
+      this.want = want;
+      this.sum = want.reduce((a, b) => a + b, 0);
+      this.busy = true;
+      return;
+    }
     this.clear();
     if (!g) return;
     this.view = g;
-    const n = g.nx * g.nz;
-    this.want = Float32Array.from({ length: n }, (_, i) => Number(g.cells[i] ?? 0) / 9);
+    this.want = want;
     this.now = this.want.slice();
     this.sum = this.want.reduce((a, b) => a + b, 0);
     this.share = this.sum / n;

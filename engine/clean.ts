@@ -113,7 +113,8 @@ const WORLD: Record<string, Check | Record<string, Check>> = {
   wind: place,
   rock: num,
   height: num,
-  follow: num,
+  // Radians a second.
+  follow: (v) => num(v) && (v as number) >= 0 && (v as number) <= 6,
 };
 
 /** The parts of a world that a script may change. What is wrong is left out and told. */

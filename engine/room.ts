@@ -346,6 +346,11 @@ export class Room {
   private grey: { view: Omit<GreyView, 'cells'>; cells: Uint8Array } | null = null;
   private greyNews = new Map<number, number>();
   private greyAll = false;
+  /** When it was sent as a whole. The browsers plant a meadow for it, so not more than once a second. */
+  private greyT = -Infinity;
+  /** The things with a rope, and some that had one. */
+  private ropes = new Set<number>();
+  private toldRopes = false;
   private move!: Realm['move'];
   private camera: CameraMode = 'third';
   private hudAll: Hud = {};
@@ -2119,11 +2124,20 @@ export class Room {
         case 'rope': {
           const o = v as { points?: unknown; wide?: unknown; flow?: unknown; to?: unknown } | null;
           // Each one is a mesh that changes all the time, so there are only so many.
-          const full = () => [...this.ents.values()].filter((x) => x.v.rope).length >= ROPES;
+          if (o && !e.v.rope) {
+            if (this.ropes.size >= ROPES) for (const id of this.ropes) if (!this.ents.get(id)?.v.rope) this.ropes.delete(id);
+            if (this.ropes.size >= ROPES) {
+              // Said once: a script may try it in every tick.
+              if (!this.toldRopes) this.error('rope', 'at most ' + ROPES + ' ropes');
+              this.toldRopes = true;
+              break;
+            }
+            this.ropes.add(e.id);
+          }
           this.patch(
             e,
             'rope',
-            o && (e.v.rope || !full())
+            o
               ? {
                   points: (Array.isArray(o.points) ? o.points : []).slice(0, 40).map((p) => vec(p).map(r2)),
                   wide: r2(Math.max(0.02, Math.min(1, finite(o.wide, 0.12)))),
@@ -2458,7 +2472,11 @@ export class Room {
 
     // Whoever is new gets the whole grid, the others what has changed.
     const greyFull = () => JSON.stringify(this.grey && { ...this.grey.view, cells: this.grey.cells.join('') });
-    const greyPatch = this.greyAll ? greyFull() : this.greyNews.size ? JSON.stringify([...this.greyNews].flat()) : '';
+    const greyNow = this.greyAll && this.time - this.greyT >= 1;
+    if (greyNow) this.greyT = this.time;
+    // Where a lot has changed, all of it is shorter.
+    const much = this.greyNews.size > (this.grey?.cells.length ?? 0) / 3;
+    const greyPatch = greyNow || (!this.greyAll && much) ? greyFull() : !this.greyAll && this.greyNews.size ? JSON.stringify([...this.greyNews].flat()) : '';
 
     for (const v of this.viewers.values()) {
       const me = v.actor;
@@ -2545,7 +2563,7 @@ export class Room {
     for (const id of this.left.splice(0)) this.pubOf.delete(id);
     this.viewNews = null;
     this.greyNews.clear();
-    this.greyAll = false;
+    if (greyNow) this.greyAll = false;
   }
 }
 

@@ -108,7 +108,8 @@ function pattern(name: string): THREE.Texture | null {
   return t;
 }
 
-const thin = new Map<THREE.Material, THREE.Material>();
+/** What is drawn instead of a material while one sees through it. */
+const thin = new WeakMap<THREE.Material, THREE.Material>();
 /** Lets one see through everything in a group, or draws it as usual again. */
 export function faint(group: THREE.Object3D, on: boolean) {
   group.traverse((o) => {
@@ -125,6 +126,7 @@ export function faint(group: THREE.Object3D, on: boolean) {
       m = full.clone();
       m.onBeforeCompile = full.onBeforeCompile;
       Object.assign(m, { transparent: true, opacity: full.opacity * 0.2 });
+      if (grey && full.userData.greys) greyOf(m);
       thin.set(full, m);
     }
     o.userData.full = full;
@@ -143,7 +145,12 @@ let grey = false;
 export function greyed(on: boolean) {
   if (on === grey) return;
   grey = on;
-  for (const m of materials.values()) if (m.userData.greys) greyOf(m);
+  for (const m of materials.values())
+    if (m.userData.greys) {
+      greyOf(m);
+      const through = thin.get(m);
+      if (through) greyOf(through);
+    }
 }
 function greyOf(m: THREE.Material) {
   const { GREY: _, ...rest } = m.defines ?? {};
@@ -248,7 +255,7 @@ export function material(kind: string, patternName = 'none', own = false): THREE
         .replace('#include <common>', '#include <common>\nvarying vec2 vBeam;')
         .replace('#include <opaque_fragment>', 'outgoingLight *= .42 * vBeam.x * smoothstep(0., .8, vBeam.y);\n#include <opaque_fragment>');
     };
-  if (!own && ['matte', 'metal', 'glass'].includes(kind)) {
+  if (!own && ['matte', 'metal', 'glass', 'veil'].includes(kind)) {
     m.onBeforeCompile = greys;
     m.userData.greys = true;
     if (grey) greyOf(m);

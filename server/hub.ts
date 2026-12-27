@@ -796,7 +796,11 @@ export class Hub {
       case 'match.start': {
         const p = c.party;
         if (!p || p.host !== c.user.id || p.state === 'playing') return;
-        return this.next(p);
+        return this.next(p).catch((e: Error) => {
+          // It may have become another game on the way.
+          this.everyoneChanged();
+          throw e;
+        });
       }
     }
   }
@@ -879,6 +883,7 @@ export class Hub {
 
   /** Begins what the people want to play. */
   private async next(m: Match) {
+    this.vacant(m);
     if (m.night?.over) m.night = null;
     const host = this.auth.user(m.host);
     const game = this.wanted(m);
@@ -973,9 +978,14 @@ export class Hub {
     ];
   }
 
-  private async start(m: Match) {
+  /** Is there room for one more? */
+  private vacant(m: Match) {
     const others = [...this.matches.values()].filter((x) => x !== m && x.state === 'playing').length;
     if (others >= this.resources.limits().games) throw new Full();
+  }
+
+  private async start(m: Match) {
+    this.vacant(m);
     // The teams of a whole night are made when it begins, and who comes later goes where the fewest are.
     if (m.night?.sides)
       fillTeams(

@@ -780,7 +780,7 @@ export class View {
       this.input.wheels = !steers(this.params.ride) ? null : this.params.ride === 'drive' ? ahead : Math.max(this.params.ride === 'gallop' ? 2.8 : 1.6, ahead);
       // In the air it flies straight on, so the nose hardly turns.
       if (this.input.wheels !== null && !c.ground) this.input.wheels = Math.max(-0.8, Math.min(0.8, this.input.wheels));
-      this.input.turns = !!this.shot?.follow;
+      this.input.turns = !!this.shot?.follow && this.ents.has(this.shot.follow);
       this.input.plane = this.params.ride === 'plane' ? { yaw: c.yaw, nose: c.nose } : null;
       this.input.follow = this.wv.follow ?? 0;
       const i = this.input.step(++this.seq);
@@ -1142,13 +1142,15 @@ export class View {
       }
       // Whoever is a giant looks through the tops of trees, and past what giants wear.
       if (this.big > 1.2 || e.thin) {
-        const thin = !!v.model && !v.solid && !e.dino && size[0] < 14 && this.blocks(at.p, v.to ? [0, size[1] * 2, size[2] * 3] : size);
+        const thin = !!v.model && !v.solid && !e.dino && !e.faint && size[0] < 14 && this.blocks(at.p, v.to ? [0, size[1] * 2, size[2] * 3] : size);
         if (thin && v.to) e.g.visible = false;
         else if (thin && !e.thin) {
           e.thin = e.meshes.map((m) => [m, m.material]);
           for (const m of e.meshes) m.material = material('veil');
         } else if (!thin && e.thin) {
-          for (const [m, own] of e.thin) m.material = own;
+          for (const [m, own] of e.thin)
+            if (m.userData.full) m.userData.full = own;
+            else m.material = own;
           e.thin = null;
         }
       }
@@ -1397,8 +1399,12 @@ export class View {
   }
 
   private lead = new THREE.Vector3();
+  private led = false;
   /** Nothing hides the thing that the camera follows, or the first part of its way: what stands there gets faint. */
   private clear(lead: Ent | undefined, own: Actor | undefined) {
+    // Without one there is only something to do right after it: what was faint is as usual again.
+    if (!lead && !this.led) return;
+    this.led = !!lead;
     const cam = this.camera.position;
     const o: Vec3 = [cam.x, cam.y, cam.z];
     const to = lead ? [this.lead.x - cam.x, this.lead.y + 0.3 - cam.y, this.lead.z - cam.z] : [0, 0, 1];
