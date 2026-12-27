@@ -74,7 +74,7 @@ export function json(res: ServerResponse, status: number, v: unknown) {
 }
 
 /** A file of the web app; every unknown path is the app itself. */
-export async function asset(res: ServerResponse, root: string, path: string) {
+export async function asset(res: ServerResponse, root: string, path: string, takes = '') {
   let p: string;
   try {
     p = normalize(join(root, decodeURIComponent(path)));
@@ -89,9 +89,22 @@ export async function asset(res: ServerResponse, root: string, path: string) {
     s = await stat(p).catch(() => null);
     if (!s) throw new HttpError(503, 'The web app is not built. Run: npm run build');
   }
+  const type = TYPES[extname(p)] ?? 'application/octet-stream';
+  // The build puts a small one next to each file that gets smaller.
+  let packed = '';
+  for (const [name, end] of [
+    ['br', '.br'],
+    ['gzip', '.gz'],
+  ] as const) {
+    const small = !packed && new RegExp('\\b' + name + '\\b(?!\\s*;\\s*q=0(\\.0*)?\\s*(,|$))').test(takes) && (await stat(p + end).catch(() => null));
+    if (!small) continue;
+    [p, s, packed] = [p + end, small, name];
+  }
   res.writeHead(200, {
-    'content-type': TYPES[extname(p)] ?? 'application/octet-stream',
+    'content-type': type,
     'content-length': s.size,
+    vary: 'accept-encoding',
+    ...(packed ? { 'content-encoding': packed } : {}),
     'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache',
   });
   // It closes the file also when the browser has gone in the middle of it.
