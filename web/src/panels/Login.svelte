@@ -24,9 +24,25 @@
       (e: Error) => (error = e.message),
     );
 
+  /** What still has to be filled in, and where. Not every browser says so by itself. */
+  function missing(): [field: string, text: string] | null {
+    const makes = fresh || !!reset;
+    if (fresh && !reset && !code.trim()) return ['code', app.setup ? 'Please enter the setup code' : 'Please enter your invite'];
+    if (name.trim().length < 2) return ['username', makes ? 'Please choose a name with at least 2 characters' : 'Please enter your name'];
+    if (!password) return ['password', makes ? 'Please choose a password' : 'Please enter your password'];
+    if (makes && password.length < 8) return ['password', 'The password needs at least 8 characters'];
+    if (twice && !again) return ['again', 'Please type the same password again'];
+    if (twice && password !== again) return ['again', 'The two passwords are not the same'];
+    return null;
+  }
+
   async function go(e: SubmitEvent) {
     e.preventDefault();
-    if (twice && password !== again) return void (error = 'The two passwords are not the same');
+    const [field, text] = missing() ?? [];
+    if (field) {
+      error = text!;
+      return (e.currentTarget as HTMLFormElement).querySelector<HTMLInputElement>('[name=' + field + ']')?.focus();
+    }
     busy = true;
     error = '';
     try {
@@ -43,7 +59,7 @@
 </script>
 
 <main>
-  <form onsubmit={go} class="col">
+  <form onsubmit={go} class="col" novalidate>
     <div class="row">
       <img src="/icon.svg" alt="" width="54" />
       <div>
@@ -59,7 +75,7 @@
           ? 'It will be the admin of this server. Choose a name and a password for it.'
           : 'You are new here, so choose a name and a password. Next time you sign in with them.'}
       </p>
-      <label>{app.setup ? 'Setup code (from the log of the server)' : 'Invite'}<input bind:value={code} required autocomplete="off" /></label>
+      <label>{app.setup ? 'Setup code (from the log of the server)' : 'Invite'}<input name="code" bind:value={code} required autocomplete="off" /></label>
     {:else}<h2>Sign in</h2>{/if}
     <label>
       {fresh && !reset ? 'Choose a name' : 'Name'}<input
@@ -87,7 +103,7 @@
       />
     </label>
     {#if twice}<label>
-        The same password again<input type="password" bind:value={again} required minlength="8" autocomplete="new-password" />
+        The same password again<input type="password" name="again" bind:value={again} required minlength="8" autocomplete="new-password" />
       </label>{/if}
     <label class="row small show"><input type="checkbox" bind:checked={shown} />Show the password</label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
