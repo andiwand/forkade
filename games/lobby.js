@@ -181,8 +181,8 @@ defineGame({
 
     // Here one plans a game night. On the table are the cards of the games, and what one can win.
     const [tx, ty, tz] = TABLE;
-    game.spawn({ model: 'roundtable', pos: TABLE, solid: true, use: 'Plan a game night', reach: 2.4, tag: 'table', label: 'Game night' });
-    game.spawn({ model: 'trophy', pos: [tx, ty + 0.85, tz], size: [0.4, 0.56, 0.3], turn: 30, color: '#ffd23f' });
+    game.spawn({ model: 'roundtable', pos: TABLE, solid: true, use: 'Plan a game night', reach: 2.4, tag: 'table' });
+    game.spawn({ model: 'trophy', pos: [tx, ty + 0.85, tz], size: [0.4, 0.56, 0.3], turn: 30, color: '#ffd23f', label: 'Game night' });
     for (let i = 0; i < 5; i++) {
       const [x, , z] = V.circle(0.56, i, 5);
       game.spawn({ pos: [tx + x, ty + 0.85, tz + z], size: [0.24, 0.02, 0.34], turn: i * 72 + 20, color: LIGHTS[i] });
@@ -413,14 +413,15 @@ defineGame({
     for (let i = 0; i < 6; i++)
       game.spawn({ pos: V.add(RANGE, [-5 + i * 2, 2.9, 0]), size: [2, 0.1, 3.8], tilt: [-8, 0, 0], color: i % 2 ? '#f5ead8' : '#e8604c' });
     game.block(V.add(RANGE, [0, 0.12, 1.55]), [11.6, 0.75, 0.14], '#8a5a3c');
-    game.state.stand = game.spawn({
+    // Above the arrows.
+    game.state.stand = game.spawn({ shape: 'none', pos: V.add(RANGE, [-4.6, 1.95, -0.7]), size: [0.1, 0.1, 0.1], label: 'Archery' });
+    game.spawn({
       model: 'barrel',
       pos: V.add(RANGE, [-4.6, 0.12, -0.7]),
       size: [0.8, 0.9, 0.8],
       use: 'Take the bow',
       reach: 2.4,
       tag: 'bow',
-      label: 'Archery',
       color: '#8a5a3c',
     });
     for (let i = 0; i < 5; i++)
