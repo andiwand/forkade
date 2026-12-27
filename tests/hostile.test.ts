@@ -4,7 +4,7 @@ import { cleanEvent, cleanWorld } from '../engine/clean.ts';
 import { Raw, Room } from '../engine/room.ts';
 import { cleanManifest } from '../engine/manifest.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
-import type { ClientMsg } from '../shared/protocol.ts';
+import { BTN, type ClientMsg } from '../shared/protocol.ts';
 
 async function open(rest: string, pids = ['p']) {
   const errors: string[] = [];
@@ -127,6 +127,32 @@ test('nothing in an anonymous game says who is a player', async () => {
   expect(people.length).toBeGreaterThan(20);
   expect(new Set(people.map((p) => p.team + '/' + p.teamColor + '/' + p.name)).size).toBe(1);
   expect(sent.join()).not.toMatch(/#123456|#654321/);
+  const lists = sent.map((s) => JSON.parse(s)).flatMap((m) => m.top?.scores ?? m.scores ?? []);
+  expect(lists.length).toBeGreaterThan(0);
+  expect(new Set(lists.map((r) => r.team + '/' + r.alive + '/' + r.id))).toEqual(new Set(['-1/true/0']));
+});
+
+test('only the doors of a lobby open panels, and once for each use', async () => {
+  const doors = "g.spawn({ pos: [0, 0, 0], use: 'Open', reach: 9, tag: 'door' })";
+  const count = (sent: string[]) => sent.join().split('"e":"ui"').length - 1;
+  const use = async (lobby: string) => {
+    const { room, sent, run } = await open(
+      lobby +
+        'setup(g) { ' +
+        doors +
+        "; }, onUse(g, { player }) { for (let i = 0; i < 9; i++) player.open('games'); }, tick(g) { for (const p of g.players) p.open('games'); }",
+    );
+    run(1);
+    expect(count(sent)).toBe(0);
+    for (let s = 1; s < 20; s++) {
+      room.message('p', { t: 'in', i: [{ s, mx: 0, mz: 0, b: BTN.use, r: 0 }] } as unknown as ClientMsg);
+      room.tick();
+    }
+    run(6);
+    return count(sent);
+  };
+  expect(await use('lobby: true, ')).toBe(1);
+  expect(await use('')).toBe(0);
 });
 
 test('loose things: ceilings, thin walls, lifts and the deep', async () => {

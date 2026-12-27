@@ -176,6 +176,8 @@ interface Actor {
   using: Ent | null;
   used: number;
   usedUp: boolean;
+  /** When something was used that may open a panel, once. */
+  opens: number;
   emote: string | null;
   emoteT: number;
   /** The game has sat this one down, looking to where `turn` says. */
@@ -462,6 +464,7 @@ export class Room {
       using: null,
       used: 0,
       usedUp: false,
+      opens: -Infinity,
       emote: null,
       emoteT: 0,
       seated: false,
@@ -1179,6 +1182,7 @@ export class Room {
           a.using = null;
           a.used = 0;
           a.usedUp = true;
+          a.opens = this.time;
           this.count('use');
           if (e.v.use) this.events.push(['use', a.id, e.id]);
           else this.take(a, e, true);
@@ -1893,10 +1897,16 @@ export class Room {
           if (!ev) break;
           if (ev.e === 'fx') this.known('fx', FX, ev.n);
           if (ev.e === 'sound') this.known('sound', SOUNDS, ev.n);
-          if (c[1] === null) this.all(ev);
-          else {
+          if (c[1] === null) {
+            if (ev.e !== 'ui') this.all(ev);
+          } else {
             const a = this.actors.get(count(c[1]));
             if (!a) break;
+            // Only the doors of a lobby open panels, one each time: a script could keep somebody in them.
+            if (ev.e === 'ui') {
+              if (!this.manifest.lobby || this.time - a.opens > 5) break;
+              a.opens = -Infinity;
+            }
             // A camera of one's own also changes where one aims.
             if (ev.e === 'camera') {
               a.camera = ev.cam?.mode ?? null;
@@ -2466,7 +2476,7 @@ export class Room {
       if (!s) entFull.set(e.id, (s = '"' + e.id + '":' + JSON.stringify(e.v)));
       return s;
     };
-    const rows = this.o.lobby ? null : this.rows().map((r) => (this.anonymous ? { ...r, id: 0, alive: true } : r));
+    const rows = this.o.lobby ? null : this.rows().map((r) => (this.anonymous ? { ...r, id: 0, alive: true, team: -1 } : r));
     // The order of the list must not tell who was here first.
     const crowd = [...this.actors.values()];
     if (this.anonymous) crowd.sort((x, y) => x.pub - y.pub);

@@ -581,7 +581,7 @@ interface Player {
   point(at: Place | null, o?: { up?: number; color?: Color }): void;
   banner(text: string, o?: { sub?: string; color?: Color; secs?: number }): void;
   hud(hud: Hud): void;
-  /** Opens a panel, for the doors of a lobby: the card of a game, the computer or the wardrobe. */
+  /** Opens a panel: the card of a game, the computer or the wardrobe. Only for a lobby, and once after somebody used a thing. */
   open(panel: 'game', id: string): void;
   /** A small 2D game that runs on the screen of one player, with a list of the best. */
   open(panel: 'mini', id: 'tall-order' | 'hot-air' | 'space-mop'): void;
