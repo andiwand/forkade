@@ -21,8 +21,9 @@ export type ToRoom =
 export type FromRoom =
   | { t: 'ready' }
   | { t: 'opened' }
-  /** Still alive. A script can hang in a way that no time limit inside the process sees. */
-  | { t: 'beat' }
+  /** Still alive, and what it has used in the last second: percent of a core, megabytes, and milliseconds for a step.
+   *  A script can hang in a way that no time limit inside the process sees. */
+  | { t: 'beat'; cpu: number; mb: number; step: number; worst: number }
   | { t: 'failed'; error: string }
   | { t: 'send'; pid: string; json: string }
   | { t: 'end'; result: MatchResult }
@@ -37,7 +38,16 @@ let room: Room | null = null;
 const early: ToRoom[] = [];
 
 function run() {
-  setInterval(() => post({ t: 'beat' }), 1000);
+  let used = process.cpuUsage();
+  let at = performance.now();
+  let [steps, took, worst] = [0, 0, 0];
+  setInterval(() => {
+    const now = performance.now();
+    const cpu = process.cpuUsage();
+    const percent = (cpu.user + cpu.system - used.user - used.system) / 10 / (now - at);
+    post({ t: 'beat', cpu: percent, mb: Math.round(process.memoryUsage.rss() / 1048576), step: steps ? took / steps : 0, worst });
+    [used, at, steps, took, worst] = [cpu, now, 0, 0, 0];
+  }, 1000);
   let next = performance.now();
   const loop = () => {
     if (!room || room.finished) return;
@@ -45,7 +55,12 @@ function run() {
     // After a long pause it goes on from now and doesn't hurry after.
     if (now - next > 250) next = now;
     while (next <= now && !room.finished) {
+      const from = performance.now();
       room.tick();
+      const ms = performance.now() - from;
+      steps++;
+      took += ms;
+      worst = Math.max(worst, ms);
       next += TICK * 1000;
     }
     setTimeout(loop, Math.max(0, next - performance.now()));

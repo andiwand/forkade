@@ -74,27 +74,12 @@ export class Games {
       return null;
     });
     if (code === null) return null;
-    const r = await this.few(() => manifestOf(code));
+    const r = await manifestOf(code);
     // The computer was too busy: that says nothing about the game.
     if ('error' in r && r.late) return null;
     const m = 'manifest' in r ? r.manifest : null;
     this.manifests.set(key, m);
     return m;
-  }
-
-  private busy = 0;
-  private waiting: (() => void)[] = [];
-  /** Each question starts a process: not a hundred at once. */
-  private async few<T>(f: () => Promise<T>): Promise<T> {
-    if (this.busy >= 4) await new Promise<void>((r) => this.waiting.push(r));
-    else this.busy++;
-    try {
-      return await f();
-    } finally {
-      const next = this.waiting.shift();
-      if (next) next();
-      else this.busy--;
-    }
   }
 
   /** What the newest version says about itself. */

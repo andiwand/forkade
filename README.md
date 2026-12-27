@@ -136,6 +136,7 @@ Every five minutes, or with "Look now", the server fetches it and takes new and 
 
 Everybody builds a character in the wardrobe: shape, face, hair, outfit, hat, back and colours. A pet and a horse of one's own are there too: the pet follows its person through the lobby (or stays at home), brings back the ball that one throws, eats the snacks from the baskets, and herds sheep in Counting Sheep, and the horse comes along to the races. Looks can be
 saved as outfits, to wear them again later.
+
 Accounts are by invite link, from the admin panel.
 
 - **Users** play, look at the code and make their own drafts.
@@ -148,6 +149,10 @@ Who forgets the password asks an admin: *Password forgotten* in the admin panel 
 for a day. An admin who is locked out makes one on the server, with
 `docker compose exec forkade node server/reset.ts <name>` (or `node server/reset.ts <name>` without Docker).
 Everybody can change their own password in the settings. That ends all their other sessions.
+
+The admin panel also shows how busy the server is, and what each game uses of it. There an admin says how many games
+may run at once (beyond that, a new one waits until another is over), and how much memory and processor time one may take
+before it is stopped. Each game is a process of its own, so games use all cores, and playtests wait for their turn.
 
 ## Play together
 

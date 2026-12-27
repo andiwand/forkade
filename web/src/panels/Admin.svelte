@@ -2,6 +2,7 @@
   import type { Role } from '../../../shared/protocol.ts';
   import { NO_FILL, api, app, say } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
+  import Resources from './Resources.svelte';
   interface Data {
     users: { id: string; name: string; role: Role; kid: number; stars: number; lobbies: string }[];
     lobbies: { id: string; name: string; game: string; watch: { code: string; until: number; count: number } | null }[];
@@ -233,6 +234,7 @@
           {#if reset?.id === u.id}<p class="small dim">Send this to {u.name}, and to nobody else. It works once, for a day:</p>
             <input {...NO_FILL} readonly value={reset.link} onfocus={(e) => e.currentTarget.select()} aria-label="Link for a new password" />{/if}{/each}
       </section>
+      <Resources />
       <section class="card col">
         <h3>The computer {d.ai.ready ? '' : '(off: no key)'}</h3>
         <div class="row">

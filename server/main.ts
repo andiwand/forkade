@@ -16,7 +16,8 @@ import { Conflict, Library, MAX_CODE, TOO_LONG } from './library.ts';
 import { Lobbies } from './lobbies.ts';
 import { Records } from './records.ts';
 import { Mcp } from './mcp.ts';
-import { playtestOf } from './rooms.ts';
+import { Resources, advised } from './resources.ts';
+import { playtestOf, tests } from './rooms.ts';
 import { Sync } from './sync.ts';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -38,7 +39,8 @@ await games.open(join(ROOT, 'games'));
 const ai = new Ai(db, games);
 const lobbies = new Lobbies(db, games);
 const records = new Records(db, games, lobbies);
-const hub = new Hub(db, auth, games, lobbies, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
+const resources = new Resources(db, DATA);
+const hub = new Hub(db, auth, games, lobbies, resources, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
 hub.aiReady = ai.ready;
 // The files of a page are named by what is in them, so their names say whether it is another one.
 hub.build = ((await readFile(join(WEB, 'index.html'), 'utf8').catch(() => '')).match(/\/assets\/[^"]+/g) ?? []).join();
@@ -279,6 +281,14 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
 
   if (path[0] === 'admin') {
     need('admin');
+    if (!post && path[1] === 'resources')
+      return {
+        computer: await resources.computer(),
+        running: hub.running(),
+        tests: { running: tests.running, waiting: tests.waiting },
+        limits: resources.limits(),
+        advised: advised(),
+      };
     if (route === 'GET admin')
       return {
         users: db.all('SELECT id, name, role, kid, stars, created, lobbies FROM users ORDER BY created'),
@@ -292,6 +302,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         sync: sync.state,
       };
     if (!post) throw new HttpError(405, 'POST');
+    if (path[1] === 'limits') {
+      resources.configure(o);
+      return { ok: true };
+    }
     if (path[1] === 'sync') {
       if (typeof o.url === 'string') sync.set(text(o.url, 300));
       await sync.now();

@@ -6,7 +6,7 @@ import { createServer } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, test } from 'vitest';
+import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import type { ClientMsg, GameInfo, MatchInfo, Me, ServerMsg } from '../shared/protocol.ts';
 
@@ -420,6 +420,35 @@ describe('settings that count at once', () => {
     // Turning it off from outside would lock the admin out.
     expect(await send(false, through)).toBe(409);
     expect(await send(false, { origin: BASE })).toBe(200);
+  });
+  test('an admin sees what the computer does, and says how many games may run', { timeout: 40_000 }, async () => {
+    expect((await user.api('admin/resources')).status).toBe(403);
+    expect((await user.api('admin/limits', { games: 9, mb: 500, cpu: 100 })).status).toBe(403);
+    const { limits, computer, running, advised } = (await admin.api('admin/resources')).v;
+    expect(limits).toEqual({ games: advised, mb: 500, cpu: 100 });
+    expect(computer.memory.used).toBeGreaterThan(100);
+    expect(running[0]).toMatchObject({ lobby: true, people: expect.any(Number) });
+    for (const bad of [{ games: 0 }, { games: '' }, { mb: 10 }, { cpu: 'x' }, { cpu: null }])
+      expect((await admin.api('admin/limits', { ...limits, ...bad })).status, JSON.stringify(bad)).toBe(400);
+    expect((await admin.api('admin/limits', { ...limits, games: 1 })).status).toBe(200);
+    await user.connect();
+    for (const p of [admin, user]) {
+      p.fresh();
+      p.send({ t: 'match.create', game: 'high-noon', settings: {}, bots: 2 });
+      p.send({ t: 'match.start' });
+      if (p === admin) await p.wait('scene', (m) => m.scene.game === 'High Noon');
+    }
+    await user.wait('toast', (m) => m.text.startsWith('Every table is taken'));
+    await vi.waitFor(async () => {
+      const all = (await admin.api('admin/resources')).v.running;
+      expect(all.find((r: { lobby: boolean }) => !r.lobby)).toMatchObject({ title: 'High Noon', people: 1, usage: { step: expect.any(Number) } });
+    }, 8000);
+    admin.send({ t: 'match.leave' });
+    await pause(300);
+    user.send({ t: 'match.start' });
+    await user.wait('scene', (m) => m.scene.game === 'High Noon');
+    user.send({ t: 'match.leave' });
+    expect((await admin.api('admin/limits', limits)).status).toBe(200);
   });
   test('only a plain https address for the games', async () => {
     expect((await admin.api('admin/sync', { url: 'file:///etc' })).status).toBe(400);

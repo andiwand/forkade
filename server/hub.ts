@@ -23,6 +23,7 @@ import type { Db } from './db.ts';
 import type { Games } from './games.ts';
 import { MAIN, type Lobbies } from './lobbies.ts';
 import { Night } from './night.ts';
+import type { Resources } from './resources.ts';
 import { RoomProcess } from './rooms.ts';
 import { EVENING, INNER, WEEK, Watch, type Spectator } from './watch.ts';
 
@@ -83,6 +84,15 @@ const SOON = 3000;
 /** And before a game with teams, to choose them. */
 const TEAMS = 15_000;
 
+/** As many games run as the admin allows. Children read this too. */
+class Full extends Error {
+  constructor() {
+    super('Every table is taken right now. Yours can start as soon as another game is over');
+  }
+}
+/** Then a night tries again after so long. */
+const AGAIN = 15_000;
+
 /** A lobby that runs. */
 interface Place {
   room: RoomProcess;
@@ -102,6 +112,7 @@ export class Hub {
   private clients = new Map<string, Client>();
   private matches = new Map<string, Match>();
   private lobbies: Lobbies;
+  private resources: Resources;
   private places = new Map<string, Place>();
   /** The lobby that comes with Forkade, for when the chosen one doesn't work. */
   private shipped: string;
@@ -126,8 +137,9 @@ export class Hub {
   /** Who watches without an account. */
   readonly watch: Watch;
 
-  constructor(db: Db, auth: Auth, games: Games, lobbies: Lobbies, shipped: string) {
+  constructor(db: Db, auth: Auth, games: Games, lobbies: Lobbies, resources: Resources, shipped: string) {
     this.db = db;
+    this.resources = resources;
     this.watch = new Watch(db);
     this.auth = auth;
     this.games = games;
@@ -892,12 +904,14 @@ export class Hub {
     m.timer = setTimeout(() => {
       // Everybody reads this, children too, so it names no game. Then it waits for the host.
       this.next(m).catch((e: Error) => {
-        console.error('The next game of a night has not started:', e.message);
-        this.schedule(m, null);
+        const full = e instanceof Full;
+        if (!full) console.error('The next game of a night has not started:', e.message);
+        // When only the computer is full, it tries again.
+        this.schedule(m, full ? AGAIN : null);
         this.offer(m);
         for (const id of m.members) {
           const c = this.clients.get(id);
-          if (c) this.send(c, { t: 'toast', text: 'The next game did not start. Choose another one' });
+          if (c) this.send(c, { t: 'toast', text: full ? e.message : 'The next game did not start. Choose another one' });
         }
         this.everyoneChanged();
       });
@@ -946,7 +960,22 @@ export class Hub {
     return need;
   }
 
+  /** What runs now, for the admin. */
+  running() {
+    return [
+      ...[...this.places].map(([id, p]) => ({
+        lobby: true,
+        title: this.lobbies.get(id)?.name ?? 'Lobby',
+        people: [...this.clients.values()].filter((c) => !c.match && c.lobby === id).length,
+        usage: p.room.usage,
+      })),
+      ...[...this.matches.values()].filter((m) => m.room).map((m) => ({ lobby: false, title: m.title, people: m.members.length, usage: m.room!.usage })),
+    ];
+  }
+
   private async start(m: Match) {
+    const others = [...this.matches.values()].filter((x) => x !== m && x.state === 'playing').length;
+    if (others >= this.resources.limits().games) throw new Full();
     // The teams of a whole night are made when it begins, and who comes later goes where the fewest are.
     if (m.night?.sides)
       fillTeams(
@@ -990,20 +1019,23 @@ export class Hub {
     }
     // People don't always start, or always play for the first team.
     seats.sort(() => Math.random() - 0.5);
-    const room: RoomProcess = new RoomProcess((msg) => {
-      if (m.room !== room) return;
-      if (msg.t === 'send') this.raw(msg.pid, msg.json, m);
-      else if (msg.t === 'save')
-        this.db.run(
-          'INSERT INTO saves VALUES (?, ?, ?) ON CONFLICT (game, user) DO UPDATE SET data = excluded.data',
-          m.game,
-          msg.pid,
-          JSON.stringify(msg.data),
-        );
-      else if (msg.t === 'log' && msg.kind === 'error') console.error(m.game + '/v' + m.version + ':', msg.text);
-      else if (msg.t === 'end') this.over(m, msg.result);
-      else if (msg.t === 'failed') this.over(m, { rows: [], reason: 'The game crashed', error: msg.error });
-    });
+    const room: RoomProcess = new RoomProcess(
+      (msg) => {
+        if (m.room !== room) return;
+        if (msg.t === 'send') this.raw(msg.pid, msg.json, m);
+        else if (msg.t === 'save')
+          this.db.run(
+            'INSERT INTO saves VALUES (?, ?, ?) ON CONFLICT (game, user) DO UPDATE SET data = excluded.data',
+            m.game,
+            msg.pid,
+            JSON.stringify(msg.data),
+          );
+        else if (msg.t === 'log' && msg.kind === 'error') console.error(m.game + '/v' + m.version + ':', msg.text);
+        else if (msg.t === 'end') this.over(m, msg.result);
+        else if (msg.t === 'failed') this.over(m, { rows: [], reason: 'The game crashed', error: msg.error });
+      },
+      () => this.resources.limits(),
+    );
     m.room = room;
     m.began = Date.now();
     room.send({

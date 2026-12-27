@@ -24,17 +24,19 @@
 - Votes for the next game, and game nights with one score over several games, also with the same two teams all night
 - Teams or everybody for themselves, in most of the games
 - Links for spectators without an account, and players who only watch for a while
+- What the server has to do, for the admin: processor, memory, disk and what each game uses, and limits for the games
 
 ## Next
 
-- **An eye on the computer** (before 0.13): the admin sees processor, memory and disk, and for each running game its
-  processor time, memory and slowest steps. Settings for how many games may run at once, and how much memory and time one
-  may take. The computer waits its turn: a new match beyond the limit says so in a friendly way, and playtests queue.
-- **Types in games**: `npm run check` reads the games in `games/` with `forkade.d.ts` too (today 363 complaints, nearly all
+- **Types in games** (later): `npm run check` reads the games in `games/` with `forkade.d.ts` too (today 363 complaints, nearly all
   because `[x, y, z]` counts as any list of numbers). Then `prelude.js` and `kits.js` in TypeScript, and games
   that may be written in TypeScript: the server removes the types before the sandbox. JavaScript stays fine.
-- **Faster scripts**, when the numbers above ask for it: heavy loops of games into kits and engine first, then another engine
-  for the sandbox.
+- **Faster scripts**, when the numbers in the admin panel ask for it. Measured: compiled by V8 instead of read by QuickJS, the scripts
+  of six games ran 1.8 to 8 times faster, and a whole step 1.4 to 7 times. V8 alone is no safe sandbox, so the process around it
+  would have to be the wall. Games in another language would need a compiler on the server, and nobody could change them
+  quickly in the browser any more.
+- **Bank heist**: driving there, the safe, the getaway; all together, or robbers against police. After the fire brigade, which
+  finds out how several people share a car.
 
 1. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
    wants them
