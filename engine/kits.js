@@ -199,6 +199,7 @@
 
     /** An invisible fence around the place. */
     bounds(o = {}) {
+      const high = (o.high ?? 8) + 1;
       return {
         setup(game) {
           const wall = (pos, turn, size) => game.spawn({ shape: 'none', pos, turn, size, solid: true });
@@ -206,15 +207,15 @@
           if (o.size) {
             const [w, d] = o.size;
             for (const k of [-1, 1]) {
-              wall([cx, -1, cz + (k * d) / 2], 0, [w + 1, 9, 0.5]);
-              wall([cx + (k * w) / 2, -1, cz], 0, [0.5, 9, d + 1]);
+              wall([cx, -1, cz + (k * d) / 2], 0, [w + 1, high, 0.5]);
+              wall([cx + (k * w) / 2, -1, cz], 0, [0.5, high, d + 1]);
             }
             return;
           }
           const r = o.radius ?? 24;
           for (let i = 0; i < 24; i++) {
             const p = V.circle(r, i, 24, -1);
-            wall([p[0] + cx, p[1], p[2] + cz], V.turn(p, [0, -1, 0]), [r * 0.275, 9, 0.5]);
+            wall([p[0] + cx, p[1], p[2] + cz], V.turn(p, [0, -1, 0]), [r * 0.275, high, 0.5]);
           }
         },
       };

@@ -48,6 +48,26 @@ const play = async (body: string, people = ['p'], bots = 0) => {
   return { errors, got, tick, room, inside, actors, things };
 };
 
+test('anything but a bow is thrown, also with a quick press, and swings when it is let go', async () => {
+  const { errors, got, tick, things } = await play(`
+    setup(g) { g.spawnPoints = [[0, 0, 0]]; g.players[0].give({ kind: 'bow', model: 'crate', cooldown: 1 }); },
+    onLoose(g, { pull }) { g.spawn({ pos: [3, 0, 3], size: [pull + 1, 1, 1] }); }`);
+  const before = things.length;
+  tick(2, { p: { b: BTN.primary } });
+  tick(3);
+  expect(errors).toEqual([]);
+  expect(before).toBe(0);
+  expect(JSON.stringify(got.get('p'))).toContain('"swing"');
+});
+
+test('a low invisible fence stops people, and not what flies over it', async () => {
+  const { errors, things } = await play(`use: [bounds({ radius: 6, high: 1.7 })],
+    setup(g) { g.spawnPoints = [[0, 0, 0]]; }`);
+  expect(errors).toEqual([]);
+  expect(things.length).toBe(24);
+  for (const t of things) expect(t.pos[1] + t.size[1]).toBeCloseTo(1.7);
+});
+
 test('a push to the side does not stop a fall', async () => {
   const { errors, tick, actors } = await play(`
     setup(g) { g.spawnPoints = [[0, 0, 0]]; },

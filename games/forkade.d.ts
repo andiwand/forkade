@@ -331,7 +331,8 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
 }
 
 interface Weapon {
-  /** A bow is drawn while the button is held. Letting go calls onLoose, and the game lets the arrow fly. */
+  /** A bow is drawn while the button is held. Letting go calls onLoose, and the game lets the arrow fly.
+   *  With any model but 'bow' it is something to throw: the arm goes back while the button is held, and swings. */
   kind: 'melee' | 'gun' | 'bow';
   model?: ModelName | null;
   damage?: number;
@@ -907,7 +908,7 @@ interface GameDefinition {
   onHitThing?(game: Game, e: { player: Player; thing: Thing; pos: Pos }): void;
   /** Every shot, with where it ended. */
   onShot?(game: Game, e: { player: Player; pos: Pos; target: Player | null; thing: Thing | null }): void;
-  /** Somebody has let go of the string of a bow. pull: how far it was drawn, 0.2 to 1. player.aim() says where to. */
+  /** Somebody has let go of the string of a bow, or thrown. pull: how far it was drawn, 0.2 to 1 (from 0 for a throw). player.aim() says where to. */
   onLoose?(game: Game, e: { player: Player; pull: number }): void;
   /** With the pets kit, about twice a second for each animal. when: 'first', 'busy' when it fetches nothing, 'follows' next
    *  to its friend, 'alone' when it would walk around; and 'use' when player strokes it. Return true when it does something
@@ -1000,8 +1001,9 @@ declare function rounds(o?: {
 }): Kit;
 /** Points and a line of text for who knocked somebody out, also by a shove off the edge. */
 declare function credit(o?: { points?: number; within?: number; text?: (by: string, who: string) => string; alone?: (who: string) => string }): Kit;
-/** An invisible fence: a circle or a rectangle [width, depth]. */
-declare function bounds(o: { radius?: number; size?: [number, number]; at?: Pos }): Kit;
+/** An invisible fence: a circle or a rectangle [width, depth]. high: 8 metres. With 1.7 nobody jumps over it from the
+ *  ground, and what is thrown or aimed higher goes past it. */
+declare function bounds(o: { radius?: number; size?: [number, number]; at?: Pos; high?: number }): Kit;
 /** Things to run over for points; they come back. area: a radius, [width, depth] or a function. */
 declare function collect(o?: {
   model?: ModelName;

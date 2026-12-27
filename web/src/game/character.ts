@@ -697,6 +697,13 @@ export class Character {
       rl -= 0.4;
     }
     if (this.weapon && !this.bow) ra = pointed(this.weapon) ? Math.PI / 2 + pitch : 0.9;
+    // Drawn back to throw: the arm behind the head, the other one points the way.
+    let wind = 0;
+    if (a.draw && !this.bow && !down) {
+      wind = 0.35 + a.draw * 0.65;
+      [ra, ro, la, lo] = [2.6 + wind * 0.9, 0.35, 1.5 * wind, 0];
+      bend -= wind * 0.16;
+    }
     if (holding) {
       la = ra = 1.75;
       lo = ro = -0.12;
@@ -831,6 +838,8 @@ export class Character {
       tilt += Math.sin(this.life * 0.9) * 0.018;
     }
     glance += this.turn * 0.35;
+    spin -= wind * 0.6;
+    glance += wind * 0.6;
     const aim = this.bow && !down ? this.bow.up * (0.3 + this.bow.pull * 0.6) : 0;
     // An archer stands sideways and looks along the arrow.
     spin -= aim;

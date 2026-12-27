@@ -1145,8 +1145,10 @@ export class Room {
       // Drawn while the button is held; letting go shoots.
       if (a.buttons & BTN.primary && a.ammo !== 0 && !a.hold) a.draw = Math.min(1, a.draw + dt / w.cooldown);
       else if (a.draw) {
-        if (a.draw > 0.2) {
+        // A quick press is a mistake with a bow, and a short throw with anything else.
+        if (a.draw > 0.2 || w.model !== 'bow') {
           if (a.ammo > 0) a.ammo--;
+          if (w.model !== 'bow') this.all({ e: 'swing', a: a.pub });
           this.events.push(['loose', a.id, r2(a.draw)]);
         }
         a.draw = 0;
