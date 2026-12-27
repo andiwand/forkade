@@ -82,7 +82,7 @@ defineGame({
     const first = Math.floor(rand(n));
     for (const [i, p] of game.players.entries()) {
       const color = game.teams[p.team]?.color ?? PAPER[i % PAPER.length];
-      const d = (p.data = {
+      const d: any = (p.data = {
         color,
         bank: 0,
         long: START,
@@ -102,7 +102,7 @@ defineGame({
   },
   spawnPoint: (game, p) => p.data.start,
 
-  models(game) {
+  models(game: Game) {
     game.model('stack', {
       size: [10, 20, 10],
       solid: 'cyl',
@@ -151,7 +151,7 @@ defineGame({
   },
 
   /** Rocks, arches and a village in the bay, and fences that nobody sees: the planes turn away from them by themselves. */
-  bay(game) {
+  bay(game: Game) {
     game.spawn({ shape: 'none', pos: [0, -2.9, 0], size: [200, 3, 200], solid: true });
     game.spawn({ shape: 'none', pos: [0, LID + 2, 0], size: [200, 0.5, 200], solid: true });
     for (const p of V.ring(EDGE, 24, -3)) game.spawn({ shape: 'none', pos: p, turn: V.turn(p, [0, 0, 0]), size: [EDGE * 0.275, 44, 0.5], solid: true });
@@ -178,7 +178,7 @@ defineGame({
   },
 
   /** A wooden deck on posts for each plane, all around the bay. Returns the place to start at. */
-  deck(game, i, n, color) {
+  deck(game: Game, i, n, color) {
     const at = V.circle(62, i, n, 3);
     // Along the bay, to where the way is free.
     const round = [...ROCKS, ...ARCHES.map(([x, z]) => [x, z, 30]), [0, 4, 28]];
@@ -220,7 +220,7 @@ defineGame({
   },
 
   /** How long a streamer is now. It counts at once, on top of the rounds before. */
-  measure(p, long) {
+  measure(p: Player, long) {
     const d = p.data;
     d.long = long;
     d.paper.ribbon = { long, wide: 0.7 };
@@ -228,11 +228,11 @@ defineGame({
   },
 
   /** Five balloons in a row to fly through, on a curve through free air. */
-  string(game, places) {
+  string(game: Game, places?: Pos[]) {
     const all = game.state.balloons;
     if (!places && all.length > 22 + game.players.length * 3) return;
     for (let t = 0; !places && t < 8; t++) {
-      const at = [rand(-58, 58), rand(6, 24), rand(-58, 58)];
+      const at: Pos = [rand(-58, 58), rand(6, 24), rand(-58, 58)];
       const [turn, bend, up] = [rand(360), rand(-16, 16), rand(-1.6, 1.6)];
       const row = [at];
       for (let i = 1; i < 5; i++) row.push(V.add(V.go(row[i - 1], turn + bend * i, 6), [0, up, 0]));
@@ -243,7 +243,7 @@ defineGame({
     const color = pick(BALLOONS);
     for (const p of places) all.push({ pos: p, row, thing: game.spawn({ model: 'balloon', pos: V.sub(p, [0, 1.8, 0]), color, bob: 0.4, tag: 'balloon' }) });
   },
-  free: (p) =>
+  free: (p: Point) =>
     p[1] > 4 &&
     p[1] < LID - 3 &&
     V.flat(p, [0, 0, 0]) < EDGE - 16 &&
@@ -252,7 +252,7 @@ defineGame({
     ARCHES.every(([x, z]) => V.flat(p, [x, 0, z]) > 17 || p[1] > 23),
 
   /** The mail comes by: an airship high above, with a golden streamer on a rope that belongs to whoever cuts it. */
-  mail(game) {
+  mail(game: Game) {
     const from = rand(360);
     const go = V.dir(from);
     const at = V.scale(go, -95);
@@ -313,7 +313,7 @@ defineGame({
     return -1;
   },
 
-  cut(game, p, at, o) {
+  cut(game: Game, p: Player, at, o) {
     const from = this.touched(o.data, at);
     if (from < 0) return;
     const rest = Math.max(LEAST, Math.floor(from));
@@ -326,7 +326,7 @@ defineGame({
     if (piece > 19) game.feed(p.name + ' took ' + piece + ' m from ' + o.name);
     o.sound('error', { volume: 0.5 });
   },
-  cutGold(game, p, at, ship) {
+  cutGold(game: Game, p: Player, at, ship) {
     const from = this.touched(ship, at);
     if (from < 0) return;
     const piece = Math.min(ship.long, 9, Math.max(3, Math.ceil(ship.long - from)));
@@ -336,7 +336,7 @@ defineGame({
     this.take(game, p, piece, at, GOLD, 'of gold');
     if (ship.long <= 0) game.state.ship = null;
   },
-  take(game, p, piece, at, color, text) {
+  take(game: Game, p: Player, piece, at, color, text) {
     const more = Math.min(MOST, p.data.long + piece) - p.data.long;
     if (more) p.banner('+' + more + ' m', { sub: text, color, secs: 1.3 });
     this.measure(p, p.data.long + more);
@@ -351,7 +351,7 @@ defineGame({
     );
   },
 
-  pop(game, p, at) {
+  pop(game: Game, p: Player, at) {
     const s = game.state;
     for (const b of s.balloons) {
       if (Math.abs(b.pos[0] - at[0]) > POP || V.dist(b.pos, at) > POP) continue;
@@ -375,7 +375,7 @@ defineGame({
   },
 
   /** Out of control for a moment, with less paper. */
-  crash(game, p, secs, lost) {
+  crash(game: Game, p: Player, secs, lost) {
     if (!game.live || !p.ready('crash', 2)) return;
     p.stun(secs);
     p.effect('safe', secs + 1);
@@ -443,7 +443,7 @@ defineGame({
     if (bot.tank > 0.55) bot.effect('go', 1.6);
   },
   /** Paper that is worth the way, or the next balloon. */
-  choose(game, bot) {
+  choose(game: Game, bot: Player) {
     const d = bot.data;
     d.think = game.time + rand(2.5, 5);
     const old = d.goal;
@@ -462,7 +462,7 @@ defineGame({
     if (ship && ship.way.length > 3) see({ way: ship }, (13 * d.brave) / near(ship.paper.pos));
   },
   /** Where to cross a streamer: as far in front as one gets there before its end has gone by. */
-  crossing(bot, { o, way: { way, long } }) {
+  crossing(bot: Player, { o, way: { way, long } }) {
     const speed = Math.max(8, V.len(bot.vel));
     const goes = o ? V.len(o.vel) : 9;
     const n = way.length;

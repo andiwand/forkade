@@ -181,7 +181,7 @@ defineGame({
     }
   },
 
-  village(game) {
+  village(game: Game) {
     const s = game.state;
     game.spawn({ model: 'bigtree', pos: [0, 0, 0], light: { color: '#ffd9a0', power: 12, range: 14 } });
     // Nobody sees these. They keep people, balls and the camera out of the branches.
@@ -268,22 +268,22 @@ defineGame({
     });
   },
 
-  colorOf: (game, p) => game.teams[p.team]?.color ?? p.look.shirt,
+  colorOf: (game: Game, p: Player) => game.teams[p.team]?.color ?? p.look.shirt,
   /** One more hit than usual for a team that is one person short. */
-  need: (game, p) =>
+  need: (game: Game, p: Player) =>
     game.settings.hits + (p.team >= 0 && game.settings.hits > 1 && game.teams.some((_, i) => game.team(i).length > game.team(p.team).length) ? 1 : 0),
   /** The snowball in the hand is there as long as there is snow. */
-  arm(p) {
+  arm(p: Player) {
     const has = p.data.snow > 0 && !p.data.frozen;
     if (has !== !!p.weapon) p.give(has ? { kind: 'bow', model: 'snowball', range: 26, cooldown: WIND } : null);
   },
 
   // --- Throwing ---
 
-  hand: (p) => V.add(V.go(p.pos, p.turn - 90, 0.32), [0, 1.55, 0]),
+  hand: (p: Player) => V.add(V.go(p.pos, p.turn - 90, 0.32), [0, 1.55, 0]),
 
   /** Where the ball of a person goes: to the crosshair, as far as the arm reaches. Somebody right beside the crosshair is meant. */
-  aimOf(game, p, pull) {
+  aimOf(game: Game, p: Player, pull) {
     const from = this.hand(p);
     let { pos, thing } = p.aim(45);
     // Over the own wall, right in front.
@@ -332,7 +332,7 @@ defineGame({
   },
 
   /** The way of the throw, for the one who aims: dots, and a ring where it comes down. */
-  dots(game, p, aim) {
+  dots(game: Game, p: Player, aim) {
     const d = p.data;
     if (!aim) {
       d.dots?.forEach((t) => t.remove());
@@ -353,7 +353,7 @@ defineGame({
     });
   },
 
-  fly(game, b, dt) {
+  fly(game: Game, b, dt: number) {
     const from = b.at;
     b.v = V.add(b.v, [0, -G * dt, 0]);
     const to = (b.at = V.add(from, V.scale(b.v, dt)));
@@ -378,13 +378,13 @@ defineGame({
     else if (!wall && to[1] > 0.1 && (b.age += dt) < 4) return;
     this.splat(game, b);
   },
-  splat(game, b, size = 0.7) {
+  splat(game: Game, b, size = 0.7) {
     b.done = true;
     b.thing.remove();
     game.fx('dust', b.at, { color: '#ffffff', size, sound: 'squish', volume: 0.5 });
   },
 
-  hit(game, p, b) {
+  hit(game: Game, p: Player, b) {
     const d = p.data;
     this.splat(game, b, 1.1);
     if (p.wait('fresh')) return;
@@ -399,14 +399,14 @@ defineGame({
     else this.dress(game, p);
   },
   /** Snowier from the legs up. */
-  dress(game, p) {
+  dress(game: Game, p: Player) {
     const k = p.data.hits / this.need(game, p);
     p.paint = k ? { legs: WHITE, ...(k > 0.5 ? { top: WHITE } : {}) } : null;
   },
 
   // --- Snowmen ---
 
-  freeze(game, p, by) {
+  freeze(game: Game, p: Player, by) {
     const d = p.data;
     if (d.frozen || p.wait('fresh')) return;
     const teams = game.teams.length > 0;
@@ -439,7 +439,7 @@ defineGame({
     game.sound('fanfare');
     game.after(1.4, () => team.forEach((o) => this.free(game, o)));
   },
-  free(game, p, by) {
+  free(game: Game, p: Player, by) {
     const d = p.data;
     if (!d.frozen) return;
     d.frozen = 0;
@@ -460,7 +460,7 @@ defineGame({
     by.sound('powerup');
   },
   /** Time gets one out, and moving about faster. */
-  thaw(game, p, dt) {
+  thaw(game: Game, p: Player, dt: number) {
     const d = p.data;
     const { x, z, jump, primary } = p.input;
     const hold = [Math.round(x), Math.round(z), jump, primary].join();
@@ -478,7 +478,7 @@ defineGame({
 
   // --- Walls ---
 
-  wall(game, pos, turn, level) {
+  wall(game: Game, pos, turn, level) {
     const t = game.spawn({ model: 'snowwall' + level, pos, turn, tag: 'wall', data: { level } });
     game.state.walls.push(t);
     return t;
@@ -488,17 +488,17 @@ defineGame({
     t.model = 'snowwall' + level;
     t.size = [2.1, LEVELS[level - 1], 0.8];
   },
-  drop(game, t) {
+  drop(game: Game, t) {
     game.state.walls = game.state.walls.filter((o) => o !== t);
     t.remove();
   },
-  wear(game, t) {
+  wear(game: Game, t) {
     if (t.data.level < 2) return this.drop(game, t);
     this.resize(t, t.data.level - 1);
     t.during(0.2, { shake: 0.25 });
   },
   /** One handful makes a low wall, or one that is there a step higher. */
-  build(game, p) {
+  build(game: Game, p: Player) {
     const d = p.data;
     if (d.frozen || !p.onGround || !p.ready('build', 0.3)) return;
     if (d.snow < 1) return void (p.isBot || p.tip('No snow: stand still to scoop some up'));
@@ -530,13 +530,13 @@ defineGame({
 
   // --- Roofs ---
 
-  under(h, p, gap = 0) {
-    const v = V.sub(p.pos ?? p, h.pos);
+  under(h, p: Player | Pos, gap = 0) {
+    const v = V.sub('pos' in p ? p.pos : p, h.pos);
     const ahead = v[0] * h.to[0] + v[2] * h.to[2];
     return Math.abs(v[0] * h.side[0] + v[2] * h.side[2]) < 3.8 + gap && ahead > 1 && ahead < 6 + gap;
   },
   /** The first ball loosens the snow, the second one brings it down. */
-  roof(game, h, by) {
+  roof(game: Game, h, by) {
     if (!h.ready || !game.settings.roofs) return;
     if (++h.hits < 2) {
       h.snow.during(0.6, { shake: 0.25 });
@@ -635,7 +635,14 @@ defineGame({
         ? []
         : [
             { kind: 'box', x: 0, y: 90.1, w: 19.5, h: 4.6, color: '#2b3766' },
-            ...Array.from({ length: ARMS }, (_, i) => ({ kind: 'circle', x: i * 3.6 - 7.2, y: 91, w: 2.8, h: 2.8, color: i < d.snow ? '#ffffff' : '#46548c' })),
+            ...Array.from({ length: ARMS }, (_, i) => ({
+              kind: 'circle' as const,
+              x: i * 3.6 - 7.2,
+              y: 91,
+              w: 2.8,
+              h: 2.8,
+              color: i < d.snow ? '#ffffff' : '#46548c',
+            })),
           ],
     };
   },
@@ -643,7 +650,7 @@ defineGame({
   // --- Bots ---
 
   /** Where the target will be, more or less. */
-  botAim(p, shot) {
+  botAim(p: Player, shot) {
     const from = this.hand(p);
     const { who, at } = shot;
     const to = at ?? V.add(who.pos, [0, 0.95, 0]);
@@ -652,7 +659,7 @@ defineGame({
     const run = who ? V.scale([who.vel[0], 0, who.vel[2]], (0.26 + far * 0.037) * rand(0.35, 1.05)) : [0, 0, 0];
     return { from, to: V.add(V.add(to, run), at ? [0, 0, 0] : [off(), off() * 0.5, off()]) };
   },
-  shoot(game, p, shot) {
+  shoot(game: Game, p: Player, shot) {
     const d = p.data;
     const at = shot.at ?? shot.who.pos;
     d.shot = shot;
@@ -736,12 +743,13 @@ defineGame({
     if (V.len(spot) > 2 && (d.brave || !s.houses.some((h) => h.ready && this.under(h, spot)))) p.goTo([spot[0], 0, spot[2]], { run: chance(0.4), near: 0.5 });
   },
   /** Near ones and snowy ones first, but not all for the same. */
-  choose(game, p, foes) {
+  choose(game: Game, p: Player, foes) {
     if (p.data.foe && foes.includes(p.data.foe) && game.time < (p.data.keep ?? 0)) return p.data.foe;
     p.data.keep = game.time + rand(2.5, 5);
     const cost = (o) => p.distance(o) + 5 * game.bots.filter((b) => b !== p && b.data.foe === o).length - 2 * o.data.hits + rand(4);
     return foes.map((o) => [cost(o), o]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
   },
   /** Whether a throw gets there: over low walls, but not through the tree or a high wall right in front of them. */
-  clear: (game, p, foe) => !game.state.walls.some((w) => w.data.level > 2 && V.flat(w, p) < 1.6 && p.facing(w) > 0.8) && p.canSee(V.add(foe.pos, [0, 0.6, 0])),
+  clear: (game: Game, p: Player, foe) =>
+    !game.state.walls.some((w) => w.data.level > 2 && V.flat(w, p) < 1.6 && p.facing(w) > 0.8) && p.canSee(V.add(foe.pos, [0, 0.6, 0])),
 });

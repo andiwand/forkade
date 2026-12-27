@@ -179,12 +179,12 @@ defineGame({
     if (d.lean !== lean) d.kart.tilt = [0, 0, (d.lean = lean)];
   },
 
-  boost(game, p, secs) {
+  boost(game: Game, p: Player, secs) {
     p.effect('boost', secs);
     p.push(V.scale(V.dir(p.turn), 5));
     game.fx('smoke', V.sub(p.pos, V.scale(V.dir(p.turn), 1.2)), { size: 0.8, sound: 'whoosh' });
   },
-  spin(game, p, by) {
+  spin(game: Game, p: Player, by) {
     if (p.race.end || !p.ready('hurt', 2.7)) return;
     p.effect('spun', 1.2);
     p.effect('boost', 0);
@@ -214,7 +214,7 @@ defineGame({
   onAction(game, { player, action }) {
     if (action === 'primary') this.useItem(game, player);
   },
-  useItem(game, p) {
+  useItem(game: Game, p: Player) {
     const d = p.data;
     const item = d.item;
     if (!item || !game.live || p.race.end || p.wait('spun')) return;

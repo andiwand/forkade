@@ -10,7 +10,7 @@ const NAMES = Object.keys(KINDS);
 const LEAST = 0.36;
 const MOST = 2.1;
 /** From this size on: what one reads then. */
-const STAGES = [
+const STAGES: [number, string][] = [
   [0.75, 'You are growing!'],
   [1.1, 'Bigger and bigger!'],
   [1.5, 'The ground shakes!'],
@@ -96,10 +96,10 @@ defineGame({
     for (let i = 0; i < 26 + game.players.length * 3; i++) this.grow(game);
   },
   spawnPoint: (game, p) => p.data.spot,
-  color: (game, p) => game.teams[p.team]?.color ?? p.data.color,
+  color: (game: Game, p: Player) => game.teams[p.team]?.color ?? p.data.color,
 
   // --- The jungle ---
-  jungle(game) {
+  jungle(game: Game) {
     game.world({
       move: { speed: 6.2, sprint: 1, jump: 0 },
       height: 6.4,
@@ -159,8 +159,8 @@ defineGame({
       if (t.model === 'tree') t.color = '#5fae62';
     }
   },
-  models(game) {
-    const ball = (at, size, color, more) => ({ shape: 'sphere', at, size, color, ...more });
+  models(game: Game) {
+    const ball = (at, size, color, more?) => ({ shape: 'sphere', at, size, color, ...more });
     const blade = (turn, far, y, long, dip, color, w = 0.62) => {
       const d = V.dir(turn);
       return ball([d[0] * far, y, d[2] * far], [w, 0.16, long], color, { turn: [dip, turn, 0] });
@@ -299,13 +299,13 @@ defineGame({
   },
   hangs: (tree, i) => V.add(V.go(tree.at, tree.to ?? 0, Math.sin(tree.lean / 57.3) * 4.4), V.circle(0.5, i, 3, 4.25)),
   /** What hangs in a palm until somebody roars at it. */
-  nuts(game, tree) {
+  nuts(game: Game, tree) {
     tree.nuts = [0, 1, 2].map((i) => game.spawn({ model: 'coconut', pos: this.hangs(tree, i), turn: i * 120, solid: false }));
   },
 
   // --- Eating and growing ---
   /** A new plant, often near somebody who is behind. */
-  grow(game) {
+  grow(game: Game) {
     const { food } = game.state;
     if (food.length > 34 + game.players.length * 4) return;
     let n = rand(8.7);
@@ -315,7 +315,7 @@ defineGame({
     const at = game.freePlace({ gap: 2.2, avoid: food, tries: 12, ...near });
     if (at && V.len(at) < 30) this.put(game, name, at);
   },
-  put(game, name, at, more) {
+  put(game: Game, name, at, more) {
     const t = game.spawn({
       model: name,
       pos: at,
@@ -331,7 +331,7 @@ defineGame({
     return t;
   },
   /** Flies there in a bow, and can be eaten when it lies on the ground. */
-  toss(game, name, from, to, secs, high, worth) {
+  toss(game: Game, name, from, to, secs, high, worth) {
     const t = this.put(game, name, from);
     Object.assign(t.data, { at: to, ripe: false, worth: worth ?? t.data.worth });
     t.moveTo(V.add(V.lerp(from, to, 0.5), [0, high, 0]), secs / 2);
@@ -340,7 +340,7 @@ defineGame({
     return t;
   },
   /** Generous: also what one walks past. */
-  graze(game, all) {
+  graze(game: Game, all) {
     for (const { p, at, k } of all) {
       if (!p.data.out || p.stunned) continue;
       const mouth = V.go(at, p.turn, k * 0.7);
@@ -351,7 +351,7 @@ defineGame({
       }
     }
   },
-  eat(game, p, t) {
+  eat(game: Game, p: Player, t) {
     game.state.food = game.state.food.filter((f) => f !== t);
     p.score += t.data.worth;
     game.fx(t.data.worth > 4 ? 'hearts' : 'sparks', t, { size: 0.4 + p.data.k * 0.5, color: t.model === 'leaves' ? '#a4e84e' : '#ffd35c' });
@@ -375,7 +375,7 @@ defineGame({
     }
   },
   /** As big as what one has eaten. */
-  fit(game, p) {
+  fit(game: Game, p: Player) {
     const d = p.data;
     d.k = bigger(p.score);
     p.scale = 1.5 * d.k;
@@ -392,7 +392,7 @@ defineGame({
       if (d.stage === 4) game.feed(p.name + ' is as big as a house');
     }
   },
-  dress(game, p) {
+  dress(game: Game, p: Player) {
     const d = p.data;
     d.dino?.remove();
     d.sign?.remove();
@@ -403,7 +403,7 @@ defineGame({
     this.fit(game, p);
   },
   /** On the head of whoever is the biggest. */
-  crown(game, p) {
+  crown(game: Game, p: Player) {
     const { k, kind } = p.data;
     game.state.king = p;
     game.state.crown ??= game.spawn({ model: 'crown', bob: 0.06, spin: 0.15 });
@@ -415,7 +415,7 @@ defineGame({
   onAction(game, { player: p, action }) {
     if (action === 'primary') this.roar(game, p);
   },
-  roar(game, p) {
+  roar(game: Game, p: Player) {
     const d = p.data;
     if (!game.playing || p.stunned) return;
     if (!d.out) {
@@ -452,7 +452,7 @@ defineGame({
     }
   },
   /** From a tiny squeak to something that one feels in the belly. */
-  voice(game, p, k) {
+  voice(game: Game, p: Player, k) {
     if (k < 0.7)
       return game.synth(
         [
@@ -473,15 +473,15 @@ defineGame({
     if (k > 1.4) game.sound('roar', p, { volume: 0.35 });
   },
   /** player.foes() leaves out who is hidden, and here everybody is. */
-  foes: (game, p) => game.players.filter((o) => o !== p && !p.mate(o)),
-  reach: (p) => 3.4 + p.data.k * 3,
-  heard(p, o) {
+  foes: (game: Game, p: Player) => game.players.filter((o) => o !== p && !p.mate(o)),
+  reach: (p: Player) => 3.4 + p.data.k * 3,
+  heard(p: Player, o) {
     const far = V.flat(p, o);
     // Between the legs of a giant one is safe.
     if (far < p.data.k * 0.8 && o.data.k < p.data.k * 0.5) return false;
     return far < this.reach(p) + o.data.k * 0.6 && p.facing(o) > 0.45;
   },
-  tumble(game, o, p) {
+  tumble(game: Game, o, p: Player) {
     if (!o.data.out || !o.ready('safe', 9)) return false;
     const { k } = o.data;
     o.push(V.scale(V.norm(V.sub(o.pos, p.pos)), 7 - k * 1.5));
@@ -517,7 +517,7 @@ defineGame({
     game.after(HATCH + TIME * 0.5, () => this.popcorn(game));
     game.every(0.42, () => this.grow(game));
   },
-  hatch(game) {
+  hatch(game: Game) {
     game.banner('Eat and grow!', { color: '#ffd35c', secs: 1.8 });
     for (const p of game.players) {
       const { egg, spot } = p.data;
@@ -532,7 +532,7 @@ defineGame({
       this.fit(game, p);
     }
   },
-  popcorn(game) {
+  popcorn(game: Game) {
     game.banner('Popcorn!', { sub: 'The volcano has a tickle in its throat', color: '#ffb84a', secs: 2.6 });
     game.shake(0.5);
     game.sound('roar', null, { volume: 0.6 });
@@ -580,7 +580,7 @@ defineGame({
     }
   },
   /** Plants lean away from who walks there, and come up again. */
-  bend(b, all, dt) {
+  bend(b, all, dt: number) {
     let lean = 0;
     let from = null;
     for (const { at, k } of all) {

@@ -110,7 +110,7 @@ test('a hostile script gets a small grid with small numbers', async () => {
 });
 
 test('in Neigh More Grey everybody rides a unicorn', { timeout: 30_000 }, async () => {
-  const code = readFileSync('games/neigh-more-grey.js', 'utf8');
+  const code = readFileSync('games/neigh-more-grey.ts', 'utf8');
   const ridden = async (horse?: object) => {
     const { inside } = await open(code, horse);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

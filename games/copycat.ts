@@ -13,7 +13,7 @@ const LEGS = [
   [[-0.13, 0.26, 0], [0.18, 0.54, 0.36], 0],
   [[0.13, 0.26, 0], [0.18, 0.54, 0.36], 0],
 ];
-const POSES = [
+const POSES: [Pose, string, any[]][] = [
   ['stand', 'Straight', [...BODY, ...LEGS, [[-0.3, 0.72, 0], [0.14, 0.5, 0.36], 0], [[0.3, 0.72, 0], [0.14, 0.5, 0.36], 0]]],
   ['tpose', 'Arms out', [...BODY, ...LEGS, [[0, 0.92, 0], [1.4, 0.16, 0.36], 0]]],
   ['star', 'Arms up', [...BODY, ...LEGS, [[-0.48, 1.12, 0], [0.16, 0.66, 0.36], 48], [[0.48, 1.12, 0], [0.16, 0.66, 0.36], -48]]],
@@ -72,7 +72,7 @@ defineGame({
     this.wall(game);
   },
 
-  wall(game) {
+  wall(game: Game) {
     const s = game.state;
     if (!game.playing) return;
     const n = s.count++;
@@ -83,7 +83,7 @@ defineGame({
     const blind = game.settings.memory && n >= 4 && n % 3 === 1;
     const color = COLORS[n % COLORS.length];
     const base = game.spawn({ pos: [0, 0, FAR], size: [W + 0.4, 0.05, 0.5], color });
-    const add = (at, size, color, more) => game.spawn({ pos: [at[0], at[1], FAR + at[2]], size, color, on: base, ...more });
+    const add = (at, size, color, more?) => game.spawn({ pos: [at[0], at[1], FAR + at[2]], size, color, on: base, ...more });
     add([0, 2.6, 0], [W + 0.4, 0.7, 0.5], color, { pattern: 'stripes' });
     for (const x of [-W / 2 - 0.7, W / 2 + 0.7]) add([x, -0.9, 0], [1, 4.4, 0.7], '#fff3e0');
     const open = shuffle(Array.from({ length: LANES }, (_, i) => i)).slice(0, holes);
@@ -115,7 +115,7 @@ defineGame({
   },
 
   /** Does somebody fit through? Else the lane is closed, the pose is wrong, or they stand between two. */
-  fits(wall, p) {
+  fits(wall, p: Player) {
     const i = Math.round(p.pos[0] / LANE + (LANES - 1) / 2);
     return wall.open[i] === p.data.pose && Math.abs(p.pos[0] - laneX(i)) < 0.75;
   },
@@ -153,7 +153,7 @@ defineGame({
     const { wall } = game.state;
     if (wall?.base.exists && -wall.base.pos[2] / wall.speed < 1.5) wall.met.add(p);
   },
-  strike(p, i) {
+  strike(p: Player, i) {
     p.data.pose = i;
     p.pose = POSES[i][0];
   },

@@ -40,7 +40,7 @@ const ai = new Ai(db, games);
 const lobbies = new Lobbies(db, games);
 const records = new Records(db, games, lobbies);
 const resources = new Resources(db, DATA);
-const hub = new Hub(db, auth, games, lobbies, resources, readFileSync(join(ROOT, 'games/lobby.js'), 'utf8'));
+const hub = new Hub(db, auth, games, lobbies, resources, readFileSync(join(ROOT, 'games/lobby.ts'), 'utf8'));
 hub.aiReady = ai.ready;
 // The files of a page are named by what is in them, so their names say whether it is another one.
 hub.build = ((await readFile(join(WEB, 'index.html'), 'utf8').catch(() => '')).match(/\/assets\/[^"]+/g) ?? []).join();

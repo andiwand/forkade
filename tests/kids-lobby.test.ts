@@ -5,7 +5,7 @@ import { Room } from '../engine/room.ts';
 import { playtest } from '../engine/playtest.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 
-const code = readFileSync('games/kids-lobby.js', 'utf8');
+const code = readFileSync('games/kids-lobby.ts', 'utf8');
 const JUMP = 1;
 
 async function open(people: number) {

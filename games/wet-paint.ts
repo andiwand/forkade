@@ -1,7 +1,7 @@
 // Wet Paint: hide by painting yourself like the wall behind you, stripe by stripe. Then the lights go out,
 // the walls change, and everybody needs a new place.
 const COLORS = ['#e63946', '#f4a261', '#ffd166', '#06a77d', '#3a86ff', '#8338ec', '#ff8fab', '#8d99ae', '#2b2d42', '#c08552'];
-const POSES = ['stand', 'flat', 'crouch', 'curl', 'star', 'lean', 'statue'];
+const POSES: Pose[] = ['stand', 'flat', 'crouch', 'curl', 'star', 'lean', 'statue'];
 const PARTS = ['head', 'top', 'legs'];
 const BLANK = '#fbfaf6';
 /** The stripes of a wall, from above to below: as high as head, top and legs of somebody in front of it. */
@@ -157,7 +157,7 @@ defineGame({
   },
 
   /** A free place in front of a wall, and its three colours. */
-  place(game) {
+  place(game: Game) {
     const g = pick(game.state.groups.filter((g) => g.wall));
     const t = g.things[2];
     const along = rand(-0.42, 0.42);
@@ -172,7 +172,7 @@ defineGame({
     };
   },
   /** The dummies stand somewhere else, some of them well painted. */
-  dress(game) {
+  dress(game: Game) {
     for (const n of game.npcs) {
       const to = this.place(game);
       n.teleport(V.add(to.pos, [0, 0.05, 0]), to.turn);
@@ -192,7 +192,7 @@ defineGame({
     player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
   },
 
-  makeSeeker(game, p, first) {
+  makeSeeker(game: Game, p: Player, first) {
     Object.assign(p.data, { seeks: true, found: !first });
     p.nameHidden = false;
     p.look = { ...p.data.home, hat: 'party' };
@@ -271,7 +271,7 @@ defineGame({
     if (s.phase === 'seek' && !s.dark && game.time > s.nextDark && game.timeLeft > DARK + 8) this.lightsOut(game);
   },
 
-  lightsOut(game) {
+  lightsOut(game: Game) {
     const s = game.state;
     s.dark = true;
     game.banner('Lights out!', { sub: 'The walls change. Everybody finds a new place', color: '#8338ec', secs: 3 });
@@ -305,7 +305,7 @@ defineGame({
   },
 
   /** Daring pays: points for everybody whom a critic could see right now. */
-  dare(game) {
+  dare(game: Game) {
     const critics = game.players.filter((p) => p.data.seeks);
     for (const p of game.players) {
       if (p.data.seeks) continue;
@@ -368,7 +368,7 @@ defineGame({
     return false;
   },
 
-  over(game) {
+  over(game: Game) {
     if (game.state.phase === 'over') return;
     game.state.phase = 'over';
     const left = game.players.filter((p) => !p.data.seeks);
@@ -380,7 +380,7 @@ defineGame({
   },
 
   /** How badly the paint of somebody fits what is right behind them, seen from a place: 0 to 1. */
-  misfit(game, p, from) {
+  misfit(game: Game, p: Player, from) {
     const eye = V.add(from, [0, 1.3, 0]);
     return PARTS.reduce((sum, part, i) => {
       const at = V.add(p.pos, [0, [1.2, 0.7, 0.22][i], 0]);

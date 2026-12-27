@@ -97,7 +97,7 @@ defineGame({
 
   // --- The land ---
 
-  models(game) {
+  models(game: Game) {
     // Half a circle out of short pieces, for the gates and for the feast.
     const steps = 34;
     game.model('rainbow', {
@@ -244,7 +244,7 @@ defineGame({
   },
 
   /** The path through all gates and the brook to the pond. Returns where no flower grows. */
-  ways(game) {
+  ways(game: Game) {
     const lay = (points, wide, color, y) => {
       const at = points.map((p) => V.add(p, [0, y, 0]));
       at.forEach((p, i) => {
@@ -258,10 +258,10 @@ defineGame({
     return [...lay(loop, 3.4, '#f3dcb0', 0.005), ...lay(brook, 3.6, '#e9dcc4', 0.012), ...lay(brook, 2.8, '#7ecbf0', 0.02)];
   },
 
-  wonders(game) {
+  wonders(game: Game) {
     const { state } = game;
     const { castle, tree, mill, pond, fountain } = WONDERS;
-    const body = (at, size, shape = 'none') => game.spawn({ shape, pos: at, size, solid: true });
+    const body = (at, size, shape: ThingOptions['shape'] = 'none') => game.spawn({ shape, pos: at, size, solid: true });
     // One hides in the other: an invisible body as round as the model.
     const post = (at, wide, high) => game.spawn({ model: 'post', pos: at, size: [wide, high, wide] });
     game.model('post', { solid: 'cyl', size: [1, 1, 1], parts: [cyl([0, 0.5, 0], [0.5, 0.5, 0.5], '#fff0f6')] });
@@ -306,7 +306,7 @@ defineGame({
   },
 
   /** A rainbow over a hedge. */
-  gate(game, at, turn) {
+  gate(game: Game, at, turn) {
     const things = BANDS.map((color, i) => {
       const r = 5.4 * 0.936 ** i;
       return game.spawn({ model: 'rainbow', pos: at, turn, size: [r * 2, r * 1.6, 0.36], color });
@@ -317,7 +317,7 @@ defineGame({
     game.state.gates.push({ at, dir: V.dir(turn), side, turn, things });
   },
 
-  around(game, bare) {
+  around(game: Game, bare) {
     const corner = (x, z) => [(x * W) / 2, 0, (z * D) / 2];
     for (const [a, b] of [
       [corner(-1, -1), corner(1, -1)],
@@ -420,7 +420,7 @@ defineGame({
     this.feast(game, false);
   },
 
-  ride(game, p, dt) {
+  ride(game: Game, p: Player, dt: number) {
     const d = p.data;
     const s = game.state;
     // The gallop grows as long as nothing is in the way.
@@ -447,14 +447,14 @@ defineGame({
     for (const w of s.sweets) if (!w.eaten && w.down < game.time && V.flat(p, w.thing) < 1.7 && p.pos[1] < 1.6) this.eat(game, p, w);
   },
   /** Colours a place, and it counts for whoever did it. */
-  paint(game, p, at, r) {
+  paint(game: Game, p: Player, at, r) {
     const d = p.data;
     d.area += game.state.grey.paint(at, r * game.state.wide) / 10;
     const n = Math.floor(d.area);
     d.area -= n;
     if (n) p.score += n;
   },
-  splash(game, p, at, r, color = p.data.blanket) {
+  splash(game: Game, p: Player, at, r, color = p.data.blanket) {
     this.paint(game, p, at, r);
     const at2 = [at[0], 0.1, at[2]];
     game.fx('ring', at2, { color, size: r * game.state.wide });
@@ -462,7 +462,7 @@ defineGame({
   },
   wet: (at) =>
     V.flat(at, WONDERS.pond.at) < 6.6 || BROOK.some((_, i) => i && [0, 0.25, 0.5, 0.75].some((k) => V.flat(at, V.lerp(BROOK[i - 1], BROOK[i], k)) < 1.9)),
-  bump(game, p) {
+  bump(game: Game, p: Player) {
     const d = p.data;
     d.run *= 0.5;
     if (!p.ready('bump', 1)) return;
@@ -471,7 +471,7 @@ defineGame({
   },
 
   /** A hedge under a rainbow. Whoever forgets to jump is helped over it, but only a jump of one's own counts for the chain. */
-  hurdle(game, p, g) {
+  hurdle(game: Game, p: Player, g) {
     if (Math.abs(p.pos[0] - g.at[0]) > 10 || Math.abs(p.pos[2] - g.at[2]) > 10) return void (g[p.id] = undefined);
     const d = p.data;
     const off = V.sub(p.pos, g.at);
@@ -507,17 +507,16 @@ defineGame({
     this.splash(game, p, g.at, 4 + k * 0.6);
     game.fx('confetti', V.add(g.at, [0, 7.4, 0]), { size: 0.6 + k * 0.1 });
     const note = NOTES[Math.max(0, k - 1)];
-    game.synth(
-      [{ from: note, secs: 0.12, type: 'triangle', volume: 0.4 }, ...(own ? [{ from: note * 1.5, secs: 0.22, type: 'triangle', volume: 0.35 }] : [])],
-      p,
-    );
+    const tones: Tone[] = [{ from: note, secs: 0.12, type: 'triangle', volume: 0.4 }];
+    if (own) tones.push({ from: note * 1.5, secs: 0.22, type: 'triangle', volume: 0.35 });
+    game.synth(tones, p);
     if (k > 1 && k !== 4 && k !== 7) p.tip(k + ' in a row!');
     if (k !== 4 && k !== 7) return;
     this.star(game, p, k === 7 ? 'is flying!' : 'jumps like a rainbow!');
     this.splash(game, p, g.at, 11);
   },
   /** Everybody reads the name of who did it. */
-  star(game, p, text) {
+  star(game: Game, p: Player, text) {
     p.data.stars++;
     game.banner(p.name + ' ' + text, { color: p.data.blanket, secs: 2.6 });
     game.sound('fanfare', null, { volume: 0.6 });
@@ -525,7 +524,7 @@ defineGame({
 
   // --- Lights in the grey: they show the way to where colour is missing ---
 
-  light(game, at) {
+  light(game: Game, at) {
     const s = game.state;
     if (s.over || s.lights.length > 5) return;
     let least = 0.6;
@@ -555,7 +554,7 @@ defineGame({
       ],
     });
   },
-  shine(game, p, l) {
+  shine(game: Game, p: Player, l) {
     l.done = true;
     for (const t of l.things) t.remove();
     p.score += 3;
@@ -565,7 +564,7 @@ defineGame({
     game.after(3, () => this.light(game));
   },
   /** Nothing stands there. */
-  free: (game, at, gap) =>
+  free: (game: Game, at, gap) =>
     Math.abs(at[0]) < W / 2 - 3 &&
     Math.abs(at[2]) < D / 2 - 3 &&
     Object.values(WONDERS).every((w) => V.flat(at, w.at) > (w === WONDERS.pond ? 0 : w.room + gap)) &&
@@ -574,12 +573,12 @@ defineGame({
 
   // --- What wakes up when there is colour around it ---
 
-  wake(game, name, { at, text }) {
+  wake(game: Game, name, { at, text }) {
     const s = game.state;
     s.awake[name] = true;
     // Of all who are near, whoever had the least to be proud of so far.
     const near = game.players.filter((p) => V.flat(p, at) < 26);
-    const p = (near.length ? near : [...game.players]).sort((a, b) => a.data.stars - b.data.stars || a.isBot - b.isBot || V.flat(a, at) - V.flat(b, at))[0];
+    const p = (near.length ? near : [...game.players]).sort((a, b) => a.data.stars - b.data.stars || +a.isBot - +b.isBot || V.flat(a, at) - V.flat(b, at))[0];
     p.score += 10;
     this.star(game, p, text);
     this.splash(game, p, at, 12);
@@ -606,7 +605,7 @@ defineGame({
       });
     }
   },
-  flock(game, model, n, way) {
+  flock(game: Game, model, n, way) {
     const birds = Array.from({ length: n }, (_, i) =>
       game.spawn({ model, pos: way(i, 0), size: [0.7, 0.7, 0.95], color: [PINK, BLUE, YELLOW, LILAC, MINT][i % 5] }),
     );
@@ -622,13 +621,13 @@ defineGame({
 
   // --- The grumpy cloud ---
 
-  cloud(game) {
+  cloud(game: Game) {
     if (game.state.over) return;
     const thing = game.spawn({ model: 'grumpy', pos: [rand(-20, 20), 16, -46], turn: 180, color: '#9a9fb3' });
     game.state.clouds.push({ thing, at: thing.pos, to: null, until: 0, happy: false, turn: 180 });
     game.sound('thunder', null, { volume: 0.25 });
   },
-  drift(game, c, dt) {
+  drift(game: Game, c, dt: number) {
     const s = game.state;
     const { grey } = s;
     if (c.happy && c.until < game.time && grey.share() < 0.9) {
@@ -673,7 +672,7 @@ defineGame({
     if (p) return this.tickle(game, p, c);
     for (const p of near) if (!p.data.laughs && p.ready('hint', 8)) p.tip('Jump, and tickle it!');
   },
-  tickle(game, p, c) {
+  tickle(game: Game, p: Player, c) {
     const s = game.state;
     Object.assign(c, { happy: true, until: game.time + 13 });
     Object.assign(c.thing, { model: 'giggly', color: '#fff3fa' });
@@ -702,7 +701,7 @@ defineGame({
     }
     s.sweets = s.sweets.filter((w) => w.thing.exists && !w.eaten);
   },
-  eat(game, p, w) {
+  eat(game: Game, p: Player, w) {
     w.eaten = true;
     p.score += 1;
     p.effect('sweet', 2.5);
@@ -714,7 +713,7 @@ defineGame({
 
   // --- The feast: everybody in front of the castle, and a rainbow over the land ---
 
-  feast(game, all) {
+  feast(game: Game, all) {
     const s = game.state;
     if (s.over) return;
     s.over = true;
@@ -768,7 +767,7 @@ defineGame({
     );
   },
   /** One after the other hops, over and over. */
-  dance(game) {
+  dance(game: Game) {
     const i = Math.floor(game.time / 0.22) % (game.players.length + 2);
     const p = game.players[i];
     if (p && p.onGround && game.state.hops !== i) p.push([0, 5.5, 0]);
@@ -801,7 +800,7 @@ defineGame({
     }
     if (d.way.length) bot.goTo(d.way[0], { near: 1 });
   },
-  plan(game, bot) {
+  plan(game: Game, bot: Player) {
     const s = game.state;
     // A cloud that nobody has laughed at for long: after a while they do it themselves.
     const c = s.clouds.find((c) => !c.happy && c.at[1] < 5 && c.until && game.time - (c.met ??= game.time) > 9);
@@ -829,7 +828,7 @@ defineGame({
     return [best ?? [rand(-10, 10), 0, rand(0, 8)]];
   },
   /** Nothing stands between two places, and the second one is free. */
-  clear(game, from, to) {
+  clear(game: Game, from, to) {
     if (!this.free(game, to, 1.6)) return false;
     const n = Math.ceil(V.flat(from, to) / 3);
     for (let i = 1; i < n; i++) {

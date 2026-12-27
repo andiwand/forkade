@@ -50,7 +50,7 @@ defineGame({
   },
 
   /** A box with something good. The smoke tells everybody. */
-  supply(game) {
+  supply(game: Game) {
     if (!game.live) return;
     // Not onto a roof.
     const pos = game.freePlace({ at: game.zone.at, radius: game.zone.radius * 0.6 });

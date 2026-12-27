@@ -115,7 +115,7 @@ defineGame({
   },
 
   /** A bullet on the floor under a point, a little nearer to the shooter. */
-  leave(game, pos, from) {
+  leave(game: Game, pos, from) {
     const back = V.norm(V.sub(from, pos));
     let p = V.go(pos, [back[0], 0, back[2]], 0.5);
     // Not into a wall, and not behind one.

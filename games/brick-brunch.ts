@@ -30,7 +30,7 @@ defineGame({
     this.lay(game);
   },
 
-  shelf(game) {
+  shelf(game: Game) {
     const s = game.state;
     const w = W / COLUMNS;
     for (let y = 0; y < Math.min(6, 3 + s.level); y++)
@@ -46,7 +46,7 @@ defineGame({
       }
   },
 
-  lay(game, from) {
+  lay(game: Game, from?) {
     const a = rand(-0.5, 0.5);
     const egg = game.spawn({ shape: 'sphere', pos: from ?? [0, 4, 0], size: [0.55, 0.65, 0.55], color: '#fff6e0', mat: 'glow' });
     egg.data = { at: from ?? [0, 4, 0], dir: [Math.sin(a), Math.cos(a)], by: null };
@@ -62,7 +62,7 @@ defineGame({
     }
   },
 
-  fly(game, egg, way) {
+  fly(game: Game, egg, way) {
     const s = game.state;
     const e = egg.data;
     const [x, y] = [e.at[0] + e.dir[0] * way, e.at[1] + e.dir[1] * way];
@@ -92,7 +92,7 @@ defineGame({
     this.smash(game, b, e.by ?? game.players.find((p) => p.data.lives > 0));
   },
 
-  smash(game, b, by) {
+  smash(game: Game, b, by) {
     const s = game.state;
     s.bricks.splice(s.bricks.indexOf(b), 1);
     if (by) by.score += b.data.points;
@@ -111,7 +111,7 @@ defineGame({
     this.lay(game);
   },
 
-  drop(game, egg) {
+  drop(game: Game, egg) {
     const s = game.state;
     game.fx('splash', egg, { color: '#ffe14d' });
     game.sound('squish');

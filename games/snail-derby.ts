@@ -2,12 +2,12 @@
 const GOLD = '#ffc928';
 const WHITE = '#fff8ea';
 const SKIN = '#ecd3a0';
-const part = (shape, at, size, color, turn) => ({ shape, at, size, color, turn });
-const ball = (at, size, color) => part('sphere', at, size, color);
+const part = (shape, at, size, color, turn?) => ({ shape, at, size, color, turn });
+const ball = (at, size, color?) => part('sphere', at, size, color);
 /** A round piece of a hat: how high it is, how wide, and its own height. */
 const hat = (shape, y, wide, high, color) => part(shape, [0, y - 0.05, 0.03], [wide, high, wide], color);
 /** name, the shell, its second colour and every which piece has that one, and the hat. */
-const SNAILS = [
+const SNAILS: [string, Color, Color, number, Part[]][] = [
   ['Turbo', '#e5383b', '#ffffff', 5, [hat('sphere', 0.08, 0.4, 0.26, '#e5383b'), hat('ring', 0.1, 0.43, 0.06, '#ffffff')]],
   ['Slimy', '#4fae4e', '#c9ec7a', 3, [hat('cyl', 0.16, 0.12, 0.2, WHITE), hat('sphere', 0.28, 0.44, 0.24, '#d9482b')]],
   ['Princess', '#ff7ab8', '#ffe3f1', 5, V.ring(0.12, 5, 0.24).map(([x, y, z]) => part('cone', [x, y - 0.05, z + 0.03], [0.14, 0.24, 0.14], GOLD))],
@@ -59,7 +59,7 @@ defineGame({
     for (const [x, color] of [
       [-LONG / 2, WHITE],
       [LINE, '#6fd04f'],
-    ])
+    ] as [number, Color][])
       game.spawn({ pos: [x, 0, 0], size: [0.5, 0.05, wide], color });
     // The finish: two posts and a banner over them.
     for (const k of [-1, 1]) game.spawn({ shape: 'cyl', pos: [LONG / 2, 0, k * (wide / 2 + 0.3)], size: [0.3, 3.9, 0.3], color: '#e5383b', solid: true });
@@ -79,7 +79,7 @@ defineGame({
     game.state = { n, steps, snails: [], pins: [] };
     for (const p of game.players) this.onDress(game, { player: p });
   },
-  models(game) {
+  models(game: Game) {
     // The coil of a shell: a tube that turns around the middle, and gets thinner.
     const coil = Array.from({ length: 54 }, (_, i) => {
       const r = 0.37 * 0.5 ** (i / 24);
@@ -146,7 +146,7 @@ defineGame({
     });
   },
   /** The fence, and who looks over it. */
-  garden(game) {
+  garden(game: Game) {
     const [x, z] = [20.4, DEEP / 2 + 0.4];
     for (const k of [-1, 1]) {
       for (let i = -3; i <= 3; i++) game.spawn({ model: 'pickets', pos: [i * 5.83 - 2, 0, k * z], size: [5.85, 1, 0.14] });
@@ -231,7 +231,7 @@ defineGame({
     if (old.length) s.pins = s.pins.filter((m) => !old.includes(m));
     if (s.done.length >= 3) this.finish(game);
   },
-  crawl(game, t, dt) {
+  crawl(game: Game, t, dt: number) {
     const s = game.state;
     const d = t.data;
     const goal = LONG / 2 - 0.9;
@@ -254,7 +254,7 @@ defineGame({
     game.fx('confetti', t, { sound: 'ding' });
   },
   /** The snails, the first one first. */
-  order(game) {
+  order(game: Game) {
     const s = game.state;
     return [...s.done, ...s.snails.filter((t) => !s.done.includes(t)).sort((a, b) => b.data.x - a.data.x)];
   },
@@ -272,7 +272,7 @@ defineGame({
     if (p.data.food) this.feed(game, p, t);
     else this.turn(game, p, t);
   },
-  feed(game, p, t) {
+  feed(game: Game, p: Player, t) {
     const s = game.state;
     const d = t.data;
     const { food } = p.data;
@@ -312,7 +312,7 @@ defineGame({
     });
     s.pins.push({ p, t, spot, pin, until: game.time + PIN });
   },
-  turn(game, p, t) {
+  turn(game: Game, p: Player, t) {
     const d = t.data;
     if (game.time < d.calm) return p.tip(d.name + ' is still dizzy');
     if (!p.ready('turn', 8)) return p.tip('Not so fast, wait a little');
@@ -324,9 +324,9 @@ defineGame({
   },
 
   /** The snail beside somebody. */
-  beside: (game, p) => p.nearest(game.state.snails.filter((t) => V.flat(p, t) < 1.8)),
+  beside: (game: Game, p: Player) => p.nearest(game.state.snails.filter((t) => V.flat(p, t) < 1.8)),
   /** Whom somebody looks at, roughly: it stays with one until another one is clearly better. An arrow shows it. */
-  look(game, p) {
+  look(game: Game, p: Player) {
     const d = p.data;
     const worth = (o) => p.facing(o) - p.distance(o) * 0.012 + (o === d.eye ? 0.06 : 0);
     d.eye = game.players.filter((o) => o !== p && !o.data.found && p.facing(o) > 0.55 && p.distance(o) < 18).sort((a, b) => worth(b) - worth(a))[0];
@@ -365,7 +365,7 @@ defineGame({
     }
   },
 
-  finish(game) {
+  finish(game: Game) {
     if (!game.live) return;
     const s = game.state;
     const order = this.order(game);
@@ -394,7 +394,7 @@ defineGame({
   },
 
   /** What one can see that somebody has fed: [snail, how often], the most first. */
-  fed(game, o) {
+  fed(game: Game, o) {
     const { pins, snails } = game.state;
     return snails
       .map((t) => [t, pins.filter((m) => m.p === o && m.t === t).length])
@@ -436,7 +436,7 @@ defineGame({
   },
 
   /** How sure one can be of somebody's bet: [the snail, 0 to 1]. blur: how badly one remembers. */
-  guess(game, o, blur = 0) {
+  guess(game: Game, o, blur = 0) {
     const w = game.state.snails.map((t) => [t, o.data.not.includes(t) ? 0 : 1 + rand(-blur, blur)]);
     for (const [t, n] of this.fed(game, o)) w.find((x) => x[0] === t)[1] *= 2.1 ** n;
     const [t, best] = w.sort((a, b) => b[1] - a[1])[0];
@@ -464,16 +464,16 @@ defineGame({
     this.go(bot, act === 'feed' && !d.food ? bot.nearest(game.find('heap')) : snail, true);
   },
   /** Goes to the side of a thing, and uses it there. */
-  go(bot, thing, use) {
+  go(bot: Player, thing, use) {
     const [x, , z] = thing.pos;
     if (use && V.flat(bot, thing) < 1.5) bot.useThing(thing);
     else bot.goTo([x, 0, z + (bot.pos[2] < z ? -1.2 : 1.2)], { near: 0.3 });
   },
   /** What a bot does next. It hides its own snail behind other ones, sometimes without need, and drops the mask near the end. */
-  decide(game, bot) {
+  decide(game: Game, bot: Player) {
     const d = bot.data;
     const s = game.state;
-    const plan = (act, snail, who) => ({ act, snail, who, until: game.time + 12 });
+    const plan = (act, snail?, who?) => ({ act, snail, who, until: game.time + 12 });
     if (d.guesses && !s.sprint && chance(0.35) && !bot.wait('guess')) {
       const best = game.players
         .filter((o) => o !== bot && !o.data.found)

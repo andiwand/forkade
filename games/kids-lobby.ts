@@ -35,7 +35,7 @@ const TUNE = [0, 1, 2, 0, 2, 3, 4, 2, 3, 4, 5, 6, 7];
 /** The way of the ducks, through the pond and around on the grass. */
 const DUCKWAY = spots([-1.6, 0.9, 0.3, 1.2, 1.5, 0, 0.6, -1.3, -1.6, -2.6, -4.2, -2.2, -5.2, 0, -3.9, 1.6]).map((p) => V.add(POND, p));
 
-const free = (p) => !p.ride && !p.data.seat && !p.data.slides;
+const free = (p: Player) => !p.ride && !p.data.seat && !p.data.slides;
 /** How far one leans who looks from a to b. */
 const steep = (a, b) => Math.atan2(b[1] - a[1], V.flat(a, b)) * 57.3;
 /** The turn nearest to another one that looks the same way. */
@@ -84,9 +84,10 @@ defineGame({
     this.around(game);
   },
 
-  paths(game) {
+  paths(game: Game) {
     const path = (...list) => game.path(spots(list), { color: PATH });
-    const floor = (pos, size, color, shape = 'cyl') => game.spawn({ shape, pos: V.add(pos, [0, 0.014, 0]), size: [size[0], 0.04, size[1]], color });
+    const floor = (pos, size, color, shape: ThingOptions['shape'] = 'cyl') =>
+      game.spawn({ shape, pos: V.add(pos, [0, 0.014, 0]), size: [size[0], 0.04, size[1]], color });
     path(0, 15, 0, -13);
     // To the left: the sandpit, the swings, the slide and the seesaws, and behind them the castle and the maze.
     path(0, 4.5, -21.8, 4.5, -22, 7);
@@ -109,7 +110,7 @@ defineGame({
   },
 
   /** A mirror for the own look, and a small house where one gets a pet. */
-  looks(game) {
+  looks(game: Game) {
     const [turn, pos] = [135, [5.8, 0, 13]];
     game.spawn({ model: 'mirror', pos: [-5.8, 0, 13], turn: 180 + 45, size: [2, 2.6, 0.35], color: YELLOW, use: 'Dress up', reach: 2.8, tag: 'wardrobe' });
     game.model('kennel', {
@@ -128,11 +129,11 @@ defineGame({
   },
 
   /** Somebody comes near or onto something that is not solid itself, or can't be reached because it is. */
-  zone: (game, pos, size, tag, data = {}) => game.spawn({ shape: 'none', pos, size, touch: true, tag, data }),
+  zone: (game: Game, pos, size, tag, data = {}) => game.spawn({ shape: 'none', pos, size, touch: true, tag, data }),
 
   // --- The xylophone: a star shows which bar comes next in the tune ---
 
-  xylophone(game) {
+  xylophone(game: Game) {
     for (const k of [-1, 1]) game.spawn({ pos: V.add(XYLO, [k * 1, 0, 2.6 - 7 * 0.375]), turn: k * 3.5, size: [0.22, 0.1, 6.6], color: WOOD });
     game.state.bars = NOTES.map((note, i) => {
       const pos = V.add(XYLO, [0, 0.1, 2.6 - i * 0.75]);
@@ -142,7 +143,7 @@ defineGame({
     game.state.star = game.spawn({ model: 'star', pos: V.add(game.state.bars[0].pos, [0, 1, 0]), color: YELLOW, mat: 'glow', bob: 0.12, spin: 0.3 });
     game.state.note = 0;
   },
-  play(game, i) {
+  play(game: Game, i) {
     const s = game.state;
     const bar = s.bars[i];
     game.synth([{ from: NOTES[i] * 2, secs: 0.7, volume: 0.5 }], bar);
@@ -156,7 +157,7 @@ defineGame({
 
   // --- The sandpit: whoever comes to a heap builds on it ---
 
-  sandpit(game) {
+  sandpit(game: Game) {
     game.spawn({ shape: 'cyl', pos: SANDPIT, size: [6.2, 0.12, 6.2], color: SAND, solid: true });
     V.ring(3.15, 16).forEach((p, i) => {
       const pos = V.add(SANDPIT, p);
@@ -180,7 +181,7 @@ defineGame({
       this.zone(game, pos, [1.7, 1, 1.7], 'heap', { heap, step: i % 3 });
     });
   },
-  dig(game, p, { data }) {
+  dig(game: Game, p: Player, { data }) {
     data.step = (data.step + 1) % 5;
     data.heap.model = 'sand' + data.step;
     p.emote('hammer', 0.7);
@@ -191,13 +192,13 @@ defineGame({
   // --- Seats: one walks up to them and sits, and walks on to get off ---
 
   /** thing moves and carries who sits on it. zone: where one has to go. out: where one stands afterwards. */
-  seat(game, thing, turn, zone, out) {
+  seat(game: Game, thing, turn, zone, out) {
     const seat = { thing, turn, out, by: null };
     this.zone(game, zone, [1, 1.2, 0.9], 'seat', { seat });
     game.state.sits.push(seat);
     return seat;
   },
-  sit(game, p, seat) {
+  sit(game: Game, p: Player, seat) {
     if (seat.by || !free(p) || p.wait('sat')) return false;
     Object.assign(seat, { by: p, since: game.time, still: false });
     p.data.seat = seat;
@@ -207,7 +208,7 @@ defineGame({
     game.sound('pop', p);
   },
   /** Up again as soon as they want to walk: but not with the push that has brought them here. */
-  seats(game) {
+  seats(game: Game) {
     for (const seat of game.state.sits) {
       const p = seat.by;
       if (!p) continue;
@@ -219,7 +220,7 @@ defineGame({
       if (here) this.getUp(p, seat.out, seat.turn);
     }
   },
-  getUp(p, pos, turn) {
+  getUp(p: Player, pos, turn) {
     p.data.seat = p.data.slides = null;
     p.frozen = false;
     p.effect('sat', 0.8);
@@ -227,7 +228,7 @@ defineGame({
     p.emote('wave', 0.8);
   },
 
-  swings(game) {
+  swings(game: Game) {
     const [top, long] = [3.3, 2.7];
     const lean = Math.atan2(1.5, top) * 57.3;
     game.model('swings', {
@@ -249,7 +250,7 @@ defineGame({
       game.state.swings.push({ seat, ropes, at, wide: 0, t: 0 });
     });
   },
-  swing(o, dt) {
+  swing(o, dt: number) {
     if (!o.seat.by && !o.wide) return;
     // It goes on for a while, and stops in the middle.
     o.wide = clamp(o.wide + (o.seat.by ? 9 : -14) * dt, 0, 34);
@@ -259,7 +260,7 @@ defineGame({
     o.seat.thing.moveTo(o.at(deg), dt);
   },
 
-  seesaws(game) {
+  seesaws(game: Game) {
     const [high, long] = [0.8, 2.1];
     game.model('plank', { parts: [box([0, 0, 0], [5, 0.12, 0.5], 'A')], size: [5, 0.12, 0.5] });
     game.model('foot', { solid: 'box', size: [0.7, 0.75, 0.7], parts: [cone([0, 0.42, 0], [0.9, 0.84, 0.9], 'A')] });
@@ -279,7 +280,7 @@ defineGame({
     });
   },
   /** With one or with two, it goes up and down. Empty, one end comes to rest on the ground. */
-  rock(o, dt) {
+  rock(o, dt: number) {
     const on = o.seats.some((s) => s.by);
     if (on) o.t += dt * 2.1;
     const to = on ? Math.sin(o.t) * 13 : 13;
@@ -294,7 +295,7 @@ defineGame({
 
   // --- The slide: whoever is on it gets a mat and goes down ---
 
-  slide(game) {
+  slide(game: Game) {
     const [x, high, z] = TOWER;
     game.block([x, high - 0.2, z], [2.6, 0.2, 2.6], YELLOW);
     for (const a of [-1.2, 1.2])
@@ -330,7 +331,7 @@ defineGame({
     }
     game.spawn({ shape: 'cyl', pos: [-22.9, 0, 2.5], size: [2.4, 0.06, 2.4], color: BLUE });
   },
-  slides(game, dt) {
+  slides(game: Game, dt: number) {
     const s = game.state;
     for (const p of game.players) {
       if (!free(p) || p.pos[1] < 0.2 || V.flat(p, TOWER) > 9) continue;
@@ -366,7 +367,7 @@ defineGame({
 
   // --- The jumping castle and the trampoline: they throw everybody up again ---
 
-  castle(game) {
+  castle(game: Game) {
     const at = (x, y, z) => V.add(CASTLE, [x, y, z]);
     game.model('castle', {
       size: [9, 6, 9],
@@ -392,7 +393,8 @@ defineGame({
       ],
     });
     const castle = game.spawn({ model: 'castle', pos: CASTLE, solid: false });
-    const body = (pos, size, solid = true) => game.spawn({ on: castle, shape: 'none', pos: at(...pos), size, solid });
+    const body = ([x, y, z]: Point, size: Point, solid: ThingOptions['solid'] = true) =>
+      game.spawn({ on: castle, shape: 'none', pos: at(x, y, z), size, solid });
     body([0, 0, 0], [8.6, 0.42, 8.6]);
     // Nobody flies over the walls.
     for (const k of [-1, 1]) {
@@ -407,7 +409,7 @@ defineGame({
       game.spawn({ model: 'ball', pos: at(i * 1.6 - 1.6, 1.5, i - 1), size: [0.9, 0.9, 0.9], loose: true, stay: 6, bounce: 0.9, color, color2: CREAM }),
     );
   },
-  hop(game) {
+  hop(game: Game) {
     for (const p of game.players) {
       const inside = Math.abs(p.pos[0] - CASTLE[0]) < 4 && Math.abs(p.pos[2] - CASTLE[2]) < 4 && p.pos[1] < 6;
       if (!inside || !p.onGround || !free(p) || !p.ready('hop', 0.2)) continue;
@@ -415,13 +417,13 @@ defineGame({
       game.sound('jump', p, { volume: 0.4 });
     }
   },
-  trampoline(game) {
+  trampoline(game: Game) {
     game.spawn({ shape: 'cyl', pos: TRAMPOLINE, size: [5.4, 0.4, 5.4], color: PURPLE, solid: true });
     game.spawn({ shape: 'cyl', pos: V.add(TRAMPOLINE, [0, 0.4, 0]), size: [4.6, 0.05, 4.6], color: '#3f4560', touch: true, tag: 'trampoline' });
     game.spawn({ model: 'star', pos: V.add(TRAMPOLINE, [0, 0.44, 0.4]), size: [1.8, 1.8, 0.1], tilt: [-90, 0, 0], color: YELLOW });
   },
   /** Higher each time, and with a higher note. */
-  bounce(game, p) {
+  bounce(game: Game, p: Player) {
     if (!free(p)) return false;
     const d = p.data;
     d.jumps = game.time - (d.jumped ?? -9) < 3 ? Math.min(7, d.jumps + 1) : 0;
@@ -433,7 +435,7 @@ defineGame({
 
   // --- The maze, for hide and seek ---
 
-  maze(game) {
+  maze(game: Game) {
     const at = (x, z) => V.add(MAZE, [(x - 2.5) * CELL, 0, (z - 2) * CELL]);
     game.model('hedge', {
       size: [CELL, 1.9, 0.8],
@@ -474,7 +476,7 @@ defineGame({
     game.spawn({ model: 'star', pos: V.add(star, [0, 0.7, 0]), size: [0.9, 0.9, 0.22], color: YELLOW, mat: 'glow', spin: 0.2 });
     this.zone(game, star, [1.6, 1, 1.6], 'found');
   },
-  count(game, p) {
+  count(game: Game, p: Player) {
     const s = game.state;
     if (s.counts) return;
     s.counts = true;
@@ -491,7 +493,7 @@ defineGame({
 
   // --- Sheep, ducks and ponies ---
 
-  zoo(game) {
+  zoo(game: Game) {
     const [x, , z] = ZOO;
     const [w, d] = [6.2, 5.2];
     const corner = (a, b) => [x + a * w, 0, z + b * d];
@@ -538,7 +540,7 @@ defineGame({
     game.pets.add([-3, 0.05, 6], { model: 'cat', color: '#e8893c', color2: '#fff3e0' });
   },
   /** One behind the other. They wait for whoever stands in their way. */
-  ducks(game, dt) {
+  ducks(game: Game, dt: number) {
     const s = game.state;
     const first = s.ducks[0];
     const ahead = V.go(first, first.turn, 0.6);
@@ -551,13 +553,13 @@ defineGame({
       t.moveTo([pos[0], wet ? -0.1 * t.size[1] * 1.6 : 0, pos[2]], dt, near(t.turn, V.turn(pos, to)));
       t.tilt = [0, 0, wet ? 0 : Math.sin(game.time * 9 + i) * 6];
     });
-    const quack = { from: 520, to: 380, secs: 0.13, type: 'sawtooth', volume: 0.12 };
+    const quack: Tone = { from: 520, to: 380, secs: 0.13, type: 'sawtooth', volume: 0.12 };
     if (chance(dt * 0.12)) game.synth([quack, { ...quack, at: 0.22 }], first);
   },
 
   // --- The course over the water, with the best time of today ---
 
-  course(game) {
+  course(game: Game) {
     const { at, size } = POOL;
     game.spawn({ pos: at, size: [size[0], 0.05, size[1]], color: WATER });
     for (const k of [-1, 1]) {
@@ -579,7 +581,7 @@ defineGame({
     game.state.cup = game.spawn({ model: 'trophy', pos: V.add(COURSE, [0, 0.42, -6.3]), size: [0.8, 1.15, 0.6], turn: 180, color: YELLOW, solid: true });
   },
   /** On one of the big stones: the first starts the clock, the others are where one goes on. */
-  stone(game, p, { i, last }) {
+  stone(game: Game, p: Player, { i, last }) {
     const d = p.data;
     if (p.ride) return;
     if (!i) {
@@ -601,7 +603,7 @@ defineGame({
     if (best) s.cup.label = secs.toFixed(1) + ' s  ' + p.name;
     p.banner(secs.toFixed(1) + ' s', { sub: best ? 'The best today!' : '', color: YELLOW, secs: 3 });
   },
-  splash(game) {
+  splash(game: Game) {
     for (const p of game.players) {
       const inside = Math.abs(p.pos[0] - POOL.at[0]) < POOL.size[0] / 2 - 0.2 && Math.abs(p.pos[2] - POOL.at[2]) < POOL.size[1] / 2 - 0.2;
       const { run } = p.data;
@@ -616,8 +618,8 @@ defineGame({
   // --- Doors, and what is around ---
 
   /** Only games that are made for children, each with what it is about over it. The one in the middle leads to all of them. */
-  doors(game) {
-    const list = DOORS.flatMap(([id, model]) => {
+  doors(game: Game) {
+    const list: any[] = DOORS.flatMap(([id, model]) => {
       const g = game.games.find((o) => o.id === id && o.status === 'published');
       const look = model === 'unicorn' && { model: 'horse', color: '#fff6fb', color2: '#fffaf2', style: { horn: 'gold', mane: 'rainbow' } };
       return g ? [{ id, model, label: g.title, use: 'Play', look }] : [];
@@ -641,7 +643,7 @@ defineGame({
     this.doors(game);
   },
 
-  around(game) {
+  around(game: Game) {
     const balls = Array.from({ length: 9 }, (_, i) => ball([(i - 4) * 0.58, 0.5 + (i % 2) * 0.08, 0], [0.85, 0.75, 0.85], i % 2 ? 'A' : 'B'));
     game.model('low', { size: [5, 0.9, 0.8], parts: [cyl([0, 0.45, 0], [0.85, 5, 0.75], 'A', LIES), ...balls] });
     // The hedge stands where the fence of the kit is.
@@ -668,7 +670,7 @@ defineGame({
   },
 
   onUse(game, { player, thing }) {
-    if (thing.tag === 'door') player.open(thing.data.id ? 'game' : 'games', thing.data.id);
+    if (thing.tag === 'door') thing.data.id ? player.open('game', thing.data.id) : player.open('games');
     if (thing.tag === 'wardrobe') player.open('wardrobe');
     if (thing.tag === 'pets') player.open('pet');
     if (thing.tag === 'bell') this.count(game, player);

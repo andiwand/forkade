@@ -70,7 +70,7 @@ defineGame({
   },
 
   /** The land around the lake: snow, trees, cabins with warm windows, northern lights and an audience. */
-  shore(game) {
+  shore(game: Game) {
     const banks = [];
     // The top of the snow, some metres from the middle of a bank to the lake and some to the side.
     const snow = (i, ahead, side) => {
@@ -97,7 +97,7 @@ defineGame({
       [5, '#4a6d9c'],
       [9, '#c98b3c'],
       [12, '#7a4f86'],
-    ]) {
+    ] as [number, Color][]) {
       const p = snow(i, 4.5, 0);
       game.spawn({ model: 'house', pos: p, turn: V.turn(p, [0, 0, 0]), size: [4.6, 4.2, 4], color, color2: '#ffffff', solid: false });
       game.spawn({ shape: 'none', pos: V.add(V.scale(p, 0.9), [0, 1.5, 0]), light: { color: '#ffb35c', power: 30, range: 15 } });
@@ -125,7 +125,7 @@ defineGame({
     game.hud({ objective: 'Roll over snow, then let go. Stay on the ice.' });
   },
 
-  ball(game, owner) {
+  ball(game: Game, owner) {
     const b = { owner, r: 0.3, v: null, age: 0, hit: new Set(), thing: null };
     b.thing = game.spawn({ shape: 'sphere', pos: owner.pos, size: [0.6, 0.6, 0.6], color: '#ffffff' });
     this.push(b);
@@ -134,7 +134,7 @@ defineGame({
   },
 
   /** The first time it only cracks. */
-  crack(game, tile, much = 1) {
+  crack(game: Game, tile, much = 1) {
     if (!tile) return;
     tile.data.hurt += much;
     if (tile.data.hurt > 1) return game.floor.drop(tile);
@@ -143,7 +143,7 @@ defineGame({
     tile.shake = 0.12;
   },
 
-  letGo(game, p) {
+  letGo(game: Game, p: Player) {
     const b = p.data.ball;
     if (!b || !game.live || b.r < 0.36) return;
     b.thing.attach(null);
@@ -156,7 +156,7 @@ defineGame({
     game.sound('whoosh', p);
   },
 
-  burst(game, b) {
+  burst(game: Game, b) {
     game.fx('dust', b.thing, { color: '#ffffff', size: 0.6 + b.r * 1.6, sound: b.r > 0.7 ? 'break' : 'squish' });
     if (b.r > 0.72) {
       const at = b.thing.pos;
@@ -255,7 +255,7 @@ defineGame({
   },
 
   /** What a rolling ball runs into. A big one goes on through the small ones. */
-  meets(game, b) {
+  meets(game: Game, b) {
     for (const p of game.alive) {
       if (b.hit.has(p) || p.mate(p === b.owner ? null : b.owner) || (p === b.owner && b.age < 0.6) || V.flat(p, b.thing) > b.r + 0.4 || p.pos[1] > b.r * 2)
         continue;

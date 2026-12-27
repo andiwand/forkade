@@ -85,7 +85,7 @@ defineGame({
         game.spawn({ model: 'hopper', pos: at(0, r), turn: 0, color: ['#ffc914', '#e4572e', '#ffe9a3', '#a9745b'][i], size: [1.1, 1.6, 1.1] });
         game.spawn({ ...ITEM[kind], pos: at(0, r, 1.65), spin: 0.15, size: [0.7, 0.45, 0.7] });
       });
-      const pot = { type: 'pot', team: t, has: { noodles: 0, sauce: 0, cheese: 0, mushrooms: 0 }, spoiled: 0, cooking: 0, ready: [], x: 8, z: t ? 12 : 3 };
+      const pot: any = { type: 'pot', team: t, has: { noodles: 0, sauce: 0, cheese: 0, mushrooms: 0 }, spoiled: 0, cooking: 0, ready: [], x: 8, z: t ? 12 : 3 };
       s.pots.push(pot);
       for (const x of [8, 9]) for (const r of [3, 4]) s.fixed.set(key(x, row(r)), pot);
       pot.thing = game.spawn({ model: 'pot', pos: at(8.5, t ? 12.5 : 3.5), size: [2.4, 1.6, 2.4], color: game.teams[t].color });
@@ -111,7 +111,7 @@ defineGame({
       game.spawn({ model: 'gear', pos: at(x, z, 0.4), size: [2, 2, 0.4], tilt: [70, 0, 0], spin: 0.1, color: '#8d99ae' });
     this.plan = [0, 1].map((t) => {
       const cells = [];
-      const add = (x, r, d, kind) => cells.push({ x, z: t ? 16 - r : r, d: t && d % 2 ? (d + 2) % 4 : d, kind });
+      const add = (x, r, d, kind?) => cells.push({ x, z: t ? 16 - r : r, d: t && d % 2 ? (d + 2) % 4 : d, kind });
       KINDS.forEach((kind, i) => {
         for (let x = 1; x < 8; x++) add(x, ROWS[i], 0, kind);
       });
@@ -145,7 +145,7 @@ defineGame({
     });
   },
 
-  menu(game) {
+  menu(game: Game) {
     const s = game.state;
     s.dish = pick(DISHES.filter((d) => d !== s.dish));
     s.until = game.time + game.settings.menu;
@@ -155,7 +155,7 @@ defineGame({
   },
 
   /** One for each team at the same place. Who stands there had better look up. */
-  crate(game) {
+  crate(game: Game) {
     const s = game.state;
     game.after(rand(16, 24), () => this.crate(game));
     if (s.crates.length > 5) return;
@@ -206,7 +206,7 @@ defineGame({
   },
 
   /** The cell under the mouse of somebody. */
-  target(p) {
+  target(p: Player) {
     const c = p.cursor ?? p.pos;
     const x = Math.round(c[0] / C + 7);
     const z = Math.round(c[2] / C + 8);
@@ -214,7 +214,7 @@ defineGame({
   },
 
   /** While the button is down, the belts follow the mouse, one cell after the other. */
-  drag(game, p) {
+  drag(game: Game, p: Player) {
     const s = game.state;
     const d = p.data;
     if (!p.input.primary) d.drag = null;
@@ -236,7 +236,7 @@ defineGame({
   half: (z) => (z >= 0 && z <= 7 ? 0 : z >= 9 && z <= 16 ? 1 : -1),
 
   /** Lays or turns a belt. Returns whether something changed. */
-  build(game, p, x, z, d) {
+  build(game: Game, p: Player, x, z, d) {
     const s = game.state;
     const side = this.half(z);
     const k = key(x, z);
@@ -271,7 +271,7 @@ defineGame({
   },
 
   /** Turning a belt of the others: only by hand, now and then, and the belt jumps back by itself. */
-  mischief(game, p, b) {
+  mischief(game: Game, p: Player, b) {
     if (V.flat(p, b.thing) > MISCHIEF.reach) p.tip('Their belts turn only by hand. Go right up to it');
     else if (b.back) p.tip('That one is turned already');
     else if (!p.ready('mischief', MISCHIEF.every)) p.tip('Again in ' + Math.ceil(p.wait('mischief')) + ' s');
@@ -303,21 +303,21 @@ defineGame({
     }
   },
 
-  scrap(game, b) {
+  scrap(game: Game, b) {
     if (b.item) this.drop(game, b.item);
     b.thing.remove();
     game.state.belts.delete(key(b.x, b.z));
     game.sound('click', at(b.x, b.z));
   },
 
-  drop(game, item) {
+  drop(game: Game, item) {
     if (item.belt) item.belt.item = null;
     item.thing.remove();
     game.state.items.delete(item);
   },
 
   /** Puts a new item on a belt when there is room. */
-  feed(game, kind, x, z, from) {
+  feed(game: Game, kind, x, z, from) {
     const b = game.state.belts.get(key(x, z));
     if (!b || b.item) return false;
     const item = { kind, belt: b, t: 0, thing: game.spawn({ ...ITEM[kind], pos: V.add(from, [0, 0.24, 0]) }) };
@@ -382,7 +382,7 @@ defineGame({
     }
   },
 
-  spoil(game, pot, kind) {
+  spoil(game: Game, pot, kind) {
     if (pot.spoiled < game.time) {
       game.fx('smoke', V.add(pot.thing.pos, [0, 1.8, 0]), { size: 1.4, color: '#7c9a4b', sound: 'error' });
       for (const p of game.team(pot.team)) p.tip('Yuck, ' + kind + '! Turn that belt around.');
@@ -391,7 +391,7 @@ defineGame({
     pot.yuck = kind;
   },
 
-  cook(game, pot, dt) {
+  cook(game: Game, pot, dt: number) {
     const { of } = game.state.dish;
     if (pot.cooking > 0) {
       pot.cooking -= dt;
@@ -437,7 +437,7 @@ defineGame({
       }
   },
 
-  plate(game, team, belt, worth = 1) {
+  plate(game: Game, team, belt, worth = 1) {
     const s = game.state;
     s.plates[team] += worth;
     // Everybody who has built something has a part in it.

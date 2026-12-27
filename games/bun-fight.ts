@@ -154,7 +154,7 @@ defineGame({
 
   setup(game) {
     game.models(MODELS, { prefix: 'bun-' });
-    const s = (game.state = { mobs: [], foes: [[], []], extra: [0, 0], clock: 0, waves: 0, bells: 0, beat: 0, open: false });
+    const s: any = (game.state = { mobs: [], foes: [[], []], extra: [0, 0], clock: 0, waves: 0, bells: 0, beat: 0, open: false });
     s.long = game.settings.minutes * 60;
     this.town(game);
     s.posts = [0, 1].map((side) => PLACES.map(([kind, u], i) => this.post(game, side, kind, u, i)));
@@ -172,13 +172,13 @@ defineGame({
   spawnPoint: (game, p) => [...at(p.data.side, -27, (p.data.seat - 1.5) * 1.4), way(p.data.side) * -90],
 
   // --- The street ---
-  town(game) {
+  town(game: Game) {
     game.world({
       ...{ height: 19.5, air: 'none', ground: { color: '#86c06c', pattern: 'grass' }, move: { speed: WALK, sprint: WALK, jump: 0 } },
       sun: { dir: [-0.35, 0.8, 0.45], intensity: 2.8, color: '#ffedcc' },
       ambient: { sky: '#dff0ff', ground: '#b9a78c', intensity: 1.35 },
     });
-    const flat = (pos, size, color, more) => game.spawn({ pos, size, color, ...more });
+    const flat = (pos, size, color, more?) => game.spawn({ pos, size, color, ...more });
     flat([0, 0, 0], [72, 0.03, LANE * 2 + 0.9], '#b98f68');
     flat([0, 0.01, 0], [72, 0.04, LANE * 2], '#ecd3a8', { pattern: 'tiles' });
     flat([0, 0, -6], [9, 0.05, 6], '#ecd3a8', { pattern: 'tiles' });
@@ -194,7 +194,7 @@ defineGame({
         for (let k = 0.6; k < 7.5; k += 0.9)
           game.spawn({ model: 'bush', pos: V.add(at(side, u - 3.75 + k, -5.7), [0, 0.35, 0]), size: [1.2, 0.8, 1.1], turn: rand(360), color: '#4f9a4c' });
       }
-      for (const u of [-15.2, -26]) game.spawn({ model: 'streetlamp', pos: at(side, u, -5.6), solid: 'cyl' });
+      for (const u of [-15.2, -26]) game.spawn({ model: 'streetlamp', pos: at(side, u, -5.6), solid: true });
       [-11, -18.5, -26].forEach((u, i) =>
         game.spawn({ model: 'house', pos: at(side, u, -19 - (i % 2)), turn: 180, solid: false, color: ['#ffd9b8', '#cfe6d8', '#f7c9cf'][i] }),
       );
@@ -207,16 +207,16 @@ defineGame({
       for (let u = -9; u > -36; u -= 4.5) game.spawn({ model: 'bush', pos: at(side, u + rand(1), 9.8), turn: rand(360), color: '#5aa552' });
     }
     const s = game.state;
-    game.spawn({ model: 'bun-oven', pos: OVEN, solid: 'cyl', light: { color: '#ffb060', power: 3, range: 7 } });
+    game.spawn({ model: 'bun-oven', pos: OVEN, solid: true, light: { color: '#ffb060', power: 3, range: 7 } });
     s.ring = game.spawn({ shape: 'ring', pos: V.add(OVEN, [0, 0.07, 0]), size: [RING * 2, 0.08, RING * 2], color: '#fff3c4', mat: 'glow', hidden: true });
     s.fill = game.spawn({ shape: 'cyl', pos: V.add(OVEN, [0, 0.06, 0]), size: [1, 0.05, 1], hidden: true });
     s.oven = { on: false, k: 0, next: 38 };
   },
   /** A cupcake that throws cherries, or the bakery. The one ahead protects it: so long it has no bar, and a cupcake is under glass. */
-  post(game, side, kind, u, i) {
+  post(game: Game, side, kind, u, i) {
     const { color } = game.teams[side];
     const pos = at(side, u);
-    const t = game.spawn({ model: 'bun-' + kind, pos, turn: way(side) * -90, color, color2: light(color), solid: kind === 'bakery' ? true : 'cyl' });
+    const t = game.spawn({ model: 'bun-' + kind, pos, turn: way(side) * -90, color, color2: light(color), solid: true });
     const bar = (w, k, c) => game.spawn({ pos: V.add(pos, [0, t.size[1] + 0.5, 0]), size: [w, k, k], color: c, mat: 'glow' });
     t.data = { ...POSTS[kind], side, kind, max: POSTS[kind].hp, wait: 0, i, back: bar(2.8, 0.2, '#4a3b46'), bar: bar(2.7, 0.24, color) };
     t.data.back.hidden = t.data.bar.hidden = !!i;
@@ -224,7 +224,7 @@ defineGame({
     return t;
   },
   /** Something to stand on, to become that. */
-  mat(game, side, role, i) {
+  mat(game: Game, side, role, i) {
     const pos = at(side, -23.4, (i - 1.5) * 2.4);
     const { color } = game.teams[side];
     const t = game.spawn({ shape: 'cyl', pos, size: [1.7, 0.12, 1.7], color, touch: true, data: { side, role } });
@@ -233,7 +233,7 @@ defineGame({
     game.spawn({ model: 'bun-' + role, pos: V.add(pos, [0, 0.5, 0]), spin: 0.3, bob: 0.1, on: t });
     return t;
   },
-  dress(game, p, role) {
+  dress(game: Game, p: Player, role) {
     const { hp, scale, main } = ROLES[role];
     p.role = p.data.role = role;
     p.nameHidden = !game.state.open;
@@ -269,7 +269,7 @@ defineGame({
       game.sound('bell');
     });
   },
-  choose(game, p, role) {
+  choose(game: Game, p: Player, role) {
     if (p.role === role) return;
     const other = game.team(p.team).find((o) => o.role === role);
     if (other && !other.isBot) return p.tip('Somebody has that already');
@@ -309,12 +309,12 @@ defineGame({
     s.mobs = s.mobs.filter((t) => t.data.hp > 0);
   },
   /** How many cupcakes a side has lost more than the other one. */
-  behind(game, side) {
+  behind(game: Game, side) {
     const lost = (n) => game.state.posts[n].filter((t) => t.data.hp <= 0).length;
     return Math.max(0, lost(side) - lost(1 - side));
   },
   /** Who is behind gets one more bun. */
-  wave(game) {
+  wave(game: Game) {
     const s = game.state;
     const n = s.waves++;
     for (const side of [0, 1]) {
@@ -323,7 +323,7 @@ defineGame({
       if (n % 2 || s.rush) this.add(game, side, 'loaf', at(side, -26, 0));
     }
   },
-  add(game, side, kind, pos) {
+  add(game: Game, side, kind, pos) {
     const { color } = game.teams[side];
     const m = MOBS[kind];
     // They get harder with the time, and where many bakers wait for them.
@@ -333,7 +333,7 @@ defineGame({
     game.state.mobs.push(t);
     return t;
   },
-  walk(game, t, dt) {
+  walk(game: Game, t, dt: number) {
     const s = game.state;
     const d = t.data;
     const { side } = d;
@@ -366,11 +366,11 @@ defineGame({
     t.moveTo([to[0], 0, to[2]], dt, t.turn + V.bend(t.turn, turn));
   },
   /** Cherries: at buns first, so nobody has to go in alone. */
-  shoot(game, t, dt) {
+  shoot(game: Game, t, dt: number) {
     const d = t.data;
     if ((d.wait -= dt) > 0) return;
     const near = game.state.foes[d.side].filter((x) => V.flat(t, x) < d.far + x.data.r && !x.data.max === !!x.data.role);
-    const e = near.sort((a, b) => !!a.data.role - !!b.data.role || V.flat(t, a) - V.flat(t, b))[0];
+    const e = near.sort((a, b) => +!!a.data.role - +!!b.data.role || V.flat(t, a) - V.flat(t, b))[0];
     d.wait = e ? d.every : 0.15;
     if (!e) return;
     this.fly(game, V.add(t.pos, [0, t.size[1] - 0.4, 0]), e, { shape: 'sphere', size: [0.42, 0.42, 0.42], color: '#e3263f' }, () =>
@@ -379,7 +379,7 @@ defineGame({
     game.sound('pop', t, { volume: 0.35 });
   },
   /** Something that flies to somebody and then does something. */
-  fly(game, from, to, thing, then) {
+  fly(game: Game, from, to, thing, then) {
     const goal = V.add([to.pos[0], 0, to.pos[2]], [0, 0.7, 0]);
     const secs = Math.max(0.08, V.dist(from, goal) / 22);
     const t = game.spawn({ ...thing, pos: from, turn: V.turn(from, goal), mat: 'glow' });
@@ -387,7 +387,7 @@ defineGame({
     game.after(secs, then);
   },
   /** Everything that hurts somebody goes through here. by: a player, a bun or a cupcake. */
-  hurt(game, x, n, by) {
+  hurt(game: Game, x, n, by) {
     const s = game.state;
     const d = x.data;
     if (s.over || !s.open || (!d.role && d.hp <= 0)) return;
@@ -413,7 +413,7 @@ defineGame({
     x.remove();
   },
   /** A cupcake or the bakery loses something. */
-  chip(game, t, n, by) {
+  chip(game: Game, t, n, by) {
     const s = game.state;
     const d = t.data;
     d.hp -= n * (s.rush ? 2.6 : 1);
@@ -448,7 +448,7 @@ defineGame({
     game.sound('fanfare', null, { volume: 0.6 });
   },
   /** Nobody is hurt: one sits at home, white with flour, and dusts it off. */
-  flour(game, p, by) {
+  flour(game: Game, p: Player, by) {
     const s = game.state;
     const d = p.data;
     game.fx('smoke', V.add(p.pos, [0, 0.6, 0]), { color: '#ffffff', size: 1.6, sound: 'cough' });
@@ -464,7 +464,7 @@ defineGame({
     p.teleport(V.add(at(d.side, -27.5, 5.3), V.circle(1, d.seat, 4, 0.1)), 180);
     p.shake(0.5);
   },
-  live(game, p, dt) {
+  live(game: Game, p: Player, dt: number) {
     const s = game.state;
     const d = p.data;
     if (d.down) {
@@ -483,7 +483,7 @@ defineGame({
   },
 
   // --- Cards ---
-  bell(game) {
+  bell(game: Game) {
     const s = game.state;
     s.bells++;
     game.sound('bell');
@@ -496,7 +496,7 @@ defineGame({
       p.banner('Ding! Choose a card', { sub: d.cards.map((c) => c[0]).join(', or: '), color: '#ffd23f', secs: 3 });
     }
   },
-  take(game, p, i) {
+  take(game: Game, p: Player, i) {
     const d = p.data;
     const card = d.cards[i];
     d.cards = [];
@@ -506,7 +506,7 @@ defineGame({
   },
 
   // --- The old oven on the square ---
-  bake(game, dt) {
+  bake(game: Game, dt: number) {
     const s = game.state;
     const o = s.oven;
     if (!o.on) {
@@ -538,18 +538,18 @@ defineGame({
     game.fx('smoke', t, { size: 2, sound: 'roar' });
     this.shout(game, 'A giant for ' + game.teams[side].name + '!', { sub: 'It goes straight for the cupcakes', color: game.teams[side].color, secs: 2.8 });
   },
-  around: (game, side) => game.team(side).filter((p) => !p.data.down && V.flat(p, OVEN) < RING),
+  around: (game: Game, side) => game.team(side).filter((p) => !p.data.down && V.flat(p, OVEN) < RING),
 
   // --- Moves ---
   /** Those that a move reaches, the nearest first. */
-  inside(game, p, { far, wide = -1, most }) {
+  inside(game: Game, p: Player, { far, wide = -1, most }) {
     const gap = (x) => V.flat(p, x) - x.data.r;
     return game.state.foes[p.data.side]
       .filter((x) => gap(x) < far && (gap(x) < 0.5 || p.facing(x) > wide))
       .sort((a, b) => gap(a) - gap(b))
       .slice(0, most);
   },
-  act(game, p, which) {
+  act(game: Game, p: Player, which) {
     const s = game.state;
     const d = p.data;
     const m = ROLES[p.role][which];
@@ -569,12 +569,12 @@ defineGame({
     game.sound('squish', p, { volume: 0.25 });
   },
   /** Throws somebody or a bun back. */
-  shove(game, x, from, far) {
+  shove(game: Game, x, from, far) {
     if (x.data.role) return x.data.down || x.push(V.add(V.scale(V.dir(V.turn(from, x)), far * 4), [0, 2.5, 0]));
     if (MOBS[x.data.kind] && x.data.kind !== 'ginger' && x.data.hp > 0) x.moveTo(V.go(x, V.turn(from, x), far), 0.2);
   },
   /** Runs into everything on the way, once each. */
-  charge(game, p, speed, hurt, shove) {
+  charge(game: Game, p: Player, speed, hurt, shove) {
     const hit = new Set();
     p.push(V.add(V.scale(V.dir(p.turn), speed), [0, 1.5, 0]));
     game.fx('dust', p, { size: 1.2, sound: 'whoosh' });
@@ -590,19 +590,19 @@ defineGame({
         }
       });
   },
-  pinone(game, p) {
+  pinone(game: Game, p: Player) {
     this.charge(game, p, 15, 16, 2);
   },
   /** Hard to hurt, and all the buns come to him. */
-  pintwo(game, p) {
+  pintwo(game: Game, p: Player) {
     p.effect('puff', 3.5);
     p.say('Come here!', 1.2);
     game.fx('ring', p, { color: '#ffd23f', size: 5, sound: 'powerup' });
   },
-  whiskone(game, p) {
+  whiskone(game: Game, p: Player) {
     this.charge(game, p, 18, 14, 0);
   },
-  whisktwo(game, p) {
+  whisktwo(game: Game, p: Player) {
     p.emote('dance', 0.8);
     for (const k of [0, 0.25, 0.5])
       game.after(k, () => {
@@ -612,7 +612,7 @@ defineGame({
       });
   },
   /** On the one ahead, or a little way off. */
-  bagone(game, p) {
+  bagone(game: Game, p: Player) {
     const color = light(game.teams[p.team].color);
     const to = V.go(this.inside(game, p, { far: 9.5 * p.data.reach, wide: 0.85, most: 1 })[0] ?? V.go(p, p.turn, 6), 0, 0);
     this.fly(game, V.add(p.pos, [0, 1.2, 0]), { pos: to }, { shape: 'sphere', size: [0.8, 0.8, 0.8], color }, () => {
@@ -625,13 +625,13 @@ defineGame({
       }
     });
   },
-  bagtwo(game, p) {
+  bagtwo(game: Game, p: Player) {
     for (const x of this.inside(game, p, { far: 2.8 })) this.shove(game, x, p, 1.6);
     p.push(V.add(V.scale(V.dir(p.turn), -14), [0, 3, 0]));
     game.fx('splash', p, { color: '#ff9ed8', sound: 'jump' });
   },
-  friends: (game, p, far) => game.team(p.team).filter((o) => !o.data.down && V.flat(o, p) < far),
-  shakerone(game, p) {
+  friends: (game: Game, p: Player, far) => game.team(p.team).filter((o) => !o.data.down && V.flat(o, p) < far),
+  shakerone(game: Game, p: Player) {
     game.fx('ring', p, { color: '#8ff0a4', size: 5, sound: 'chirp' });
     for (const o of this.friends(game, p, 5)) {
       o.heal(34);
@@ -639,7 +639,7 @@ defineGame({
     }
     for (const t of game.state.mobs) if (t.data.side === p.data.side && V.flat(t, p) < 5) t.data.hp = Math.min(t.data.max, t.data.hp + 20);
   },
-  shakertwo(game, p) {
+  shakertwo(game: Game, p: Player) {
     game.fx('ring', p, { color: '#ff9ed8', size: 6, sound: 'powerup' });
     for (const o of this.friends(game, p, 6)) o.effect('rush', 4);
   },
@@ -648,13 +648,13 @@ defineGame({
     if (action === 'primary') this.act(game, p, 'main');
     if (action === 'secondary') this.act(game, p, 'one');
     if (action === 'ability') this.act(game, p, 'two');
-    if (!s.open && NAMES[action - 1]) this.choose(game, p, NAMES[action - 1]);
-    if (p.data.cards[action - 1]) this.take(game, p, action - 1);
+    if (!s.open && NAMES[+action - 1]) this.choose(game, p, NAMES[+action - 1]);
+    if (p.data.cards[+action - 1]) this.take(game, p, +action - 1);
   },
   onHit: () => false,
 
   // --- The end ---
-  win(game, side, reason) {
+  win(game: Game, side, reason) {
     const s = game.state;
     if (s.over) return;
     s.over = true;
@@ -714,12 +714,12 @@ defineGame({
     };
   },
   /** Big words, and so long no map under them. */
-  shout(game, text, o) {
+  shout(game: Game, text, o) {
     game.state.quiet = game.time + o.secs + 0.5;
     game.banner(text, o);
   },
   /** The whole street in small: what stands, who is where, and the oven. */
-  map(game, p) {
+  map(game: Game, p: Player) {
     const s = game.state;
     if (game.time < s.quiet) return [];
     const spot = (x, w, h, color, kind = 'box') => ({ kind, x: (x.pos ?? x)[0] * 0.8, y: 22 - h / 2 + (x.pos ?? x)[2] * 0.12, w, h, color });
@@ -738,7 +738,7 @@ defineGame({
     this.think(game, b);
     if (b.data.aim) b.lookAt(b.data.aim);
   },
-  think(game, b) {
+  think(game: Game, b) {
     const s = game.state;
     const d = b.data;
     const { side } = d;
@@ -802,11 +802,11 @@ defineGame({
     if (b.facing(x) > 0.6) b.press('primary');
   },
   /** The two specials, each when it helps. */
-  trick(game, b, foe, far, away) {
+  trick(game: Game, b, foe, far, away) {
     if (!chance(0.5)) return;
     const s = game.state;
     const all = this.inside(game, b, { far: 4.5 });
-    const press = (which, at) => {
+    const press = (which, at?) => {
       if (b.wait(which)) return;
       if (at) b.data.aim = at;
       if (!at || b.facing(at) > 0.85) b.press(which === 'one' ? 'secondary' : 'ability');

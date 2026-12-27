@@ -8,7 +8,7 @@ import { DEFAULT_LOOK } from '../shared/look.ts';
 test('a pet comes, changes and goes with its person', async () => {
   const errors: string[] = [];
   const room = await Room.open({
-    code: readFileSync('games/lobby.js', 'utf8'),
+    code: readFileSync('games/lobby.ts', 'utf8'),
     match: null,
     settings: {},
     seed: 3,
@@ -61,7 +61,7 @@ test('a pet comes, changes and goes with its person', async () => {
 test('a pet brings back what its person throws', async () => {
   const errors: string[] = [];
   const room = await Room.open({
-    code: readFileSync('games/lobby.js', 'utf8'),
+    code: readFileSync('games/lobby.ts', 'utf8'),
     match: null,
     settings: {},
     seed: 4,
@@ -103,7 +103,7 @@ test('a pet brings back what its person throws', async () => {
 test('the ball stays in the field, and stands still after a goal', async () => {
   const errors: string[] = [];
   const room = await Room.open({
-    code: readFileSync('games/lobby.js', 'utf8'),
+    code: readFileSync('games/lobby.ts', 'utf8'),
     match: 'l',
     settings: {},
     seed: 3,
@@ -196,7 +196,7 @@ test('who comes back stands where they were, but not on what moves or in what is
 const visit = async (seed: number, people: string[]) => {
   const errors: string[] = [];
   const room = await Room.open({
-    code: readFileSync('games/lobby.js', 'utf8'),
+    code: readFileSync('games/lobby.ts', 'utf8'),
     match: null,
     settings: {},
     seed,
@@ -305,7 +305,7 @@ test('only one animal goes for the ball, and none takes it from another or out o
 test('animals are stroked now and then, and eat out of a hand and from the ground', async () => {
   const errors: string[] = [];
   const room = await Room.open({
-    code: readFileSync('games/lobby.js', 'utf8'),
+    code: readFileSync('games/lobby.ts', 'utf8'),
     match: null,
     settings: {},
     seed: 5,

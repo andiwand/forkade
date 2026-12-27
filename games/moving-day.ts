@@ -8,7 +8,7 @@ const TRUCK = [0, 0, 16.1];
 const HIGH = 0.8;
 const RAMP = [0, 0, 10.7];
 /** What is in the house: model, place, turn, what it is worth, and how long it is between its two ends. */
-const BIG = [
+const BIG: any[][] = [
   ['sofa', -9.5, -7.2, 0, 5, 2],
   ['piano', 9, -7.3, 0, 8, 1.7],
   ['bed', 11.7, 1.6, -90, 6, 2.1],
@@ -18,7 +18,7 @@ const BIG = [
   ['fridge', -7, 7.3, 180, 5, 1.1],
   ['sofa', 3.9, 7.2, 180, 5, 2],
 ];
-const SMALL = [
+const SMALL: any[][] = [
   ['lamp', -12, -7],
   ['plant', -5.4, -7],
   ['chair', -3.4, -3.4],
@@ -114,7 +114,7 @@ defineGame({
       [8.8, -4.4, '#d98f8f'],
       [9, 4, '#b79ad1'],
       [-8.8, 4, '#a9c98f'],
-    ])
+    ] as [number, number, Color][])
       game.spawn({ pos: [x, 0.03, z], size: [6.4, 0.03, 4.4], color, pattern: 'carpet' });
     wall(0, -D / 2, W + WALL, WALL);
     for (const k of [-1, 1]) {
@@ -130,7 +130,7 @@ defineGame({
     game.spawnPoints = Array.from({ length: 8 }, (_, i) => [(i - 3.5) * 1.2, 0.1, 9.4, 0]);
   },
   /** The next house: other colours, sometimes the other way around, and a little more in it each time. */
-  family(game) {
+  family(game: Game) {
     const s = game.state;
     // Few people have less to carry.
     const n = game.players.length + s.done;
@@ -152,8 +152,8 @@ defineGame({
     s.gone = 0;
     s.all = s.big.length + game.find('small').length;
   },
-  left: (game) => game.find('big').length + game.find('small').length,
-  truck(game) {
+  left: (game: Game) => game.find('big').length + game.find('small').length,
+  truck(game: Game) {
     const truck = game.spawn({ model: 'truck', pos: TRUCK, color: '#e8604c', color2: '#fff3e0' });
     const part = (o) => game.spawn({ shape: 'none', solid: true, on: truck, ...o, pos: V.add(TRUCK, o.pos) });
     part({ pos: [0, 0, 0], size: [4.3, HIGH, 6.6] });
@@ -173,7 +173,7 @@ defineGame({
     });
   },
   /** The family wants one piece now. */
-  call(game) {
+  call(game: Game) {
     const s = game.state;
     // Who carries it already keeps the double points.
     if (s.call?.t.exists && s.call.hands.some(Boolean)) return;
@@ -185,8 +185,8 @@ defineGame({
     game.banner('The ' + s.call.t.model + ' first, please!', { sub: 'It is worth double now', color: '#ffd23f', secs: 2.5 });
   },
 
-  inTruck: (game, pos) => !game.state.away && Math.abs(pos[0]) < 1.9 && pos[2] > RAMP[2] && pos[2] < TRUCK[2] + 3.3,
-  load(game, t, worth, people) {
+  inTruck: (game: Game, pos) => !game.state.away && Math.abs(pos[0]) < 1.9 && pos[2] > RAMP[2] && pos[2] < TRUCK[2] + 3.3,
+  load(game: Game, t, worth, people) {
     const s = game.state;
     for (const p of people) p.gain(worth);
     game.fx('confetti', t, { sound: 'coin' });
@@ -204,7 +204,7 @@ defineGame({
     this.look(game);
   },
   /** Is the house empty? */
-  look(game) {
+  look(game: Game) {
     const s = game.state;
     if (this.left(game) || !game.playing) return;
     s.done++;
@@ -216,7 +216,7 @@ defineGame({
     this.drive(game);
   },
   /** Off with everything, and back with an empty bed. */
-  drive(game) {
+  drive(game: Game) {
     const s = game.state;
     const far = V.add(TRUCK, [0, 0, 26]);
     s.away = true;
@@ -241,8 +241,8 @@ defineGame({
   },
 
   // --- The big pieces ---
-  piece: (game, p) => game.state.big.find((b) => b.hands.includes(p)),
-  letGo(p, b) {
+  piece: (game: Game, p: Player) => game.state.big.find((b) => b.hands.includes(p)),
+  letGo(p: Player, b) {
     b.hands[b.hands.indexOf(p)] = null;
     p.speed = 1;
     b.bad = 0;
@@ -268,11 +268,11 @@ defineGame({
     this.letGo(p, b);
   },
   /** Somebody who stands still with something for so long lets go, or the house would never be empty. */
-  asleep(p) {
+  asleep(p: Player) {
     if (p.isBot || p.moving) p.effect('awake', 12);
     return !p.wait('awake');
   },
-  carry(game, b, dt) {
+  carry(game: Game, b, dt: number) {
     const s = game.state;
     const [p, q] = b.hands;
     const one = p ?? q;
@@ -325,7 +325,7 @@ defineGame({
     if (s.call === b) s.call = null;
     s.big = s.big.filter((o) => o !== b);
   },
-  slip(game, b) {
+  slip(game: Game, b) {
     for (const who of b.hands.filter(Boolean)) {
       this.letGo(who, b);
       who.tip('It has slipped');
@@ -334,7 +334,7 @@ defineGame({
     game.fx('dust', b.t, { sound: 'punch' });
   },
   /** Who and what is in the way of something big. */
-  bump(game, { t, hands }) {
+  bump(game: Game, { t, hands }) {
     for (const v of game.find('small')) {
       if (v.holder || !t.covers(v, 0.2)) continue;
       if (v.data.thin) this.smash(game, v);
@@ -342,7 +342,7 @@ defineGame({
     }
     for (const p of game.players) if (!hands.includes(p) && t.covers(p, 0.25)) p.push(V.scale(V.norm(V.sub(p.pos, t.pos)), 1.2));
   },
-  smash(game, v) {
+  smash(game: Game, v) {
     if (!v.exists) return;
     const s = game.state;
     s.broken++;
@@ -368,7 +368,7 @@ defineGame({
     }
   },
   /** On the floor again, and solid as soon as nobody stands in it. */
-  settle(game, b) {
+  settle(game: Game, b) {
     const { t } = b;
     if (t.pos[1] > 0.05) t.moveTo([t.pos[0], 0.04, t.pos[2]], 0.15, t.turn);
     if (game.players.every((p) => V.flat(p, t) > Math.max(t.size[0], t.size[2]) / 2 + 0.45)) t.solid = true;
@@ -415,7 +415,7 @@ defineGame({
     else bot.wander({ around: [0, 0, 4], radius: 5 });
   },
   /** The way out for something long: through the door of the room, down the hall, and straight into the truck. */
-  road(game, [x, , z]) {
+  road(game: Game, [x, , z]) {
     const k = Math.sign(x);
     if (Math.abs(x) > 6.6 && z < D / 2) return [k * 6, 0, Math.sign(z) * 1.6];
     if (Math.abs(x) > 3.2 && z < D / 2) return [k * 2.6, 0, Math.max(1.6, Math.min(z + 1, 3))];
@@ -423,5 +423,5 @@ defineGame({
     return this.up(game, [x, 0, z]);
   },
   /** Onto the ramp, and not against the side of the truck. */
-  up: (game, [x, , z]) => (!game.state.away && Math.abs(x) < 1 && z > RAMP[2] - 1.5 ? TRUCK : V.add(RAMP, [0, 0, -0.9])),
+  up: (game: Game, [x, , z]) => (!game.state.away && Math.abs(x) < 1 && z > RAMP[2] - 1.5 ? TRUCK : V.add(RAMP, [0, 0, -0.9])),
 });

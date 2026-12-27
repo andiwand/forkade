@@ -210,7 +210,7 @@ const SPOTS = [[-2.2, 1.1, -3.35], [2.2, 1.1, -3.35], [-2.2, 3.3, -3.3], [0, 3.3
 const NEXT = [[2], [4], [0, 3, 5], [2, 4, 5, 6], [1, 3, 6], [2, 3, 6], [4, 3, 5]];
 
 /** A place that is given as seen from something with a turn. */
-const from = (at, turn, [x, y, z]) => {
+const from = (at: Point, turn: number, [x, y, z]: Point) => {
   const [a, b] = [V.dir(turn), V.dir(turn - 90)];
   return [at[0] + b[0] * x - a[0] * z, (at[1] ?? 0) + y, at[2] + b[2] * x - a[2] * z];
 };
@@ -221,7 +221,7 @@ const lob = (a, b, slow = 0.045) => {
 };
 const flown = (a, v, t) => [a[0] + v[0] * t, a[1] + v[1] * t - (G * t * t) / 2, a[2] + v[2] * t];
 /** The nearest place to p on the street from a to b, and how far along it is. */
-const onto = (p, a, b) => {
+const onto = (p: Player, a, b) => {
   const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
   const k = clamp(((p[0] - a[0]) * dx + (p[2] - a[1]) * dz) / (dx * dx + dz * dz), 0, 1);
   return [a[0] + dx * k, 0, a[1] + dz * k];
@@ -272,9 +272,9 @@ defineGame({
     game.spawnPoints = game.players.map((_, i) => [-31.2 + (i % 2) * 1.4, 0.1, (i - (game.players.length - 1) / 2) * 1.5 + 0.1, 90]);
   },
 
-  town(game) {
+  town(game: Game) {
     const s = game.state;
-    const flat = (x, z, w, d, y, color, more) => game.spawn({ pos: [x, y - 0.04, z], size: [w, 0.05, d], color, ...more });
+    const flat = (x, z, w, d, y, color, more?) => game.spawn({ pos: [x, y - 0.04, z], size: [w, 0.05, d], color, ...more });
     const street = (wide, y, color) => {
       for (const z of [-26, 26]) flat(0, z, 68 + wide, wide, y, color);
       for (const x of [-34, 34]) flat(x, 0, wide, 52 - wide, y, color);
@@ -355,7 +355,7 @@ defineGame({
 
   // --- The engine ---
 
-  engine(game) {
+  engine(game: Game) {
     const s = game.state;
     const [at, turn] = [[-36.4, 0, 0], -90];
     const base = game.spawn({ shape: 'none', pos: at, turn, size: [3.1, 0.57, 7.8], solid: true });
@@ -375,7 +375,7 @@ defineGame({
       pointer: add({ model: 'pointer', pos: [0, 3.1, -2.6], color: '#ffd23f', tilt: [38, 0, 0], bob: 0.2, hidden: true }),
       wheel: add({ shape: 'none', pos: [-0.6, 0.6, -1.9], size: [1.2, 0.2, 1], reach: 3 }),
     }; // prettier-ignore
-    const tool = (kind, use, pos, more) => add({ shape: 'none', pos, size: [0.5, 0.3, 0.5], reach: 2.3, tag: 'tool', data: { kind, use }, ...more });
+    const tool = (kind, use, pos, more?) => add({ shape: 'none', pos, size: [0.5, 0.3, 0.5], reach: 2.3, tag: 'tool', data: { kind, use }, ...more });
     s.tools = {
       feed: tool('feed', 'Pull out the big hose', [-0.6, 0.7, 3.7]),
       jet: tool('jet', 'Take a hose to splash', [0.6, 0.7, 3.7]),
@@ -395,9 +395,9 @@ defineGame({
   },
 
   /** Where something on the engine is, given as seen from its middle. */
-  spot: (s, p) => from(s.e.at, s.e.turn, p),
+  spot: (s, p: Point) => from(s.e.at, s.e.turn, p),
 
-  board(game, p, i) {
+  board(game: Game, p: Player, i) {
     const s = game.state;
     this.drop(game, p);
     this.leave(game, p, true);
@@ -408,7 +408,7 @@ defineGame({
     p.sound('step');
     if (!i && !p.isBot) p.tip('You drive! The arrow shows the way');
   },
-  leave(game, p, stay) {
+  leave(game: Game, p: Player, stay) {
     const s = game.state;
     const i = p.data.seat;
     if (i === null || i === undefined) return;
@@ -422,7 +422,7 @@ defineGame({
     p.teleport(list.find(free) ?? list[2], s.e.turn);
   },
   /** A person gets the wheel before a bot does, and whoever comes gets the best free place. */
-  seatFor(s, p) {
+  seatFor(s, p: Player) {
     const free = s.seats.findIndex((o, i) => !o && (i || !p.isBot));
     if (!p.isBot && s.seats[0]?.isBot) {
       const other = s.seats[0];
@@ -431,7 +431,7 @@ defineGame({
     }
     return { i: free < 0 ? 0 : free };
   },
-  hopOn(game, p) {
+  hopOn(game: Game, p: Player) {
     const s = game.state;
     this.leave(game, p, true);
     const { i, move, to } = this.seatFor(s, p);
@@ -452,7 +452,7 @@ defineGame({
     this.alarm(game);
     game.every(0.2, () => this.guide(game));
   },
-  alarm(game) {
+  alarm(game: Game) {
     const s = game.state;
     if (!game.playing) return;
     s.alarms++;
@@ -477,12 +477,12 @@ defineGame({
     this.ring(game, s.e.bell);
     game.after(0.5, () => this.ring(game, s.e.bell));
   },
-  ring(game, at) {
+  ring(game: Game, at) {
     game.synth([0, 0.16, 0.32].flatMap((t) => [{ from: 1250, secs: 0.3, at: t, volume: 0.3, type: 'triangle' }, { from: 1870, secs: 0.2, at: t, volume: 0.14 }]), at); // prettier-ignore
     game.state.e.bell.during(0.5, { shake: 1 });
     game.state.rung = game.time;
   },
-  depart(game) {
+  depart(game: Game) {
     const s = game.state;
     for (const p of game.players) {
       if (p.data.seat !== null) continue;
@@ -570,7 +570,7 @@ defineGame({
     return { way, long: Math.min(x, y) };
   },
   /** How a bot turns the wheel. */
-  pilot(game, dt) {
+  pilot(game: Game, dt: number) {
     const s = game.state;
     const { e } = s;
     if (e.back > 0) {
@@ -596,7 +596,7 @@ defineGame({
       return ahead > 2 && ahead < 9.5 && Math.abs(side) < 2.3;
     });
   },
-  drive(game, dt) {
+  drive(game: Game, dt: number) {
     const s = game.state;
     const { e } = s;
     const who = s.seats[0];
@@ -658,7 +658,7 @@ defineGame({
     if (e.flash !== flash) e.beacons.light = { color: '#4a9cff', power: (e.flash = flash), range: 15 };
     this.riders(game, dt);
   },
-  riders(game, dt) {
+  riders(game: Game, dt: number) {
     const s = game.state;
     s.seats.forEach((p, i) => {
       if (p && V.flat(p, this.spot(s, SEATS[i])) > 0.7) p.teleport(this.spot(s, SEATS[i]));
@@ -684,7 +684,7 @@ defineGame({
       game.world({ height: s.high });
     }
   },
-  walk(game, dt) {
+  walk(game: Game, dt: number) {
     const s = game.state;
     const d = s.ducks;
     if (!d) return;
@@ -699,7 +699,7 @@ defineGame({
       s.ducks = null;
     }
   },
-  arrive(game) {
+  arrive(game: Game) {
     const s = game.state;
     s.phase = 'fight';
     s.since = game.time;
@@ -716,30 +716,30 @@ defineGame({
   // --- Fire ---
 
   burning: (s) => s.houses.filter((h) => !h.spoilt && s.fires.some((f) => f.house === h)),
-  light(game, house, i, heat = 4) {
+  light(game: Game, house, i, heat = 4) {
     const s = game.state;
     if (house.spoilt || s.fires.some((f) => f.house === house && f.i === i)) return;
     this.flame(game, { house, i, at: from(house.pos, house.turn, SPOTS[i]), turn: house.turn, heat });
   },
   /** A small fire on the ground. */
-  blaze(game, at, heat = 40) {
+  blaze(game: Game, at, heat = 40) {
     if (game.state.fires.filter((f) => !f.house).length < 8)
       this.flame(game, { house: null, at: [at[0], 0.05, at[2]], turn: rand(360), heat, until: game.time + 40 });
   },
-  flame(game, f) {
+  flame(game: Game, f) {
     const color = pick(['#ff5a1f', '#ff6a24', '#f9481c']);
     f.thing = game.spawn({ model: 'flame', pos: f.at, turn: f.turn, size: [0.2, 0.3, 0.2], color, color2: '#ffc23a', shake: 0.6 });
     f.jump = rand(5, 8);
     f.puff = 0;
     game.state.fires.push(f);
   },
-  out(game, f, by) {
+  out(game: Game, f, by) {
     f.dead = true;
     f.thing.remove();
     game.fx('smoke', f.at, { color: '#ffffff', size: 1.3, sound: 'splash', volume: 0.5 });
     if (by) by.score++;
   },
-  burn(game, dt) {
+  burn(game: Game, dt: number) {
     const s = game.state;
     for (const f of [...s.fires]) {
       if (f.dead) continue;
@@ -773,13 +773,13 @@ defineGame({
     for (const h of this.burning(s)) this.wear(game, h, dt);
   },
   /** From a burning roof to the house next door, slowly and in a high curve. A splash stops it. */
-  ember(game, f) {
+  ember(game: Game, f) {
     const s = game.state;
     if (!chance(0.4) || s.balls.some((b) => b.kind === 'ember') || this.burning(s).length > 1) return;
     const next = s.houses.filter((h) => h !== f.house && !h.spoilt && V.flat(h, f.house) < 15);
     if (next.length) this.throwIt(game, 'ember', V.add(f.at, [0, 1, 0]), from(pick(next).pos, pick(next).turn, SPOTS[3]), 0.2);
   },
-  wear(game, h, dt) {
+  wear(game: Game, h, dt: number) {
     const s = game.state;
     const heat = s.fires.reduce((sum, f) => sum + (f.house === h ? f.heat : 0), 0);
     h.hp -= dt * 4.2 * (heat / 700) ** 1.2;
@@ -808,7 +808,7 @@ defineGame({
   },
   tally: (s) => s.saved + (s.saved === 1 ? ' house' : ' houses') + ' and ' + s.folk + (s.folk === 1 ? ' person' : ' people') + ' saved',
   /** Is it all out? */
-  check(game) {
+  check(game: Game) {
     const s = game.state;
     if (s.phase !== 'fight' || !game.playing || this.burning(s).length || s.balls.some((b) => b.kind === 'ember')) return;
     if (s.people.some((n) => !n.data.fly && !n.data.free)) return;
@@ -838,7 +838,7 @@ defineGame({
 
   // --- People who wait on the balcony ---
 
-  jumpers(game) {
+  jumpers(game: Game) {
     const s = game.state;
     s.hurt = [s.house];
     const n = s.alarms < 2 ? 1 : game.players.length > 4 && s.alarms > 2 ? 3 : 2;
@@ -852,7 +852,7 @@ defineGame({
     }
   },
   /** Down onto the sheet, up again, and onto the feet. Without a sheet they climb down, and are black in the face. */
-  jump(game, n, by) {
+  jump(game: Game, n, by) {
     const d = n.data;
     d.mark.remove();
     n.ghost = true;
@@ -860,7 +860,7 @@ defineGame({
     if (!by) n.paint = { head: '#4a444c' };
     game.synth([{ from: 700, to: 260, secs: 0.8, volume: 0.25 }], n);
   },
-  folk(game, dt) {
+  folk(game: Game, dt: number) {
     const s = game.state;
     for (const n of [...s.people]) {
       const d = n.data;
@@ -909,10 +909,10 @@ defineGame({
   // --- Hoses and other tools ---
 
   /** What lies on the engine and can be taken now. */
-  tools(game) {
+  tools(game: Game) {
     const s = game.state;
     const on = s.phase === 'fight';
-    for (const [kind, t] of Object.entries(s.tools)) {
+    for (const [kind, t] of Object.entries<Thing>(s.tools)) {
       const left =
         kind === 'bucket' || (kind === 'sheet' ? !game.players.some((p) => p.data.tool === 'sheet') : s.lines.some((l) => l.kind === kind && !l.pts));
       const use = on && left ? t.data.use : null;
@@ -927,7 +927,7 @@ defineGame({
       if (h.thing.use !== use) h.thing.use = use;
     }
   },
-  take(game, p, kind) {
+  take(game: Game, p: Player, kind) {
     const s = game.state;
     this.drop(game, p);
     const d = p.data;
@@ -950,7 +950,7 @@ defineGame({
     this.tools(game);
   },
   /** Puts down what somebody has. A nozzle with water in it goes wild for a moment. */
-  drop(game, p) {
+  drop(game: Game, p: Player) {
     const s = game.state;
     const d = p.data;
     if (!d.tool) return;
@@ -967,7 +967,7 @@ defineGame({
     p.speed = 1;
     this.tools(game);
   },
-  reel(game, l) {
+  reel(game: Game, l) {
     if (l.by) this.drop(game, l.by);
     Object.assign(l, { pts: null, plug: null, wild: 0, on: false });
     for (const t of [l.start, l.head, l.water]) t.hidden = true;
@@ -1027,7 +1027,7 @@ defineGame({
   },
 
   /** The hose lies where it was pulled to: each piece follows the next one, and slides along houses. */
-  lay(game, l, dt) {
+  lay(game: Game, l, dt: number) {
     const s = game.state;
     const { pts, by } = l;
     const end = by ? V.go([by.pos[0], by.pos[1] + 0.8, by.pos[2]], by.turn, 0.3) : (l.plug ?? l.head.pos);
@@ -1074,7 +1074,7 @@ defineGame({
   },
 
   /** Where somebody aims, with a little help when a fire is right beside the crosshair. */
-  aimOf(game, p, hand, reach) {
+  aimOf(game: Game, p: Player, hand, reach) {
     const s = game.state;
     const d = p.data;
     let to = null;
@@ -1096,7 +1096,7 @@ defineGame({
     const far = V.dist(hand, to);
     return far > reach ? [hand[0] + ((to[0] - hand[0]) * reach) / far, Math.max(0.1, to[1] - (far - reach)), hand[2] + ((to[2] - hand[2]) * reach) / far] : to;
   },
-  spray(game, l, dt) {
+  spray(game: Game, l, dt: number) {
     const s = game.state;
     const p = l.by;
     const power = this.power(s);
@@ -1137,7 +1137,7 @@ defineGame({
     if (chance(0.4)) game.synth([{ from: 2400, to: 1500, secs: 0.35, type: 'noise', volume: 0.14 }], hand);
   },
   /** Water at a place. */
-  wet(game, at, r, cold, by) {
+  wet(game: Game, at, r, cold, by) {
     for (const f of game.state.fires) {
       const far = V.dist(V.add(f.at, [0, 0.4, 0]), at);
       if (far > r) continue;
@@ -1149,7 +1149,7 @@ defineGame({
 
   // --- What flies: buckets of water, buns and embers ---
 
-  toss(game, p) {
+  toss(game: Game, p: Player) {
     if (!p.ready('toss', p.data.seat > 0 ? 1 : 1.3)) return;
     const hand = V.add(p.pos, [0, 1.5, 0]);
     const to = this.aimOf(game, p, hand, p.data.seat > 0 ? 18 : 10);
@@ -1157,7 +1157,7 @@ defineGame({
     this.throwIt(game, 'drop', hand, to, 0.05, p);
     game.sound('whoosh', p, { volume: 0.6 });
   },
-  throwIt(game, kind, a, b, slow, by = null) {
+  throwIt(game: Game, kind, a, b, slow, by = null) {
     const { v, secs } = lob(a, b, slow);
     const thing = game.spawn(
       kind === 'ember'
@@ -1169,14 +1169,14 @@ defineGame({
       kind === 'drop' ? null : game.spawn({ shape: 'ring', pos: b[1] < 1 ? [b[0], 0.1, b[2]] : b, size: [1.7, 0.1, 1.7], color: '#ff8a3c', mat: 'glow' });
     game.state.balls.push({ kind, thing, mark, a, b, v, secs, t: 0, at: a, by });
   },
-  fizzle(game, b, by) {
+  fizzle(game: Game, b, by) {
     b.done = true;
     b.thing.remove();
     b.mark?.remove();
     game.fx('smoke', b.at, { color: '#ffffff', sound: 'pop' });
     if (by) by.gain(1, b.kind === 'bun' ? 'for a wet bun' : 'for a wet spark');
   },
-  fly(game, dt) {
+  fly(game: Game, dt: number) {
     const s = game.state;
     for (const b of s.balls) {
       if (b.done) continue;
@@ -1254,7 +1254,7 @@ defineGame({
   // --- What to do now: for the arrow, the line of text and the bots ---
 
   /** What a person with this in their hands should do: a text, a place and, with empty hands, what to take. */
-  job(game, p) {
+  job(game: Game, p: Player) {
     const s = game.state;
     const { tool } = p.data;
     const others = game.players.filter((o) => o !== p);
@@ -1280,7 +1280,7 @@ defineGame({
   },
   /** What is hot, what is next to somebody, and what is about to jump. */
   worth: (s, f) => f.heat + (f.house ? 90 : 0) + (f.i > 4 ? 15 : 0) + (s.people.some((n) => !n.data.fly && !n.data.free && V.dist(n, f.at) < 1.8) ? 50 : 0),
-  guide(game) {
+  guide(game: Game) {
     const s = game.state;
     if (!game.playing) return;
     const { e } = s;
@@ -1378,7 +1378,7 @@ defineGame({
               ) -
               p.distance(t) * 2,
           ) &&
-            job.hot.find((f) => f.thing === p._claim)) ||
+            job.hot.find((f) => f.thing === (p as any)._claim)) ||
           job.fire;
     if (mine !== d.fire) Object.assign(d, { fire: mine, keep: game.time + 4 });
     const range = d.tool === 'jet' ? 9 : 6;
@@ -1392,7 +1392,7 @@ defineGame({
     d.aim = mine;
     if (d.tool === 'bucket' && p.ready('lift', 1.8 / d.skill)) this.toss(game, p);
   },
-  ride(game, p) {
+  ride(game: Game, p: Player) {
     const s = game.state;
     const d = p.data;
     if (s.phase !== 'drive') return;

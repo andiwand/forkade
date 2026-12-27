@@ -298,7 +298,7 @@ test('a race knows its road, and a horse jumps', async () => {
 test('in One Bullet nobody has an enemy in sight from where they start', async () => {
   for (const n of [2, 4, 6, 8]) {
     const room = await Room.open({
-      code: readFileSync(new URL('../games/one-bullet.js', import.meta.url), 'utf8'),
+      code: readFileSync(new URL('../games/one-bullet.ts', import.meta.url), 'utf8'),
       match: 't',
       settings: {},
       seed: 1,
@@ -539,7 +539,7 @@ test('NPCs and people never share a number', async () => {
 const real = async (name: string, seats: ({ team?: number; pet?: Animals['pet'] } | null)[], settings = {}) => {
   const errors: string[] = [];
   const room = await Room.open({
-    code: readFileSync('games/' + name + '.js', 'utf8'),
+    code: readFileSync('games/' + name + '.ts', 'utf8'),
     match: 'x',
     settings,
     seed: 5,

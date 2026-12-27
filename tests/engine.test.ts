@@ -6,7 +6,7 @@ import { Room } from '../engine/room.ts';
 import { playtest } from '../engine/playtest.ts';
 import { SolidWorld, makeSolid, newCharState, stepChar } from '../shared/physics.ts';
 
-const GAMES = readdirSync('games').filter((f) => f.endsWith('.js') && !f.endsWith('lobby.js'));
+const GAMES = readdirSync('games').filter((f) => f.endsWith('.ts') && f !== 'forkade.d.ts' && !f.endsWith('lobby.ts'));
 const game = (body: string) => `defineGame({ name: 'T', about: 'x', realm: 'plaza', players: { min: 1, max: 4, fill: 3 }, ${body} });`;
 
 describe('built-in games', () => {

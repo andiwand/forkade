@@ -79,7 +79,7 @@ defineGame({
   },
 
   /** The table, and the chairs along it. */
-  lay(game) {
+  lay(game: Game) {
     game.clear('room');
     for (const z of [-5.6, 0, 5.6]) {
       const table = game.spawn({ model: 'table', pos: [0, 0, z], size: [2.2, 0.85, 3.6], color: '#f7f1e6', color2: '#5a3825', tag: 'room' });
@@ -142,7 +142,7 @@ defineGame({
     player.sound('tick');
   },
 
-  pardon(game, player) {
+  pardon(game: Game, player: Player) {
     const o = player.data.owes;
     if (!o) return;
     player.data.owes = null;

@@ -588,11 +588,13 @@ describe('settings that count at once', () => {
   test('games say how long they take', async () => {
     const until = Date.now() + 50_000;
     // These don't say it themselves, so the server plays them with bots, one after the other.
-    const open = readdirSync('games').filter((f) => f.endsWith('.js') && !/\n  (duration: [1-9]|lobby: true)/.test(readFileSync('games/' + f, 'utf8')));
+    const open = readdirSync('games').filter(
+      (f) => f.endsWith('.ts') && f !== 'forkade.d.ts' && !/\n  (duration: [1-9]|lobby: true)/.test(readFileSync('games/' + f, 'utf8')),
+    );
     let g: GameInfo | undefined;
     while (!g && Date.now() < until) {
       await pause(300);
-      g = (await admin.games()).find((x) => open.includes(x.id + '.js') && (x.secs ?? 0) > 20);
+      g = (await admin.games()).find((x) => open.includes(x.id + '.ts') && (x.secs ?? 0) > 20);
     }
     expect(g).toBeDefined();
   }, 60_000);

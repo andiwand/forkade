@@ -5,11 +5,11 @@ const HALL = -8.4; // where the sign of a floor stands
 const COLORS = { red: ['#ff4d4d', 'dots'], blue: ['#3f8cff', 'stripes'], yellow: ['#ffd23f', 'checker'], green: ['#3fbf6a', 'none'] };
 const RIGHT = '#5dff8f';
 const WRONG = '#ff5d5d';
-const inside = (p) => [clamp(p[0], -S + 0.8, S - 0.8), 0, clamp(p[2], -S + 0.8, S - 0.8)];
-const others = (game, p) => game.players.filter((o) => o !== p);
-const near = (game, p, r) => others(game, p).filter((o) => V.flat(o, p) < r);
+const inside = (p: Place) => [clamp(p[0], -S + 0.8, S - 0.8), 0, clamp(p[2], -S + 0.8, S - 0.8)];
+const others = (game: Game, p: Player) => game.players.filter((o) => o !== p);
+const near = (game: Game, p: Player, r) => others(game, p).filter((o) => V.flat(o, p) < r);
 /** Things of a floor. They go when the doors are shut. */
-const put = (game, ...list) => list.map((o) => game.spawn({ tag: 'floor', ...o }));
+const put = (game: Game, ...list) => list.map((o) => game.spawn({ tag: 'floor', ...o }));
 
 /** What a floor may have. say: the rule. secs. name, wall, rug: its looks. sign: what stands in the door. props: beside it.
  *  open, step, tick (true: this one is out), ok (who is right at this moment), bot. quick: also in the basement.
@@ -72,7 +72,7 @@ const FLOORS = {
       // A jump doesn't count.
       if (p.onGround) k.high[p.id] = p.pos[1];
     },
-    ok: (game, k, p) => k.high[p.id] > 0.3 && k.high[p.id] > Math.max(...Object.values(k.high)) - 0.2,
+    ok: (game, k, p) => k.high[p.id] > 0.3 && k.high[p.id] > Math.max(...Object.values<number>(k.high)) - 0.2,
     bot(game, k, b) {
       b.goTo([0, 2.4, 0], { run: true, near: 0.5 });
       if (b.pos[1] > 0.7) push(game, b);
@@ -245,8 +245,8 @@ defineGame({
       exposure: 1.2,
     });
     this.models(game);
-    const s = (game.state = { i: 0, k: null, note: '', bag: [], doors: [], moving: [] });
-    const add = (pos, size, more) => game.spawn({ pos, size, ...more });
+    const s: any = (game.state = { i: 0, k: null, note: '', bag: [], doors: [], moving: [] });
+    const add = (pos, size, more?) => game.spawn({ pos, size, ...more });
     const wood = { color: '#8a4b38', pattern: 'planks' };
     const gold = { color: '#ffc94d', mat: 'metal' };
     const glow = { color: '#fff0c4', mat: 'glow' };
@@ -293,7 +293,7 @@ defineGame({
     }
   },
   /** First the size of all of it, then its parts: [shape, at, size, colour, turn]. */
-  models(game) {
+  models(game: Game) {
     const model = (name, [size, ...parts]) =>
       game.model(name, { size, solid: null, parts: parts.map(([shape, at, size, color, turn = [0, 0, 0]]) => ({ shape, at, size, color, turn })) });
     const both = (f) => [-1, 1].map(f);
@@ -331,12 +331,12 @@ defineGame({
     this.ride(game);
   },
 
-  doors(game, open, secs) {
+  doors(game: Game, open, secs) {
     game.state.doors.forEach((t, i) => t.moveTo([(i ? 1 : -1) * DOOR * (open ? 1.47 : 0.5), 0, t.pos[2]], secs));
   },
   /** Which floors fit for so many people. */
-  list: (game, deep) => Object.keys(FLOORS).filter((n) => (!deep || FLOORS[n].quick) && game.players.length >= (FLOORS[n].min ?? 1)),
-  ride(game) {
+  list: (game: Game, deep?) => Object.keys(FLOORS).filter((n) => (!deep || FLOORS[n].quick) && game.players.length >= (FLOORS[n].min ?? 1)),
+  ride(game: Game) {
     const s = game.state;
     if (s.i >= game.settings.floors) return this.basement(game);
     s.lamps[s.i++].color = '#ffd23f';
@@ -349,7 +349,7 @@ defineGame({
     game.after(secs, () => this.open(game, id, FLOORS[id].secs * (1 - late * 0.35), () => this.ride(game)));
   },
   /** Lights and beams go by, and it hums. */
-  move(game, secs) {
+  move(game: Game, secs) {
     game.sound('whoosh', null, { volume: 0.4 });
     for (const [t, low, high] of game.state.moving) {
       const [x, , z] = t.pos;
@@ -362,14 +362,14 @@ defineGame({
     }
   },
   /** What one sees behind the doors, and the carpet. The doors are shut meanwhile. */
-  dress(game, look) {
+  dress(game: Game, look) {
     game.clear('look');
     for (const t of game.state.hall) t.color = look.wall;
     for (const k of [-1, 1]) look.props.forEach((model, i) => game.spawn({ model, pos: [k * 2.6, 0, i ? -7.5 : -9.9], turn: 180, tag: 'look' }));
     if (look.rug) game.spawn({ size: [S * 2 - 0.2, 0.03, S * 2 - 0.2], color: look.rug[0], pattern: look.rug[1], tag: 'look' });
   },
   /** Seven quick rules without a ride. They count twice, and the last one four times. */
-  basement(game) {
+  basement(game: Game) {
     const s = game.state;
     s.deep = true;
     s.lamps[s.i].color = '#ff4d4d';
@@ -377,7 +377,7 @@ defineGame({
     this.dress(game, { wall: '#7a2f2a', rug: ['#8a5a50', 'bricks'], props: ['machine', 'gear'] });
     game.music('boss');
     s.note = 'Basement: double points';
-    const next = (n, last) => {
+    const next = (n, last?) => {
       if (n > 7) return game.end({ reason: 'Everybody out' });
       const id = pick(this.list(game, true).filter((x) => x !== last));
       const then = () => {
@@ -389,7 +389,7 @@ defineGame({
     game.after(2.6, () => next(1));
   },
 
-  open(game, id, secs, then, worth = 1) {
+  open(game: Game, id, secs, then, worth = 1) {
     const f = FLOORS[id];
     const late = Math.min(1, game.state.i / game.settings.floors);
     const k = { f, then, worth, late, at: game.time, end: game.time + secs, grace: Math.min(1.4, secs * 0.38), out: new Set(), tick: 3 };
@@ -423,7 +423,7 @@ defineGame({
     }
     if (left <= 0) this.shut(game, k);
   },
-  shut(game, k) {
+  shut(game: Game, k) {
     game.state.k = null;
     for (const p of game.players) {
       const ok = !k.out.has(p) && (k.f.ok?.(game, k, p) ?? true);

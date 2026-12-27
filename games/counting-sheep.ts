@@ -97,14 +97,14 @@ defineGame({
   },
 
   // --- The flock ---
-  sheep(game) {
+  sheep(game: Game) {
     const black = chance(0.16);
     const at = [rand(-9, 9), 0, rand(-14, 14)];
     const t = game.spawn({ model: 'sheep', pos: at, turn: rand(360), ...(black ? { color: '#4a4452', color2: '#2b2430' } : {}) });
     game.state.sheep.push({ t, x: at[0], z: at[2], vx: 0, vz: 0, worth: black ? 3 : 1, fear: 0, by: null, home: 0, mood: rand(360), next: rand(4) });
   },
   /** Everything that a sheep wants, as a speed: away from teeth, near the others but not into them, and off the fences. */
-  wish(game, s) {
+  wish(game: Game, s) {
     let [x, z] = [0, 0];
     const add = (dx, dz, k) => {
       x += dx * k;
@@ -157,7 +157,7 @@ defineGame({
     if (s.home) add(inside < 0 ? Math.sign(s.x) * 3 : edge(s.x, W) + (Math.abs(s.x) < GATE + 1.5 ? Math.sign(s.x) * 3 : 0), edge(s.z, SIDE), 1);
     return [x, z];
   },
-  graze(game, s, dt) {
+  graze(game: Game, s, dt: number) {
     if ((s.next -= dt) < 0) {
       s.next = rand(2, 6);
       s.walk = chance(0.45);
@@ -190,7 +190,7 @@ defineGame({
     s.t.moveTo([nx, 0, nz], dt, old + V.bend(old, turn) * (1 - Math.exp(-dt * 9)));
   },
   /** One more in a pen: it goes to who has driven it there last. */
-  count(game, s) {
+  count(game: Game, s) {
     const team = penOf(s.x, s.z);
     if (s.home || team < 0 || Math.abs(s.x) < GATE + 0.9) return;
     s.home = game.time;
@@ -213,14 +213,14 @@ defineGame({
       this.sheep(game);
     });
   },
-  baa: (game, s) =>
+  baa: (game: Game, s) =>
     game.synth(
       Array.from({ length: 5 }, (_, i) => ({ from: 340 - i * 14 + (i % 2) * 45, to: 310 - i * 14, secs: 0.09, at: i * 0.085, type: 'sawtooth', volume: 0.16 })),
       s.t,
     ),
 
   // --- Who comes out of the woods ---
-  prowl(game) {
+  prowl(game: Game) {
     if (game.state.wolf || game.timeLeft < 15) return;
     const at = [rand(-10, 10), 0, pick([-1, 1]) * (D + 6)];
     const t = game.spawn({
@@ -236,7 +236,7 @@ defineGame({
     game.banner('A wolf!', { sub: 'Bark at it before it scatters the flock', color: '#c9ced8', secs: 2.2 });
     game.sound('roar', t, { volume: 0.5 });
   },
-  hunt(game, dt) {
+  hunt(game: Game, dt: number) {
     const w = game.state.wolf;
     if (!w) return;
     const { pos } = w.t;

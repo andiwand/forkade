@@ -33,7 +33,7 @@ defineGame({
     this.arrive(game);
   },
 
-  arrive(game) {
+  arrive(game: Game) {
     const s = game.state;
     // All hang on one thing: only that one moves.
     s.lead = game.spawn({ shape: 'none', size: [0.1, 0.1, 0.1], pos: [0, 0, 0] });
@@ -62,7 +62,7 @@ defineGame({
       }
   },
 
-  march(game, dt) {
+  march(game: Game, dt: number) {
     const s = game.state;
     if (!s.fleet.length) return;
     const left = s.fleet.length / (COLUMNS * ROWS);
@@ -83,14 +83,14 @@ defineGame({
     game.banner('They have landed!', { secs: 1.5 });
     game.after(1.5, () => this.arrive(game));
   },
-  clear(game) {
+  clear(game: Game) {
     const s = game.state;
     for (const t of [...s.fleet, ...s.slime]) t.remove();
     s.lead.remove();
     s.fleet = [];
     s.slime = [];
   },
-  spill(game, [x, y]) {
+  spill(game: Game, [x, y]: Point) {
     game.state.slime.push(
       game.spawn({
         shape: 'sphere',
@@ -104,7 +104,7 @@ defineGame({
   },
 
   /** The big one flies past above all others. */
-  visit(game, dt) {
+  visit(game: Game, dt: number) {
     const s = game.state;
     if (!s.big) {
       if (game.time < s.bigNext) return;
@@ -117,13 +117,13 @@ defineGame({
     s.big.moveTo([x, H - 1.25, 0], dt);
     if (Math.abs(x) > W / 2 - 1.2 && Math.sign(x) === s.big.data.k) this.bigGone(game);
   },
-  bigGone(game) {
+  bigGone(game: Game) {
     game.state.big.remove();
     game.state.big = null;
     game.state.bigNext = game.time + rand(14, 24);
   },
 
-  struck(game, shot) {
+  struck(game: Game, shot) {
     const s = game.state;
     const { x, y, by } = shot.data;
     if (s.big && Math.abs(s.big.pos[0] - x) < 1.3 && y > H - 1.2) {
@@ -153,7 +153,7 @@ defineGame({
     this.arrive(game);
   },
 
-  slimed(game, t) {
+  slimed(game: Game, t) {
     const { x, y } = t.data;
     const p = game.players.find(
       (q) => q.data.lives > 0 && !(q.data.safe > game.time) && Math.abs(q.pos[0] - x) < 0.5 && y > q.pos[1] - 0.1 && y < q.pos[1] + 1.5,

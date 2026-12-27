@@ -30,10 +30,10 @@ defineGame({
   },
 
   /** Where a cell lies in the field. */
-  at: ([x, y]) => [x - (W - 1) / 2, 0.05, y - (H - 1) / 2],
-  taken: (game, [x, y]) => game.players.some((p) => p.data.cells.some((c) => c[0] === x && c[1] === y)),
+  at: ([x, y]: Point) => [x - (W - 1) / 2, 0.05, y - (H - 1) / 2],
+  taken: (game: Game, [x, y]: Point) => game.players.some((p) => p.data.cells.some((c) => c[0] === x && c[1] === y)),
 
-  hatch(game, p) {
+  hatch(game: Game, p: Player) {
     const d = p.data;
     for (const t of d.body) t.remove();
     const y = (H - 1) / 2 + d.row * 2;
@@ -43,12 +43,12 @@ defineGame({
     d.wait = game.time + 1;
     d.body = d.cells.map((c, i) => this.part(game, d, c, !i));
   },
-  part(game, d, cell, head) {
+  part(game: Game, d, cell, head) {
     return game.spawn({ pos: this.at(cell), size: head ? [0.98, 0.9, 0.98] : [0.86, 0.6, 0.86], color: head ? '#ffffff' : d.color, mat: 'glow' });
   },
 
   /** Puts something to eat on a free cell. */
-  grow(game, apple) {
+  grow(game: Game, apple) {
     let c;
     do c = [randInt(0, W - 1), randInt(0, H - 1)];
     while (this.taken(game, c) || (apple !== game.state.apple && game.state.cell + '' === c + ''));
@@ -73,7 +73,7 @@ defineGame({
     for (const p of game.players) if (p.data.lives > 0 && game.time > p.data.wait) this.step(game, p);
   },
 
-  step(game, p) {
+  step(game: Game, p: Player) {
     const s = game.state;
     const d = p.data;
     d.dir = d.want;
@@ -110,7 +110,7 @@ defineGame({
     }
   },
 
-  eat(game, p) {
+  eat(game: Game, p: Player) {
     const s = game.state;
     p.score += 10 * s.level;
     p.data.grow += 2;

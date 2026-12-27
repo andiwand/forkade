@@ -1,0 +1,16 @@
+{
+  "compilerOptions": {
+    "target": "es2024",
+    "lib": ["es2024"],
+    "types": [],
+    "strict": true,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "erasableSyntaxOnly": true,
+    "moduleDetection": "force",
+    "module": "esnext",
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["."]
+}

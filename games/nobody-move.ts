@@ -21,7 +21,7 @@ const MENU = [
 const PLATES = ['plates', [0.65, 0.4, 0.65]];
 const OUCH = ['Mmh, cherry!', 'My face!', 'Needs sugar', 'Yummy!', 'Who threw that?', 'I ordered soup!'];
 const laneZ = (i) => (i - (LANES - 1) / 2) * LANE;
-const onFloor = (p) => Math.abs(p.pos[2]) < EDGE;
+const onFloor = (p: Player) => Math.abs(p.pos[2]) < EDGE;
 
 defineGame({
   name: 'Nobody Move',
@@ -41,12 +41,12 @@ defineGame({
   tags: ['together', 'party'],
 
   setup(game) {
-    const s = (game.state = { clock: 0, flow: 0, level: -1, order: 0, done: 0, served: [0, 0], hush: 0 });
+    const s: any = (game.state = { clock: 0, flow: 0, level: -1, order: 0, done: 0, served: [0, 0], hush: 0 });
     this.models(game);
     this.canteen(game);
     // In every lane the pies come out of one oven, all as fast as each other, with gaps of different size.
     s.lanes = Array.from({ length: LANES }, (_, i) => {
-      const lane = { z: laneZ(i), v: (i % 2 ? 1 : -1) * rand(2.4, 4.2), pies: [] };
+      const lane: any = { z: laneZ(i), v: (i % 2 ? 1 : -1) * rand(2.4, 4.2), pies: [] };
       const color = ['#e4405f', '#ffb703', '#8ac926', '#b5179e', '#3a86ff'][i];
       const k = Math.sign(lane.v);
       game.spawn({ model: 'pieoven', pos: [-k * (W / 2 + 0.75), 0, lane.z], turn: -k * 90, color });
@@ -83,7 +83,7 @@ defineGame({
   /** Everybody on the side that they set out from. */
   spawnPoint: (game, p) => [(Math.floor(game.players.indexOf(p) / 2) - 1.5) * 2.8, 0.1, p.data.side * (EDGE + 1)],
 
-  models(game) {
+  models(game: Game) {
     const model = (name, w, h, d, parts) =>
       game.model(name, { size: [w, h, d], solid: null, parts: parts.map(([shape, color, at, size, turn, mat]) => ({ shape, color, at, size, turn, mat })) });
     const ring = (n, r, y, part) => V.ring(r, n, y).map((at, i) => part(at, i));
@@ -149,7 +149,7 @@ defineGame({
     ]);
   },
   /** The kitchen at the far side, the guests at the near one, and the floor with the pies between them. */
-  canteen(game) {
+  canteen(game: Game) {
     game.world({ style: 'soft', ground: { color: '#d9a066', pattern: 'planks' }, sky: { top: '#ffd6a5', bottom: '#fff1dc' }, sun: { dir: [0.12, 1, 0.08] } });
     for (let i = 0; i < LANES; i++) game.spawn({ pos: [0, 0, laneZ(i)], size: [W, 0.03, LANE - 0.08], color: i % 2 ? '#7cc4d8' : '#93d1e0', pattern: 'tiles' });
     for (const k of [-1, 1]) {
@@ -170,13 +170,13 @@ defineGame({
     this.next(game);
     game.banner('Nobody move!', { sub: 'Pies fly only while somebody walks', color: '#ffd23f', secs: 3 });
   },
-  need: (game) => game.players.length * EACH,
+  need: (game: Game) => game.players.length * EACH,
   /** The next thing to carry: food to the guests, and dirty plates back to the kitchen. */
-  load(game, p) {
+  load(game: Game, p: Player) {
     const [model, size] = p.data.side < 0 ? MENU[Math.max(0, game.state.order - 1)].slice(1) : PLATES;
     Object.assign(p.data.dish, { model, size, hidden: false });
   },
-  next(game) {
+  next(game: Game) {
     const s = game.state;
     if (s.order === MENU.length) return this.finish(game, true);
     s.order++;
@@ -196,8 +196,8 @@ defineGame({
   flow: (sum, n) => FASTEST * (sum / n) ** 1.3,
   /** How much somebody moves time: nothing behind the counters or with a pie in the face, and less for who runs into
    *  one pie after the other, so that a small child doesn't spoil it for the others. */
-  drive: (p) => (onFloor(p) && !p.wait('dizzy') ? clamp(p.pace / 8, 0, 1) / Math.max(1, p.data.hits - 1) : 0),
-  speed: (game) => 1 + (game.state.order - 1) * 0.13,
+  drive: (p: Player) => (onFloor(p) && !p.wait('dizzy') ? clamp(p.pace / 8, 0, 1) / Math.max(1, p.data.hits - 1) : 0),
+  speed: (game: Game) => 1 + (game.state.order - 1) * 0.13,
 
   tick(game, dt) {
     const s = game.state;
@@ -221,7 +221,7 @@ defineGame({
   onTimeUp(game) {
     this.finish(game, false);
   },
-  fly(game, dt, step) {
+  fly(game: Game, dt: number, step) {
     for (const lane of game.state.lanes) {
       const near = game.players.filter((p) => Math.abs(p.pos[2] - lane.z) < HIT && !p.wait('dizzy'));
       const k = Math.sign(lane.v);
@@ -247,7 +247,7 @@ defineGame({
     }
   },
   /** One hears how fast time runs: the music and the ticking slow down with it, get deeper, and stop. */
-  sing(game, dt, step) {
+  sing(game: Game, dt: number, step) {
     const s = game.state;
     s.clock += step * 2;
     if (Math.floor(s.clock) !== s.tock) {
@@ -267,8 +267,8 @@ defineGame({
     this.light(game, now);
     game.synth([now ? { from: 160, to: 520, secs: 0.25, type: 'triangle', volume: 0.4 } : { from: 420, to: 90, secs: 0.6, type: 'triangle', volume: 0.5 }]);
   },
-  light: (game, on) => game.world({ sun: { intensity: on ? 2.8 : 0.8 }, ambient: { sky: on ? '#fff6e6' : '#7aa5ff', intensity: on ? 1.3 : 1.7 } }),
-  serve(game, p) {
+  light: (game: Game, on) => game.world({ sun: { intensity: on ? 2.8 : 0.8 }, ambient: { sky: on ? '#fff6e6' : '#7aa5ff', intensity: on ? 1.3 : 1.7 } }),
+  serve(game: Game, p: Player) {
     const s = game.state;
     const d = p.data;
     d.side *= -1;
@@ -282,7 +282,7 @@ defineGame({
     game.spawn({ model, size, pos: [Math.ceil(i / 2) * (i % 2 ? 1 : -1) * 1.1, 1, d.side * COUNTER], tag: 'served' });
     this.load(game, p);
   },
-  splat(game, p) {
+  splat(game: Game, p: Player) {
     p.data.dish.hidden = true;
     p.effect('dizzy', 2.4);
     p.stun(2);
@@ -299,7 +299,7 @@ defineGame({
       this.load(game, p);
     });
   },
-  cream(game, p) {
+  cream(game: Game, p: Player) {
     game.fx('splash', V.add(p.pos, [0, 1.2, 0]), { color: '#fffaf0', size: 1.6, sound: 'squish' });
     p.shake(0.4);
     p.say(pick(OUCH), 1.6);
@@ -309,7 +309,7 @@ defineGame({
     hat.remove(3.6);
     game.after(3.6, () => (p.paint = null));
   },
-  finish(game, won) {
+  finish(game: Game, won) {
     const s = game.state;
     Object.assign(s, { over: true, flow: 0 });
     game.setTimer(null);
@@ -360,7 +360,7 @@ defineGame({
   },
 
   /** A pie will be there in less than half a second. */
-  danger: (game, p) =>
+  danger: (game: Game, p: Player) =>
     game.state.lanes.some(
       (l) => Math.abs(p.pos[2] - l.z) < 1 && l.pies.some((b) => (p.pos[0] - b.x) * Math.sign(l.v) > 0 && Math.abs(p.pos[0] - b.x) < Math.abs(l.v) * 0.7),
     ),

@@ -74,7 +74,7 @@ defineGame({
     });
   },
   /** The museum. */
-  build(game) {
+  build(game: Game) {
     const gold = { color: '#ffc400', mat: 'metal' };
     const spikes = V.ring(0.14, 5, 0.12).map((p) => ({ shape: 'cone', at: p, size: [0.09, 0.16, 0.09], ...gold }));
     game.model('crown', {
@@ -158,7 +158,7 @@ defineGame({
             : ['Same again', round === 3 ? 'Hold a door open: your copy will do it for ever' : 'Watch out for yourself'];
     game.banner(text, { sub, secs: 2.2 });
   },
-  copy(game, p) {
+  copy(game: Game, p: Player) {
     const { tape, color } = p.data;
     // Like the person, but as if washed too often.
     const [light, soft] = [pale(color, 0.85), pale(color, 0.62)];
@@ -184,7 +184,7 @@ defineGame({
     if (!last) s.back = s.i - 1;
   },
   /** Everybody goes back to the start, the way they came. */
-  rewind(game) {
+  rewind(game: Game) {
     const s = game.state;
     s.back = Math.max(0, s.back - 11);
     for (const { body, tape } of this.all(game)) {
@@ -193,7 +193,7 @@ defineGame({
     }
   },
   /** People and copies alike: the body, whose it is, its way, and the box that knows what it carries. */
-  all: (game) => [
+  all: (game: Game) => [
     ...game.players.map((p) => ({ body: p, owner: p, tape: p.data.tape, box: p.data, live: true })),
     ...game.state.copies.map((c) => ({ ...c, box: c })),
   ],
@@ -227,7 +227,7 @@ defineGame({
     for (const p of game.players) this.bump(game, p, i);
     if (s.ducks.every((d) => d.done)) this.onTimeUp(game);
   },
-  take(game, { body, owner, pos, box, live }, i) {
+  take(game: Game, { body, owner, pos, box, live }, i) {
     const d = game.state.ducks.find((d) => !d.by && !d.done && V.flat(d.thing.pos, pos) < 0.95);
     if (!d) return;
     if (d.first === null) Object.assign(d, { first: i, taker: owner });
@@ -245,7 +245,7 @@ defineGame({
     game.sound('squish', body);
     if (d.last > i && d.lastBy !== owner) body.tip('You were faster than the copy of ' + d.lastBy.name);
   },
-  home(game, { owner, pos, box, live }) {
+  home(game: Game, { owner, pos, box, live }) {
     const s = game.state;
     if (V.flat(pos, POND) > 3.6) return;
     const d = box.carry;
@@ -262,7 +262,7 @@ defineGame({
     game.sound('splash', owner, { volume: 0.5 });
     owner.sound('coin');
   },
-  bump(game, p, i) {
+  bump(game: Game, p: Player, i) {
     // At the pond, and in the first moment, there is no other way than through each other.
     if (i < 1.5 * HZ || V.flat(p, POND) < 5.2) return;
     const c = game.state.copies.find((c) => V.flat(at(c.tape, i), p.pos) < 0.55);
@@ -308,7 +308,7 @@ defineGame({
     bot.goTo(d.plan.plate ?? d.plan.thing, { run: true, near: 0.35 });
   },
   /** The duck, or the plate, that pays best for the time it takes. Now and then it guesses wrong. */
-  choose(game, bot) {
+  choose(game: Game, bot: Player) {
     const s = game.state;
     const plans = game.players.filter((p) => p !== bot).map((p) => p.data.plan);
     const held = (r, i) => plans.includes(r) || s.copies.some((c) => V.flat(at(c.tape, i), r.plate) < 1.15);

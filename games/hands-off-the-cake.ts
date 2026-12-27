@@ -78,14 +78,14 @@ defineGame({
     // What a tower sees is five narrow triangles side by side, flat on the floor.
     const ray = (a) => ({ shape: 'cone', color: 'A', at: V.scale(V.dir(a), 0.5), size: [0.46, 1, 0.01], turn: [90, 0, -a] });
     game.model('fan', { size: [1, 0.02, 1], solid: null, parts: [-0.8, -0.4, 0, 0.4, 0.8].map((k) => ray(k * VIEW)) });
-    const s = (game.state = { foes: [], queue: [], gates: [], next: [], clock: 0, wave: 0, cake: CAKE, fruit: 0, beat: 0 });
+    const s: any = (game.state = { foes: [], queue: [], gates: [], next: [], clock: 0, wave: 0, cake: CAKE, fruit: 0, beat: 0 });
     this.garden(game, s);
     const n = game.players.length + 2;
     s.towers = Array.from({ length: n }, (_, i) => this.tower(game, ORDER[i % 8], (i / n) * 360 + 20, i));
     s.towers.forEach(this.show);
     game.spawnPoints = V.ring(4.8, 8);
   },
-  tower(game, kind, turn, i) {
+  tower(game: Game, kind, turn, i) {
     const { color, name, ammo } = TOWERS[kind];
     const pos = V.scale(V.dir(turn), 2.9);
     const t = game.spawn({ model: kind, color, pos, turn, use: name, reach: 2.1, tag: 'tower' });
@@ -95,7 +95,7 @@ defineGame({
     t.data = { ...TOWERS[kind], kind, full: ammo, wait: 0, rider: null, hand: null, by: null, home: null, fan, beads: [130, 155, 180, 205, 230].map(bead) };
     return t;
   },
-  garden(game, s) {
+  garden(game: Game, s) {
     game.world({ height: 19, exposure: 0.8, air: 'leaves', ground: { color: '#6fae5c' }, sun: { dir: [-0.5, 0.8, 0.4], intensity: 2.6 } });
     game.world({ sky: { top: '#6fb8ee', bottom: '#ffe9c4', stars: false }, ambient: { sky: '#dfeaff', ground: '#8a9a76', intensity: 1.5 } });
     const bush = (pos, size) => game.spawn({ model: 'bush', pos, turn: rand(360), size, color: pick(['#3f8a48', '#4b9650', '#38803f']) });
@@ -119,9 +119,9 @@ defineGame({
       game.spawn({ model: 'barrel', pos: [k, 0, k], size: [1, 1.2, 1], color: '#6fcf5b', use: 'Take a sack', label: 'Sacks', tag: 'barrel' });
     }
   },
-  crowd: (game) => (0.28 * game.players.length + 0.18) * LEVELS[game.settings.level],
+  crowd: (game: Game) => (0.28 * game.players.length + 0.18) * LEVELS[game.settings.level],
   /** A wave every 18 seconds, from one or two sides, and never from the last ones. */
-  plan(game) {
+  plan(game: Game) {
     const s = game.state;
     if (s.wave === WAVES.length) return s.queue.length || s.foes.some((e) => e.kind !== 'gnome') || this.onTimeUp(game);
     if (s.clock < s.wave * 18) return;
@@ -141,17 +141,17 @@ defineGame({
     if (fresh) game.banner(FOES[fresh].name + '!', { sub: FOES[fresh].tip, color: '#ffd23f', secs: 3.5 });
   },
   /** Arrows on the path and a word on the screen say who comes from where. */
-  warn(game, gates, kinds) {
+  warn(game: Game, gates, kinds) {
     const s = game.state;
     const from = (i) => kinds.filter((_, k) => k % gates.length === i).map((k) => FOES[k].name);
     s.next = gates.map((g, i) => [g, from(i).join(' and ')]);
     s.until = game.time + 13;
     for (const g of gates) for (const a of s.arrows[g]) a.during(13, { hidden: false });
   },
-  enter(game, { kind, gate }) {
+  enter(game: Game, { kind, gate }) {
     const boss = kind === 'boss';
     const hp = FOES[kind].hp * (boss ? this.crowd(game) : 1);
-    const e = { kind, gate, hp, max: hp, runs: boss ? 2 : 0, r: FAR, side: boss ? 0 : rand(-0.6, 0.6), slow: 0, sit: 0, bite: 0, pos: way(gate, FAR) };
+    const e: any = { kind, gate, hp, max: hp, runs: boss ? 2 : 0, r: FAR, side: boss ? 0 : rand(-0.6, 0.6), slow: 0, sit: 0, bite: 0, pos: way(gate, FAR) };
     const look = boss ? { model: 'goose', color2: '#ffb3c8' } : { model: kind, color2: '#cfd8e2' };
     e.thing = game.spawn({ ...look, size: FOES[kind].size, color: '#dcdcd6', pos: e.pos, turn: gate * -90 + 180 });
     game.state.foes.push(e);
@@ -166,7 +166,7 @@ defineGame({
     for (const t of s.towers) this.shoot(game, t, dt);
     s.foes = s.foes.filter((e) => e.hp > 0 || e.thing.remove());
   },
-  walk(game, e, dt) {
+  walk(game: Game, e, dt: number) {
     const s = game.state;
     const { speed, bites } = FOES[e.kind];
     const boss = e.kind === 'boss';
@@ -194,7 +194,7 @@ defineGame({
     this.slice(game, -bites);
   },
   /** More cake, or less. */
-  slice(game, n) {
+  slice(game: Game, n) {
     const s = game.state;
     s.cake = Math.max(0, s.cake + n);
     const big = 0.8 + 1.2 * Math.min(1.3, s.cake / CAKE);
@@ -203,7 +203,7 @@ defineGame({
     if (!s.cake) this.onTimeUp(game);
   },
   /** from: where the shot comes from. The shell of a snail stops everything that comes from ahead. */
-  hurt(game, e, n, from, by) {
+  hurt(game: Game, e, n, from, by) {
     if (e.hp <= 0) return;
     if (e.kind === 'snail' && angle(e.pos, e.thing.turn, from) < 70) return game.sound('tick', e.pos);
     e.hp -= n;
@@ -229,7 +229,7 @@ defineGame({
     t.label = hand ? null : rider ? 'Stuck!' : ammo ? null : 'Empty!';
     t.shake = rider ? 0.3 : 0;
   },
-  shoot(game, t, dt) {
+  shoot(game: Game, t, dt: number) {
     const d = t.data;
     if ((d.wait -= dt) > 0 || d.hand || d.rider || !d.ammo) return;
     const { foes } = game.state;
@@ -247,7 +247,7 @@ defineGame({
     for (const e of hit) honey ? (e.slow = 3) : this.hurt(game, e, d.hurt, t.pos, d.by);
   },
   /** Whoever lifts a tower shakes off who sits on it. */
-  lift(game, p, t) {
+  lift(game: Game, p: Player, t) {
     const { rider } = t.data;
     rider?.remove();
     p.score += rider ? 1 : 0;
@@ -259,7 +259,7 @@ defineGame({
     p.speed = 0.85;
     this.show(t);
   },
-  put(game, p) {
+  put(game: Game, p: Player) {
     const t = p.data.tower;
     p.data.tower = t.data.hand = null;
     p.speed = 1;
@@ -269,7 +269,7 @@ defineGame({
     this.show(t);
   },
   /** Beside the path and beside everything else, not in it. */
-  room(game, t, [x, , z]) {
+  room(game: Game, t, [x, , z]) {
     const off = (a, b) => (Math.abs(a) < 1.6 && Math.abs(b) > 2 ? (a < 0 ? -1.6 : 1.6) : clamp(a, -14, 14));
     let pos = [off(x, z), 0, off(z, x)];
     for (const o of game.things.filter((o) => ['cake', 'barrel', 'tower'].includes(o.tag) && o !== t && !o.data?.hand)) {
@@ -279,7 +279,7 @@ defineGame({
     return pos;
   },
   /** What one hears and sees when something happens. */
-  pop(game, at, sound, fx, o) {
+  pop(game: Game, at, sound, fx, o) {
     game.fx(fx, V.add(at.pos ?? at, [0, 0.8, 0]), { ...o, sound, volume: 0.6 });
   },
   hungry: (t) => !t.data.hand && t.data.ammo <= t.data.full * 0.8,
@@ -309,7 +309,7 @@ defineGame({
     }
   },
   /** Enough berries make a new slice, so there is always something to do. */
-  berries: (game) => game.players.length + 3,
+  berries: (game: Game) => game.players.length + 3,
   onCollect(game, { player: p, thing }) {
     const s = game.state;
     p.gain(1);
@@ -336,11 +336,11 @@ defineGame({
 
   // --- Bots ---
   /** The best thing to do now. What somebody else does already is left out. */
-  job(game, b) {
+  job(game: Game, b) {
     const s = game.state;
     const list = [];
     const taken = (x) => game.players.some((p) => p !== b && p.data.job?.x === x);
-    const add = (what, x, worth, slot) => taken(x) || list.push({ do: what, x, slot, until: s.clock + 11, worth: worth - V.flat(b, x.pos) * 0.25 });
+    const add = (what, x, worth, slot?) => taken(x) || list.push({ do: what, x, slot, until: s.clock + 11, worth: worth - V.flat(b, x.pos) * 0.25 });
     for (const t of game.find('berry')) add('berry', t, 2.5);
     // How much comes at each path, and how many towers are missing there.
     const threat = [0, 0, 0, 0];

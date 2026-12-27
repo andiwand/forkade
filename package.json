@@ -13,7 +13,7 @@
     "dev": "node --watch-path=server --watch-path=engine --watch-path=shared --watch-path=games server/main.ts",
     "dev:web": "vite web",
     "build": "vite build web",
-    "check": "tsc && svelte-check --tsconfig web/tsconfig.json --threshold error",
+    "check": "tsc && tsc -p games && svelte-check --tsconfig web/tsconfig.json --threshold error",
     "test": "vitest run",
     "playtest": "node engine/playtest-cli.ts",
     "format": "prettier --write ."

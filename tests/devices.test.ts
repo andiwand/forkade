@@ -41,7 +41,7 @@ describe('devices', () => {
   });
 
   test('all built-in games can be played by touch', () => {
-    for (const f of readdirSync('games').filter((f) => f.endsWith('.js'))) {
+    for (const f of readdirSync('games').filter((f) => f.endsWith('.ts') && f !== 'forkade.d.ts')) {
       const controls = /controls: \[([\s\S]*?)\],\n/.exec(readFileSync('games/' + f, 'utf8'))![1]!;
       const keys = [...controls.matchAll(/key: '([^']+)'/g)].map((m) => m[1]!);
       expect(keys.length, f).toBeGreaterThan(0);

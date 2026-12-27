@@ -84,7 +84,7 @@ defineGame({
   spawnPoint: (game, p) => p.data.spot,
 
   // --- The valley ---
-  valley(game) {
+  valley(game: Game) {
     game.world({
       move: { speed: 13.5 },
       height: 11,
@@ -113,7 +113,7 @@ defineGame({
           [5, 0.62, 0.3, '#8a6240'],
           [5.1, 0.5, 0.62, '#a3764c'],
           [4.8, 0.44, 0.88, '#b98a58'],
-        ].map(([w, h, y, color]) => ({ shape: 'ring', at: [0, y, 0], size: [w, h, w], color })),
+        ].map(([w, h, y, color]: any[]) => ({ shape: 'ring', at: [0, y, 0], size: [w, h, w], color })),
         ...Array.from({ length: 16 }, (_, i) => ({
           shape: 'cyl',
           at: V.circle(2.3, i, 16, 0.55 + (i % 3) * 0.17),
@@ -242,7 +242,7 @@ defineGame({
     game.scatter(['tree', 'tree', 'pine'], 34, { radius: 49, inner: 40, gap: 3.4, color: '#5a9a55', solid: false, avoid: free });
     game.scatter(['bush', 'flower', 'flower', 'mushroom'], 40, { radius: 38, gap: 2, avoid: free, solid: false });
   },
-  nest(game, { name, color, who }, at) {
+  nest(game: Game, { name, color, who }, at) {
     game.spawn({ model: 'perch', pos: [at[0], 0, at[2]], size: [6.4, HIGH, 6.4], turn: rand(360) });
     const t = game.spawn({ model: 'nest', pos: at });
     // At the side, so that it is in nobody's way at the start.
@@ -264,20 +264,20 @@ defineGame({
 
   // --- Sheep ---
   /** A new one on the meadow. */
-  sheep(game, inner) {
+  sheep(game: Game, inner) {
     const at = game.freePlace({ radius: 26, inner, gap: 2, avoid: [...BLOCKS.map(([x, z, r]) => ({ at: [x, 0, z], radius: r + 1 }))] });
     if (!at) return;
     const black = chance(0.12);
     const t = game.spawn({ model: 'sheep', pos: at, turn: rand(360), ...(black && { color: '#5b5468', color2: '#2b2430' }) });
     game.state.sheep.push({ t, on: 'meadow', mood: rand(360), next: rand(3), v: [0, 0, 0], fear: 0, owner: null, seat: 0 });
   },
-  baa(game, s, volume = 0.7) {
+  baa(game: Game, s, volume = 0.7) {
     if (s.said > game.time) return;
     s.said = game.time + 1.6;
     game.sound('baa', s.t, { volume });
     s.t.during(1.1, { label: pick(['Baa!', 'Baa?', 'Baa-aah!', 'Oh!']) });
   },
-  graze(game, s, dt) {
+  graze(game: Game, s, dt: number) {
     const [x, , z] = s.t.pos;
     if ((s.next -= dt) < 0) {
       s.next = rand(2, 5);
@@ -305,7 +305,7 @@ defineGame({
     s.t.moveTo([x + s.v[0] * dt, 0, z + s.v[2] * dt], dt, s.t.turn + V.bend(s.t.turn, turn) * (1 - Math.exp(-dt * 6)));
   },
   /** Under a parachute, from where somebody let go of it. */
-  float(game, s, from, v = [0, 0, 0]) {
+  float(game: Game, s, from, v = [0, 0, 0]) {
     s.on = 'air';
     s.owner = null;
     s.v = v;
@@ -314,7 +314,7 @@ defineGame({
     s.chute = game.spawn({ model: 'parachute', on: s.t, pos: V.sub(from, [0, 0.1, 0]), size: [2.6, 2.5, 1], color: '#ff7a59', color2: '#fff3e0' });
     this.baa(game, s);
   },
-  sink(game, s, dt) {
+  sink(game: Game, s, dt: number) {
     let [x, y, z] = V.add(s.t.pos, V.scale(s.v, dt));
     s.v = V.scale(s.v, Math.exp(-dt * 1.1));
     // Not outside, and not onto what stands there.
@@ -334,7 +334,7 @@ defineGame({
   },
 
   // --- Claws and nests ---
-  take(game, p, s) {
+  take(game: Game, p: Player, s) {
     if (s.on === 'nest') this.leave(s);
     s.chute?.remove();
     s.chute = null;
@@ -356,7 +356,7 @@ defineGame({
     this.grow(s.owner);
     s.owner = null;
   },
-  bring(game, p) {
+  bring(game: Game, p: Player) {
     const { nest, sheep: s } = p.data;
     p.data.sheep = null;
     s.on = 'nest';
@@ -374,12 +374,12 @@ defineGame({
     game.fx('hearts', V.add(at, [0, 1, 0]), { sound: 'coin' });
     game.fx('dust', at, { color: '#e8c987' });
   },
-  drop(game, p, v) {
+  drop(game: Game, p: Player, v) {
     const s = p.data.sheep;
     p.data.sheep = null;
     if (s) this.float(game, s, V.sub(p.pos, [0, 0.7, 0]), v);
   },
-  grow(p) {
+  grow(p: Player) {
     const d = p.data;
     const size = SIZES.findLastIndex((s) => p.score >= s.from);
     const { scale, speed, grip } = SIZES[size];
@@ -409,12 +409,12 @@ defineGame({
     );
   },
   /** Whether the fire of p gets there. */
-  burns(p, at, wide = 0) {
+  burns(p: Player, at, wide = 0) {
     const to = at.pos ?? at;
     const far = V.flat(p, to);
     return far < 6.6 * SIZES[p.data.size].scale + 2.4 + wide && Math.abs(to[1] - p.pos[1]) < 4 + wide && p.facing(to) > (far < 4 ? 0.4 : 0.86);
   },
-  blaze(game, p, dt) {
+  blaze(game: Game, p: Player, dt: number) {
     const d = p.data;
     if (d.fire <= 0) return void (d.breath = Math.min(1, d.breath + dt / 7));
     d.fire -= dt;
@@ -434,7 +434,7 @@ defineGame({
     const { old } = game.state;
     if (old && old.angry > 0 && this.burns(p, old.t, 3) && p.ready('old', 1.5)) this.poke(game, old, p);
   },
-  singe(game, o, p) {
+  singe(game: Game, o, p: Player) {
     const had = !!o.data.sheep;
     o.stun(1.2);
     o.push(V.scale(V.norm(V.sub(o.pos, p.pos)), 5));
@@ -445,7 +445,7 @@ defineGame({
   },
 
   // --- The old one ---
-  wake(game) {
+  wake(game: Game) {
     const t = game.state.old.t;
     t.label = null;
     game.state.old.angry = 1;
@@ -456,14 +456,14 @@ defineGame({
     game.music({ style: 'tense', energy: 0.8 });
     this.choose(game, null);
   },
-  choose(game, not) {
+  choose(game: Game, not) {
     const { old, nests } = game.state;
     const nest = shuffle(nests.filter((n) => n !== not && n.sheep.length)).sort((a, b) => b.sheep.length - a.sheep.length)[0];
     Object.assign(old, { nest: nest ?? null, tossed: 0, next: 1.6, angry: Math.min(4, 1 + Math.ceil(game.players.length / 3)) });
     if (!nest || game.timeLeft < 9) Object.assign(old, { nest: null, angry: 0 });
     else if (not) game.feed('Old Grumble goes to the nest of ' + nest.name);
   },
-  poke(game, old, p) {
+  poke(game: Game, old, p: Player) {
     old.angry--;
     old.t.during(0.5, { shake: 1 });
     game.fx('smoke', V.add(old.t.pos, [0, 4, 0]), { size: 2, color: '#5a5360', sound: 'cough' });
@@ -473,7 +473,7 @@ defineGame({
     Object.assign(old, { nest: null, home: true });
     old.t.during(2.5, { label: 'All right, all right!' });
   },
-  grumble(game, dt) {
+  grumble(game: Game, dt: number) {
     const { old } = game.state;
     if (!old) return;
     if (!old.angry && !old.home && old.nest === undefined) {
@@ -538,7 +538,7 @@ defineGame({
     const { sheep, nests, more } = game.state;
     if (!more && nests.some((n) => n.sheep.length === sheep.length)) game.end({ reason: 'The whole flock is in one nest' });
   },
-  claws(game, p) {
+  claws(game: Game, p: Player) {
     const d = p.data;
     const high = p.pos[1];
     d.home.hidden = !d.sheep;

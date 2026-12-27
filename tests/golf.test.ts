@@ -14,7 +14,7 @@ test('a camera behind a thing can be higher, within limits', () => {
 
 test('a putt never goes through a board, always ends, and is the same every time', { timeout: 60_000 }, async () => {
   // The game itself without its setup: it only putts, from many places and in all directions.
-  const code = readFileSync('games/tee-party.js', 'utf8');
+  const code = readFileSync('games/tee-party.ts', 'utf8');
   const start = code.indexOf('defineGame({');
   const tail = code.slice(code.indexOf('/** The floor that a ball lies on. */'));
   const body = `

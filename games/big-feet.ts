@@ -33,7 +33,7 @@ const COLUMNS = [-10.5, -3.5, 3.5, 10.5];
 const SPOTS = COLUMNS.flatMap((x) => [-6.3, 0, 6.3].map((z) => [x, 0, z]));
 const [CREAM, GOLD, RED, STEEL, INK] = ['#fff3d6', '#ffd23f', '#ff5d6c', '#8794a8', '#26304a'];
 /** The pieces of a robot: a size, and then shape, colour, place, size, turn. What is not in the middle is there on both sides. */
-const ROBOT = {
+const ROBOT: Record<string, any[]> = {
   shoe: [
     [1.1, 0.9, 1.6],
     ['cyl', 'B', [0, 0.08, -0.1], [1.1, 0.16, 1.65]],
@@ -115,7 +115,8 @@ defineGame({
     }
     this.town(game);
     const spots = shuffle(SPOTS);
-    const toy = ([model, color, size], i) => game.spawn({ model, color, size, pos: spots[i], turn: 180, solid: false, data: { home: spots[i], down: 0 } });
+    const toy = ([model, color, size]: any[], i) =>
+      game.spawn({ model, color, size, pos: spots[i], turn: 180, solid: false, data: { home: spots[i], down: 0 } });
     // Twenty-five seconds are enough for one or two toys, and in one match everybody has every part.
     game.state = { toys: TOYS.map(toy), giants: [0, 1].map((team) => this.giant(game, team)), swap: 0, shift: 0, beat: 0, lit: 0 };
     for (const p of game.players) {
@@ -126,9 +127,9 @@ defineGame({
     game.spawnPoints = V.ring(1, 8, 0);
   },
   /** A mat with roads on a wooden floor. The small houses and trees are around it, where nobody walks. */
-  town(game) {
+  town(game: Game) {
     game.world({ ground: { color: '#d9a878', pattern: 'planks' }, air: 'none' });
-    const flat = (pos, size, color, more) => game.spawn({ pos, size, color, ...more });
+    const flat = (pos, size, color, more?) => game.spawn({ pos, size, color, ...more });
     flat([0, 0, 0], [39, 0.06, 26], CREAM);
     flat([0, 0, 0], [38.4, 0.09, 25.4], '#8fd07c', { pattern: 'grass' });
     for (const x of [-14, -7, 0, 7, 14]) flat([x, 0, 0], [2.2, 0.12, 21.1], '#8a93a8');
@@ -145,11 +146,11 @@ defineGame({
     for (const x of [-18, 18])
       for (const z of [-7, -2.4, 2.4, 7]) game.spawn({ model: z % 7 ? 'tree' : 'pine', pos: [x, 0, z], size: [1.5, 2, 1.5], solid: false });
   },
-  giant(game, team) {
+  giant(game: Game, team) {
     const side = team ? 1 : -1;
-    const made = (model, more) => game.spawn({ model, color: game.teams[team].color, color2: CREAM, solid: false, ...more });
+    const made = (model, more?) => game.spawn({ model, color: game.teams[team].color, color2: CREAM, solid: false, ...more });
     const beads = (n) => Array.from({ length: n }, (_, i) => game.spawn({ shape: 'sphere', size: [0.56, 0.5, 0.56], color: i % 2 ? '#dfe6ef' : '#aab6c8' }));
-    const g = { team, pos: [side * 14, 0, 0], turn: side * 90, look: side * 90, high: 1.15, last: 1, row: 0, honk: -9, lit: -1, you: [] };
+    const g: any = { team, pos: [side * 14, 0, 0], turn: side * 90, look: side * 90, high: 1.15, last: 1, row: 0, honk: -9, lit: -1, you: [] };
     Object.assign(g, { sit: 0, safe: 0, swing: 0, cool: 0, hips: made('hips'), belly: made('belly'), head: made('head') });
     g.feet = [-1, 1].map((side) => ({ side, pos: on(g, [side * 0.68, 0, 0]), turn: g.turn, k: 1, shoe: made('shoe'), leg: beads(3) }));
     g.hands = [made('glove', { size: [0.85, 0.8, 0.9] }), made('glove', { color: '#e8483b' })];
@@ -168,7 +169,7 @@ defineGame({
     this.want(game);
   },
   /** Gives out the parts. Of two people nobody has both feet, and one alone has everything. */
-  hand(game) {
+  hand(game: Game) {
     const s = game.state;
     Object.assign(s, { swap: s.shift < 5 ? game.time + SWAP : Infinity, hold: game.time + 1.8 });
     for (const g of s.giants) {
@@ -193,11 +194,11 @@ defineGame({
   },
   /** The piece of the robot that belongs to a part. */
   piece: (g, i) => [g.feet[0].shoe, g.feet[1].shoe, g.hands[1], g.head][i],
-  title: (p) => (p.data.parts.length > 3 ? 'the whole robot' : p.data.parts.map((i) => PARTS[i][0]).join(' and ')),
+  title: (p: Player) => (p.data.parts.length > 3 ? 'the whole robot' : p.data.parts.map((i) => PARTS[i][0]).join(' and ')),
   todo: ({ data: { parts } }) => (parts.length > 3 ? [ALONE] : parts.map((i) => PARTS[i][1])),
-  eyes: (game) => game.state.giants.map((g) => g.who?.[3]).filter(Boolean),
+  eyes: (game: Game) => game.state.giants.map((g) => g.who?.[3]).filter(Boolean),
   /** The next toy to knock over: as far for both, but nearer to who is behind. Only the eyes see its star. */
-  want(game) {
+  want(game: Game) {
     const s = game.state;
     const lead = clamp((game.teamScore(0) - game.teamScore(1)) * 3, -7, 7);
     const far = (t) => Math.abs(V.flat(t, s.giants[0].pos) - V.flat(t, s.giants[1].pos) - lead);
@@ -209,7 +210,7 @@ defineGame({
   },
 
   /** On each beat one foot of a robot gets the ring: the other one, or the one that turns it to where the eyes look. */
-  beat(game) {
+  beat(game: Game) {
     const s = game.state;
     s.lit = game.time;
     s.beat++;
@@ -222,7 +223,7 @@ defineGame({
     }
   },
   /** Somebody uses a part. */
-  act(game, g, part) {
+  act(game: Game, g, part) {
     const s = game.state;
     if (s.over || g.sit > 0 || game.time < s.hold) return;
     if (part === 2) {
@@ -255,13 +256,13 @@ defineGame({
     Object.assign(g, { last: part, lit: -1 });
   },
   /** Nobody walks through a toy or the other robot: one slides along it. */
-  around(game, g, to, gap) {
+  around(game: Game, g, to, gap) {
     const s = game.state;
     for (const [at, r] of [[s.giants[1 - g.team].pos, gap + 0.6], ...s.toys.filter((t) => !t.hidden).map((t) => [t.data.home, gap])])
       if (V.flat(to, at) < r) to = V.go(at, V.norm(V.sub(to, at)), r);
     return [clamp(to[0], -FIELD[0], FIELD[0]), 0, clamp(to[2], -FIELD[1], FIELD[1])];
   },
-  fall(game, g, text) {
+  fall(game: Game, g, text) {
     Object.assign(g, { sit: 2.2, swing: 0, row: 0, lit: -1 });
     for (const f of g.feet) f.k = 1;
     game.synth([{ from: 500, to: 120, secs: 0.5, type: 'triangle' }], g.pos);
@@ -270,7 +271,7 @@ defineGame({
     for (const p of game.team(g.team)) p.tip(text);
   },
   /** The fist is out: what is in front of the eyes? */
-  strike(game, g) {
+  strike(game: Game, g) {
     const s = game.state;
     g.hit = true;
     const ahead = (at) => V.flat(g.pos, at) < REACH && Math.abs(V.bend(g.look, V.turn(g.pos, at))) < 32;
@@ -293,7 +294,7 @@ defineGame({
     this.want(game);
   },
   /** A toy tips over away from the fist, is gone in a puff, and pops up again later. */
-  topple(game, t, way) {
+  topple(game: Game, t, way) {
     const { home } = t.data;
     Object.assign(t.data, { down: game.time, way });
     game.shake(0.2);
@@ -312,7 +313,7 @@ defineGame({
     game.after(7, back);
   },
   /** How far it has tipped. It turns about its edge, not into the ground. */
-  tip(game, t) {
+  tip(game: Game, t) {
     const k = (game.time - t.data.down) / 0.45;
     if (!t.data.down || k > 1.1) return;
     const by = Math.min(1, k * k) * 1.5;
@@ -345,7 +346,7 @@ defineGame({
     if (action === 'primary' && parts.length) this.act(game, game.state.giants[p.team], parts.find((i) => i > 1) ?? parts[0]);
   },
   /** What people hold down. The stick is for the eyes, and one button for the feet, also for both. */
-  steer(game, g, p, dt) {
+  steer(game: Game, g, p: Player, dt: number) {
     const { parts, was } = p.data;
     const { x, z, jump, primary } = p.input;
     if (x || z || jump || primary) p.data.awake = game.time;
@@ -372,7 +373,7 @@ defineGame({
     // Every second step is enough: the browser draws what is between.
     if ((s.odd = !s.odd)) for (const g of s.giants) this.show(game, g, 2 * dt);
   },
-  walk(game, g, dt) {
+  walk(game: Game, g, dt: number) {
     g.sit = Math.max(0, g.sit - dt);
     g.cool -= dt;
     if (g.swing > 0 && (g.swing -= dt) < 0.18 && !g.hit) this.strike(game, g);
@@ -380,7 +381,7 @@ defineGame({
       if (f.k >= 1) return;
       f.k = Math.min(1, f.k + dt / 0.42);
       g.pos = V.lerp(f.from, f.to, f.k);
-      const turn = lerp(...f.turns, f.k);
+      const turn = lerp(f.turns[0], f.turns[1], f.k);
       g.look += turn - g.turn;
       g.turn = f.turn = turn;
       if (f.same) g.feet[1 - i].turn = turn;
@@ -392,7 +393,7 @@ defineGame({
   },
 
   /** Puts all pieces of a robot in their places. The beads of an arm or a leg reach from joint to joint. */
-  show(game, g, dt) {
+  show(game: Game, g, dt: number) {
     const sits = g.sit > 0.35;
     const joy = g.joy ? Math.abs(Math.sin(game.time * 7)) : 0;
     g.high = lerp(g.high, sits ? 0.1 : 1.15, 0.5);
@@ -441,11 +442,11 @@ defineGame({
   },
 
   bot() {},
-  move(game, g, p, dt) {
+  move(game: Game, g, p: Player, dt: number) {
     for (const part of p.data.parts) this.mind(game, g, part, p, dt);
   },
   /** A bot knows what a person with its part knows: feet see the ring, and the fist hears the honk. */
-  mind(game, g, part, p, dt) {
+  mind(game: Game, g, part, p: Player, dt: number) {
     const s = game.state;
     // A person who wakes up has the time to be first.
     const slow = p.isBot ? p.data.slow : part < 2 ? 0.3 : 0.6;

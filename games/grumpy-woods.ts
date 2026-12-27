@@ -124,7 +124,7 @@ const MODELS = {
 };
 /** The way from a turn to another one, -180 to 180. */
 /** 180: right behind the back of a grump. */
-const round = (e, p) => V.bend(e.turn, V.turn(e, p));
+const round = (e, p: Player) => V.bend(e.turn, V.turn(e, p));
 
 defineGame({
   name: 'Grumpy Woods',
@@ -148,7 +148,19 @@ defineGame({
 
   setup(game) {
     game.models(MODELS, { prefix: 'grumpy-' });
-    const s = (game.state = { foes: [], queue: [], ways: [], round: [], lit: 0, light: 0, calm: 9, beat: 0, seen: 0, gap: 0, hard: HARD[game.settings.hard] });
+    const s: any = (game.state = {
+      foes: [],
+      queue: [],
+      ways: [],
+      round: [],
+      lit: 0,
+      light: 0,
+      calm: 9,
+      beat: 0,
+      seen: 0,
+      gap: 0,
+      hard: HARD[game.settings.hard],
+    });
     this.wood(game);
     this.burn(game, 0);
     s.flame = game.spawn({ model: 'grumpy-flame', pos: at(0, 1.9), use: 'Take the flame', reach: 1.8, light: { color: '#ff9a3a', power: 2.5, range: 9 } });
@@ -161,13 +173,13 @@ defineGame({
     });
     game.spawnPoints = V.ring(4, 8, 0.1);
   },
-  wood(game) {
+  wood(game: Game) {
     const s = game.state;
-    const spot = ([x, y, z], wide) => game.spawn({ shape: 'cyl', pos: [x, y, z], size: [wide, 0.03, wide], color: '#8d7a58' });
+    const spot = ([x, y, z]: Point, wide: number) => game.spawn({ shape: 'cyl', pos: [x, y, z], size: [wide, 0.03, wide], color: '#8d7a58' });
     const plant = (model, x, z, y = 0) => game.spawn({ model, pos: [x, y, z], turn: rand(360), solid: false });
     for (let i = 0; i < N; i++) {
       spot(at(i), 9.5);
-      game.spawn({ model: 'campfire', pos: at(i), size: [1.6, 0.7, 1.6], solid: 'cyl' });
+      game.spawn({ model: 'campfire', pos: at(i), size: [1.6, 0.7, 1.6], solid: true });
       s.round.push([at(i), 1.3]);
       if (i === N - 1) break;
       // A thicket parts the way in two. The signs say who lives there.
@@ -197,7 +209,7 @@ defineGame({
     game.spawn({ model: 'house', pos: at(N - 1, 0, -11), turn: 180, color: '#ffe0b0', label: 'Home', light });
   },
   /** A fire is lit, and the sun is lower. */
-  burn(game, i) {
+  burn(game: Game, i) {
     game.spawn({ model: 'grumpy-blaze', pos: V.add(at(i), [0, 0.2, 0]), size: [1.3, 1.5, 1.3], light: { color: '#ff9a4a', power: 7, range: 11 }, tag: 'fire' });
     game.world({
       ...{ height: 16.5, air: 'fireflies', ground: { color: '#5d9150' }, move: { speed: 4.8, sprint: 4.8, jump: 0 } },
@@ -205,7 +217,7 @@ defineGame({
       ambient: { sky: i > 2 ? '#c4c8f0' : '#ffe6d0', ground: '#7a6a70', intensity: 1.7 - i * 0.06 },
     });
   },
-  dress(game, p, role) {
+  dress(game: Game, p: Player, role) {
     const { color, look, weapon } = ROLES[role];
     p.role = role;
     p.look = { ...p.look, ...look, shirt: color, accent: color };
@@ -222,17 +234,17 @@ defineGame({
     game.setTimer(game.state.hard.secs);
     game.players.forEach(this.tell);
   },
-  tell: (p) => p.banner('You are the ' + p.role, { sub: 'A golden ring? A friend has stopped it: hit it now!', color: ROLES[p.role].color, secs: 4 }),
-  up: (game) => game.players.filter((p) => !p.data.down),
+  tell: (p: Player) => p.banner('You are the ' + p.role, { sub: 'A golden ring? A friend has stopped it: hit it now!', color: ROLES[p.role].color, secs: 4 }),
+  up: (game: Game) => game.players.filter((p) => !p.data.down),
 
   // --- Who comes ---
-  wave(game, kinds, much, z) {
+  wave(game: Game, kinds, much, z) {
     const s = game.state;
     const n = Math.round(2 * game.players.length ** 1.45 * s.hard.foes * much * (1 + 0.12 * s.lit));
     for (let k = 0; k < n; k++) s.queue.push([kinds[k % kinds.length], z]);
     game.sound('horn', null, { volume: 0.5 });
   },
-  enter(game, [kind, z]) {
+  enter(game: Game, [kind, z]) {
     const { hp, color, big, flies } = GRUMPS[kind];
     const n = game.players.length;
     // Out of the earth at the edge, where nobody stands.
@@ -263,7 +275,7 @@ defineGame({
   },
 
   // --- The flame ---
-  travel(game, dt) {
+  travel(game: Game, dt: number) {
     const s = game.state;
     const f = s.flame;
     const z = f.pos[2];
@@ -294,7 +306,7 @@ defineGame({
     if (s.light >= 1) this.kindle(game, next);
     else if (f.data.fuel <= 0) this.lose(game, 'The flame went out after ' + next + ' of ' + N + ' fires');
   },
-  kindle(game, i) {
+  kindle(game: Game, i) {
     const s = game.state;
     this.put(game);
     s.flame.pos = at(i, 1.9);
@@ -309,7 +321,7 @@ defineGame({
     this.wave(game, i === 1 ? ['mushroom', 'wasp'] : ['mushroom', 'turnip', 'wasp'], 1, at(i)[2]);
     if (i === 2) s.queue.push(['troll', at(i)[2] - 9]);
   },
-  win(game) {
+  win(game: Game) {
     const s = game.state;
     s.over = true;
     for (const e of s.foes) this.cheer(game, e);
@@ -324,7 +336,7 @@ defineGame({
     for (let k = 0; k < 6; k++) game.after(k * 0.6, () => game.fx('confetti', at(N - 1, rand(-6, 6), rand(-4, 4)), { size: 2 }));
     game.after(4.5, () => game.end({ winners: game.players, reason: 'Home, with ' + Math.round(game.timeLeft ?? 0) + ' seconds of light left' }));
   },
-  lose(game, reason) {
+  lose(game: Game, reason) {
     if (game.state.over) return;
     game.state.over = true;
     game.world({ sun: { intensity: 0.4 }, ambient: { intensity: 0.8 } });
@@ -336,7 +348,7 @@ defineGame({
   onTimeUp(game) {
     this.lose(game, 'Night has come, at fire ' + (game.state.lit + 1) + ' of ' + N);
   },
-  put(game) {
+  put(game: Game) {
     const { flame, grip } = game.state;
     const p = flame.data.by;
     if (!p) return;
@@ -363,7 +375,7 @@ defineGame({
   },
 
   // --- Friends ---
-  live(game, p, dt) {
+  live(game: Game, p: Player, dt: number) {
     const s = game.state;
     const d = p.data;
     if (!d.down) {
@@ -381,7 +393,7 @@ defineGame({
     p.effect('safe', 2);
     game.sound('powerup', p);
   },
-  ouch(game, p, n) {
+  ouch(game: Game, p: Player, n) {
     const s = game.state;
     if (p.data.down || p.wait('safe')) return;
     if (p.wait('hold')) return game.sound('tick', p);
@@ -399,7 +411,7 @@ defineGame({
 
   // --- Moves ---
   /** Those that a move reaches, the nearest first. */
-  inside(game, p, m) {
+  inside(game: Game, p: Player, m) {
     const far = (e) => V.flat(p, e) - (e.data.big ? 1 : 0);
     const high = ({ data: d }) => d.flies && Math.max(d.low, d.off) < game.time;
     return game.state.foes
@@ -407,7 +419,7 @@ defineGame({
       .sort((a, b) => far(a) - far(b))
       .slice(0, m.most);
   },
-  act(game, p, which) {
+  act(game: Game, p: Player, which) {
     const s = game.state;
     const { color, [which]: m } = ROLES[p.role];
     if (p.data.down || s.over || s.flame.data.by === p || !p.ready(which, m.every)) return;
@@ -432,7 +444,7 @@ defineGame({
     game.after(0.2, () => p.data.gear?.attach(p, [0, 0.3, -0.55]));
     for (const e of list) this.hit(game, e, p, m);
   },
-  shoot(game, p, m, list, ahead) {
+  shoot(game: Game, p: Player, m, list, ahead) {
     const to = m.most && list[0] ? list[0].pos : ahead(m.far);
     // An arrow through a fire burns.
     const near = (f) => V.flat(p, f) < V.flat(p, to) && p.facing(f) > 0 && V.flat(p, f) * Math.sqrt(1 - Math.min(1, p.facing(f) ** 2)) < 1.1;
@@ -445,7 +457,7 @@ defineGame({
     for (const e of list) game.after(secs(e), () => this.hit(game, e, p, { ...m, burn }));
   },
   /** Every hit goes through here: what a friend has stopped breaks at once. */
-  hit(game, e, p, m) {
+  hit(game: Game, e, p: Player, m) {
     const d = e.data;
     if (d.hp <= 0 || game.state.over) return;
     const set = d.off > game.time && d.by !== p;
@@ -467,7 +479,7 @@ defineGame({
     else if (m.stop) this.stop(game, e, p, d.big ? m.stop / 2 : m.stop, m.ice);
   },
   /** Frozen, or on its side. */
-  stop(game, e, p, secs, ice) {
+  stop(game: Game, e, p: Player, secs, ice) {
     const d = e.data;
     const [w, h] = e.size;
     const [x, , z] = e.pos;
@@ -488,12 +500,12 @@ defineGame({
     Object.assign(e.data, { off: 0, parts: [] });
     Object.assign(e, { tilt: null, color: e.data.color });
   },
-  ignite(game, e, by) {
+  ignite(game: Game, e, by) {
     if (e.data.burn < game.time) game.spawn({ model: 'grumpy-blaze', on: e, pos: V.add(e.pos, [0, e.size[1] * 0.6, 0]), size: [0.9, 1, 0.9] }).remove(3);
     Object.assign(e.data, { burn: game.time + 3, burner: by });
   },
   /** Nobody is hurt: it is not grumpy any more, and leaves a flower. */
-  cheer(game, e) {
+  cheer(game: Game, e) {
     const pos = [e.pos[0], 0, e.pos[2]];
     this.free(e);
     e.data.hp = 0;
@@ -510,7 +522,7 @@ defineGame({
 
   // --- Grumps ---
   /** Five times a second for each of them. */
-  walk(game, e, dt) {
+  walk(game: Game, e, dt: number) {
     const s = game.state;
     const f = s.flame;
     const d = e.data;
@@ -540,7 +552,7 @@ defineGame({
     for (const [pos, r] of s.round) to = V.around(to, pos, r + e.size[0] * 0.3);
     e.moveTo([to[0], d.flies && d.low < now ? 1.4 : 0, to[2]], dt, e.turn + clamp(by, -d.turns * dt, d.turns * dt));
   },
-  strike(game, e, goal) {
+  strike(game: Game, e, goal) {
     const s = game.state;
     const d = e.data;
     Object.assign(d, { strike: 0, next: game.time + d.rest });
@@ -554,7 +566,7 @@ defineGame({
   onAction(game, { player: p, action }) {
     if (action === 'primary') this.act(game, p, 'main');
     if (action === 'secondary') this.act(game, p, 'extra');
-    const role = NAMES[action - 1];
+    const role = NAMES[+action - 1];
     if (!role || role === p.role || p.data.down) return;
     if (V.flat(p, at(game.state.lit)) > 6) return p.tip('Change your role at a fire');
     const others = game.players.filter((o) => o.role === role);
@@ -595,7 +607,8 @@ defineGame({
     const s = game.state;
     const f = s.flame;
     if (b.data.down || s.over) return b.stop();
-    const first = (to, of = this.up(game)) => of.every((p) => p.data.down || V.flat(p, to) >= V.flat(b, to));
+    const up = this.up(game);
+    const first = (to, of = up) => of.every((p) => p.data.down || V.flat(p, to) >= V.flat(b, to));
     const goal = at(Math.min(N - 1, s.lit + 1));
     if (f.data.by === b) return this.haul(game, b, goal);
     const hurt = b.nearest(game.players.filter((p) => p.data.down));
@@ -608,7 +621,7 @@ defineGame({
     if (s.foes.length) return this.fight(game, b);
     b.goTo(V.add(f.pos, V.circle(2.8, b.id % 8, 8)), { near: 1 });
   },
-  haul(game, b, goal) {
+  haul(game: Game, b, goal) {
     const s = game.state;
     const close = s.foes.filter((e) => V.flat(b, e) < 4).length;
     if (close > 1 || (V.flat(b, goal) < 2.6 && close + s.foes.length)) return b.press('use');
@@ -618,7 +631,7 @@ defineGame({
     b.goTo(z > 6 ? V.add(goal, [x, 0, GAP / 2 + 4]) : z > -4 ? V.add(goal, [x, 0, GAP / 2 - 6]) : V.add(goal, [0, 0, 2]), { near: 0.8 });
   },
   /** Breaks what a friend has stopped, stops what is free, and goes behind the big one. */
-  fight(game, b) {
+  fight(game: Game, b) {
     const { foes } = game.state;
     const { main, extra } = ROLES[b.role];
     const far = (e) => V.flat(b, e);

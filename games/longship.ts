@@ -51,7 +51,7 @@ defineGame({
       [-0.9, -3.6],
     ])
       game.spawn({ model: pick(['barrel', 'crate']), pos: [x, 0, z], size: [0.7, 0.8, 0.7] });
-    const s = (game.state = { bilge, gone: 0, speed: 1.5, water: 0, trouble: 8, ice: 30, iceHit: 0, sinking: false, level: 0 });
+    const s: any = (game.state = { bilge, gone: 0, speed: 1.5, water: 0, trouble: 8, ice: 30, iceHit: 0, sinking: false, level: 0 });
     s.hard = { calm: 0.75, rough: 1.5, furious: 3 }[game.settings.trouble];
     // It turns where it goes through the side of the ship: the grip inside, the blade in the sea.
     game.model('sweep', {
@@ -136,7 +136,7 @@ defineGame({
   },
 
   /** Islands and ice go by, and so the ship seems to move. */
-  scenery(game, z = -110) {
+  scenery(game: Game, z = -110) {
     const t = game.spawn({ model: pick(['island', 'iceberg', 'iceberg']), pos: [pick([-1, 1]) * rand(24, 60), -1.6, z], turn: rand(360), tag: 'scenery' });
     const k = rand(0.7, 1.5);
     t.size = V.scale(t.size, k);
@@ -165,7 +165,7 @@ defineGame({
     return [clamp(x, -w, w), 0, to];
   },
 
-  leak(game, at) {
+  leak(game: Game, at) {
     if (game.find('leak').length >= 9) return null;
     const pos = at ?? [rand(-1.9, 1.9), 0, rand(FRONT + 1, BACK - 1.5)];
     game.fx('splash', pos, { size: 0.8, sound: 'crack' });
@@ -180,7 +180,7 @@ defineGame({
     });
   },
 
-  fire(game) {
+  fire(game: Game) {
     const pos = this.onDeck([rand(-1.9, 1.9), 0, rand(FRONT, BACK - 2)]);
     game.fx('lightning', pos);
     game.sound('thunder');
@@ -205,7 +205,7 @@ defineGame({
   },
 
   /** Who doesn't duck goes for a swim, and lets the water in. */
-  wave(game) {
+  wave(game: Game) {
     const k = pick([-1, 1]);
     game.banner('Big wave!', { sub: 'Duck!', color: '#5fb7e5', secs: 2 });
     game.sound('horn', null, { volume: 0.6 });
@@ -229,7 +229,7 @@ defineGame({
     });
   },
 
-  monster(game) {
+  monster(game: Game) {
     const k = pick([-1, 1]);
     const z = rand(FRONT + 1, BACK - 3);
     const t = game.spawn({
@@ -347,7 +347,7 @@ defineGame({
   },
 
   /** Oars go back through the air and forward through the water while somebody rows. */
-  stroke(game, dt) {
+  stroke(game: Game, dt: number) {
     const s = game.state;
     for (const o of game.find('oar')) {
       const d = o.data;
@@ -400,7 +400,7 @@ defineGame({
     }
   },
 
-  chop(game, p) {
+  chop(game: Game, p: Player) {
     if (!p.ready('chop', 0.7)) return;
     const t = game.find('tentacle').find((x) => V.flat(x, p) < 3 && Math.abs(x.data.z - p.pos[2]) < 1.8);
     if (!t) return;
@@ -445,7 +445,7 @@ defineGame({
     };
   },
 
-  jobs(game) {
+  jobs(game: Game) {
     const s = game.state;
     return [...game.find('fire'), ...game.find('leak'), ...(s.berg && !s.steered ? [s.rudder] : []), ...s.bails, ...s.oars];
   },

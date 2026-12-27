@@ -76,7 +76,7 @@ defineGame({
     this.crowd(game);
   },
 
-  crowd(game) {
+  crowd(game: Game) {
     while (game.npcs.length < game.settings.crowd) {
       const n = game.npc({ pos: V.add(V.circle(rand(6, 13), rand(1), 1), [0, 0.1, 0]) });
       n.data.wait = rand(0, 4);
@@ -85,7 +85,7 @@ defineGame({
   },
 
   /** An NPC walks to a place, does what one does there, and goes on. */
-  errand(game, n) {
+  errand(game: Game, n) {
     if (!n.alive) return;
     n.data.spot = chance(0.8) ? pick(game.state.spots) : null;
     n.goTo(n.data.spot ? V.add(n.data.spot.front, [rand(-1.1, 1.1), 0, rand(-1.1, 1.1)]) : V.circle(rand(4, 13), rand(1), 1));
@@ -244,7 +244,7 @@ defineGame({
     game.after(0.2, () => this.check(game));
   },
 
-  check(game) {
+  check(game: Game) {
     const s = game.state;
     if (!game.live || !s.hunters.length) return;
     const hidden = game.players.filter((p) => !p.data.hunts && p.alive && !p.data.out);
@@ -256,7 +256,7 @@ defineGame({
     this.over(game, 'The sun goes down');
   },
 
-  over(game, why) {
+  over(game: Game, why) {
     if (!game.live) return;
     const winners = game.players.filter((p) => !p.data.hunts && p.alive);
     for (const p of winners) {

@@ -25,7 +25,7 @@ const PIECES = {
 const KINDS = Object.keys(PIECES);
 /** price: how much of a night one is worth. wind: seconds in which one sees the blow coming. */
 const SMALL = { reach: 1.5, wind: 0.5, rest: 1, wide: 0.45, big: 1 };
-const FOES = {
+const FOES: Record<string, any> = {
   greyling: { ...SMALL, hp: 2, speed: 1.9, hurt: 1, price: 1, from: 1, says: 'Greylings: small, but many' },
   draugr: { ...SMALL, hp: 5, speed: 1.45, hurt: 2.2, price: 2.3, from: 2, says: 'Draugar: slow old vikings of straw and moss' },
   puff: { ...SMALL, hp: 2, speed: 2.5, hurt: 1, price: 1.6, from: 3, flies: true, says: 'Puffs fly over walls and blow out torches' },
@@ -280,10 +280,10 @@ const snap = (kind, [x, , z]) => {
   const [dx, dz] = [x - X, z - Z];
   return Math.abs(dx) > Math.abs(dz) ? [X + (dx < 0 ? -1 : 1), 0, Z] : [X, 0, Z + (dz < 0 ? -1 : 1)];
 };
-const key = ([x, , z]) => x + ',' + z;
+const key = ([x, , z]: Point) => x + ',' + z;
 /** Along x it looks to the north or the south, else to the west or the east; always away from the fire. */
 const facing = ([x, , z]) => (x % 2 ? (x < 0 ? 90 : -90) : z < 0 ? 0 : 180);
-const across = (p) => (p[0] % 2 ? [1, 0, 0] : [0, 0, 1]);
+const across = (p: Point) => (p[0] % 2 ? [1, 0, 0] : [0, 0, 1]);
 
 defineGame({
   name: 'One More Night',
@@ -311,7 +311,7 @@ defineGame({
 
   setup(game) {
     game.models(MODELS, { prefix: 'omn-' });
-    const s = { day: 0, night: false, t: 0, wood: 6, fuel: 80, trees: [], falls: [], loose: [], pieces: new Map(), posts: new Map() };
+    const s: any = { day: 0, night: false, t: 0, wood: 6, fuel: 80, trees: [], falls: [], loose: [], pieces: new Map(), posts: new Map() };
     game.state = Object.assign(s, { foes: [], queue: [], shots: [], sides: [], signs: [], has: {}, beat: 0, touched: -99, warned: 0 });
     s.hard = { Easy: 0.65, Normal: 1, Hard: 1.4 }[game.settings.hard];
     this.land(game);
@@ -326,8 +326,8 @@ defineGame({
     game.world({ ...SKY.dawn, height: 17.5, air: 'leaves', move: { speed: 5, sprint: 5, jump: 0 }, ground: { on: false }, sky: { stars: false } });
     game.world({ water: { on: true, level: -0.7, waves: 0.12, flow: 0.4 } });
   },
-  arm: (p) => p.give({ kind: 'melee', model: 'axe', damage: 0, range: 0.5, cooldown: 0.5, push: 0, stun: 0, auto: true }),
-  land(game) {
+  arm: (p: Player) => p.give({ kind: 'melee', model: 'axe', damage: 0, range: 0.5, cooldown: 0.5, push: 0, stun: 0, auto: true }),
+  land(game: Game) {
     const s = game.state;
     // The land ends at the fjord.
     // One floor to walk on, and what one sees of it.
@@ -342,7 +342,7 @@ defineGame({
     game.spawn({ pos: [0, -0.52, -12.1], size: [170, 0.5, 4.4], color: '#dcc89a', solid: false });
     game.spawn({ pos: [0, -1.55, -15], size: [170, 1, 4], tilt: [-14, 0, 0], color: '#cdb98c', solid: false });
     game.spawn({ shape: 'cyl', pos: [0, -0.46, 0], size: [8.4, 0.5, 8.4], color: '#a58f66', solid: false });
-    game.spawn({ model: 'omn-hearth', pos: FIRE, solid: 'cyl' });
+    game.spawn({ model: 'omn-hearth', pos: FIRE, solid: true });
     s.fire = game.spawn({ model: 'omn-flames', pos: [0, 0.2, 0], reach: 2.4, light: { color: '#ff9a4a', power: 9, range: 14 } });
     s.pile = PILE.map(([x, y]) => game.spawn({ model: 'omn-log', pos: [2.35, y * 0.26, x * 0.31], turn: 90, size: [0.32, 0.32, 1.2], hidden: true }));
     game.spawn({ shape: 'none', solid: true, pos: [2.35, 0, 0], size: [1.2, 0.9, 1.3] });
@@ -370,8 +370,8 @@ defineGame({
 
   // --- Day and night ---
   /** What a night brings grows with the people; a bot counts for less than one. */
-  crowd: (game) => game.players.reduce((n, p) => n + (p.isBot ? 0.9 : 1), 0.2),
-  dawn(game) {
+  crowd: (game: Game) => game.players.reduce((n, p) => n + (p.isBot ? 0.9 : 1), 0.2),
+  dawn(game: Game) {
     const s = game.state;
     Object.assign(s, { day: s.day + 1, night: false, t: 0, queue: [], omen: null, warned: 0 });
     game.world({ ...SKY.noon, fade: 26, air: 'leaves' });
@@ -400,7 +400,7 @@ defineGame({
     else s.ship = null;
   },
   /** Who comes tonight, and from where. */
-  evening(game) {
+  evening(game: Game) {
     const s = game.state;
     s.warned = 1;
     const grumble = s.day % 5 === 0;
@@ -443,7 +443,7 @@ defineGame({
     const [x, , z] = V.go(FIRE, SIDES[side] + off, far);
     return [clamp(x, -22, 22), 0, clamp(z, -9, 19.5)];
   },
-  dusk(game) {
+  dusk(game: Game) {
     const s = game.state;
     Object.assign(s, { night: true, t: 0, warned: 0 });
     for (const t of s.signs) t.remove(6);
@@ -454,7 +454,7 @@ defineGame({
     if (s.ship) this.farewell(game);
   },
   /** The clock of the world. */
-  turnOn(game, dt) {
+  turnOn(game: Game, dt: number) {
     const s = game.state;
     s.t += dt;
     if (!s.night) {
@@ -498,7 +498,7 @@ defineGame({
     if (s.beat % 10 === 0) for (const t of s.trees) if (t.state === 'young') this.swell(t, Math.min(1, t.size + 0.012));
   },
   /** What one sees of the fire and the wood that is there. The score is the time, and a little for what one does. */
-  glow(game) {
+  glow(game: Game) {
     const s = game.state;
     const k = 0.35 + 0.011 * Math.max(0, s.fuel) + 0.05 * Math.sin(s.beat * 0.5);
     s.fire.size = [k * 1.5, k * 1.7, k * 1.5];
@@ -512,7 +512,7 @@ defineGame({
     for (const p of game.players) p.score = Math.floor(game.time) + Math.floor(Math.min(p.data.extra / 4, 8 * s.day));
     for (const o of s.pieces.values()) if (o.kind === 'gate') this.swingGate(game, o);
   },
-  lose(game) {
+  lose(game: Game) {
     const s = game.state;
     const secs = Math.floor(game.time);
     Object.assign(s, { over: true, fuel: 0 });
@@ -535,7 +535,7 @@ defineGame({
   },
 
   // --- Trees and wood ---
-  plant(game, size, inner) {
+  plant(game: Game, size, inner) {
     const { trees, pieces } = game.state;
     for (let i = 0; i < 30; i++) {
       const p = [rand(-21.5, 21.5), 0, rand(-9.5, 19)];
@@ -544,7 +544,7 @@ defineGame({
       if ([...pieces.values()].some((o) => V.flat(o.p, p) < 2)) continue;
       const wood = chance(0.72) ? 'fir' : 'birch';
       const [color, color2] = pick(WOODS[wood]);
-      const t = { p, k: rand(0.85, 1.12), dmg: 0, need: 4, color, state: 'young' };
+      const t: any = { p, k: rand(0.85, 1.12), dmg: 0, need: 4, color, state: 'young' };
       t.stump = game.spawn({ model: 'omn-stump', pos: p, color: wood === 'fir' ? BARK : '#cdc4b2', data: t });
       t.top = game.spawn({ model: 'omn-' + wood, turn: rand(360), color, color2 });
       this.swell(t, size);
@@ -559,7 +559,7 @@ defineGame({
     t.top.size = [2.5 * k, (TALL - CUT) * k, 2.5 * k];
     t.top.pos = [t.p[0], CUT * k, t.p[2]];
   },
-  notch(game, t, n, d) {
+  notch(game: Game, t, n, d) {
     t.dmg += n;
     t.cut ??= game.spawn({ model: 'omn-notch' });
     const tall = 0.1 + t.dmg * 0.05;
@@ -568,7 +568,7 @@ defineGame({
     t.top.during(0.2, { shake: 0.8 });
     game.woodSound('chop', t.p, { volume: 0.6 });
   },
-  fell(game, t, d, by, w = 0.35) {
+  fell(game: Game, t, d, by, w = 0.35) {
     const { k } = t;
     t.state = 'falls';
     t.stump.solid = false;
@@ -580,7 +580,7 @@ defineGame({
       .filter((o) => o !== t && o.state === 'up')
       .map((o) => ({ o, far: V.flat(o.p, t.p), v: V.sub(o.p, t.p) }))
       .filter(({ far, v }) => far < TALL * k && V.dot(v, d) > 0.3 && Math.abs(v[0] * d[2] - v[2] * d[0]) < 1.1);
-    const f = { t, d, by, thing: t.top, at: t.p, k, tall: TALL * k, foot: CUT * k, a: 0.07, w, meets };
+    const f: any = { t, d, by, thing: t.top, at: t.p, k, tall: TALL * k, foot: CUT * k, a: 0.07, w, meets };
     // It takes along who has a notch, and cuts one into who has none.
     f.onMeet = ({ o }) => {
       if (o.state !== 'up') return;
@@ -594,7 +594,7 @@ defineGame({
     };
     game.state.falls.push(f);
   },
-  lands(game, { t, d, by }) {
+  lands(game: Game, { t, d, by }) {
     const s = game.state;
     t.top.remove();
     t.state = 'gone';
@@ -620,7 +620,7 @@ defineGame({
     p.sound('pop', { volume: 0.5 });
     if (p.data.load === LOAD) p.tip('That is all you can carry. Bring it to the fire');
   },
-  carry(game, p, n) {
+  carry(game: Game, p: Player, n) {
     const d = p.data;
     d.load = n;
     const model = n && 'omn-load' + (n < 3 ? 2 : n < 6 ? 5 : 8);
@@ -631,7 +631,7 @@ defineGame({
 
   // --- Building ---
   /** What would happen here: a repair, a stronger wall, or something new; bad says why not. */
-  plan(game, p, at, kind = p.data.kind) {
+  plan(game: Game, p: Player, at, kind = p.data.kind) {
     const s = game.state;
     const worn = p.nearest([...s.pieces.values()].filter((o) => (o.hp < o.max || o.out) && V.flat(o.p, at) < 1.3).map((o) => o.thing));
     if (worn) return this.pay(s, { o: worn.data, p: worn.data.p, kind: worn.data.kind, cost: 1, says: 'Repair' });
@@ -639,7 +639,7 @@ defineGame({
     const o = s.pieces.get(key(to));
     const { cost, edge, more } = PIECES[kind];
     if (o?.kind === 'wall' && o.level === 1 && kind === 'wall') return this.pay(s, { o, p: to, kind, cost: more.cost, says: 'Stronger' });
-    const plan = { p: to, kind, cost, says: PIECES[kind].name };
+    const plan: any = { p: to, kind, cost, says: PIECES[kind].name };
     const wide = Math.max(Math.abs(to[0]), Math.abs(to[2]));
     const [nx, , nz] = across(to);
     const inside = (q, gap) => (edge ? Math.abs(q[0] - to[0]) < (nx ? gap : 1.35) && Math.abs(q[2] - to[2]) < (nz ? gap : 1.35) : V.flat(q, to) < gap + 0.6);
@@ -652,12 +652,12 @@ defineGame({
   },
   pay: (s, plan) => (!plan.bad && s.wood < plan.cost ? { ...plan, bad: 'It takes ' + plan.cost + ' wood', poor: true } : plan),
   /** Where one points, but not farther than one can reach. */
-  aim(p) {
+  aim(p: Player) {
     const v = p.cursor ? V.sub(p.cursor, [p.pos[0], 0, p.pos[2]]) : V.scale(V.dir(p.turn), 2);
     const far = Math.hypot(v[0], v[2]);
     return V.add([p.pos[0], 0, p.pos[2]], V.scale(far > 0.1 ? [v[0] / far, 0, v[2] / far] : V.dir(p.turn), clamp(far, 1.3, REACH)));
   },
-  build(game, p, at, kind) {
+  build(game: Game, p: Player, at, kind) {
     const s = game.state;
     if (p.data.down || s.over || !p.ready('build', 0.16)) return;
     const { bad, o, cost, p: to, kind: k } = this.plan(game, p, at, kind);
@@ -683,7 +683,7 @@ defineGame({
     for (const b of game.bots) if (V.flat(b, to) < 1.2) b.teleport(V.go([b.pos[0], 0, b.pos[2]], V.norm(V.sub(FIRE, to)), 1.1));
     this.raise(game, { kind: k, p: to, level: 1, hp: hp * nails, max: hp * nails, by: p, out: false });
   },
-  raise(game, o) {
+  raise(game: Game, o) {
     const s = game.state;
     const { p, kind } = o;
     const { edge, solid } = PIECES[kind];
@@ -710,14 +710,14 @@ defineGame({
     }
     o.nodes = !edge ? [] : [-1, 1].map((k) => (p[0] % 2 ? [p[0], 0, p[2] + k] : [p[0] + k, 0, p[2]]));
     for (const at of o.nodes) {
-      const post = s.posts.get(key(at)) ?? { n: 0, thing: game.spawn({ model: 'omn-post', pos: at, solid: 'cyl' }) };
+      const post = s.posts.get(key(at)) ?? { n: 0, thing: game.spawn({ model: 'omn-post', pos: at, solid: true }) };
       post.n++;
       s.posts.set(key(at), post);
     }
     this.show(game, o);
   },
   /** How it looks now: whole, worn, stronger, or without its flame. */
-  show(game, o) {
+  show(game: Game, o) {
     const worn = o.hp < o.max * 0.5;
     if (o.kind === 'wall') {
       const model = 'omn-wall' + (worn ? '-worn' : o.level > 1 ? '2' : '');
@@ -727,7 +727,7 @@ defineGame({
     o.flame.hidden = o.out;
     o.thing.light = o.out ? null : { color: '#ffa04a', power: 6, range: 9 };
   },
-  swingGate(game, o) {
+  swingGate(game: Game, o) {
     const open = game.players.some((p) => V.flat(p, o.p) < 1.9);
     if (open === !!o.open) return;
     o.open = open;
@@ -735,7 +735,7 @@ defineGame({
     for (const { k, turn, thing } of o.leaves) thing.moveTo(thing.pos, 0.22, turn + (open ? 95 * k : 0));
   },
   /** It breaks, or somebody takes it down. */
-  gone(game, o) {
+  gone(game: Game, o) {
     const s = game.state;
     s.pieces.delete(key(o.p));
     s.flow = null;
@@ -748,7 +748,7 @@ defineGame({
     }
     game.fx('paint', V.add(o.p, [0, 0.6, 0]), { color: PALE, size: 1.4, sound: 'break' });
   },
-  damage(game, o, n) {
+  damage(game: Game, o, n) {
     if (game.state.pieces.get(key(o.p)) !== o) return;
     o.hp -= n;
     if (o.hp <= 0) return this.gone(game, o);
@@ -758,7 +758,7 @@ defineGame({
   },
 
   // --- Vikings ---
-  live(game, p, dt) {
+  live(game: Game, p: Player, dt: number) {
     const s = game.state;
     const d = p.data;
     const home = V.flat(p, FIRE);
@@ -786,7 +786,7 @@ defineGame({
     if (!p.isBot) this.ghost(game, p);
   },
   /** By day one sees where the next piece would stand, by night only while one builds. */
-  ghost(game, p) {
+  ghost(game: Game, p: Player) {
     const d = p.data;
     const s = game.state;
     const plan = !s.over && !p.wait('axe') && (!s.night || p.wait('hammer')) && this.plan(game, p, this.aim(p));
@@ -809,7 +809,7 @@ defineGame({
     if (!!g.light !== !!light) g.light = light;
   },
   /** The axe, for who comes and for trees; from a tower one throws. */
-  act(game, p) {
+  act(game: Game, p: Player) {
     const s = game.state;
     if (p.data.down || s.over || p.stunned || !p.ready('axe', 0.5)) return;
     if (p.pos[1] > 1.2) return this.throwCone(game, p);
@@ -828,7 +828,7 @@ defineGame({
       if (t.dmg >= t.need) this.fell(game, t, d, p);
     });
   },
-  throwCone(game, p) {
+  throwCone(game: Game, p: Player) {
     const aim = this.target(game, p, 13, 0.8);
     const to = aim
       ? V.go(aim.thing.pos, aim.thing.turn, aim.speed * 0.4)
@@ -839,20 +839,20 @@ defineGame({
     });
   },
   /** The nearest foe in front of somebody. */
-  target: (game, p, far, wide) =>
+  target: (game: Game, p: Player, far, wide) =>
     game.state.foes.filter((e) => V.flat(p, e.thing) < far && p.facing(e.thing) > wide).sort((a, b) => V.flat(p, a.thing) - V.flat(p, b.thing))[0],
-  toss(game, model, from, to, done) {
+  toss(game: Game, model, from, to, done) {
     const secs = 0.25 + V.flat(from, to) / 16;
     game.state.shots.push({ from, to, secs, t: 0, done, thing: game.spawn({ model: 'omn-' + model, pos: from, spin: 2 }) });
     game.sound('whoosh', from, { volume: 0.4 });
   },
-  fly(game, o, dt) {
+  fly(game: Game, o, dt: number) {
     o.t += dt / o.secs;
     if (o.t < 1) return o.thing.moveTo(V.add(V.lerp(o.from, o.to, o.t), [0, Math.sin(o.t * Math.PI) * (0.4 + V.flat(o.from, o.to) * 0.13), 0]), dt);
     o.thing.remove();
     o.done(o.to);
   },
-  ouch(game, p, n, from) {
+  ouch(game: Game, p: Player, n, from) {
     const d = p.data;
     if (d.down || p.wait('fresh')) return;
     p.hp = Math.max(0.1, p.hp - n);
@@ -871,7 +871,7 @@ defineGame({
   onAction(game, { player: p, action }) {
     if (action === 'primary') return this.act(game, p);
     if (action === 'secondary') return this.build(game, p, this.aim(p));
-    const kind = KINDS[action - 1];
+    const kind = KINDS[+action - 1];
     if (kind) {
       p.data.kind = kind;
       p.effect('hammer', 8);
@@ -903,7 +903,7 @@ defineGame({
   },
 
   // --- Who comes at night ---
-  enter(game, { kind, side }) {
+  enter(game: Game, { kind, side }) {
     const s = game.state;
     const kindOf = FOES[kind];
     const { big, flies } = kindOf;
@@ -924,7 +924,7 @@ defineGame({
     game.fx('paint', V.add(pos, [0, 0.8, 0]), { color: '#4f8f68', size: 1.2 });
   },
   /** The first piece between two places, seen in steps of a quarter of a metre. */
-  between(game, a, b, wide = 0) {
+  between(game: Game, a, b, wide = 0) {
     const { pieces } = game.state;
     if (!pieces.size) return null;
     const n = Math.ceil(V.flat(a, b) * 3);
@@ -939,7 +939,7 @@ defineGame({
     return null;
   },
   /** How far it is from each field to the fire. What stands in between costs as much as it takes to break it. */
-  flow(game) {
+  flow(game: Game) {
     const { pieces } = game.state;
     const cost = new Map([['0,0', 0]]);
     const open = [[0, 0]];
@@ -961,7 +961,7 @@ defineGame({
     return cost;
   },
   /** Where one goes next: straight to its goal when nothing is in between, else from field to field to the weakest place. */
-  way(game, e, goal) {
+  way(game: Game, e, goal) {
     const s = game.state;
     const at = e.thing.pos;
     if (e.flies || e.big > 1 || !this.between(game, at, goal)) return goal;
@@ -984,10 +984,10 @@ defineGame({
     return to;
   },
   /** Five times a second for each of them. */
-  walk(game, e, dt) {
+  walk(game: Game, e, dt: number) {
     const s = game.state;
     const now = game.time;
-    const at = [e.thing.pos[0], 0, e.thing.pos[2]];
+    const at: Pos = [e.thing.pos[0], 0, e.thing.pos[2]];
     if (e.strike) return e.strike < now && this.strike(game, e);
     if (e.flies) e.high = e.next < now;
     const lit = [...s.pieces.values()].filter((o) => o.kind === 'torch' && !o.out && V.flat(o.p, at) < (e.flies ? 30 : 4.5));
@@ -1010,8 +1010,8 @@ defineGame({
       return void e.thing.during(e.wind, { shake: 0.35 });
     }
     const slow = !e.flies && lit.length ? 0.62 : 1;
-    const step = V.go(at, V.turn(at, to), Math.min(V.flat(at, to), e.speed * slow * dt));
-    let next = step;
+    const step: Pos = V.go(at, V.turn(at, to), Math.min(V.flat(at, to), e.speed * slow * dt));
+    let next: Pos = step;
     for (const o of s.foes)
       if (o !== e && Math.abs(o.thing.pos[0] - step[0]) < 2.2 && !o.flies === !e.flies) next = V.around(next, o.thing.pos, (e.wide + o.wide) * 0.95);
     if (!e.flies) {
@@ -1020,7 +1020,7 @@ defineGame({
     }
     e.thing.moveTo([next[0], e.flies ? (e.high ? 1.3 : 0.5) : 0, next[2]], dt, e.thing.turn + clamp(V.bend(e.thing.turn, V.turn(at, to)), -260 * dt, 260 * dt));
   },
-  strike(game, e) {
+  strike(game: Game, e) {
     const s = game.state;
     const { aim } = e;
     const hurt = e.hurt * s.tough;
@@ -1036,7 +1036,7 @@ defineGame({
     if (aim.level > 1) this.hit(game, e, aim.by, 0.5);
   },
   /** A blow or a turnip has arrived. */
-  arrive(game, aim, from, hurt) {
+  arrive(game: Game, aim, from, hurt) {
     const s = game.state;
     if (aim === 'fire') return this.douse(game, hurt);
     if (aim.data) return V.flat(aim, from) < 3.6 && this.ouch(game, aim, Math.min(2, 0.6 + hurt * 0.3), from);
@@ -1045,7 +1045,7 @@ defineGame({
     this.show(game, aim);
     game.fx('smoke', V.add(aim.p, [0, 1.5, 0]), { size: 0.7, sound: 'whoosh' });
   },
-  douse(game, hurt) {
+  douse(game: Game, hurt) {
     const s = game.state;
     s.fuel -= 2.2 * hurt;
     game.fx('smoke', [0, 1, 0], { size: 1.2, sound: 'splash', volume: 0.5 });
@@ -1058,7 +1058,7 @@ defineGame({
       );
     for (const e of s.foes) if (V.flat(e.thing, FIRE) < 11) this.hit(game, e, pick(game.players), 14);
   },
-  hit(game, e, p, n) {
+  hit(game: Game, e, p: Player, n) {
     if (e.hp <= 0) return;
     e.hp -= n;
     const at = V.add(e.thing.pos, [0, 0.7 * e.big, 0]);
@@ -1084,7 +1084,7 @@ defineGame({
   },
 
   // --- The ship with the traders ---
-  traders(game) {
+  traders(game: Game) {
     const s = game.state;
     const free = shuffle(Object.keys(GIFTS).filter((k) => !s.has[k])).slice(0, 2);
     s.ship = null;
@@ -1117,7 +1117,7 @@ defineGame({
       });
     });
   },
-  trade(game, p, { name, cost }) {
+  trade(game: Game, p: Player, { name, cost }) {
     const s = game.state;
     if (s.wood < cost) return p.tip('They want ' + cost + ' wood for it');
     s.wood -= cost;
@@ -1128,7 +1128,7 @@ defineGame({
     game.sound('powerup');
     this.farewell(game);
   },
-  farewell(game) {
+  farewell(game: Game) {
     const { ship, chests } = game.state.ship;
     for (const c of chests) c.remove();
     ship.moveTo([62, -1.3, -19.4], 15).remove(15);
@@ -1188,7 +1188,7 @@ defineGame({
 
   // --- Bots ---
   /** A ring of walls with four gates, towers in two corners and torches in the others, first where they come from. */
-  ring(game) {
+  ring(game: Game) {
     const s = game.state;
     const sides = [-4, -2, 0, 2, 4].flatMap((a) => [-5, 5].flatMap((k) => [V.add([a, 0, k], FIRE), V.add([k, 0, a], FIRE)]));
     const more = { tower: [4, -4].map((x) => [x, 0, 4]), torch: [-8, 0, 8].map((x) => [x, 0, x ? 0 : 8]) };
@@ -1218,7 +1218,7 @@ defineGame({
     this.gather(game, b);
   },
   /** Repairs, and builds when no person does. true when there was something to do. */
-  mend(game, b) {
+  mend(game: Game, b) {
     const s = game.state;
     const { lean } = b.data;
     if (b.data.load > 4 || (!lean && game.players.length > 1)) return false;
@@ -1245,7 +1245,7 @@ defineGame({
     }
     return true;
   },
-  gather(game, b) {
+  gather(game: Game, b) {
     const s = game.state;
     const { load } = b.data;
     const late = s.t > DAY - 9;
@@ -1266,7 +1266,7 @@ defineGame({
     b.lookAt(V.add([at[0], 0, at[2]], [0, 0.8, 0]));
     if (b.facing(at) > 0.8 && b.ready('swing', 0.75)) b.press('primary');
   },
-  defend(game, b) {
+  defend(game: Game, b) {
     const s = game.state;
     const { lean, load } = b.data;
     if (load && V.flat(b, FIRE) > 3.2) return b.goTo(FIRE, { near: 2.4 });

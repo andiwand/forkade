@@ -64,7 +64,7 @@ const CABINS = ['#e8604c', '#ffd23f', '#2fb8a6', '#ff8ad1', '#5fb8ff', '#9be37a'
 const FOREST = [-32, 0, 28];
 const FIELD = [24, 0, 0];
 const JUMP = [18.4, 0, 15.2];
-const SONGS = [
+const SONGS: [TuneName, string][] = [
   ['entertainer', 'The Entertainer'],
   ['cancan', 'Can-can'],
   ['saints', 'When the Saints'],
@@ -149,14 +149,15 @@ defineGame({
     // A round deck with a rug in the middle.
     game.spawn({ shape: 'cyl', pos: [0, -0.06, 0], size: [28.6, 0.17, 28.6], color: '#f0dcc0', pattern: 'tiles', solid: true });
     game.spawn({ shape: 'cyl', pos: [0, -0.02, 0], size: [27, 0.16, 27], color: '#cf9d6c', pattern: 'planks', solid: true });
-    [
+    const rings: [number, Color][] = [
       [11, '#f5ead8'],
       [10.4, '#e8604c'],
       [9.5, '#f5ead8'],
       [9.1, '#4d4a9c'],
       [5, '#ffd23f'],
       [4.6, '#5d5ab4'],
-    ].forEach(([w, color], i) => game.spawn({ shape: 'cyl', pos: [0, 0.1, 0], size: [w, 0.05 + i * 0.008, w], color, pattern: 'carpet', solid: i === 0 }));
+    ];
+    rings.forEach(([w, color], i) => game.spawn({ shape: 'cyl', pos: [0, 0.1, 0], size: [w, 0.05 + i * 0.008, w], color, pattern: 'carpet', solid: i === 0 }));
     this.sign(game);
     this.lamps(game);
     this.around(game);
@@ -234,10 +235,10 @@ defineGame({
     });
 
     // Nothing grows where one plays.
-    const keep = [JUMP, DOCK];
+    const keep: any[] = [JUMP, DOCK];
     this.paths(game, keep);
     this.forest(game, keep);
-    for (let k = -0.2; k <= 1.2; k += 0.08) keep.push(V.lerp(...LIFT, k));
+    for (let k = -0.2; k <= 1.2; k += 0.08) keep.push(V.lerp(LIFT[0], LIFT[1], k));
     for (const [at, radius] of [
       [V.go(LIFT[0], LEFT, 4.7), 4.5],
       [V.go(LIFT[0], AHEAD, -5), 3.5],
@@ -265,7 +266,7 @@ defineGame({
   },
 
   /** A walk around the deck, and from there a path to the front of each place. Most end under its floor. */
-  paths(game, keep) {
+  paths(game: Game, keep) {
     game.spawn({ shape: 'cyl', pos: [0, 0.015, 0], size: [WALK * 2, 0.04, WALK * 2], color: PATH });
     const from = (to) => V.scale(V.norm([to[0], 0, to[2]]), WALK - 1);
     for (const to of [DOCK, ROUND, JUMP, V.add(FIELD, [-4.6, 0, 0])]) keep.push(...game.path([from(to), to], { color: PATH }));
@@ -281,7 +282,7 @@ defineGame({
     keep.push(...game.path([V.go(car, AHEAD, -14.5), V.go(car, AHEAD, -3)], { color: PATH }));
   },
   /** The name of the place, in lamps on a frame behind the doors. */
-  sign(game) {
+  sign(game: Game) {
     const [k, z, y] = [0.34, -17.5, 4.6];
     [...'FORKADE'].forEach((c, i) => {
       const parts = [];
@@ -308,7 +309,7 @@ defineGame({
   },
 
   /** Lamp posts around the deck, with strings of coloured bulbs from one to the next. */
-  lamps(game) {
+  lamps(game: Game) {
     const n = 10;
     const r = 15.6;
     const long = 2 * r * Math.sin(Math.PI / n);
@@ -346,7 +347,7 @@ defineGame({
   },
 
   /** Hills far away, balloons, arcade machines and places to sit. */
-  around(game) {
+  around(game: Game) {
     for (let i = 0; i < 13; i++) {
       const [w, h] = [rand(34, 58), rand(9, 20)];
       // Far enough that nobody can walk or fall into one.
@@ -369,14 +370,14 @@ defineGame({
       [27, 17, -44, '#5d5ab4', '#ff8ad1'],
       [44, 12, -8, '#2fb8a6', '#f5ead8'],
       [-46, 18, 4, '#ffd23f', '#e8604c'],
-    ])
+    ] as [number, number, number, Color, Color][])
       game.spawn({ model: 'balloon', pos: [x, y, z], color, color2, bob: 0.9, spin: 0.02 });
     for (const x of [-4.2, 4.2]) game.spawn({ model: 'plant', pos: [x, 0.14, -2.6], solid: true });
   },
 
   // --- Archery ---
 
-  range(game) {
+  range(game: Game) {
     game.spawn({ pos: V.add(RANGE, [0, 0, 0]), size: [12, 0.12, 3.4], color: '#a9764b', pattern: 'planks', solid: true });
     for (const x of [-5.9, 5.9]) {
       game.spawn({ shape: 'cyl', pos: V.add(RANGE, [x, 0, 1.5]), size: [0.2, 3.2, 0.2], color: '#6b4630', solid: true });
@@ -410,7 +411,7 @@ defineGame({
     for (let i = 0; i < 4; i++) this.toy(game);
   },
   /** A small balloon that floats up behind the targets. */
-  toy(game) {
+  toy(game: Game) {
     const gold = chance(0.2);
     game.spawn({
       shape: 'sphere',
@@ -422,7 +423,7 @@ defineGame({
       data: { up: gold ? 1.7 : rand(0.5, 1.1), sway: rand(6), gold },
     });
   },
-  takeBow(game, p) {
+  takeBow(game: Game, p: Player) {
     if (p.data.bow) return this.leaveBow(p);
     p.data.bow = { left: ARROWS, sum: 0, row: 0 };
     p.give({ ...WEAPONS.bow, ammo: ARROWS });
@@ -430,7 +431,7 @@ defineGame({
     p.tip('Hold the button to draw the bow, let go to shoot');
     game.sound('reload', p);
   },
-  leaveBow(p) {
+  leaveBow(p: Player) {
     p.data.bow = null;
     p.give(null);
     p.camera(null);
@@ -447,7 +448,7 @@ defineGame({
       ],
     };
   },
-  archers(game) {
+  archers(game: Game) {
     for (const p of game.players) if (p.data.bow && (Math.abs(p.pos[0] - RANGE[0]) > 8 || Math.abs(p.pos[2] - RANGE[2]) > 4)) this.leaveBow(p);
   },
   /** The kit lets the arrow fly; here they are counted. */
@@ -489,7 +490,7 @@ defineGame({
   onMiss(game, { player }) {
     if (player.data.bow) player.data.bow.row = 0;
   },
-  fly(game, dt) {
+  fly(game: Game, dt: number) {
     for (const t of game.find('target')) if (t.data.slide) t.moveTo([t.data.x + Math.sin(game.time * 0.7) * t.data.slide, t.pos[1], t.pos[2]], dt);
     for (const t of game.find('toy')) {
       const y = t.pos[1] + t.data.up * dt;
@@ -502,7 +503,7 @@ defineGame({
 
   // --- The carousel ---
 
-  carousel(game) {
+  carousel(game: Game) {
     const poles = HORSES.map((_, i) => V.circle(2.7, i, HORSES.length));
     game.model('carousel', {
       size: [8, 5.6, 8],
@@ -557,7 +558,7 @@ defineGame({
     Object.assign(s, { angle: 0, pace: 0 });
   },
   /** It turns while somebody is on it, and comes to rest softly. */
-  turnRound(game, dt) {
+  turnRound(game: Game, dt: number) {
     const s = game.state;
     const on = game.players.some((p) => V.flat(p, ROUND) < 3.9 && p.pos[1] < 3);
     if (on && s.pace === 0) game.sound('bell', s.round);
@@ -569,7 +570,7 @@ defineGame({
 
   // --- The balloon ---
 
-  balloon(game) {
+  balloon(game: Game) {
     // From a corner of the basket up to the ring under the balloon.
     const rope = (z) => ({ at: [1.04, 2.1, z * 1.04], size: [0.06, 2.4, 0.06], turn: [-13 * z, 0, 13], color: '#5a3825', both: true });
     game.model('bigballoon', {
@@ -604,7 +605,7 @@ defineGame({
       label: 'Balloon ride',
       light: { color: '#ffb347', power: 8, range: 9 },
     });
-    const wall = (pos, size) => game.spawn({ shape: 'none', on: balloon, pos: at(...pos), size, solid: true });
+    const wall = ([x, y, z]: Point, size: Point) => game.spawn({ shape: 'none', on: balloon, pos: at(x, y, z), size, solid: true });
     wall([0, 0, 0], [2.8, 0.16, 2.8]);
     wall([-1.35, 0.16, 0], [0.14, 0.9, 2.8]);
     wall([1.35, 0.16, 0], [0.14, 0.9, 2.8]);
@@ -622,11 +623,11 @@ defineGame({
     game.state.open = 1;
     game.state.balloon = balloon;
   },
-  aboard(game) {
+  aboard(game: Game) {
     const b = game.state.balloon.pos;
     return game.players.filter((p) => Math.abs(p.pos[0] - b[0]) < 1.4 && Math.abs(p.pos[2] - b[2]) < 1.4 && p.pos[1] - b[1] > -0.2 && p.pos[1] - b[1] < 2);
   },
-  sail(game, dt) {
+  sail(game: Game, dt: number) {
     const s = game.state;
     const { balloon, gate, flap } = s;
     const open = clamp(s.open + (s.fly ? -dt : dt) / 0.7, 0, 1);
@@ -664,7 +665,7 @@ defineGame({
 
   // --- The cable car, up to the lookout ---
 
-  cable(game) {
+  cable(game: Game) {
     const [a, b] = LIFT;
     const turn = V.turn(a, b);
     // The rope hangs above the way of the car, from house to house.
@@ -690,7 +691,7 @@ defineGame({
     });
     const car = game.spawn({ model: 'cabin', pos: a, turn, color: '#e8604c', color2: '#fff3e0', solid: false, label: 'Cable car' });
     const right = V.scale(LEFT, -1);
-    const wall = (x, y, z, size, o) =>
+    const wall = (x: number, y: number, z: number, size: Point, o?: ThingOptions) =>
       game.spawn({ shape: 'none', on: car, pos: V.add(V.go(a, right, x), V.go([0, y, 0], AHEAD, z)), turn, size, solid: true, ...o });
     wall(0, 0, 0, [2.7, 0.16, 2.7]);
     wall(0, 0.16, 1.3, [2.7, 0.95, 0.14]);
@@ -704,7 +705,7 @@ defineGame({
     // Planks to step in from, seen from the floor of the car: to the left, up, and ahead.
     const by = (p) => (left, y, ahead) => V.add(V.go(p, LEFT, left), V.go([0, y, 0], AHEAD, ahead));
     const [here, there] = [by(a), by(b)];
-    const planks = { turn, color: '#cf9d6c', pattern: 'planks', solid: true };
+    const planks: ThingOptions = { turn, color: '#cf9d6c', pattern: 'planks', solid: true };
     game.spawn({ ...planks, pos: here(4.43, -0.1, 0), size: [6, 0.16, 6.4] });
     game.model('shelter', {
       parts: [
@@ -735,8 +736,8 @@ defineGame({
   },
   /** The house at an end of the rope, with its wheel in a tower. k: 1 behind the car, -1 ahead of it. rope: how high it
    *  comes in. Returns the place of the wheel. */
-  station(game, at, k, rope) {
-    const turn = V.turn(...LIFT);
+  station(game: Game, at, k, rope) {
+    const turn = V.turn(LIFT[0], LIFT[1]);
     const [cream, red, wood] = ['#f6e7c8', '#e8604c', '#6b4630'];
     const tall = rope + 1.4;
     const z = k * (HOUSE + 1.5);
@@ -792,7 +793,7 @@ defineGame({
   },
 
   /** Rock below, snow above, and smaller tops around the big one. */
-  mountain(game, deck, top) {
+  mountain(game: Game, deck, top) {
     game.spawn({ shape: 'sphere', pos: V.add(deck, [0, -top, 0]), size: [28, top * 2 - 0.5, 28], color: '#8d86a3' });
     game.spawn({ shape: 'none', pos: deck, size: [8, top - 0.3, 8], solid: true });
     for (const [x, z, w, h, color] of [
@@ -800,7 +801,7 @@ defineGame({
       [-22, -8, 38, 33, '#8d86a3'],
       [20, 12, 44, 38, '#746d8c'],
       [16, -20, 46, 43, '#8780a0'],
-    ]) {
+    ] as [number, number, number, number, Color][]) {
       const at = V.add(PEAK, [x, -1, z]);
       game.spawn({ shape: 'cone', pos: at, size: [w, h, w], color });
       game.spawn({ shape: 'cone', pos: V.add(at, [0, h * 0.6 + 0.3, 0]), size: [w * 0.43, h * 0.42, w * 0.43], color: '#cfd6ea' });
@@ -808,7 +809,7 @@ defineGame({
     }
   },
   /** It goes when somebody is in, and comes when somebody waits on the other side. */
-  ropeway(game, dt) {
+  ropeway(game: Game, dt: number) {
     const { car, bar, lift } = game.state;
     if (!lift.going) {
       const here = LIFT[lift.at];
@@ -828,7 +829,7 @@ defineGame({
     }
     lift.k = clamp(lift.k + (lift.going * dt) / 18, 0, 1);
     const k = lift.k * lift.k * (3 - 2 * lift.k);
-    car.moveTo(V.lerp(...LIFT, k), dt);
+    car.moveTo(V.lerp(LIFT[0], LIFT[1], k), dt);
     if (lift.k > 0 && lift.k < 1) return;
     Object.assign(lift, { at: lift.k, going: 0, wait: -4 });
     bar.hidden = true;
@@ -839,7 +840,7 @@ defineGame({
   // --- The Ferris wheel ---
 
   /** Its middle is so high that the lowest cabin stands at the platform. */
-  bigWheel(game) {
+  bigWheel(game: Game) {
     const at = (x, y, z) => V.add(WHEEL.pos, [x, y, z]);
     const { hub, r } = WHEEL;
     const [cream, red, wood] = ['#e6d3b4', '#e8604c', '#6b4630'];
@@ -919,7 +920,7 @@ defineGame({
     return V.add(WHEEL.pos, [0, WHEEL.hub + y - WHEEL.hang, z]);
   },
   /** It turns while somebody is in, once around for each. It stops for those who wait. */
-  turnWheel(game, dt) {
+  turnWheel(game: Game, dt: number) {
     const w = game.state.wheel;
     const people = game.players.filter((p) => Math.abs(p.pos[0] - WHEEL.pos[0]) < 5 && Math.abs(p.pos[2] - WHEEL.pos[2]) < 9);
     const inside = ({ cabin: { pos } }) =>
@@ -954,7 +955,7 @@ defineGame({
 
   // --- The forest, with squirrels and birds ---
 
-  forest(game, keep) {
+  forest(game: Game, keep) {
     const at = (x, z) => V.add(FOREST, [x, 0, z]);
     game.spawn({ shape: 'cyl', pos: FOREST, size: [23, 0.012, 23], color: '#5b9159' });
     const avoid = [...keep, { at: FOREST, radius: 3.4 }];
@@ -989,7 +990,7 @@ defineGame({
     game.state.birds = feathers.map(([color, color2]) => wild({ model: 'bird', color, color2 }));
   },
   /** Somewhere on the ground of the forest, in reach of a place, with no tree on the way there. */
-  spot(game, from = null, far = 9) {
+  spot(game: Game, from = null, far = 9) {
     for (let i = 0; i < 12; i++) {
       const a = V.go(from ?? FOREST, rand(360), rand(from ? 0.8 : 0, far));
       const to = [a[0], 0, a[2]];
@@ -998,7 +999,7 @@ defineGame({
     return null;
   },
   /** Whether no trunk is on the straight way, but for the one of its own tree. */
-  free(game, a, b, own = null) {
+  free(game: Game, a, b, own = null) {
     const long = V.flat(a, b) || 1;
     return !game.state.trees.some((t) => {
       if (t === own) return false;
@@ -1007,7 +1008,7 @@ defineGame({
     });
   },
   /** The nearest that frightens it. A cat that creeps gets close. */
-  scare(game, at, far) {
+  scare(game: Game, at, far) {
     const all = [
       ...game.pets.all.map(({ npc, pet }) => [V.flat(npc, at), pet.data.creeps ? 1.4 : far, npc]),
       ...game.players.map((p) => [V.flat(p, at) + (p.pos[1] > 3 ? 99 : 0), far * 0.5, p]),
@@ -1015,13 +1016,13 @@ defineGame({
     return all.sort((a, b) => a[0] - b[0])[0]?.[2] ?? null;
   },
   /** The same for one on the ground, which looks around a few times a second. */
-  startled(game, o, far) {
+  startled(game: Game, o, far) {
     if (o.up || game.time < (o.look ?? 0)) return null;
     o.look = game.time + 0.2;
     return this.scare(game, o.t, far);
   },
   /** Along its way, one piece after the other: [place, seconds, tilt]. */
-  along(game, o) {
+  along(game: Game, o) {
     if (game.time < o.until) return true;
     const next = o.way.shift();
     if (!next) return false;
@@ -1032,12 +1033,12 @@ defineGame({
     o.until = game.time + secs;
     return true;
   },
-  wildlife(game) {
+  wildlife(game: Game) {
     if (!game.players.length) return;
     for (const o of game.state.squirrels) this.squirrel(game, o);
     for (const o of game.state.birds) this.bird(game, o);
   },
-  squirrel(game, o) {
+  squirrel(game: Game, o) {
     const { t } = o;
     const from = this.startled(game, o, 5);
     if (from) {
@@ -1071,7 +1072,7 @@ defineGame({
     if (to) o.way = [[to, V.flat(t, to) / 2.6]];
     else o.until = game.time + rand(1, 4);
   },
-  bird(game, o) {
+  bird(game: Game, o) {
     const { t, up } = o;
     const from = this.startled(game, o, 3.6);
     if (from) {
@@ -1094,7 +1095,7 @@ defineGame({
     else o.until = game.time + rand(1, 3.5);
   },
   /** To the top of a tree, where no other sits. */
-  flyOff(game, o) {
+  flyOff(game: Game, o) {
     const taken = game.state.birds.map((b) => b.up && b.tree);
     const tree = pick(game.state.trees.filter((x) => !taken.includes(x)));
     const top = V.add(tree.pos, [0, tree.size[1] * 0.965, 0]);
@@ -1111,7 +1112,7 @@ defineGame({
     return Array.from({ length: n }, (_, i) => [point((i + 1) / n), Math.max(0.12, V.dist(point(i / n), point((i + 1) / n)) / 5.5)]);
   },
   /** true while a dog is after a squirrel, or a cat after a bird. */
-  hunt(game, n, dog) {
+  hunt(game: Game, n, dog) {
     const d = dog.data;
     const h = d.hunt;
     if (!h) return false;
@@ -1136,8 +1137,9 @@ defineGame({
     return true;
   },
   /** What a dog or a cat could go after. */
-  prey: (game, n, dog, far) => n.nearest(game.state[dog.model === 'cat' ? 'birds' : 'squirrels'].filter((o) => !o.up && V.flat(o.t, n) < far).map((o) => o.t)),
-  chase(game, n, dog, far) {
+  prey: (game: Game, n, dog, far) =>
+    n.nearest(game.state[dog.model === 'cat' ? 'birds' : 'squirrels'].filter((o) => !o.up && V.flat(o.t, n) < far).map((o) => o.t)),
+  chase(game: Game, n, dog, far) {
     const t = this.prey(game, n, dog, far);
     if (t) dog.data.hunt = { o: [...game.state.squirrels, ...game.state.birds].find((o) => o.t === t), until: game.time + 15 };
     return !!t;
@@ -1145,7 +1147,7 @@ defineGame({
 
   // --- The helicopter ---
 
-  helicopter(game) {
+  helicopter(game: Game) {
     game.spawn({ shape: 'cyl', pos: [PAD[0], -0.05, PAD[2]], size: [8, 0.15, 8], color: '#4d4a6b', solid: true });
     game.spawn({ shape: 'ring', pos: PAD, size: [7, 0.06, 7], color: '#ffd23f' });
     for (const [x, w, d] of [
@@ -1168,7 +1170,7 @@ defineGame({
     const rotor = game.spawn({ model: 'rotor', pos: V.add(PAD, [0, 2.3, 0]), turn: -60, on: heli });
     game.state.heli = { heli, rotor, pilot: null, until: 0 };
   },
-  takeOff(game, p) {
+  takeOff(game: Game, p: Player) {
     const h = game.state.heli;
     if (h.pilot || h.home) return void p.tip('Wait until it is back');
     Object.assign(h, { pilot: p, until: game.time + 120 });
@@ -1183,7 +1185,7 @@ defineGame({
     game.sound('whoosh', p);
   },
   /** On the ground it waits where it is. Left in the air, it finds its way back alone. */
-  getOut(game) {
+  getOut(game: Game) {
     const h = game.state.heli;
     const p = h.pilot;
     if (!p) return;
@@ -1203,13 +1205,13 @@ defineGame({
     this.park(game, V.flat(at, PAD) > 5);
   },
   /** away: somewhere else than at home, where it goes by itself after a while. */
-  park(game, away) {
+  park(game: Game, away) {
     const { heli, rotor } = game.state.heli;
     rotor.spin = 0;
     Object.assign(heli, { use: 'Fly', reach: 2.2, label: 'Helicopter' });
     game.state.heli.leave = away ? game.time + 90 : null;
   },
-  flyHome(game, pos) {
+  flyHome(game: Game, pos) {
     const h = game.state.heli;
     const { heli, rotor } = h;
     Object.assign(heli, { use: null, label: null });
@@ -1233,7 +1235,7 @@ defineGame({
       this.park(game, false);
     });
   },
-  flight(game, dt) {
+  flight(game: Game, dt: number) {
     const h = game.state.heli;
     const p = h.pilot;
     if (!p) return void (h.leave && game.time > h.leave && this.flyHome(game, h.heli.pos));
@@ -1249,7 +1251,7 @@ defineGame({
 
   // --- Horses to ride, and dogs and cats that run around ---
 
-  animals(game) {
+  animals(game: Game) {
     const at = (x, y, z) => V.add(STABLE, [x, y, z]);
     // A roof on four posts, straw, and a trough.
     for (const x of [-4.4, 4.4]) for (const z of [-2, 2]) game.spawn({ shape: 'cyl', pos: at(x, 0, z), size: [0.3, 3.4, 0.3], color: '#6b4630', solid: true });
@@ -1284,7 +1286,7 @@ defineGame({
   },
 
   /** The place to stroke a horse is where its head is. */
-  heads(game) {
+  heads(game: Game) {
     for (const horse of game.find('steed')) {
       const { head, by } = horse.data;
       head.hidden = !!by;
@@ -1292,13 +1294,13 @@ defineGame({
     }
   },
   /** A horse that has just been stroked is content, and nobody is asked to do it again at once. */
-  stroke(game, player, head) {
+  stroke(game: Game, player: Player, head) {
     player.emote('wave', 1);
     head.use = null;
     game.after(CONTENT, () => (head.use = 'Pet'));
     this.happy(game, head.data.horse);
   },
-  happy(game, it) {
+  happy(game: Game, it) {
     if (it.tag === 'pet') return game.pets.happy(it);
     const horse = it.model === 'horse';
     game.fx('hearts', V.add(it.pos, [0, horse ? 1.6 : 0.3, 0]), { sound: horse ? 'neigh' : 'chirp', volume: 0.6 });
@@ -1306,8 +1308,8 @@ defineGame({
 
   // --- Snacks: one gives them to an animal, or throws them and looks who comes ---
 
-  baskets(game, places) {
-    const cyl = (at, wide, high, color, more) => ({ shape: 'cyl', at, size: [wide, high, wide], color, ...more });
+  baskets(game: Game, places) {
+    const cyl = (at, wide, high, color, more?) => ({ shape: 'cyl', at, size: [wide, high, wide], color, ...more });
     const ball = (x, w, color) => ({ shape: 'sphere', at: [x, 0.08, 0], size: [w, 0.13, 0.13], color });
     const lying = { turn: [0, 0, 90] };
     game.model('carrot', {
@@ -1332,7 +1334,7 @@ defineGame({
         game.spawn({ model, color, color2, pos: V.add(pos, V.circle(k ? 0.19 : 0, k, 5, 0.43)), turn: k * 67, tilt: [0, 0, k * 9 - 20] });
     });
   },
-  takeSnack(game, p, look) {
+  takeSnack(game: Game, p: Player, look) {
     if (p.holding || p.data.bow) return;
     p.data.snack?.remove();
     const snack = game.spawn({ ...look, pos: p.pos, carry: true, reach: 1.4, tag: 'snack', data: { by: p } });
@@ -1343,12 +1345,12 @@ defineGame({
     game.sound('pop', p);
   },
   /** true when somebody had something for this animal. */
-  feed(game, p, it) {
+  feed(game: Game, p: Player, it) {
     if (p.holding?.tag !== 'snack') return false;
     this.eat(game, p.holding, it);
     return true;
   },
-  eat(game, snack, it) {
+  eat(game: Game, snack, it) {
     const { by } = snack.data;
     game.fx('paint', V.add(it.pos, [0, 0.3, 0]), { color: snack.color, size: 0.4 });
     snack.remove();
@@ -1356,9 +1358,9 @@ defineGame({
     this.happy(game, it);
   },
   /** What lies there and can be eaten. */
-  crumbs: (game) => game.find('snack').filter((t) => !t.holder),
+  crumbs: (game: Game) => game.find('snack').filter((t) => !t.holder),
   /** true while a dog or a cat runs for a snack. */
-  nibble(game, n, pet) {
+  nibble(game: Game, n, pet) {
     const d = pet.data;
     if (d.fetch?.has) return false;
     const all = this.crumbs(game).filter((t) => !game.pets.all.some((o) => o.pet !== pet && o.pet.data.snack === t));
@@ -1372,14 +1374,14 @@ defineGame({
     return true;
   },
   /** Small ones come too, when nobody is near, and a horse takes what lies in front of it. */
-  peck(game, o) {
+  peck(game: Game, o) {
     const t = this.crumbs(game).find((t) => V.flat(t, o.t) < 7 && this.free(game, o.t.pos, t.pos));
     if (!t) return false;
     if (V.flat(t, o.t) < 0.35) this.eat(game, t, o.t);
     else o.way = [[[t.pos[0], 0, t.pos[2]], V.flat(t, o.t) / 2.6]];
     return true;
   },
-  graze(game) {
+  graze(game: Game) {
     if (!game.players.length || game.time < game.state.graze) return;
     game.state.graze = game.time + 0.5;
     const free = this.crumbs(game);
@@ -1393,7 +1395,7 @@ defineGame({
     if (game.state.heli.pilot === player) this.getOut(game);
   },
 
-  machines(game) {
+  machines(game: Game) {
     MINIS.forEach(([mini, title], i) => {
       const light = LIGHTS[(i * 2) % 5];
       game.spawn({
@@ -1413,7 +1415,7 @@ defineGame({
   },
 
   /** The games of the day, each behind a door, and one door for all of them. */
-  doors(game) {
+  doors(game: Game) {
     game.clear('door', 'decor');
     const all = game.games.filter((g) => !g.arcade && g.status === 'published');
     game.state.shown = this.today(game);
@@ -1449,7 +1451,7 @@ defineGame({
     });
   },
   /** What the doors depend on. A new best score is no reason to build them again. */
-  today: (game) => Math.floor(Date.now() / 864e5) + JSON.stringify(game.games.map((g) => !g.arcade && [g.id, g.title, g.status, g.color, g.color2])),
+  today: (game: Game) => Math.floor(Date.now() / 864e5) + JSON.stringify(game.games.map((g) => !g.arcade && [g.id, g.title, g.status, g.color, g.color2])),
 
   onData(game, { what }) {
     if (what !== 'games') return;
@@ -1468,7 +1470,7 @@ defineGame({
     if (thing.tag === 'basket') return this.takeSnack(game, player, thing.data);
     if (thing.tag === 'head') return this.feed(game, player, thing.data.horse) || this.stroke(game, player, thing);
     if (thing.tag === 'helicopter') return this.takeOff(game, player);
-    if (thing.tag === 'door') player.open(thing.data.id ? 'game' : 'games', thing.data.id);
+    if (thing.tag === 'door') thing.data.id ? player.open('game', thing.data.id) : player.open('games');
     if (thing.tag === 'bow') this.takeBow(game, player);
     if (thing.tag === 'machine') {
       game.sound('coin', thing);
@@ -1508,7 +1510,7 @@ defineGame({
   },
 
   /** Jump was pressed at the right moment. */
-  higher(game, player) {
+  higher(game: Game, player: Player) {
     const d = player.data;
     const steps = Math.min(8, d.jumps + 2) - d.jumps;
     d.jumps += steps;
@@ -1519,12 +1521,12 @@ defineGame({
   },
 
   /** The next tune. After a while the lobby has its own music again. */
-  playTune(game, box) {
+  playTune(game: Game, box) {
     const s = game.state;
     const i = s.tune ?? -1;
     s.tune = i + 1 < SONGS.length ? i + 1 : null;
     s.stopTune?.();
-    const [tune, title] = s.tune === null ? ['none', null] : SONGS[s.tune];
+    const [tune, title] = s.tune === null ? (['none', null] as const) : SONGS[s.tune];
     game.sound('click', box);
     game.music({ tune });
     box.label = title;
@@ -1539,7 +1541,7 @@ defineGame({
   },
 
   /** When jump goes down. A moment too late is still good. */
-  timing(game) {
+  timing(game: Game) {
     for (const p of game.players) {
       const d = p.data;
       const now = p.input.jump;
@@ -1556,7 +1558,7 @@ defineGame({
   },
 
   /** Who jumps the highest today? */
-  jumpers(game) {
+  jumpers(game: Game) {
     for (const p of game.players) {
       const d = p.data;
       if (!d?.jumped || game.time - d.jumped > 4) continue;
@@ -1583,7 +1585,7 @@ defineGame({
     this.graze(game);
     for (const p of game.players) {
       if (!p.moving || V.flat(p, DANCE) > 3.2) continue;
-      const t = p.nearest(game.state.dance);
+      const t = p.nearest<Thing>(game.state.dance);
       if (V.flat(p, t) < 0.6) t.color = p.look.shirt;
     }
   },

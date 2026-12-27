@@ -100,7 +100,7 @@ export class Ai {
       { type: 'text', text: '<api file="forkade.d.ts">\n' + read('forkade.d.ts') + '</api>' },
       {
         type: 'text',
-        text: ['last-circle.js', 'bad-manners.js', 'last-light.js'].map((f) => '<example file="' + f + '">\n' + read(f) + '</example>').join('\n'),
+        text: ['last-circle.ts', 'bad-manners.ts', 'last-light.ts'].map((f) => '<example file="' + f + '">\n' + read(f) + '</example>').join('\n'),
         cache_control: { type: 'ephemeral', ttl: '1h' },
       },
     ];

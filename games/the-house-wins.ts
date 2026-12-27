@@ -18,7 +18,7 @@ const Z = (r) => (r - (ROWS - 1) / 2) * S;
 /** The hall is in the middle of the front, and has no trapdoor. */
 const HALL = [0, 0, Z(2)];
 const MAT = [0, 0, Z(2) + 1.6];
-const inPit = (p, t, more = 0) => Math.abs(p[0] - t.pos[0]) < PIT / 2 + more && Math.abs(p[2] - t.pos[2]) < PIT / 2 + more;
+const inPit = (p: Place, t, more = 0) => Math.abs(p[0] - t.pos[0]) < PIT / 2 + more && Math.abs(p[2] - t.pos[2]) < PIT / 2 + more;
 const rowAt = (z) => clamp(Math.round(z / S) + 1, 0, ROWS - 1);
 
 defineGame({
@@ -44,7 +44,7 @@ defineGame({
   tags: ['one against all', 'traps'],
 
   setup(game) {
-    const s = (game.state = { traps: [], barrels: [], locks: [], runners: [] });
+    const s: any = (game.state = { traps: [], barrels: [], locks: [], runners: [] });
     game.world({ height: 11.5 });
     this.build(game, s);
     this.garden(game);
@@ -52,7 +52,7 @@ defineGame({
     game.spawnPoints = V.ring(1.3, 8, 0.1).map(([x, y, z]) => [x, y, z + HALL[2], 0]);
     game.killY = -3.4;
   },
-  build(game, s) {
+  build(game: Game, s) {
     const wood = (x, z, w, d) => game.block([x, -0.4, z], [w, 0.4, d], '#9a6f50', { pattern: 'planks' });
     // Low walls, so that one sees over them. Something invisible on top keeps everybody from jumping across.
     const wall = (x, z, w, d, color) => {
@@ -101,7 +101,7 @@ defineGame({
     game.spawn({ pos: MAT, size: [1.7, 0.04, 0.9], color: '#5fbf6a', pattern: 'stripes' });
     game.spawn({ pos: [0, -4.6, 0], size: [W, 0.4, D], color: '#4a3a3a', pattern: 'tiles' });
   },
-  garden(game) {
+  garden(game: Game) {
     const lawn = (x, z, w, d) => game.block([x, -0.5, z], [w, 0.48, d], '#86bf6a', { pattern: 'grass' });
     for (const k of [-1, 1]) {
       lawn(0, k * 10.7, 37, 6);
@@ -146,7 +146,7 @@ defineGame({
   },
 
   // --- Keys ---
-  newKey(game, at) {
+  newKey(game: Game, at) {
     // Never near the front door.
     const free = game.state.traps.filter((t) => !t.sill && V.flat(t.pos, HALL) > S * 1.2 && game.find('key').every((k) => V.flat(k, t.pos) > 2));
     const [x, , z] = at ?? pick(free).pos;
@@ -163,13 +163,13 @@ defineGame({
     game.sound('coin', p);
   },
   /** Takes the key away from somebody. true when there was one. */
-  takeKey(p) {
+  takeKey(p: Player) {
     const { key } = p.data;
     key?.remove();
     Object.assign(p, { speed: 1, glow: null, data: { key: null } });
     return !!key;
   },
-  unlock(game, p) {
+  unlock(game: Game, p: Player) {
     const s = game.state;
     this.takeKey(p);
     s.locks[s.open].color = GREEN;
@@ -191,8 +191,8 @@ defineGame({
     return false;
   },
   /** Can it be used now? One carpet at a time, or the house only has to press fast. */
-  free: (game, t) => !(t.sill ? [t] : game.state.traps.filter((o) => !o.sill)).some((o) => o.at || o.until),
-  arm(game, t) {
+  free: (game: Game, t) => !(t.sill ? [t] : game.state.traps.filter((o) => !o.sill)).some((o) => o.at || o.until),
+  arm(game: Game, t) {
     const what = t.sill ? 'door' : 'carpet';
     if (!this.free(game, t) || !this.pay(game, what)) return;
     Object.assign(t, { at: game.time + WARN[what], since: game.time, seen: {} });
@@ -208,7 +208,7 @@ defineGame({
     if (t.sill) t.top.solid = false;
     Object.assign(t.t, t.sill ? { hidden: true, solid: false } : { shake: 0, color: t.color, solid: true, pos: V.add(t.pos, [0, -0.4, 0]) });
   },
-  spring(game, t) {
+  spring(game: Game, t) {
     Object.assign(t, { at: 0, until: game.time + (t.sill ? 3.5 : 1.8) });
     game.sound(t.sill ? 'hammer' : 'whoosh', t.pos);
     if (!t.sill) {
@@ -226,7 +226,7 @@ defineGame({
     Object.assign(t.t, { solid: true, shake: 0, pos: t.pos, color: '#c98a4b' });
     game.fx('dust', t.pos);
   },
-  barrel(game, r, side) {
+  barrel(game: Game, r, side) {
     const s = game.state;
     if (s.barrels.some((b) => b.r === r) || !this.pay(game, 'barrel')) return;
     const t = game.spawn({ model: 'barrel', size: [0.95, 1.2, 0.95], tilt: [90, 0, 0], color: RED, solid: false, shake: 0.7, tag: 'barrel' });
@@ -236,12 +236,13 @@ defineGame({
     s.barrels.push({ t, r, x: side * (W / 2 - 0.8), side, since: game.time, seen: {}, at: game.time + WARN.barrel, hit: new Set() });
     game.sound('horn', t, { volume: 0.5 });
   },
-  lights(game) {
+  lights(game: Game) {
     if (game.time < game.state.dark || !this.pay(game, 'lights')) return;
     game.state.dark = game.time + 4;
     game.sound('thunder', null, { volume: 0.5 });
   },
-  target: (game, c) => c && game.state.traps.find((t) => (t.sill ? Math.max(Math.abs(c[0] - t.pos[0]), Math.abs(c[2] - t.pos[2])) < 1 : inPit(c, t, 0.2))),
+  target: (game: Game, c) =>
+    c && game.state.traps.find((t) => (t.sill ? Math.max(Math.abs(c[0] - t.pos[0]), Math.abs(c[2] - t.pos[2])) < 1 : inPit(c, t, 0.2))),
   onAction(game, { player: p, action }) {
     if (p !== game.state.house || !game.live) return;
     const c = p.cursor;
@@ -267,7 +268,7 @@ defineGame({
     for (const p of s.runners) if (game.live && p.data.key && p.onGround && V.flat(p, MAT) < 1.1) this.unlock(game, p);
   },
   /** Shows the house what a click would do, and what it costs. */
-  point(game, s) {
+  point(game: Game, s) {
     const to = game.live && this.target(game, s.house.cursor);
     s.mark.hidden = !to;
     if (!to) return;
@@ -276,7 +277,7 @@ defineGame({
     const color = s.energy >= cost && this.free(game, to) ? '#ffffff' : '#30343f';
     Object.assign(s.mark, { pos: V.add(to.pos, [0, 0.05, 0]), size, color, label: (to.sill ? 'Shut: ' : 'Pull: ') + cost });
   },
-  roll(game, b, dt) {
+  roll(game: Game, b, dt: number) {
     if (game.time < b.at) return;
     const { traps, runners } = game.state;
     b.x -= b.side * ROLL * dt;
@@ -338,13 +339,13 @@ defineGame({
     if (goal) bot.goTo(goal, { run: true, near: 0.3 });
   },
   /** Has it noticed this trap? It takes a moment, longer in the dark, and sometimes it doesn't look at all. */
-  sees(game, bot, trap) {
+  sees(game: Game, bot: Player, trap) {
     const dark = game.time < game.state.dark;
     trap.seen[bot.id] ??= chance(dark ? 0.5 : 0.18) ? 9 : rand(0.25, 0.5) + (dark ? 0.3 : 0);
     return game.time > trap.since + trap.seen[bot.id];
   },
   /** Jumps over barrels, and stops in front of a carpet that is about to go. */
-  careful(game, bot) {
+  careful(game: Game, bot: Player) {
     for (const b of game.state.barrels) {
       const gap = (bot.pos[0] - b.x) * -b.side;
       if (Math.abs(bot.pos[2] - Z(b.r)) > 1.3 || gap < 0 || game.time < b.at || !this.sees(game, bot, b)) continue;
@@ -360,11 +361,11 @@ defineGame({
     return true;
   },
   /** Thinks of where they will be when the trap works. Who has a key comes first. */
-  haunt(game, bot) {
+  haunt(game: Game, bot: Player) {
     const s = game.state;
     if (bot.wait('trap')) return;
-    const did = () => bot.effect('trap', rand(0.35, 0.8));
-    const list = s.runners.filter((p) => p.pos[1] > -0.5 && !p.wait('safe')).sort((a, b) => !!b.data.key - !!a.data.key || V.flat(a, MAT) - V.flat(b, MAT));
+    const did = (_done: unknown) => bot.effect('trap', rand(0.35, 0.8));
+    const list = s.runners.filter((p) => p.pos[1] > -0.5 && !p.wait('safe')).sort((a, b) => +!!b.data.key - +!!a.data.key || V.flat(a, MAT) - V.flat(b, MAT));
     for (const p of list) {
       if (!p.data.key && s.energy <= 6) continue;
       const later = (secs) => V.go(p.pos, p.vel, secs);

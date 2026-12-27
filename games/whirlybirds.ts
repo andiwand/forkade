@@ -41,7 +41,7 @@ defineGame({
 
   setup(game) {
     game.world({ move: { speed: 13, sprint: 13 } });
-    const s = (game.state = { level: -0.6, drawn: -0.6, wind: null, next: 40, roofs: [] });
+    const s: any = (game.state = { level: -0.6, drawn: -0.6, wind: null, next: 40, roofs: [] });
     // One can't dive, and people in the water stand on this. It rises with the sea.
     s.sea = game.spawn({ shape: 'none', pos: [0, -3, 0], size: [150, 1.2, 150], solid: true });
     game.spawn({ shape: 'none', pos: [0, TOP + 3, 0], size: [150, 1, 150], solid: true });
@@ -62,7 +62,7 @@ defineGame({
   },
   spawnPoint: (game, player) => player.data.start,
 
-  town(game) {
+  town(game: Game) {
     game.model('block', {
       size: [6, 6, 6],
       solid: 'box',
@@ -95,7 +95,7 @@ defineGame({
   },
 
   /** The raft in the middle floats, so everything on it goes up with the sea. */
-  raft(game) {
+  raft(game: Game) {
     const raft = game.spawn({ shape: 'cyl', pos: [0, -0.9, 0], size: [17, 1.2, 17], color: '#cf9d6c', pattern: 'planks', solid: true });
     const on = (o) => game.spawn({ on: raft, ...o });
     on({ shape: 'ring', pos: [0, 0.32, 0], size: [9, 0.1, 9], color: '#fff3e0' });
@@ -112,7 +112,7 @@ defineGame({
   },
 
   /** Somebody who waits on a roof, or in the water with a ring. */
-  someone(game) {
+  someone(game: Game) {
     const s = game.state;
     const free = (at) => !game.npcs.some((o) => V.flat(o, at) < 3);
     const roofs = s.roofs.filter((r) => r[1] > s.level + 0.6 && free(r));
@@ -124,14 +124,14 @@ defineGame({
     if (at) this.wait(game, at, null);
   },
   /** Puts a person there. Who falls out of a helicopter has a parachute. */
-  wait(game, at, look) {
+  wait(game: Game, at, look) {
     const n = game.npc({ pos: V.add(at, [0, 0.1, 0]), turn: rand(360), name: ' ', ...(look && { look }) });
     n.nameHidden = true;
     n.ride = 'glide';
     n.data = { ring: null, by: null, wave: rand(0, 2) };
     return n;
   },
-  leave(npc) {
+  leave(npc: Player) {
     npc.data.ring?.remove();
     npc.removeNpc();
   },
@@ -165,7 +165,7 @@ defineGame({
     };
   },
 
-  person(game, n, dt) {
+  person(game: Game, n, dt: number) {
     const { level } = game.state;
     const d = n.data;
     const wet = n.onGround && n.pos[1] < level - 0.4;
@@ -181,7 +181,7 @@ defineGame({
     }
   },
 
-  pilot(game, p, dt) {
+  pilot(game: Game, p: Player, dt: number) {
     const d = p.data;
     // Beyond the town the wind turns everybody around.
     const far = V.flat(p, [0, 0, 0]);
@@ -206,7 +206,7 @@ defineGame({
   },
 
   /** A ring around the nearest one who waits, green when the rope can reach. */
-  point(game, p) {
+  point(game: Game, p: Player) {
     const { mark, load, hoist } = p.data;
     const n = load.length < SEATS && !hoist ? p.nearest(game.npcs.filter((o) => !o.data.by && o.onGround)) : null;
     mark.hidden = !n || V.flat(n, p) > 22;
@@ -216,7 +216,7 @@ defineGame({
   },
 
   /** Pulls somebody up. false when it is over. */
-  hoist(game, p, h, dt) {
+  hoist(game: Game, p: Player, h, dt: number) {
     const d = p.data;
     const { n } = h;
     h.y += dt * 4.2;
@@ -245,7 +245,7 @@ defineGame({
     return false;
   },
 
-  unload(game, p, dt) {
+  unload(game: Game, p: Player, dt: number) {
     const d = p.data;
     d.rope.hidden = true;
     d.wait += dt;
@@ -264,12 +264,12 @@ defineGame({
     }
     d.full = false;
   },
-  seats(p) {
+  seats(p: Player) {
     p.data.heli.label = p.data.load.length ? '●'.repeat(p.data.load.length) + '○'.repeat(SEATS - p.data.load.length) : null;
   },
 
   /** A gust pushes everybody to one side for a few seconds. */
-  weather(game, dt) {
+  weather(game: Game, dt: number) {
     const s = game.state;
     if (s.wind) {
       for (const p of game.players) p.push(V.scale(s.wind.dir, 6 * dt));

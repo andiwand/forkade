@@ -13,13 +13,13 @@ const SIDES = [
   { name: 'green', color: '#4fc98a' },
 ];
 /** What gives shade: model, half the width of its shadow, height, size. The shadow is as long as the height says. */
-const KINDS = {
+const KINDS: Record<string, any[]> = {
   tree: ['tree', 1.25, 3.7, [2.3, 3.7, 2.3]],
   stall: ['stall', 1.35, 2.6, [2.2, 2.6, 1.4]],
   statue: ['count', 0.85, 3.4, [1.4, 3.4, 1.4]],
   fountain: ['fountain', 1.7, 2, [3.2, 2, 3.2]],
 };
-const PLACES = [
+const PLACES: [string, number, number, Color?][] = [
   ['fountain', 0, 0],
   ['stall', -9.6, -5.2, '#ff8a5c'],
   ['tree', -9.2, 4.4],
@@ -52,7 +52,7 @@ defineGame({
   setup(game) {
     this.models(game);
     game.world({ height: 17 });
-    const s = (game.state = { az: rand(360), vel: 0, want: 0, el: 38, casters: [], sun: null, since: 0, ash: [], drawn: 0 });
+    const s: any = (game.state = { az: rand(360), vel: 0, want: 0, el: 38, casters: [], sun: null, since: 0, ash: [], drawn: 0 });
     // The square is another one each time.
     const [kx, kz] = [pick([-1, 1]), pick([-1, 1])];
     for (const [kind, x, z, color] of PLACES) {
@@ -75,8 +75,8 @@ defineGame({
   onDress(game, { player }) {
     player.look = { ...player.look, back: 'cape' };
   },
-  models(game) {
-    const part = (shape, at, size, color, more) => ({ shape, at, size, color, ...more });
+  models(game: Game) {
+    const part = (shape, at, size, color, more?) => ({ shape, at, size, color, ...more });
     game.model('sunny', {
       size: [6, 6, 2],
       solid: null,
@@ -139,7 +139,7 @@ defineGame({
     });
   },
   /** What stands around. Nothing of it may throw a shadow on the square. */
-  town(game) {
+  town(game: Game) {
     [-1, 1].forEach((k, i) => {
       const { color } = SIDES[i];
       const x = k * (HALF + 2);
@@ -161,7 +161,7 @@ defineGame({
   },
   // --- Shadows ---
   /** Something with a shadow: a circle that is drawn out from its foot, away from the sun. */
-  caster: (game, pos, r, h) => ({
+  caster: (game: Game, pos, r, h) => ({
     pos,
     r,
     h,
@@ -170,7 +170,7 @@ defineGame({
     parts: [],
   }),
   /** Is a place in the sun? az: another direction of the light than now. */
-  lit(game, pos, az = game.state.az) {
+  lit(game: Game, pos, az = game.state.az) {
     if (Math.abs(pos[0]) > HALF) return false;
     const [dx, , dz] = V.dir(az);
     return !game.state.casters.some((c) => {
@@ -180,7 +180,7 @@ defineGame({
       return (x - dx * on) ** 2 + (z - dz * on) ** 2 < c.r ** 2;
     });
   },
-  draw(game) {
+  draw(game: Game) {
     const s = game.state;
     s.slope = Math.tan((s.el * Math.PI) / 180);
     s.drawn = game.time;
@@ -206,24 +206,24 @@ defineGame({
     if (game.settings.steer && game.players.length > 2) this.crown(game, pick(game.players));
     else this.drift(game);
   },
-  drift(game) {
+  drift(game: Game) {
     game.state.want = pick([-1, 1]) * rand(7, 15);
     game.after(rand(7, 13), () => this.drift(game));
   },
   /** Is somebody no vampire now, but the sun or a bat? */
-  away(p, yes) {
+  away(p: Player, yes) {
     Object.assign(p, { hidden: yes, ghost: yes, nameHidden: yes, frozen: false, glow: null, speed: yes ? 1.25 : 1 });
     p.data.heat = 0;
     p.data.bat?.remove();
     p.data.bat = null;
   },
   /** To the crypt from which one came. */
-  home(p) {
+  home(p: Player) {
     this.away(p, false);
     p.camera(null);
     p.teleport([-p.data.to * (HALF + 1.8), 0.1, rand(-7, 7)], p.data.to * -90);
   },
-  crown(game, p) {
+  crown(game: Game, p: Player) {
     const s = game.state;
     if (s.sun) this.home(s.sun);
     Object.assign(s, { sun: p, since: game.time, want: 0, ash: [] });
@@ -238,7 +238,7 @@ defineGame({
     game.feed(p.name + ' is the sun now');
   },
   /** The next sun is one of those who burnt under this one, and had it least. When nobody has, it is the best of them. */
-  next(game) {
+  next(game: Game) {
     const { sun, ash } = game.state;
     const list = ash.filter((p) => p !== sun).sort((a, b) => a.data.sun - b.data.sun);
     this.crown(game, list[0] ?? game.ranking().find((p) => p !== sun));
@@ -269,7 +269,7 @@ defineGame({
       else if (p.data.bat && (p.pos[0] * p.data.to < -HALF - 0.8 || game.time > p.data.until)) this.land(game, p);
     }
   },
-  warm(game, p, dt) {
+  warm(game: Game, p: Player, dt: number) {
     const d = p.data;
     const lit = this.lit(game, p.pos);
     d.heat = clamp(d.heat + (lit ? BURN : -COOL) * dt, 0, 100);
@@ -284,7 +284,7 @@ defineGame({
     game.fx('confetti', p, { size: 0.6, sound: 'ding' });
   },
   /** Poof: a bat flies home. */
-  burn(game, p) {
+  burn(game: Game, p: Player) {
     const { sun, ash } = game.state;
     this.fold(game, p);
     this.away(p, true);
@@ -300,7 +300,7 @@ defineGame({
     p.data.until = game.time + 5;
   },
 
-  land(game, p) {
+  land(game: Game, p: Player) {
     if (game.time > p.data.until) this.home(p);
     else this.away(p, false);
     game.fx('smoke', p, { size: 0.8, sound: 'pop' });
@@ -310,7 +310,7 @@ defineGame({
 
   // --- Parasols ---
   /** It gives shade where it stands, and to whoever carries it. */
-  parasol(game) {
+  parasol(game: Game) {
     const avoid = game.state.casters.map((c) => ({ at: c.pos, radius: c.r + 1 }));
     const pos = game.freePlace({ size: [2 * HALF - 6, 2 * DEEP - 3], gap: 2.5, avoid });
     if (!pos) return game.after(3, () => this.parasol(game));
@@ -327,7 +327,7 @@ defineGame({
     game.sound('whoosh', p);
     p.tip('Your own shade, for 7 seconds');
   },
-  fold(game, p) {
+  fold(game: Game, p: Player) {
     const { shade } = p.data;
     if (!shade) return;
     p.data.shade = null;
@@ -351,7 +351,7 @@ defineGame({
       };
     const to = d.bat ? -d.to : d.to;
     const side = SIDES[to > 0 ? 1 : 0];
-    const draw = [{ kind: 'text', text: to > 0 ? '▶' : '◀', x: to * 74, y: 46, size: 9, color: side.color, align: 'center' }];
+    const draw: Hud['draw'] = [{ kind: 'text', text: to > 0 ? '▶' : '◀', x: to * 74, y: 46, size: 9, color: side.color, align: 'center' }];
     if (d.bat) return { objective: 'Fly back to the ' + side.name + ' crypts', draw };
     return {
       objective: 'Run to the ' + side.name + ' crypts',
@@ -365,7 +365,7 @@ defineGame({
 
   // --- Bots ---
   /** The most heat on a walk from here to there, when the sun goes on as it does now. */
-  heat(game, bot, to) {
+  heat(game: Game, bot: Player, to) {
     const { az, vel } = game.state;
     const far = V.flat(bot, to);
     const n = Math.ceil(far / 0.9);
@@ -379,7 +379,7 @@ defineGame({
     return top;
   },
   /** Places in the shadows. */
-  shades(game) {
+  shades(game: Game) {
     const s = game.state;
     const d = V.dir(s.az + s.vel * 0.5);
     return s.casters
@@ -420,7 +420,7 @@ defineGame({
     else bot.goTo(bot.nearest(spots), { run: lit, near: 0.3 });
   },
   /** Turns to where most of them stand in the light. */
-  shine(game, bot) {
+  shine(game: Game, bot: Player) {
     const s = game.state;
     if (!bot.ready('look', 0.5)) return;
     const worth = (turn) => {

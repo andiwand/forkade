@@ -59,10 +59,10 @@ defineGame({
   },
 
   /** A free place so far from the lantern, not outside of the forest. */
-  near: (game, inner, radius) => game.freePlace({ at: game.state.lamp, inner, radius, up: 0.1, tries: 30, where: (p) => V.flat(p, [0, 0, 0]) < 21 }),
+  near: (game: Game, inner, radius) => game.freePlace({ at: game.state.lamp, inner, radius, up: 0.1, tries: 30, where: (p) => V.flat(p, [0, 0, 0]) < 21 }),
 
   // --- Wood lies in the dark, a few steps outside the light. ---
-  wood(game) {
+  wood(game: Game) {
     const pos = this.near(game, game.zone.radius + 1.5, game.zone.radius + 6);
     game.spawn({
       ...{ model: 'log', pos: pos ?? V.circle(12, rand(1), 1, 0.1), size: [0.8, 0.3, 0.3], carry: true, reach: 2.2, tag: 'wood', label: 'Wood' },
@@ -70,7 +70,7 @@ defineGame({
     });
   },
   /** Wood that comes near the lantern goes into the flame, carried or thrown. */
-  feed(game) {
+  feed(game: Game) {
     const { lamp } = game.state;
     for (const t of game.find('wood')) {
       const p = (t.data.by = t.holder ?? t.data.by);
@@ -85,14 +85,14 @@ defineGame({
   },
 
   // --- Four cold fires far out in the dark. One of them calls, and wants the lantern. ---
-  fires(game, places) {
+  fires(game: Game, places) {
     const s = game.state;
     s.fires = places.map((pos) => ({
       logs: game.spawn({ model: 'campfire', pos, solid: false }),
       beam: game.spawn({ shape: 'cyl', pos, size: [0.5, 14, 0.5], color: '#5fe0ff', mat: 'ghost', hidden: true }),
     }));
   },
-  call(game) {
+  call(game: Game) {
     const s = game.state;
     s.fire = s.burnt = pick(s.fires.filter((f) => f !== s.burnt));
     s.fire.beam.hidden = false;
@@ -100,7 +100,7 @@ defineGame({
     s.fire.logs.light = { color: '#5fe0ff', power: 14, range: 8 };
     game.sound('bell', s.fire.logs);
   },
-  kindle(game, p) {
+  kindle(game: Game, p: Player) {
     const s = game.state;
     const f = s.fire;
     s.fire = null;
@@ -133,7 +133,7 @@ defineGame({
     });
   },
 
-  wraith(game) {
+  wraith(game: Game) {
     const n = game.npc({
       pos: V.circle(20, rand(1), 1, 0.1),
       look: { skin: '#0a0f18', shirt: '#0a0f18', pants: '#0a0f18', accent: '#5fe0ff', hair: 'none', hat: 'none', face: 'grumpy', back: 'cape', shape: 'tall' },
@@ -168,7 +168,7 @@ defineGame({
   hud: (game, p) => (game.inZone(p) ? { objective: GOAL } : { objective: 'Back into the light!', dark: 0.35 }),
 
   /** A wraith goes for who has left the light, and doesn't dare to go in. */
-  haunt(game, n) {
+  haunt(game: Game, n) {
     if (!n.alive) return;
     if (game.inZone(n)) {
       n.attack(null);
@@ -204,7 +204,7 @@ defineGame({
     this.lead(game, player);
     game.sound('powerup', player);
   },
-  lead(game, player) {
+  lead(game: Game, player: Player) {
     game.state.since = game.time;
     player.speed = 0.8;
   },

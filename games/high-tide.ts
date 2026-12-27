@@ -63,7 +63,7 @@ defineGame({
   },
 
   /** Rocks and far islands behind the way up, in layers. */
-  scenery(game) {
+  scenery(game: Game) {
     game.spawn({ shape: 'sphere', pos: [-38, 6, -130], size: [30, 30, 30], color: '#fff0c8', mat: 'glow' });
     for (let i = 0; i < 9; i++)
       game.spawn({ model: 'island', pos: [(i - 4) * 26 + rand(-6, 6), -4, -70 - (i % 3) * 14], size: [22, rand(8, 18), 16], solid: false });
@@ -108,7 +108,7 @@ defineGame({
     });
   },
 
-  ledge(game, x, y, w, kind = 'plain') {
+  ledge(game: Game, x, y, w, kind = 'plain') {
     const look = {
       plain: ['#8a5a4a', '#5fbf8c'],
       loose: ['#9a8f86', '#cfc4b4'],
@@ -137,7 +137,7 @@ defineGame({
   },
 
   /** A new way up for every round. */
-  build(game, round) {
+  build(game: Game, round) {
     const s = game.state;
     game.world(SKIES[(round - 1) % SKIES.length]);
     for (const t of s.ledges) t.remove();
@@ -177,7 +177,7 @@ defineGame({
   },
 
   /** The second round has gusts of wind, the third has lightning, and then again. */
-  weather(game, dt) {
+  weather(game: Game, dt: number) {
     const s = game.state;
     const kind = game.settings.weather ? (game.round - 1) % 3 : 0;
     // In the air it carries one away, on the ground one can stand against it.
@@ -294,7 +294,7 @@ defineGame({
     if (d.goal) this.steer(bot, d.goal);
     else bot.goTo([clamp(-x, -6, 6), y, 0], { run: true });
   },
-  steer(bot, ledge) {
+  steer(bot: Player, ledge) {
     const w = ledge.data.w / 2 - 0.5;
     bot.goTo([clamp(bot.pos[0], ledge.pos[0] - w, ledge.pos[0] + w), ledge.data.y, 0], { run: true, near: 0.3 });
   },

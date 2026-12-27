@@ -181,7 +181,7 @@ const BUMP = 0.42;
 
 /** A hole that is ready to play on. k: how many times larger than usual the balls are. */
 function lay(def, k) {
-  const wall = (ax, az, bx, bz, more) => ({
+  const wall = (ax, az, bx, bz, more?) => ({
     ax,
     az,
     dx: bx - ax,
@@ -201,7 +201,7 @@ function lay(def, k) {
   for (const l of lines)
     for (let i = 0; i + 3 < l.length; i += 2) if (!open((l[i] + l[i + 2]) / 2, (l[i + 1] + l[i + 3]) / 2)) list.push(wall(l[i], l[i + 1], l[i + 2], l[i + 3]));
   const floor = def.floor.map(([x0, z0, x1, z1, o]) => ({ x0, z0, x1, z1, y: FELT, gx: 0, gz: 0, drag: 1, vx: 0, ...o }));
-  const h = { def, k, r: BALL * k, cup: CUP * k, walls: list, fixed: list.length, floor, wall };
+  const h: any = { def, k, r: BALL * k, cup: CUP * k, walls: list, fixed: list.length, floor, wall };
   if (def.ferry) {
     floor.push({ x0: 0, z0: FERRY.to, x1: 0, z1: FERRY.from, y: FELT, gx: 0, gz: 0, drag: 1, vx: 0 });
     list.push(wall(0, FERRY.to, 0, FERRY.from), wall(0, FERRY.to, 0, FERRY.from));
@@ -262,7 +262,7 @@ const newBall = (x, y, z) => ({ x, y, z, vx: 0, vy: 0, vz: 0, still: true, out: 
 const pace = (b) => (b.loop ? Math.abs(b.loop.v) + 1 : b.tube ? 5 : b.y > (b.low ?? b.y) + 0.05 ? 5 : Math.hypot(b.vx, b.vz));
 
 /** One small step of a ball, at most 14 cm. tell hears what happens: how hard, and what. */
-function roll(h, b, dt, tell) {
+function roll(h, b, dt: number, tell?) {
   if (b.in || b.out) return;
   if (b.loop) return ride(b, dt);
   if (b.tube) {
@@ -402,7 +402,7 @@ function ride(b, dt) {
   Object.assign(b, { y: FELT, vx: 0, vy: 0, vz: -l.v, loop: null });
 }
 /** How many small steps a ball needs in a tick. */
-const stepsOf = (b, dt) => Math.max(1, Math.ceil((pace(b) * dt) / 0.14));
+const stepsOf = (b, dt: number) => Math.max(1, Math.ceil((pace(b) * dt) / 0.14));
 
 /** How far it still is to the cup along the way. */
 function wayLeft({ cup, way }, x, z) {
@@ -553,7 +553,7 @@ defineGame({
   // --- The park ---
 
   /** The lawn with holes cut into it for the water. */
-  lawn(game, from, holes, tag) {
+  lawn(game: Game, from, holes, tag?) {
     let list = [from];
     for (const [x0, z0, x1, z1] of holes)
       list = list.flatMap(([a, b, c, d]) => {
@@ -579,7 +579,7 @@ defineGame({
         game.spawn({ pos: [x, -0.7, z], size: [w, 0.75, l], color: STONE, tag });
   },
   /** What stays for the whole match. */
-  park(game) {
+  park(game: Game) {
     this.lawn(
       game,
       [-80, -80, 80, 80],
@@ -615,10 +615,10 @@ defineGame({
   },
 
   /** Builds a hole with everything around it. */
-  build(game, def, big) {
+  build(game: Game, def, big) {
     const s = game.state;
     game.clear('hole');
-    const h = (s.h = lay(def, big ? 2.2 : 1));
+    const h: any = (s.h = lay(def, big ? 2.2 : 1));
     const [felt, wood, accent] = def.colors;
     const tag = 'hole';
     this.lawn(game, [-14, -14, 14, 14], def.water ?? [], tag);
@@ -646,7 +646,8 @@ defineGame({
         ];
         if (!h.walls.some((w) => Math.hypot(w.ax - a[0], w.az - a[2]) + Math.hypot(w.ax + w.dx - b[0], w.az + w.dz - b[2]) < 0.01)) continue;
         const long = V.dist(a, b);
-        const near = (p, q) => (def.bowl && l.length > 30 ? RIM : (heightAt(h, ...[0, 2].map((k) => p[k] + (q[k] - p[k]) * (0.05 / long))) ?? FELT));
+        const near = (p, q) =>
+          def.bowl && l.length > 30 ? RIM : (heightAt(h, p[0] + (q[0] - p[0]) * (0.05 / long), p[2] + (q[2] - p[2]) * (0.05 / long)) ?? FELT);
         const [ya, yb] = [near(a, b), near(b, a)];
         const high = Math.max(ya, yb) + 0.46;
         const lean = Math.atan2(yb - ya, long);
@@ -656,7 +657,7 @@ defineGame({
         for (const [p, y] of [
           [a, ya],
           [b, yb],
-        ]) {
+        ] as [Pos, number][]) {
           const key = p[0].toFixed(1) + ',' + p[2].toFixed(1);
           if (posts.has(key) || (def.bowl && l.length > 30 && i % 8)) continue;
           posts.add(key);
@@ -696,7 +697,7 @@ defineGame({
     }
   },
   /** A piece of felt, flat or leaning. */
-  slab(game, at, [w, d], y, gx, gz, color) {
+  slab(game: Game, at, [w, d], y, gx, gz, color) {
     // The boards hide what is under one that leans sideways.
     const deep = gx ? 0.25 : y + 0.35 + Math.abs(gz * d) / 2;
     const [a, b] = [-Math.atan(gz), Math.atan(gx)];
@@ -704,7 +705,7 @@ defineGame({
     const pos = [at[0] + Math.sin(b) * deep, y - Math.cos(a) * Math.cos(b) * deep, at[2] - Math.sin(a) * deep];
     game.spawn({ pos, tilt: gx || gz ? [a * 57.3, 0, b * 57.3] : null, size: [w / Math.cos(b), deep, d / Math.cos(a)], color, pattern: 'carpet', tag: 'hole' });
   },
-  bowl(game, felt) {
+  bowl(game: Game, felt) {
     const n = 24;
     const a = Math.atan(BOWL.k);
     const deep = 0.4;
@@ -730,7 +731,7 @@ defineGame({
       game.spawn({ pos: [x, 0, (to - 1.2) / 2], size: [wide, RIM - 0.004, -1.2 - to], color: felt, pattern: 'carpet', tag: 'hole' });
     }
   },
-  extras(game, def, accent, tag) {
+  extras(game: Game, def, accent, tag) {
     const s = game.state;
     s.sails = s.ferry = null;
     s.bumps = [];
@@ -820,8 +821,8 @@ defineGame({
     this.finish(game);
   },
   /** Points for a ball that is in. */
-  value: (game, d) => (d.done ? worth(d.putts) * (game.state.big ? 2 : 1) + (d.first ? 1 : 0) : 0),
-  finish(game) {
+  value: (game: Game, d) => (d.done ? worth(d.putts) * (game.state.big ? 2 : 1) + (d.first ? 1 : 0) : 0),
+  finish(game: Game) {
     const s = game.state;
     if (!game.live) return;
     const { players, teams } = game;
@@ -873,9 +874,9 @@ defineGame({
       s.pin.moveTo(V.add(s.pinAt, [0, near ? 1.5 : 0, 0]), 0.35);
     }
     for (const p of game.players) this.golfer(game, p, dt);
-    if (game.live) this.think(game, dt);
+    if (game.live) this.think(game);
   },
-  move(game, h, balls, dt) {
+  move(game: Game, h, balls, dt: number) {
     const live = balls.filter((b) => !b.gone);
     const n = Math.max(...live.map((b) => (b.still ? 1 : stepsOf(b, dt))), 1);
     for (let i = 0; i < n; i++) {
@@ -888,7 +889,7 @@ defineGame({
     }
   },
   /** Two balls meet. A ball that has not been played yet, or that has just come back, is not in the way. */
-  knock(game, h, a, b) {
+  knock(game: Game, h, a, b) {
     if (a.in || b.in || a.out || b.out || (a.still && b.still) || a.tube || b.tube || a.loop || b.loop) return;
     const [dx, dz] = [b.x - a.x, b.z - a.z];
     const d = Math.hypot(dx, dz);
@@ -922,7 +923,7 @@ defineGame({
       if (by > 3) game.fx('sparks', at, { color: '#ffffff', size: 0.5 });
     }
   },
-  heard(game, b, what, hard, which) {
+  heard(game: Game, b, what, hard, which) {
     const at = [b.x, b.y, b.z];
     const volume = clamp(hard / 8, 0.1, 0.7);
     if (what === 'wall') game.synth([{ from: 420, to: 180, secs: 0.07, type: 'triangle', volume }], at);
@@ -940,7 +941,7 @@ defineGame({
   },
 
   /** Back to where it lay. That costs a putt, but not when somebody else has pushed it. */
-  lost(game, b) {
+  lost(game: Game, b) {
     const { p } = b;
     const d = p.data;
     const by = b.hit;
@@ -959,7 +960,7 @@ defineGame({
       game.fx('ring', [x, y + 0.1, z], { color: d.color, size: 0.7, sound: 'pop', volume: 0.4 });
     });
   },
-  holed(game, b) {
+  holed(game: Game, b) {
     const s = game.state;
     const { p } = b;
     const d = p.data;
@@ -1027,7 +1028,7 @@ defineGame({
     return (h.def.water ?? []).some(([a, b, c, d]) => x > a - 0.2 && x < c + 0.2 && z > b - 0.2 && z < d + 0.2) ? null : 0;
   },
   /** Where one stands to putt: on the left of the ball, or on the right when there is no room. */
-  stance(game, p) {
+  stance(game: Game, p: Player) {
     const { b, mode } = p.data;
     const { h } = game.state;
     const side = V.dir(p.turn - 90);
@@ -1036,10 +1037,11 @@ defineGame({
     const [left, right] = [see(1), see(-1)];
     // Who is on one side stays there as long as it goes.
     const now = p.pose === 'puttleft' ? (right !== null ? -1 : left !== null ? 1 : -1) : left !== null || right === null ? 1 : -1;
-    return { pose: now > 0 ? 'putt' : 'puttleft', y: (now > 0 ? left : right) ?? b.y, mode };
+    const pose: Pose = now > 0 ? 'putt' : 'puttleft';
+    return { pose, y: (now > 0 ? left : right) ?? b.y, mode };
   },
   /** Puts somebody next to their ball, with the club. */
-  stand(game, p, turn) {
+  stand(game: Game, p: Player, turn?) {
     const d = p.data;
     const { b } = d;
     d.mode = 'aim';
@@ -1051,7 +1053,7 @@ defineGame({
     if (!p.weapon) p.give({ kind: 'bow', model: 'putter', range: 20, cooldown: WIND });
   },
   /** Everybody gets around in one big jump, like a figure in a board game. */
-  hop(game, p, to, then) {
+  hop(game: Game, p: Player, to, then) {
     const d = p.data;
     const from = [...p.pos];
     const far = V.flat(from, to);
@@ -1066,7 +1068,7 @@ defineGame({
     game.sound('jump', p, { volume: 0.35 });
   },
 
-  golfer(game, p, dt) {
+  golfer(game: Game, p: Player, dt: number) {
     const d = p.data;
     const { b, hop } = d;
     if (hop) {
@@ -1118,7 +1120,7 @@ defineGame({
     if (p.ready('dots', 0.06)) this.dots(game, p, this.trace(game, b, p.turn, d.wind));
   },
   /** Where to go from here: the last place on the way that one sees, or the cup. */
-  next(game, b) {
+  next(game: Game, b) {
     const { h } = game.state;
     const { way } = h.def;
     const left = wayLeft(h.def, b.x, b.z);
@@ -1132,7 +1134,7 @@ defineGame({
     if (p.isBot || !game.live || d.mode !== 'aim' || d.done || pull < 0.04) return;
     this.putt(game, p, p.turn, speedOf(pull));
   },
-  putt(game, p, turn, speed) {
+  putt(game: Game, p: Player, turn, speed) {
     const d = p.data;
     const { b } = d;
     const v = V.scale(V.dir(turn), speed);
@@ -1144,7 +1146,7 @@ defineGame({
   },
 
   /** The first part of the way of a putt. */
-  trace(game, b, turn, pull) {
+  trace(game: Game, b, turn, pull) {
     const { h, t } = game.state;
     const speed = speedOf(pull);
     const v = V.scale(V.dir(turn), speed);
@@ -1165,7 +1167,7 @@ defineGame({
     clock(h, t);
     return { list, pull };
   },
-  dots(game, p, way) {
+  dots(game: Game, p: Player, way) {
     const d = p.data;
     if (!way) {
       d.dots?.forEach((t) => t.remove());
@@ -1208,7 +1210,7 @@ defineGame({
     d.plan = { at, t: game.state.t + at - game.time, tries: 0, best: null, o: null };
   },
   /** A few steps in each tick, for one bot after the other. */
-  think(game) {
+  think(game: Game) {
     const s = game.state;
     const { h, t } = s;
     let steps = 70;
@@ -1253,7 +1255,7 @@ defineGame({
     return used + 2;
   },
   /** Draws back in time, and lets go. */
-  act(game, p) {
+  act(game: Game, p: Player) {
     const d = p.data;
     const { plan } = d;
     if (d.mode !== 'aim') return;
@@ -1268,4 +1270,4 @@ defineGame({
   },
 });
 /** The floor that a ball lies on. */
-const h0 = (game, b) => floorOf(game.state.h, b.x, b.z, b.y + 0.2) ?? BOWL;
+const h0 = (game: Game, b) => floorOf(game.state.h, b.x, b.z, b.y + 0.2) ?? BOWL;

@@ -1,4 +1,4 @@
-// The API of a Forkade game: one JavaScript file that calls defineGame({ ... }) once.
+// The API of a Forkade game: one TypeScript or JavaScript file that calls defineGame({ ... }) once.
 //
 // The script holds the rules only. The engine does the rest: movement, physics, collisions, the
 // camera, networking, prediction, drawing, sounds, names, score list, timer, countdown, results.
@@ -13,7 +13,12 @@
 // Keep a game small: first see whether a kit already does it (rounds, credit, shove, floor, collect, loot,
 // zone, bounds, archery, parachutes, arcade, race, football, horses, pets, felling; see KITS below). Everything a kit does, a game can also do itself with this API.
 
+/** A place or a direction, as the API gives it to you: x to the right, y up, z back. */
 type Pos = [number, number, number];
+/** The same as the API takes it from you: any list of three numbers. */
+type Point = readonly number[];
+/** Where something is: a point, a thing or a character. */
+type Place = Point | Thing | Player;
 type Color = string; // "#rrggbb" and nothing else
 type RealmName = 'arcade' | 'manor' | 'plaza' | 'gallery' | 'nightwood' | 'neon' | 'toyfactory' | 'north' | 'canyon' | 'lagoon';
 // arcade: cosy dusk, grass. manor: posh, NO ground (build floors; falling is deadly). plaza: sunny
@@ -247,11 +252,11 @@ interface Animal {
 }
 
 interface ThingOptions {
-  pos?: Pos;
+  pos?: Point;
   /** Degrees around the upright axis. */
   turn?: number;
   /** Width, height, depth. A model has its own normal size when this is left out. */
-  size?: Pos;
+  size?: Point;
   /** A plain shape, or a model from the list. */
   shape?: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'none';
   model?: ModelName | null;
@@ -275,7 +280,7 @@ interface ThingOptions {
    *  What is loose or can be carried is in the way only with solid: true, and only while it lies still. */
   solid?: boolean | 'top' | 'things';
   /** Lean, in degrees around x, y, z, about the middle of its bottom. For the eyes only. */
-  tilt?: Pos | null;
+  tilt?: Point | null;
   /** Turns per second and bobbing in metres, for the eyes only. */
   spin?: number;
   bob?: number;
@@ -287,7 +292,7 @@ interface ThingOptions {
    *  mat: 'glass'. With `to` it ends at that thing, and otherwise at the last place. Set all of it again to move it, five or
    *  ten times a second is enough. A match can have 60 of them. wide: 0.02 to 1 (0.12). flow: metres a second that something runs through it, which one
    *  sees. It has the color of the thing, with rings in color2. */
-  rope?: { points: Pos[]; wide?: number; flow?: number; to?: Thing | null } | null;
+  rope?: { points: Point[]; wide?: number; flow?: number; to?: Thing | null } | null;
   /** Text that floats above it. */
   label?: string | null;
   /** Makes it usable with E; the text is the prompt. Then onUse is called. */
@@ -322,8 +327,10 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   readonly id: number;
   /** Set it to jump there, out of the hands of whoever holds it; read it for where it is now. Don't change its
    *  numbers in place. A loose thing that is put somewhere stands still there, until something moves it again. */
-  pos: Pos;
-  size: Pos;
+  get pos(): Pos;
+  set pos(to: Point);
+  get size(): Pos;
+  set size(to: Point);
   readonly exists: boolean;
   readonly holder: Player | null;
   /** true from collapse() on. */
@@ -334,24 +341,39 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
    *  things move and turn along, with everything that is `on` it. Who jumps or falls off keeps its speed.
    *  The turn may go on over 360. Call it in every tick with dt for a way of your own; `pos` and `turn`
    *  jump at once and leave everybody behind. */
-  moveTo(pos: Pos, seconds?: number, turn?: number): Thing;
+  moveTo(pos: Point, seconds?: number, turn?: number): Thing;
   /** Where it comes to on its way to a place and a turn, when it slides along walls and everything else that is solid
    *  and not loose: t.moveTo(t.slide(to, turn), dt * 2, turn). So furniture that people carry stays out of the walls. */
-  slide(pos: Pos, turn?: number): Pos;
+  slide(pos: Point, turn?: number): Pos;
   /** Whether a place is inside of it, seen from above, or not farther away from its sides than gap. */
-  covers(at: Pos | Thing | Player, gap?: number): boolean;
+  covers(at: Place, gap?: number): boolean;
   /** Adds speed to a loose thing. */
-  push(speed: Pos): Thing;
+  push(speed: Point): Thing;
   /** Fixes it to a player, who then always looks where they aim. `at` counts from the feet: x to the right,
    *  y up, z back, so [0, 0, -1] is one metre ahead. Everybody sees it exactly there, which setting `pos` in
    *  every tick can't do. Parts with `on` come along. lean: how many degrees it leans for each m/s, forward and
    *  to the side, as a helicopter does. null, moveTo or a new `pos` set it free. */
-  attach(player: Player | null, at?: Pos, o?: { lean?: [number, number] }): Thing;
+  attach(player: Player | null, at?: Point, o?: { lean?: [number, number] }): Thing;
   /** Is different for some seconds, and then as it was: box.during(4, { hidden: true }). */
   during(seconds: number, props: Partial<ThingOptions>): Thing;
   /** Now, or after some seconds. What is already gone does no harm. */
   remove(after?: number): void;
-  distance(to: Pos | Thing | Player): number;
+  distance(to: Place): number;
+}
+
+/** A piece of a model. */
+interface Part {
+  /** box, cyl, sphere, cone, ring or rock. */
+  shape?: string;
+  /** 'A' and 'B' are color and color2 of the thing. */
+  color?: Color | 'A' | 'B';
+  at: Point;
+  size: Point;
+  turn?: Point;
+  /** glow, metal or glass. */
+  mat?: string;
+  /** On both sides, also at -x: two eyes, two wheels. */
+  both?: boolean;
 }
 
 interface Weapon {
@@ -378,6 +400,16 @@ interface Weapon {
   /** Colour of the shot. */
   color?: Color;
   [more: string]: any;
+}
+
+/** A tone for game.synth. from and to are Hertz. */
+interface Tone {
+  from: number;
+  to?: number;
+  secs?: number;
+  at?: number;
+  volume?: number;
+  type?: 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
 }
 
 interface Hud {
@@ -415,6 +447,8 @@ interface Player {
   readonly isNpc: boolean;
   /** Your own notes. */
   data: any;
+  /** With the race kit: { at, lap, place, near, out, help, end }. */
+  readonly race: any;
   /** What save() kept for this person in earlier matches of this game. */
   readonly saved: any;
 
@@ -484,7 +518,7 @@ interface Player {
   soar: number;
   /** Sets `ride`, and fixes a new thing to the player to show it (at and o as in attach):
    *  p.data.kart = p.mount('drive', { model: 'kart' }). */
-  mount(ride: Player['ride'], thing: ThingOptions, at?: Pos, o?: { lean?: [number, number] }): Thing;
+  mount(ride: Player['ride'], thing: ThingOptions, at?: Point, o?: { lean?: [number, number] }): Thing;
   /** In a plane: how much is left for the boost and for loops (a loop takes 0.4), 0 to 1. */
   readonly tank: number;
   readonly looping: boolean;
@@ -499,15 +533,15 @@ interface Player {
   /** An outline of light in this colour. */
   glow: Color | null;
 
-  teleport(pos: Pos, turn?: number): void;
-  push(speed: Pos): void;
+  teleport(pos: Point, turn?: number): void;
+  push(speed: Point): void;
   stun(seconds?: number): void;
   damage(amount: number, by?: Player | null, how?: string): void;
   /** A hit of your own: asks onHit first, then pushes, stuns and hurts. It goes away from `by` when there is
    *  no dir. false when onHit said no. Without `by` nobody is asked. */
   hit(o: {
     by?: Player | null;
-    dir?: Pos;
+    dir?: Point;
     push?: number;
     up?: number;
     stun?: number;
@@ -527,7 +561,7 @@ interface Player {
   heal(amount: number): void;
   kill(by?: Player | null, how?: string): void;
   /** Back to life, at a spawn point when no place is given. */
-  revive(pos?: Pos): void;
+  revive(pos?: Point): void;
   give(weapon: Weapon | 'fists' | 'club' | 'axe' | 'sword' | 'pistol' | 'rifle' | 'shotgun' | 'paintgun' | 'bow' | null): void;
   setAmmo(n: number): void;
   pickUp(thing: Thing): void;
@@ -553,47 +587,52 @@ interface Player {
   /** A camera for this player alone: another mode, a fixed place and what it looks at, or one that flies
    *  `back` metres (3) behind a thing, and `up` metres (0) higher. Then the player still looks around, also with left
    *  and right: steer the thing with `turn` and `pitch` (x and z of `input` are 0). What stands in front of the thing gets faint. null is normal. */
-  camera(o: { mode?: 'third' | 'first' | 'top' | 'side'; at?: Pos; to?: Pos | Player; fov?: number; follow?: Thing; back?: number; up?: number } | null): void;
+  camera(
+    o: { mode?: 'third' | 'first' | 'top' | 'side'; at?: Point; to?: Point | Player; fov?: number; follow?: Thing; back?: number; up?: number } | null,
+  ): void;
   // Everybody sees these.
   say(text: string, seconds?: number): void;
   emote(name: EmoteName, seconds?: number): void;
 
   // Orders for bots and NPCs; they find their way themselves. An order holds until the next one,
   // so giving the same one again is fine.
-  goTo(to: Pos | Thing | Player, o?: { run?: boolean; near?: number }): void;
+  goTo(to: Place, o?: { run?: boolean; near?: number }): void;
   /** Goes to some place around, when the last walk is done. */
-  wander(o?: { around?: Pos | Thing; radius?: number; run?: boolean; force?: boolean }): void;
-  flee(from: Pos | Thing | Player, o?: { run?: boolean }): void;
+  wander(o?: { around?: Point | Thing; radius?: number; run?: boolean; force?: boolean }): void;
+  flee(from: Place, o?: { run?: boolean }): void;
   /** Goes to a thing and uses it (also with hold) or picks it up. */
   useThing(thing: Thing, o?: { run?: boolean }): void;
-  lookAt(to: Pos | Thing | Player): void;
+  lookAt(to: Place): void;
   /** Aims and strikes or fires whenever it can hit. It doesn't walk: use goTo too. error in degrees, delay in seconds. */
   attack(target: Player | null, o?: { error?: number; delay?: number }): void;
   /** Goes for a foe (the nearest one) with the weapon in hand, or throws what it holds, and moves sensibly. */
   fight(foe?: Player, o?: { error?: number; delay?: number }): void;
   /** Anything else comes as onAction, such as 'ability' or '1'. at: looks there first. */
-  press(button: 'jump' | 'primary' | 'secondary' | 'crouch' | 'use' | (string & {}), at?: Pos | Thing | Player): void;
+  press(button: 'jump' | 'primary' | 'secondary' | 'crouch' | 'use' | (string & {}), at?: Place): void;
   stop(): void;
 
-  canSee(what: Player | Thing | Pos, range?: number): boolean;
+  canSee(what: Place, range?: number): boolean;
   /** What the crosshair is on, with its colour. */
   aim(range?: number): { pos: Pos; dist: number; color: Color; player: Player | null; thing: Thing | null };
-  distance(to: Pos | Thing | Player): number;
+  distance(to: Place): number;
   /** Seen from above: 1 is straight ahead, 0 beside, -1 behind. Above 0.9 it is in a narrow beam. */
-  facing(to: Pos | Thing | Player): number;
+  facing(to: Place): number;
   /** Whether both are in the same team; false when there are no teams. */
   mate(other: Player | null): boolean;
   /** Living players who are not on the same team, the nearest first. */
   foes(): Player[];
-  nearest<T extends Pos | Thing | Player>(list: T[]): T | null;
+  nearest<T extends Place = any>(list: T[]): T | null;
   /** For bots: the nearest of the list, or the one that is worth most, that no other bot has claimed. It is theirs
    *  until they claim again, so do it in each bot() call. */
-  claim<T extends Thing | Player>(list: T[], worth?: (one: T) => number): T | null;
+  claim<T extends Thing | Player = any>(list: T[], worth?: (one: T) => number): T | null;
   /** Keeps a few small values for this person until the next match of this game. */
   save(values: Record<string, any>): void;
   /** Takes an NPC away. */
   removeNpc(): void;
 }
+
+/** What game.world takes. */
+type World = Parameters<Game['world']>[0];
 
 interface Game {
   /** People and the bots in their places. Fixed for the match: who leaves becomes a bot. */
@@ -631,10 +670,10 @@ interface Game {
 
   spawn(o: ThingOptions): Thing;
   /** A solid box. */
-  block(pos: Pos, size: Pos, color: Color, o?: ThingOptions): Thing;
+  block(pos: Point, size: Point, color: Color, o?: ThingOptions): Thing;
   /** Four walls around [width, depth]. Sides: n is -z, s is +z, e is +x, w is -x. */
   room(o: {
-    at?: Pos;
+    at?: Point;
     size: [number, number];
     height?: number;
     thick?: number;
@@ -646,48 +685,39 @@ interface Game {
     openings?: { side: 'n' | 'e' | 's' | 'w'; at?: number; width?: number; height?: number }[];
   }): Thing[];
   /** A path on the ground through all the points, with round corners; wide: 2.2. Returns places along it, for `avoid`. */
-  path(points: Pos[], o?: { color?: Color; wide?: number }): Pos[];
+  path(points: Point[], o?: { color?: Color; wide?: number }): Pos[];
   /** A wooden fence from one place to another. It is solid. */
-  fence(from: Pos, to: Pos, o?: { color?: Color }): void;
+  fence(from: Point, to: Point, o?: { color?: Color }): void;
   /** Models at random places in a circle, not nearer than gap to each other and to avoid, and not inside solid things. */
   scatter(
     model: ModelName | ModelName[],
     count: number,
-    o?: { at?: Pos; radius?: number; inner?: number; gap?: number; avoid?: (Pos | Thing | { at: Pos; radius: number })[] } & Omit<ThingOptions, 'pos'>,
+    o?: { at?: Point; radius?: number; inner?: number; gap?: number; avoid?: (Point | Thing | { at: Point; radius: number })[] } & Omit<ThingOptions, 'pos'>,
   ): Thing[];
   /** A place on the floor in a circle or in `size` [width, depth], where nothing solid is. Not nearer than gap (2) to
    *  what is in avoid, and only where `where` says yes. high: up to this height the top of something counts as
    *  floor (0). up is added. null when nothing was found. */
   freePlace(o?: {
-    at?: Pos | Thing | Player;
+    at?: Place;
     radius?: number;
     inner?: number;
     size?: [number, number];
     gap?: number;
-    avoid?: (Pos | Thing | Player | { at: Pos; radius: number })[];
+    avoid?: (Place | { at: Point; radius: number })[];
     where?: (p: Pos) => boolean;
     high?: number;
     up?: number;
     tries?: number;
   }): Pos | null;
-  npc(o?: { pos?: Pos; turn?: number; name?: string; look?: Partial<Look>; data?: any }): Player;
+  npc(o?: { pos?: Point; turn?: number; name?: string; look?: Partial<Look>; data?: any }): Player;
   randomLook(): any;
   /** Makes a model of your own out of simple parts; then use its name like any other. Do it in setup.
    *  at is the middle of a part, y = 0 the floor. The colours 'A' and 'B' are color and color2 of the thing. */
   model(
     name: string,
     o: {
-      parts: {
-        shape?: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'rock';
-        color?: Color | 'A' | 'B';
-        at: Pos;
-        size: Pos;
-        turn?: Pos;
-        mat?: 'glow' | 'metal' | 'glass';
-        /** On both sides, also at -x: two eyes, two wheels. */
-        both?: boolean;
-      }[];
-      size?: Pos;
+      parts: Part[];
+      size?: Point;
       solid?: 'box' | 'cyl' | null;
     },
   ): void;
@@ -703,12 +733,12 @@ interface Game {
     fog?: { color?: Color; near?: number; far?: number };
     sky?: { top?: Color; bottom?: Color; stars?: boolean; clouds?: boolean; aurora?: boolean };
     /** dir: where it stands, seen from the middle. */
-    sun?: { color?: Color; intensity?: number; dir?: Pos };
+    sun?: { color?: Color; intensity?: number; dir?: Point };
     ambient?: { sky?: Color; ground?: Color; intensity?: number };
     water?: { on?: boolean; color?: Color; level?: number; waves?: number; flow?: number };
     air?: 'none' | 'dust' | 'fireflies' | 'rain' | 'snow' | 'leaves';
     /** Metres a second. It carries what floats in the air along, and pushes nobody: that is up to the game. */
-    wind?: Pos;
+    wind?: Point;
     exposure?: number;
     /** How the picture is drawn: soft (round and calm), ink (a comic), paint (a painting), grid (shining
      *  edges on dark), pixel (an old console). Every realm has its own. */
@@ -729,35 +759,31 @@ interface Game {
   /** One line in the corner. */
   feed(text: string): void;
   hud(hud: Hud): void;
-  sound(name: SoundName, at?: Pos | Thing | Player | null, o?: { volume?: number }): void;
+  sound(name: SoundName, at?: Place | null, o?: { volume?: number }): void;
   /** A sound of your own: tones one after the other, or each with its own start (at). from and to are Hertz. */
-  synth(
-    tones: { from: number; to?: number; secs?: number; at?: number; volume?: number; type?: 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise' }[],
-    at?: Pos | Thing | Player | null,
-    o?: { volume?: number },
-  ): void;
+  synth(tones: Tone[], at?: Place | null, o?: { volume?: number }): void;
   /** Changes the music: a style, or its tempo (beats per minute), energy (0-1) and key (semitones). null is
    *  silence. Every realm has its own style, so do this only for a moment that needs it. */
   music(o: MusicStyle | Music | null): void;
   /** sound: heard at the same place, as loud as volume says. */
-  fx(name: FxName, at: Pos | Thing | Player, o?: { color?: Color; size?: number; to?: Pos; sound?: SoundName; volume?: number }): void;
+  fx(name: FxName, at: Place, o?: { color?: Color; size?: number; to?: Point; sound?: SoundName; volume?: number }): void;
   shake(strength?: number): void;
   /** Takes the colour out of the world, for the eyes only. It comes back in soft patches where the game paints, and climbs up
    *  what stands there. Things with mat 'glow', animals, characters and streamers keep theirs. What lies outside of size
    *  [width, depth], the sky and the light follow the share of all. cell: how fine it is, in metres (2); at most 64 cells to
    *  each side. flowers: colours of the flowers that grow where there is colour, but not in the circles of bare. null: all
    *  colours are back. There is one at a time: a new one begins grey again. */
-  grey(o: { size: [number, number]; at?: Pos; cell?: number; flowers?: Color[]; bare?: (Pos | { at: Pos; radius: number })[] }): Grey;
+  grey(o: { size: [number, number]; at?: Point; cell?: number; flowers?: Color[]; bare?: (Point | { at: Point; radius: number })[] }): Grey;
   grey(o: null): void;
-  explode(at: Pos | Thing | Player, o?: { radius?: number; push?: number; damage?: number; by?: Player; color?: Color }): void;
+  explode(at: Place, o?: { radius?: number; push?: number; damage?: number; by?: Player; color?: Color }): void;
 
   /** Both return a function that cancels. */
   after(seconds: number, f: () => void): () => void;
   every(seconds: number, f: () => void): () => void;
 
-  canSee(a: Pos | Thing | Player, b: Pos | Thing | Player): boolean;
+  canSee(a: Place, b: Place): boolean;
   /** The first thing or player on the way. solid: only what stops somebody. */
-  raycast(from: Pos, dir: Pos, range?: number, o?: { solid?: boolean }): { pos: Pos; dist: number; thing: Thing | null; player: Player | null } | null;
+  raycast(from: Point, dir: Point, range?: number, o?: { solid?: boolean }): { pos: Pos; dist: number; thing: Thing | null; player: Player | null } | null;
   /** Height of the highest floor at a point, or null over a hole. */
   floorAt(x: number, z: number): number | null;
   /** Players, best score first. */
@@ -784,7 +810,7 @@ interface Game {
 
   // With the horses kit:
   readonly horses: {
-    add(pos: Pos, turn: number, coat?: { color?: Color; color2?: Color; color3?: Color }, more?: ThingOptions): Thing;
+    add(pos: Point, turn: number, coat?: { color?: Color; color2?: Color; color3?: Color; style?: AnimalStyle }, more?: ThingOptions): Thing;
     /** The horse that somebody rides. */
     of(p: Player): Thing | null;
     getOff(p: Player): void;
@@ -794,7 +820,7 @@ interface Game {
     /** Each animal: the hidden character that walks, and the thing that one sees. */
     readonly all: { npc: Player; pet: Thing }[];
     /** look: { model: 'dog' | 'cat' | 'husky' | 'sheep', color, ... }. With area it lives there and follows nobody. */
-    add(pos: Pos, look: ThingOptions, area?: { at: Pos; radius: number }): void;
+    add(pos: Point, look: ThingOptions, area?: { at: Point; radius: number }): void;
     /** Hearts, its voice, and now and then a trick. */
     happy(pet: Thing): void;
   };
@@ -812,20 +838,20 @@ interface Game {
   readonly inRound: { after(seconds: number, f: () => void): () => void; every(seconds: number, f: () => void): () => void };
   // With the zone kit:
   readonly zone: { at: Pos; radius: number };
-  inZone(p: Pos | Player): boolean;
+  inZone(p: Point | Player): boolean;
   // With the shove kit; bots use press:
   shove(p: Player): boolean;
   // With the floor kit:
   readonly floor: {
     /** The tiles that are still there. tile.data.far is how far from the middle. */
     readonly tiles: Thing[];
-    at(p: Pos | Thing | Player): Thing | null;
+    at(p: Place): Thing | null;
     drop(tile: Thing | null): void;
     /** Sends a bot that has no tile under it to one near by. true when it had to. */
     escape(bot: Player): boolean;
   };
   /** With the archery kit: lets an arrow fly from a player towards a place. pull: 0 to 1. */
-  shoot(p: Player, to: Pos, pull?: number): void;
+  shoot(p: Player, to: Point, pull?: number): void;
   // With the arcade kit: true when it was the last life. loseAll takes one from everybody.
   lose(p: Player): boolean;
   loseAll(): boolean;
@@ -845,10 +871,10 @@ interface Game {
     /** A place next to the middle of the road, to the right. */
     beside(i: number, side: number, up?: number): Pos;
     /** How far a place is from the road. */
-    off(pos: Pos): number;
+    off(pos: Point): number;
     order(game: Game): Player[];
     /** Drives a bot along the road in a lane of its own, or to a place. false when it is not racing now. */
-    follow(bot: Player, to?: Pos): boolean;
+    follow(bot: Player, to?: Point): boolean;
     /** Calls make for so many random places that are at least `far` metres from the road. */
     land(count: number, far: number, make: (at: Pos, off: number) => void): void;
     /** Puts somebody back on the road. */
@@ -859,7 +885,7 @@ interface Game {
   /** With the felling kit: one step of something that falls over. true for as long as it falls. */
   topple(f: Falling, dt: number): boolean;
   /** With the felling kit: an axe in wood, a tree that begins to fall, and one that has come down. */
-  woodSound(name: 'chop' | 'creak' | 'crash', at?: Pos | Thing | Player | null, o?: { volume?: number }): void;
+  woodSound(name: 'chop' | 'creak' | 'crash', at?: Place | null, o?: { volume?: number }): void;
   // With the credit kit:
   lastHitter(p: Player): Player | null;
 
@@ -870,14 +896,15 @@ interface Game {
 /** What game.grey gives. Painting a place again costs nothing, so a game may do it all the time. */
 interface Grey {
   /** Brings the colour back in a circle, or takes it away. Returns how many square metres have changed. */
-  paint(at: Pos | Thing | Player, radius: number): number;
-  wash(at: Pos | Thing | Player, radius: number): number;
+  paint(at: Place, radius: number): number;
+  wash(at: Place, radius: number): number;
   /** How much has its colour, 0 to 1: of everything, or of a circle. */
-  share(at?: Pos | Thing | Player, radius?: number): number;
+  share(at?: Place, radius?: number): number;
 }
 
 /** A place to start at. A fourth number is the turn; without it one looks to the middle. */
-type SpawnPoint = Pos | [number, number, number, number];
+/** x, y, z, and the turn when there are four. */
+type SpawnPoint = Point;
 
 interface GameDefinition {
   name: string;
@@ -1071,13 +1098,13 @@ declare function rounds(o?: {
 declare function credit(o?: { points?: number; within?: number; text?: (by: string, who: string) => string; alone?: (who: string) => string }): Kit;
 /** An invisible fence: a circle or a rectangle [width, depth]. high: 8 metres. With 1.7 nobody jumps over it from the
  *  ground, and what is thrown or aimed higher goes past it. */
-declare function bounds(o: { radius?: number; size?: [number, number]; at?: Pos; high?: number }): Kit;
+declare function bounds(o: { radius?: number; size?: [number, number]; at?: Point; high?: number }): Kit;
 /** Things to run over for points; they come back. area: a radius, [width, depth] or a function. */
 declare function collect(o?: {
   model?: ModelName;
   count?: number;
   every?: number;
-  area?: number | [number, number] | (() => Pos);
+  area?: number | [number, number] | (() => Point);
   value?: number;
   sound?: SoundName;
   tag?: string;
@@ -1092,7 +1119,7 @@ declare function loot(o?: {
   weapons?: (string | Weapon)[];
   count?: number;
   every?: number;
-  area?: number | [number, number] | (() => Pos);
+  area?: number | [number, number] | (() => Point);
   tag?: string;
   drop?: boolean;
   /** More for the thing that lies there. */
@@ -1106,7 +1133,7 @@ declare function zone(o?: {
   seconds?: number | null;
   damage?: number | ((game: Game) => number);
   heal?: number;
-  at?: Pos;
+  at?: Point;
   color?: Color;
 }): Kit;
 /** Everybody can shove who stands in front of them, every few seconds. Not the own team, unless friends. */
@@ -1126,7 +1153,7 @@ declare function floor(o?: {
   tile?: number;
   radius?: number;
   size?: [number, number];
-  at?: Pos;
+  at?: Point;
   /** What a tile looks like, by its place. */
   look?: (x: number, z: number, column: number, row: number) => ThingOptions;
   /** Seconds until the first one falls, and between two. */
@@ -1166,10 +1193,10 @@ declare function felling(): Kit;
 interface Falling {
   /** It turns around the middle of its bottom, which is `foot` metres (0) above the ground at `at`. */
   thing: Thing;
-  at: Pos;
+  at: Point;
   foot?: number;
   /** Where to, how long it is, and its size compared to a normal tree: a big one falls slower. */
-  d: Pos;
+  d: Point;
   tall: number;
   k?: number;
   /** Radians, and radians a second: begin with { a: 0.07, w: 0.3 }. */
@@ -1178,7 +1205,7 @@ interface Falling {
   /** It is down at this angle, in radians. Without it, when it lies flat. */
   end?: (d: Pos) => number;
   /** Set it to a direction, and the tree turns there while it falls. */
-  to?: Pos;
+  to?: Point;
   /** What stands in its way, `far` metres from it. onMeet comes once for each, when it gets there. */
   meets?: { far: number; [more: string]: any }[];
   onMeet?: (m: any) => void;
@@ -1188,7 +1215,7 @@ interface Falling {
 }
 
 /** A small football field with two goals, a ball that stays in it, and a board that counts. size: [width, length]. */
-declare function football(o: { at: Pos; size?: [number, number]; ball?: ThingOptions }): Kit;
+declare function football(o: { at: Point; size?: [number, number]; ball?: ThingOptions }): Kit;
 
 /** Horses to ride: E gets on and off. game.horses.add puts one there. A horse that was left goes home after `back`
  *  seconds (60). speed: 2.3. tip: what one reads on it, or null. */
@@ -1196,7 +1223,7 @@ declare function horses(o?: { speed?: number; back?: number; tip?: string | null
 
 /** Animals that walk around, come along and like to be petted, and the own pets of the people who are here. They run
  *  within radius (24) of at, and bring back a loose thing with the tag 'throw'. game.pets.add puts one there. */
-declare function pets(o?: { at?: Pos; radius?: number }): Kit;
+declare function pets(o?: { at?: Point; radius?: number }): Kit;
 
 /** A cup of races, one on each track: the road, the line, laps, places, points, a map, and the way back for who is
  *  lost. Players have player.race = { at, lap, place, near, out, help, end }: how far on the road they are, how far from
@@ -1227,38 +1254,38 @@ declare function race(o: {
   rounds?: Parameters<typeof rounds>[0];
 }): Kit;
 
-declare function defineGame(definition: GameDefinition & ThisType<GameDefinition>): void;
+declare function defineGame<T>(definition: GameDefinition & T & ThisType<T & GameDefinition>): void;
 
 /** Random numbers: rand(5) is 0-5, rand(2, 5) is 2-5, randInt(1, 6) is a die. */
 declare function rand(a?: number, b?: number): number;
 declare function randInt(from: number, to: number): number;
 declare function chance(p: number): boolean;
-declare function pick<T>(list: T[]): T;
-declare function shuffle<T>(list: T[]): T[];
+declare function pick<T = any>(list: readonly T[]): T;
+declare function shuffle<T = any>(list: readonly T[]): T[];
 declare function clamp(v: number, min: number, max: number): number;
 declare function lerp(a: number, b: number, t: number): number;
 declare const V: {
-  add(a: Pos, b: Pos): Pos;
-  sub(a: Pos, b: Pos): Pos;
-  scale(a: Pos, k: number): Pos;
-  len(a: Pos): number;
-  norm(a: Pos): Pos;
-  lerp(a: Pos, b: Pos, t: number): Pos;
-  dist(a: Pos | Thing | Player, b: Pos | Thing | Player): number;
+  add(a: Point, b: Point): Pos;
+  sub(a: Point, b: Point): Pos;
+  scale(a: Point, k: number): Pos;
+  len(a: Point): number;
+  norm(a: Point): Pos;
+  lerp(a: Point, b: Point, t: number): Pos;
+  dist(a: Place, b: Place): number;
   /** Distance without the height. */
-  flat(a: Pos | Thing | Player, b: Pos | Thing | Player): number;
+  flat(a: Place, b: Place): number;
   /** The turn that looks from a to b. */
-  turn(a: Pos | Thing | Player, b: Pos | Thing | Player): number;
+  turn(a: Place, b: Place): number;
   dir(turn: number): Pos;
   /** So far from a place: in a direction, or to where a turn looks. V.go(p, p.turn, 2) is two metres in front of p. */
-  go(from: Pos | Thing | Player, to: Pos | number, far: number): Pos;
+  go(from: Place, to: Point | number, far: number): Pos;
   /** How far one has to turn to get from one turn to another, -180 to 180. */
   bend(from: number, to: number): number;
   /** How much two directions agree, without the height: 1 is the same, 0 is across, -1 is against. */
-  dot(a: Pos, b: Pos): number;
+  dot(a: Point, b: Point): number;
   /** For what walks by itself with moveTo: the place where it wants to go, or one beside the circle when that is inside of
    *  it, a little farther around. So it goes around things instead of through them. */
-  around(to: Pos, at: Pos | Thing | Player, r: number): Pos;
+  around(to: Point, at: Place, r: number): Pos;
   /** The tilt of a thing that leans so many degrees to where the turn `to` looks. turn: its own. */
   lean(to: number, degrees: number, turn?: number): Pos;
   /** Point i of n on a circle. */
@@ -1266,10 +1293,10 @@ declare const V: {
   /** All n points of a circle. from: which part of a step it begins with. */
   ring(radius: number, n: number, y?: number, from?: number): Pos[];
   /** A smooth curve through points: at 1.5 it is halfway from the second to the third. closed (true): it goes round. */
-  curve(points: Pos[], at: number, closed?: boolean): Pos;
+  curve(points: Point[], at: number, closed?: boolean): Pos;
 };
 /** Parts for game.model, short to write: const { ball, box } = PART; ball([0, 1, 0], [0.4, 0.4, 0.4], '#ffd23f', { both: true }).
  *  ball is the shape 'sphere'; the others have the names of their shapes. */
-declare const PART: Record<'ball' | 'cyl' | 'cone' | 'box' | 'ring' | 'rock', (at: Pos, size: Pos, color: Color | 'A' | 'B', more?: object) => any>;
+declare const PART: Record<'ball' | 'cyl' | 'cone' | 'box' | 'ring' | 'rock', (at: Point, size: Point, color: Color | 'A' | 'B', more?: Partial<Part>) => Part>;
 declare const WEAPONS: Record<string, Weapon>;
 declare const console: { log(...a: any[]): void; warn(...a: any[]): void; error(...a: any[]): void };

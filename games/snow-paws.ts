@@ -152,7 +152,7 @@ defineGame({
       else add({ model: 'rock', pos: at, size: [1.8, 1.2, 1.8], color: '#b9c9da', solid: true });
     });
   },
-  stray(game, at, turn) {
+  stray(game: Game, at, turn) {
     const [color, color2] = pick(COATS);
     return game.spawn({
       model: 'husky',
@@ -168,7 +168,7 @@ defineGame({
   },
 
   /** The dogs run in pairs, the last one alone in front. */
-  harness(game, p) {
+  harness(game: Game, p: Player) {
     const { dogs, ropes } = p.data;
     dogs.forEach((t, i) => {
       const alone = i === dogs.length - 1 && i % 2 === 0;
@@ -176,12 +176,12 @@ defineGame({
     });
     ropes.forEach((rope, i) => (rope.hidden = i >= dogs.length / 2));
   },
-  join(game, p) {
+  join(game: Game, p: Player) {
     const [color, color2] = pick(COATS);
     p.data.dogs.push(game.spawn({ model: 'husky', color, color2 }));
     this.harness(game, p);
   },
-  lose(game, p) {
+  lose(game: Game, p: Player) {
     const d = p.data;
     if (d.dogs.length < 2 || !p.ready('lose', 2.5)) return;
     d.dogs.pop().remove();

@@ -77,7 +77,7 @@ defineGame({
     for (const [x, z] of PLACES) game.block([x, 0, z], [0.8, 0.85, 0.8], '#cfc6e0', { shape: 'cyl' });
     game.state.mirrors = MIRRORS.map(([x, z, t]) => game.spawn({ model: 'mirror', pos: [x, 0, z], turn: t + 180, size: [1.6, 2.5, 0.35], color: '#c9a227' }));
     // Things that tremble when it goes by.
-    const prop = (model, x, z, turn = 0, more) => game.state.all.push(game.spawn({ model, pos: [x, 0, z], turn, ...more }));
+    const prop = (model, x, z, turn = 0, more?) => game.state.all.push(game.spawn({ model, pos: [x, 0, z], turn, ...more }));
     for (const k of [-1, 1]) {
       prop('statue', k * 3.6, -4.2, k * 90, { color: '#dcd6ea' });
       prop('statue', k * 3.6, 4.2, k * 90, { color: '#dcd6ea' });
@@ -133,7 +133,7 @@ defineGame({
     }
   },
   /** The other mirror. */
-  wake(game) {
+  wake(game: Game) {
     const s = game.state;
     s.mirror = s.mirrors.find((m) => m !== s.mirror);
     for (const m of s.mirrors) {
@@ -146,12 +146,12 @@ defineGame({
     }
   },
   /** Seconds without light. */
-  out(game, p, secs) {
+  out(game: Game, p: Player, secs) {
     p.data.off = game.time + secs;
     for (const t of game.state.beams[p.id] ?? []) t.during(secs, { hidden: true });
   },
 
-  shines(game, p, ghost) {
+  shines(game: Game, p: Player, ghost) {
     if (p.stunned || game.time < p.data.off) return false;
     const far = V.flat(p, ghost);
     return far < BEAM && (far < 0.7 || p.facing(ghost) > WIDE) && game.canSee(p, ghost);
@@ -188,7 +188,7 @@ defineGame({
     for (const t of s.all) if (V.flat(t, g) < 2.4) t.during(0.5, { shake: 0.6 });
     if (g.ready('creak', 0.9)) game.sound('step', g, { volume: 0.9 });
   },
-  caught(game) {
+  caught(game: Game) {
     const s = game.state;
     const best = game.players.filter((p) => p !== s.ghost && p.data.lit > 0.4);
     game.fx('smoke', s.ghost, { size: 2, sound: 'explosion', volume: 0.4 });
@@ -201,7 +201,7 @@ defineGame({
       2,
     );
   },
-  close(game, winners, text, points) {
+  close(game: Game, winners, text, points) {
     game.state.ghost.data.loot?.remove();
     game.endRound({ winners, text, points });
   },
@@ -281,7 +281,7 @@ defineGame({
     const post = i % 3 ? posts[i % posts.length] : s.mirror;
     if (post) bot.wander({ around: post, radius: 3.5 });
   },
-  haunt(game, bot) {
+  haunt(game: Game, bot: Player) {
     const d = bot.data;
     const guards = game.players.filter((p) => p !== bot);
     const light = guards.find((p) => this.shines(game, p, bot));

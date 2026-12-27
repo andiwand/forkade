@@ -26,7 +26,7 @@ const TRACKS = [
     },
   },
 ];
-const DAY = {
+const DAY: World = {
   sky: { top: '#4aa3df', bottom: '#e6f6ff', clouds: true, stars: false },
   fog: { color: '#d3ecf2', near: 80, far: 240 },
   sun: { color: '#fff1cf', intensity: 3.1, dir: [0.5, 0.8, 0.35] },
@@ -155,7 +155,7 @@ defineGame({
   },
 
   /** Builds one across the road, with a flag on each side. */
-  fence(game, kind, i) {
+  fence(game: Game, kind, i) {
     const { race } = game;
     const turn = race.heading(i);
     const at = race.at(i);
@@ -196,7 +196,7 @@ defineGame({
     if (p.wait('fast') && p.onGround && p.ready('dust', 0.15)) game.fx('dust', p, { color: '#d8b483', size: 0.9 });
   },
   /** The nearest fence, and the metres to it: less than 0 behind it. */
-  next(game, p) {
+  next(game: Game, p: Player) {
     const n = game.race.road.length;
     const here = ((p.race.at % n) + n) % n;
     const f = game.state.fences.find((x) => x.i >= here - 1) ?? game.state.fences[0];
@@ -206,7 +206,7 @@ defineGame({
     return [f, V.dot(to, dir)];
   },
 
-  over(game, p, f) {
+  over(game: Game, p: Player, f) {
     const d = p.data;
     // Rails on the ground are in nobody's way.
     if (f.down > game.time) return;
@@ -222,7 +222,7 @@ defineGame({
     p.sound('powerup');
     p.tip(d.row > 1 ? 'Perfect, ' + d.row + ' in a row!' : 'Perfect!');
   },
-  crash(game, p, f) {
+  crash(game: Game, p: Player, f) {
     p.data.row = 0;
     p.effect('slow', 0.9);
     p.effect('fast', 0);

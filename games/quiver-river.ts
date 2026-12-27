@@ -73,7 +73,7 @@ defineGame({
   },
 
   /** The land on both sides, the same for all rounds. */
-  banks(game) {
+  banks(game: Game) {
     for (const k of [-1, 1]) {
       game.spawn({ pos: [k * (BANK + 25), -2, 0], size: [50, 2.1, 330], color: '#7dbb6a', pattern: 'grass', solid: true });
       // The edge is not straight.
@@ -98,7 +98,7 @@ defineGame({
   },
 
   /** Wide, and higher at the back, so that nobody stands in the view of somebody else. */
-  raft(game) {
+  raft(game: Game) {
     const raft = (game.state.raft = game.spawn({ pos: [0, -0.5, START], size: [8.4, 0.5, 8.4], color: '#a9764b', pattern: 'planks', solid: true }));
     const on = (o) => game.spawn({ on: raft, ...o, pos: V.add(o.pos, [0, 0, START]) });
     for (const x of [-3.5, -1.2, 1.2, 3.5]) on({ shape: 'cyl', pos: [x, -0.62, -4.3], size: [0.5, 8.6, 0.5], tilt: [90, 0, 0], color: '#8a5d3b' });
@@ -146,7 +146,7 @@ defineGame({
   },
 
   /** What waits along the river: each time something else, first on one side and then on the other. */
-  course(game, round) {
+  course(game: Game, round) {
     let bag = [];
     let k = pick([-1, 1]);
     for (let z = START - 16; z > START - LONG - 12; z -= rand(4.2, 6)) {
@@ -156,7 +156,7 @@ defineGame({
     }
   },
   /** A target that looks up the river, on two legs. In later rounds some of them walk. */
-  target(game, k, z, round) {
+  target(game: Game, k, z, round) {
     const pos = [k * (BANK + rand(1, 9)), rand(0.4, 2.2), z];
     const size = rand(1.5, 2.1);
     const t = game.spawn({ model: 'target', pos, turn: V.turn(pos, [0, 0, z + 9]), size: [size, size, 0.24], tag: 'target' });
@@ -166,7 +166,7 @@ defineGame({
     }
     if (round > 1 && chance(0.4)) game.state.wait.push({ z: z + 45, go: () => this.walk(game, t, pos, k) });
   },
-  walk(game, t, pos, k) {
+  walk(game: Game, t, pos, k) {
     let out = true;
     const step = () => {
       t.moveTo(V.add(pos, [out ? k * 5 : 0, 0, 0]), 2.4);
@@ -176,7 +176,7 @@ defineGame({
     step();
   },
   /** They fly off when the raft comes near. */
-  balloons(game, k, z) {
+  balloons(game: Game, k, z) {
     const at = [k * (BANK + rand(0, 6)), 0, z];
     const gold = chance(0.35);
     const list = [0, 1, 2].map((i) => {
@@ -191,14 +191,14 @@ defineGame({
       go: () => list.forEach((t, i) => t.exists && t.moveTo(V.add(t.pos, [rand(-2, 2), 22, rand(-2, 2)]), t.data.gold ? 9 : 14 + i * 3)),
     });
   },
-  palm(game, k, z) {
+  palm(game: Game, k, z) {
     const at = [k * (BANK + rand(1.5, 6)), 0, z];
     const palm = game.spawn({ model: 'palm', pos: at, turn: rand(360), tag: 'course', solid: false });
     palm.size = V.scale(palm.size, 1.25);
     for (const p of V.ring(0.62, 3, 5.1, rand(1))) game.spawn({ shape: 'sphere', pos: V.add(at, p), size: [0.62, 0.62, 0.62], color: '#6b4226', tag: 'nut' });
   },
   /** Ducks swim from one bank to the other and back. */
-  duck(game, k, z) {
+  duck(game: Game, k, z) {
     for (let i = 0; i < 3; i++) {
       const t = game.spawn({
         model: 'duck',
@@ -214,7 +214,7 @@ defineGame({
       });
     }
   },
-  gong(game, k, z) {
+  gong(game: Game, k, z) {
     const at = [k * (BANK + rand(9, 13)), 0, z];
     const turn = V.turn(at, [0, 0, z + 12]);
     game.spawn({ shape: 'cyl', pos: V.add(at, [0, 1.6, 0]), size: [1.9, 0.16, 1.9], tilt: [90, 0, 0], turn, color: '#e0a92e', mat: 'metal', tag: 'course' });
