@@ -333,6 +333,9 @@ defineGame({
 });
 ```
 
+[`games/kids-lobby.js`](../games/kids-lobby.js), the *Playground*, is a smaller one for children: everything begins by itself when one
+walks up to it, so nobody has to read or press anything. The kits `football`, `horses` and `pets`, `game.path` and `game.fence` are in both.
+
 - `lobby: true` makes it a place without a countdown, bots or an end. People come and go: `game.players` changes.
 - *Look around* on its card lets you try it alone. Then an admin publishes it and chooses it in the admin panel.
 - Everybody is in the lobby, so it needs `rating: 'everyone'`, and it always runs in the version that an admin
@@ -412,7 +415,7 @@ each part is proven.
 - `ride`, `player.slip` and the kit `race`, with four games and the lobby. A track can be written flat: `way: [x, z, x, z, ...]`
 - `counts`, for a game that counts down by itself instead of the engine
 - the kit `archery`, with Quiver River and the lobby
-- the kits `football`, `horses` and `pets`, `game.path` and `game.fence`, with the lobby
+- the kits `football`, `horses` and `pets`, `game.path` and `game.fence`, with the two lobbies
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a

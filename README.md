@@ -56,7 +56,8 @@ plan a game night, and arcade machines that show the best score. Who comes back 
 A link or a QR code lets others watch without an account, on a television or from far away: they see nicknames and no chat. Who has an
 account can also only watch for a while.
 
-There can be several lobbies. An admin says who may go where, so children can have one of their own.
+There can be several lobbies. An admin says who may go where, so children can have one of their own: the
+*Playground* comes with Forkade, with a slide, swings, ponies, a maze and doors to games for children.
 
 ## Run it
 

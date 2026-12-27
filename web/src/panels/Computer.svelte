@@ -70,7 +70,7 @@
   }
 </script>
 
-<Panel title={fresh ? 'A new game' : 'The Computer'} wide onback={fresh ? () => (fresh = false) : undefined}>
+<Panel title={fresh ? 'A new game' : app.me?.kid ? 'Games' : 'The Computer'} wide onback={fresh ? () => (fresh = false) : undefined}>
   {#snippet extra()}
     {#if !app.me?.kid}<div class="row">
         <button class:soft={now !== 'make'} onclick={() => show('make')}>Make</button><button class:soft={now !== 'games'} onclick={() => show('games')}>
