@@ -301,3 +301,53 @@ test('only one animal goes for the ball, and none takes it from another or out o
   expect(taken).toBe(0);
   expect(errors).toEqual([]);
 }, 60_000);
+
+test('animals are stroked now and then, and eat out of a hand and from the ground', async () => {
+  const errors: string[] = [];
+  const room = await Room.open({
+    code: readFileSync('games/lobby.js', 'utf8'),
+    match: null,
+    settings: {},
+    seed: 5,
+    seats: [],
+    lobby: true,
+    send() {},
+    onLog: (kind, text) => kind === 'error' && errors.push(text),
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const inside = room as any;
+  room.connect('p', 'Ada', DEFAULT_LOOK, {}, false, { pet: DEFAULT_ANIMALS.pet, horse: null });
+  const run = (secs: number) => {
+    for (let i = 0; i < secs * 30; i++) room.tick();
+  };
+  run(1);
+  const me = [...inside.actors.values()].find((a) => a.pid === 'p');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const find = (ok: (v: any) => boolean) => [...inside.ents.values()].find((e) => ok(e.v));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const use = (e: any) => {
+    inside.events.push(['use', me.id, e.id]);
+    run(0.2);
+  };
+  // A horse, at its head: once, and then not for a while.
+  const head = find((v) => v.use === 'Pet' && v.shape === 'none');
+  use(head);
+  expect(head.v.use).toBeNull();
+  run(11);
+  expect(head.v.use).toBe('Pet');
+  // Out of the hand. Taking a second one replaces nothing.
+  const basket = find((v) => v.use === 'Take a carrot');
+  use(basket);
+  expect(me.hold?.v.model).toBe('carrot');
+  use(basket);
+  use(head);
+  expect(me.hold).toBeNull();
+  expect(head.v.use).toBe('Pet');
+  // From the ground: a pet runs for it.
+  use(basket);
+  const snack = me.hold;
+  inside.letGo(me, [0, 4, -6]);
+  run(12);
+  expect(inside.ents.has(snack.id)).toBe(false);
+  expect(errors).toEqual([]);
+}, 60_000);

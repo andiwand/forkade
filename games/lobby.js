@@ -47,6 +47,14 @@ const HOUSE = 3.4;
 const PEAK = [71, 0, -78];
 const AHEAD = V.norm([LIFT[1][0] - LIFT[0][0], 0, LIFT[1][2] - LIFT[0][2]]);
 const LEFT = [AHEAD[2], 0, -AHEAD[0]];
+/** What animals eat, and where one gets it: at the stable, on the square, and at the forest. */
+const SNACKS = [
+  ['carrot', '#f08a34', '#6fae4a'],
+  ['biscuit', '#d9a562', '#d9a562'],
+  ['nut', '#a8683a', '#6b4226'],
+];
+/** So long an animal has had enough of being stroked. */
+const CONTENT = 10;
 // In the north-west one flies, in the west are the horses, in the east one plays ball, and south-east is the fair.
 const PAD = [-34, 0.1, -17];
 /** The Ferris wheel: how high its middle is, how far out the cabins hang, and how deep below. One gets in from the west. */
@@ -1105,6 +1113,7 @@ defineGame({
       ];
       return;
     }
+    if (this.peck(game, o)) return;
     const to = chance(0.6) && this.spot(game, t.pos, 3.5);
     if (to) o.way = [[to, V.flat(t, to) / 2.6]];
     else o.until = game.time + rand(1, 4);
@@ -1126,6 +1135,7 @@ defineGame({
       o.up = false;
       return;
     }
+    if (this.peck(game, o)) return;
     const to = chance(0.5) && this.spot(game, t.pos, 1.2);
     if (to) o.way = [[to, V.flat(t, to) / 1.1]];
     else o.until = game.time + rand(1, 3.5);
@@ -1300,6 +1310,12 @@ defineGame({
       const home = at((i - 1) * 2.7 - 0.2, 0.06, 0.3);
       game.spawn({ model: 'horse', pos: home, turn: 180, ...coat, use: 'Ride', reach: 2, tag: 'steed', data: { home, coat, by: null, leave: null } });
     });
+    // Whoever comes to its head can stroke it.
+    for (const horse of game.find('steed')) {
+      horse.data.head = game.spawn({ shape: 'none', size: [0.5, 0.5, 0.5], reach: 1.5, tag: 'head', data: { horse, says: 'Pet' }, use: 'Pet' });
+      this.head(horse);
+    }
+    this.baskets(game, [at(-6, 0, 1.9), [3.4, 0.1, 12.4], V.add(FOREST, [8, 0, -13.4])]);
     game.spawn({ shape: 'none', pos: at(0, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Horses' });
     game.spawn({ model: 'sign', pos: at(5.9, 0, 1.5), turn: 180, use: 'Your own horse', tag: 'groom' });
     PETS.forEach((look, i) => this.dog(game, V.circle(9 + i * 3, i + 0.4, PETS.length, 0.2), look));
@@ -1314,7 +1330,7 @@ defineGame({
       use,
       reach: 1.6,
       tag: 'dog',
-      data: { owner, friend: owner, until: owner ? Infinity : 0 },
+      data: { owner, friend: owner, until: owner ? Infinity : 0, says: use },
     });
     dog.attach(n);
     game.state.dogs.push({ n, dog });
@@ -1361,11 +1377,111 @@ defineGame({
     else dog.during(0.8, { spin: 1.25 });
   },
 
+  /** The place to stroke a horse. */
+  head(horse) {
+    horse.data.head.hidden = !!horse.data.by;
+    horse.data.head.pos = V.go(V.add(horse.pos, [0, 1.1, 0]), horse.turn, 1.15);
+  },
+  /** An animal that has just been stroked is content, and nobody is asked to do it again at once. */
+  stroke(game, player, thing) {
+    const it = thing.data.horse ?? thing;
+    if (!thing.data.owner && !thing.data.horse) Object.assign(thing.data, { friend: player, until: game.time + 60 });
+    player.emote('wave', 1);
+    thing.use = null;
+    game.after(CONTENT, () => (thing.use = thing.data.says));
+    this.happy(game, it);
+  },
+  happy(game, it) {
+    const o = game.state.dogs.find(({ dog }) => dog === it);
+    if (o) this.trick(game, o.n, it);
+    const voice = { horse: 'neigh', cat: 'meow', dog: 'bark' }[it.model] ?? 'chirp';
+    game.fx('hearts', V.add(it.pos, [0, it.model === 'horse' ? 1.6 : 0.3, 0]), { sound: voice, volume: 0.6 });
+  },
+
+  // --- Snacks: one gives them to an animal, or throws them and looks who comes ---
+
+  baskets(game, places) {
+    const cyl = (at, wide, high, color, more) => ({ shape: 'cyl', at, size: [wide, high, wide], color, ...more });
+    const ball = (x, w, color) => ({ shape: 'sphere', at: [x, 0.08, 0], size: [w, 0.13, 0.13], color });
+    const lying = { turn: [0, 0, 90] };
+    game.model('carrot', {
+      size: [0.4, 0.14, 0.14],
+      parts: [cyl([-0.02, 0.07, 0], 0.12, 0.26, 'A', lying), ball(-0.14, 0.14, 'A'), cyl([0.15, 0.07, 0], 0.07, 0.12, 'B', lying)],
+    });
+    game.model('biscuit', { size: [0.36, 0.14, 0.14], parts: [cyl([0, 0.08, 0], 0.08, 0.22, 'A', lying), ball(-0.12, 0.13, 'A'), ball(0.12, 0.13, 'A')] });
+    game.model('nut', { size: [0.2, 0.16, 0.14], parts: [ball(0, 0.18, 'A'), cyl([0.06, 0.08, 0], 0.14, 0.05, 'B', lying)] });
+    game.model('basket', {
+      size: [0.8, 0.5, 0.8],
+      parts: [
+        cyl([0, 0.2, 0], 0.7, 0.4, '#b98549'),
+        cyl([0, 0.4, 0], 0.78, 0.07, '#8a5a3c'),
+        cyl([0, 0.12, 0], 0.73, 0.05, '#8a5a3c'),
+        cyl([0, 0.435, 0], 0.64, 0.01, '#5d4030'),
+      ],
+    });
+    SNACKS.forEach(([model, color, color2], i) => {
+      const pos = places[i];
+      game.spawn({ model: 'basket', pos, solid: true, use: 'Take a ' + model, reach: 1.8, tag: 'basket', data: { model, color, color2 } });
+      for (let k = 0; k < 6; k++)
+        game.spawn({ model, color, color2, pos: V.add(pos, V.circle(k ? 0.19 : 0, k, 5, 0.43)), turn: k * 67, tilt: [0, 0, k * 9 - 20] });
+    });
+  },
+  takeSnack(game, p, look) {
+    if (p.holding || p.data.bow) return;
+    p.data.snack?.remove();
+    const snack = game.spawn({ ...look, pos: p.pos, carry: true, reach: 1.4, tag: 'snack', data: { by: p } });
+    p.data.snack = snack;
+    snack.remove(90);
+    p.pickUp(snack);
+    p.tip('Give it to an animal, or throw it and see who comes');
+    game.sound('pop', p);
+  },
+  eat(game, snack, it) {
+    const { by } = snack.data;
+    game.fx('paint', V.add(it.pos, [0, 0.3, 0]), { color: snack.color, size: 0.4 });
+    snack.remove();
+    if (it.tag === 'dog' && !it.data.owner) Object.assign(it.data, { friend: by, until: game.time + 120 });
+    this.happy(game, it);
+  },
+  /** What lies there and can be eaten. */
+  crumbs: (game) => game.find('snack').filter((t) => !t.holder),
+  /** true while a dog or a cat runs for a snack. */
+  nibble(game, n, dog) {
+    const d = dog.data;
+    if (d.fetch?.has) return false;
+    const all = this.crumbs(game).filter((t) => !game.state.dogs.some((o) => o.dog !== dog && o.dog.data.snack === t));
+    const t = (d.snack = all.includes(d.snack) ? d.snack : n.nearest(all.filter((t) => V.flat(t, n) < 14)));
+    if (!t) return false;
+    if (V.flat(t, n) < 1.1) {
+      n.stop();
+      n.lookAt(t);
+      this.eat(game, t, dog);
+    } else n.goTo(t, { run: true, near: 0.6 });
+    return true;
+  },
+  /** Small ones come too, when nobody is near, and a horse takes what lies in front of it. */
+  peck(game, o) {
+    const t = this.crumbs(game).find((t) => V.flat(t, o.t) < 7 && this.free(game, o.t.pos, t.pos));
+    if (!t) return false;
+    if (V.flat(t, o.t) < 0.35) this.eat(game, t, o.t);
+    else o.way = [[[t.pos[0], 0, t.pos[2]], V.flat(t, o.t) / 2.6]];
+    return true;
+  },
+  graze(game) {
+    if (!game.players.length || game.time < game.state.graze) return;
+    game.state.graze = game.time + 0.5;
+    const free = this.crumbs(game);
+    for (const horse of free.length ? game.find('steed') : []) {
+      const t = !horse.data.by && free.find((t) => V.flat(t, horse.data.head) < 1.4);
+      if (t) this.eat(game, t, horse);
+    }
+  },
+
   /** The pet that somebody has chosen comes along with them, if they want that. */
   ownPet(game, p, pet = p.pet?.follows ? p.pet : null) {
     const s = game.state;
     const old = s.dogs.find(({ dog }) => dog.data.owner === p);
-    if (old && pet) return void Object.assign(old.dog, { ...pet.look, use: 'Pet ' + pet.name });
+    if (old && pet) return void Object.assign(old.dog, { ...pet.look, use: (old.dog.data.says = 'Pet ' + pet.name) });
     if (pet) return this.dog(game, V.go(p.pos, p.turn + 90, 1.6), pet.look, p);
     if (!old) return;
     s.dogs = s.dogs.filter((d) => d !== old);
@@ -1378,7 +1494,7 @@ defineGame({
       if (!n.ready('think', 0.5)) continue;
       const d = dog.data;
       if (d.friend && (game.time > d.until || !game.players.includes(d.friend))) d.friend = null;
-      if (this.fetch(game, n, dog) || this.hunt(game, n, dog)) continue;
+      if (this.nibble(game, n, dog) || this.fetch(game, n, dog) || this.hunt(game, n, dog)) continue;
       const close = n.nearest(game.players);
       const far = d.friend ? V.flat(n, d.friend) : 0;
       // Nobody's pet is left behind.
@@ -1412,6 +1528,7 @@ defineGame({
     p.speed = 2.3;
     horse.turn = 0;
     horse.attach(p);
+    this.head(horse);
     // Whoever has a horse of their own rides that one.
     Object.assign(horse, { use: 'Get off', reach: 0.8, ...horse.data.coat, ...p.horse?.look });
     p.tip('Jump over whatever is in the way');
@@ -1430,6 +1547,7 @@ defineGame({
     Object.assign(horse, { use: 'Ride', reach: 2 });
     const leave = (horse.data.leave = game.time + 60);
     horse.data.by = null;
+    this.head(horse);
     game.after(60, () => {
       if (horse.data.leave !== leave) return;
       Object.assign(horse, horse.data.coat);
@@ -1437,6 +1555,7 @@ defineGame({
       game.fx('dust', horse, { size: 1.6 });
       horse.pos = horse.data.home;
       horse.turn = 180;
+      this.head(horse);
       game.fx('dust', horse, { size: 1.6 });
     });
   },
@@ -1531,15 +1650,12 @@ defineGame({
   onUse(game, { player, thing }) {
     if (game.state.heli.pilot === player) return thing.tag === 'helicopter' && this.getOut(game);
     if (player.data.steed) return thing === player.data.steed && this.getOff(game, player);
+    const snack = player.holding?.tag === 'snack' && player.holding;
+    if (snack && ['dog', 'steed', 'head'].includes(thing.tag)) return this.eat(game, snack, thing.data.horse ?? thing);
+    if (thing.tag === 'basket') return this.takeSnack(game, player, thing.data);
     if (thing.tag === 'helicopter') return this.takeOff(game, player);
     if (thing.tag === 'steed') this.mount(game, player, thing);
-    if (thing.tag === 'dog') {
-      // It comes along for a while.
-      if (!thing.data.owner) Object.assign(thing.data, { friend: player, until: game.time + 60 });
-      player.emote('wave', 1);
-      this.trick(game, game.state.dogs.find((o) => o.dog === thing).n, thing);
-      game.fx('hearts', thing, { sound: thing.model === 'cat' ? 'meow' : 'bark' });
-    }
+    if (thing.tag === 'dog' || thing.tag === 'head') this.stroke(game, player, thing);
     if (thing.tag === 'door') player.open(thing.data.id ? 'game' : 'games', thing.data.id);
     if (thing.tag === 'bow') this.takeBow(game, player);
     if (thing.tag === 'machine') {
@@ -1659,6 +1775,7 @@ defineGame({
     this.wildlife(game);
     this.flight(game, dt);
     this.dogs(game);
+    this.graze(game);
     for (const p of game.players) {
       if (!p.moving || V.flat(p, DANCE) > 3.2) continue;
       const t = p.nearest(game.state.dance);

@@ -126,7 +126,7 @@ Every five minutes, or with "Look now", the server fetches it and takes new and 
 
 ## People
 
-Everybody builds a character in the wardrobe: shape, face, hair, outfit, hat, back and colours. A pet and a horse of one's own are there too: the pet follows its person through the lobby (or stays at home), brings back the ball that one throws, and herds sheep in Counting Sheep, and the horse comes along to the races. Looks can be
+Everybody builds a character in the wardrobe: shape, face, hair, outfit, hat, back and colours. A pet and a horse of one's own are there too: the pet follows its person through the lobby (or stays at home), brings back the ball that one throws, eats the snacks from the baskets, and herds sheep in Counting Sheep, and the horse comes along to the races. Looks can be
 saved as outfits, to wear them again later.
 Accounts are by invite link, from the admin panel.
 
