@@ -33,6 +33,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Timber! | an autumn wood on a hill | Cut notches into a row of trees, mind the wind, then fell them all with one hit, before somebody else does. |
 | Copycat | a stage over the water | Walls with figures cut into them come nearer. Take the pose in time, or go for a swim. |
 | Hands Off the Cake | a garden from above | Geese, tomatoes, snails and gnomes want the cake. The towers shoot by themselves, but you carry, turn and feed them. |
+| Bun Fight | a street between two bakeries | Two teams of bakers lead their buns down the street, past the cupcakes that throw cherries, and bake gingerbread giants on the way. |
 | Wrong Floor | a lift | Behind the doors is always another tiny rule: stand on red, two by two, don't move. Follow it before they shut. |
 | The House Wins | a manor with trapdoors | One player is the house and sets the traps. The others carry keys to the front door. |
 | High Noon | a sunny town square | Vampires run from shadow to shadow, while one of you steers the sun. |
