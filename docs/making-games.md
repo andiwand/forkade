@@ -357,8 +357,8 @@ walks up to it, so nobody has to read or press anything. The kits `football`, `h
   has published. When it crashes, the one that comes with Forkade takes over.
 - People have a pet and a horse in the wardrobe: `player.pet` and `player.horse`, or null. Bots have none, and nobody in
   an anonymous game. `game.spawn({ ...player.pet.look, pos })` shows it, `player.mount('gallop', { model: 'horse',
-  ...player.horse?.look })` rides it, and `onDress` tells when somebody has changed something.
-  `player.pet.follows` is false when they don't want the pet to run behind them.
+  ...player.horse?.look })` rides it, and `onDress` tells when somebody has changed something. With
+  `style: { horn: 'gold', mane: 'rainbow' }` a horse is a unicorn. `player.pet.follows` is false when they don't want the pet to run behind them.
 - A player can be something else than a character: `p.hidden = true`, and `thing.attach(p)`. The camera stays with them, and
   the thing looks where it runs. In Counting Sheep everybody is a dog that way, and in Night Shift one is a ghost whose
   thing has `only: p`, so that nobody else sees it.

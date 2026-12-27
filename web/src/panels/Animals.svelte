@@ -20,14 +20,25 @@
   });
   const set = (o: Partial<Animal['look']>) => (animal = { ...animal, look: { ...animal.look, ...o } });
   const style = $derived(animal.look.style);
-  const STYLES = [
-    ['ears', 'Ears'],
-    ['tail', 'Tail'],
-    ['wears', 'Wears'],
-  ] as const;
+  const STYLES = $derived(
+    kind === 'horse'
+      ? ([
+          ['horn', 'Unicorn horn'],
+          ['mane', 'Mane and tail'],
+        ] as const)
+      : ([
+          ...(animal.look.model === 'dog'
+            ? ([
+                ['ears', 'Ears'],
+                ['tail', 'Tail'],
+              ] as const)
+            : []),
+          ['wears', 'Wears'],
+        ] as const),
+  );
   const colors = $derived([
     ['color', 'Fur', FURS],
-    ['color2', kind === 'horse' ? 'Mane' : 'Second colour', FURS],
+    ...(kind === 'horse' && style.mane === 'rainbow' ? [] : [['color2', kind === 'horse' ? 'Mane' : 'Second colour', FURS] as const]),
     ...(kind === 'horse' || style.wears !== 'nothing'
       ? [['color3', kind === 'horse' ? 'Blanket' : style.wears === 'harness' ? 'Harness' : 'Collar', COLORS] as const]
       : []),
@@ -42,7 +53,7 @@
         color: pick(FURS),
         color2: pick(FURS),
         color3: pick(COLORS),
-        style: { ears: pick(STYLE.ears), tail: pick(STYLE.tail), wears: pick(STYLE.wears) },
+        style: Object.fromEntries(Object.entries(STYLE).map(([k, words]) => [k, pick<string>(words)])) as Style,
       },
     });
   const save = (a: Animal | null) => api('animals', { animals: { ...app.me?.animals, [kind]: a } }).then(() => (app.panel = null), say);
@@ -85,12 +96,10 @@
       <input type="checkbox" checked={animal.follows} onchange={(e) => (animal = { ...animal, follows: e.currentTarget.checked })} />Runs behind me in the lobby
     </label>
     <Chips label="Animal" list={PETS} now={animal.look.model} set={(m) => set({ model: m as Animal['look']['model'] })} />
-    {#each STYLES as [k, label] (k)}
-      {#if k === 'wears' || animal.look.model === 'dog'}
-        <Chips {label} list={STYLE[k]} now={style[k]} set={(v) => set({ style: { ...style, [k]: v } as Style })} />
-      {/if}
-    {/each}
   {/if}
+  {#each STYLES as [k, label] (k)}
+    <Chips {label} list={STYLE[k]} now={style[k]} set={(v) => set({ style: { ...style, [k]: v } as Style })} />
+  {/each}
   <Colors rows={colors} now={animal.look} set={(k, c) => set({ [k]: c })} />
   {#if !app.me?.kid}
     <label>

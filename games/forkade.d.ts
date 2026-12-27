@@ -224,11 +224,14 @@ type EmoteName =
 type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit' | 'hang';
 type Pattern = 'none' | 'checker' | 'tiles' | 'planks' | 'bricks' | 'grass' | 'grid' | 'stripes' | 'dots' | 'carpet';
 
-/** Ears and tail are only for dogs: a cat has its own. */
+/** Ears and tail are only for dogs: a cat has its own. Horn and mane are only for horses: with a horn it is a unicorn, and a
+ *  'rainbow' goes for the tail too. */
 interface AnimalStyle {
   ears?: 'hanging' | 'pointed';
   tail?: 'straight' | 'curled';
   wears?: 'collar' | 'harness' | 'nothing';
+  horn?: 'none' | 'gold' | 'silver' | 'pink';
+  mane?: 'plain' | 'rainbow';
 }
 interface Animal {
   name: string;
@@ -249,7 +252,7 @@ interface ThingOptions {
   color2?: Color | null;
   /** The third colour of an animal: the blanket of a horse, the collar or the harness of a dog or a cat, the fire of a dragon. */
   color3?: Color | null;
-  /** The ears and the tail of a dog, and what a dog or a cat wears. */
+  /** The ears and the tail of a dog, what a dog or a cat wears, and the horn and the mane of a horse. */
   style?: AnimalStyle | null;
   mat?: 'matte' | 'glow' | 'glass' | 'metal' | 'ghost';
   pattern?: Pattern;

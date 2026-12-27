@@ -476,9 +476,9 @@ test('a game sees the animals of a person, and when they change', async () => {
 
 test('a dog has a style, and only words that exist', async () => {
   const { inside, errors } = await play(
-    `setup(g) { g.spawn({ model: 'dog', style: { ears: 'pointed', wears: 'hat', other: 'x' } }); g.spawn({ model: 'dog', style: 'odd' }); g.spawn({ model: 'cat', style: null }); }`,
+    `setup(g) { g.spawn({ model: 'dog', style: { ears: 'pointed', wears: 'hat', other: 'x' } }); g.spawn({ model: 'dog', style: 'odd' }); g.spawn({ model: 'cat', style: null }); g.spawn({ model: 'horse', style: { horn: 'gold', mane: 'pink' } }); }`,
   );
-  expect([...inside.ents.values()].map((e) => e.v.style)).toEqual([{ ears: 'pointed' }, {}, null]);
+  expect([...inside.ents.values()].map((e) => e.v.style)).toEqual([{ ears: 'pointed' }, {}, null, { horn: 'gold' }]);
   expect(errors.join()).toContain('there is no "hat"');
 });
 

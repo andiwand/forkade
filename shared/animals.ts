@@ -2,11 +2,18 @@
 import { isColor } from './look.ts';
 
 export const PETS = ['dog', 'cat'] as const;
-/** What there is of an animal to choose. A cat has its own ears and tail. */
-export const STYLE = { ears: ['hanging', 'pointed'], tail: ['straight', 'curled'], wears: ['collar', 'harness', 'nothing'] } as const;
+/** What there is of an animal to choose. A cat has its own ears and tail. Horn and mane are for horses: with a horn it is a
+ *  unicorn, and with 'rainbow' its tail is one too. */
+export const STYLE = {
+  ears: ['hanging', 'pointed'],
+  tail: ['straight', 'curled'],
+  wears: ['collar', 'harness', 'nothing'],
+  horn: ['none', 'gold', 'silver', 'pink'],
+  mane: ['plain', 'rainbow'],
+} as const;
 export type Style = { [K in keyof typeof STYLE]: (typeof STYLE)[K][number] };
-const PLAIN: Style = { ears: 'hanging', tail: 'straight', wears: 'collar' };
-const HUSKY: Style = { ears: 'pointed', tail: 'curled', wears: 'harness' };
+const PLAIN: Style = { ears: 'hanging', tail: 'straight', wears: 'collar', horn: 'none', mane: 'plain' };
+const HUSKY: Style = { ...PLAIN, ears: 'pointed', tail: 'curled', wears: 'harness' };
 /** The style of a model, with what somebody wants to have changed. A husky is a dog with a style of its own. */
 export function styleOf(model: unknown, own?: unknown): Style {
   const o = (typeof own === 'object' && own ? own : {}) as Record<string, unknown>;

@@ -34,7 +34,7 @@ test('a pet comes, changes and goes with its person', async () => {
         color,
         color2: '#ffffff',
         color3: '#ff0000',
-        style: { ears: 'pointed' as const, tail: 'straight' as const, wears: 'nothing' as const },
+        style: { ears: 'pointed' as const, tail: 'straight' as const, wears: 'nothing' as const, horn: 'none' as const, mane: 'plain' as const },
       },
     },
   });

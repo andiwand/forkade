@@ -534,7 +534,7 @@ defineGame({
     game.spawn({ pos: at(0, 0.6), size: [5.4, 0.05, 3.4], color: '#ecd58a' });
     game.fence(at(-2.7, 2.4), at(2.7, 2.4));
     game.horses.add(at(-1.3, 0.5), 0, { color: '#c98a4b', color2: CREAM, color3: RED });
-    game.horses.add(at(1.3, 0.5), 0, { color: '#f1ece2', color2: '#e3b778', color3: BLUE });
+    game.horses.add(at(1.3, 0.5), 0, { color: '#fbf6ff', color3: '#ffb3d1', style: { horn: 'gold', mane: 'rainbow' } });
     game.pets.add([3, 0.05, 6], { model: 'husky', color: '#5f6b7d', color2: '#f6f4ee' });
     game.pets.add([-3, 0.05, 6], { model: 'cat', color: '#e8893c', color2: '#fff3e0' });
   },
