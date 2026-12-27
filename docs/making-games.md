@@ -206,7 +206,7 @@ rule may depend on them.
 | `bounds` | an invisible fence; with `high: 1.7` what is thrown flies over it |
 
 A kit only uses the public API. When one is in your way, leave it out and write the rule yourself, or
-read [`engine/kits.js`](../engine/kits.js) and take what you need. An object with hooks is a kit too.
+read [`engine/script/kits.ts`](../engine/script/kits.ts) and take what you need. An object with hooks is a kit too.
 
 ### Small helpers
 

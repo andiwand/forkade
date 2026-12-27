@@ -4,8 +4,14 @@ import { readFileSync } from 'node:fs';
 import { withoutTypes } from './types.ts';
 import { getQuickJS, type QuickJSContext, type QuickJSRuntime } from 'quickjs-emscripten';
 
-const PRELUDE = readFileSync(new URL('./prelude.js', import.meta.url), 'utf8');
-const KITS = readFileSync(new URL('./kits.js', import.meta.url), 'utf8');
+/** One of the engine's own scripts, for the sandbox. */
+function script(name: string): string {
+  const { code, wrong } = withoutTypes(readFileSync(new URL('./script/' + name, import.meta.url), 'utf8'));
+  if (wrong) throw new Error(name + ': ' + wrong);
+  return code;
+}
+const PRELUDE = script('prelude.ts');
+const KITS = script('kits.ts');
 
 export const MAX_ERROR = 2000;
 /** What a script is called in its errors. */
@@ -50,8 +56,8 @@ export class Sandbox {
     f.dispose();
     try {
       box.run('globalThis.__ask = ((h) => (w, a) => JSON.parse(h(w, JSON.stringify(a))))(__askHost); delete globalThis.__askHost;', 'bridge.js', 1000);
-      box.run(PRELUDE, 'prelude.js', 1000);
-      box.run(KITS, 'kits.js', 1000);
+      box.run(PRELUDE, 'prelude.ts', 1000);
+      box.run(KITS, 'kits.ts', 1000);
       box.game(code);
     } catch (e) {
       box.close();

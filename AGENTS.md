@@ -7,8 +7,8 @@ README.md for what it is, PLAN.md for what comes next.
 
 - `games/` the built-in games, the lobby, and `forkade.d.ts`: the API of a game. That file is the
   contract. People, the editor and Claude read it, so a change of the API starts there.
-- `engine/` runs a game: `sandbox.ts` (QuickJS), `types.ts` (takes the types out of a script), `prelude.js` (the objects a script sees),
-  `kits.js` (rules that games share), `room.ts` (physics, players, snapshots),
+- `engine/` runs a game: `sandbox.ts` (QuickJS), `types.ts` (takes the types out of a script), `script/prelude.ts` (the objects a script sees),
+  `script/kits.ts` (rules that games share; both run in the sandbox, so they import nothing and are checked against `games/forkade.d.ts`), `room.ts` (physics, players, snapshots),
   `clean.ts` (checks what a script says about the world), `playtest.ts` (bots at
   full speed), `room-process.ts` (the child process of a match).
 - `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.

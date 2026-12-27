@@ -1,13 +1,93 @@
-// Kits: rules that many games share, ready to use. They run in the sandbox after prelude.js and use
+// Kits: rules that many games share, ready to use. They run in the sandbox after prelude.ts and use
 // only what every game can use, so a game can read them, replace them, or bring its own.
 // A kit is an object with the same hooks as a game. Kits come first in every hook; when one returns
 // false, the rest is skipped. What they add to `game` is documented in games/forkade.d.ts.
+
+type Own<T> = { -readonly [K in keyof T]: T[K] };
+/** The game as a kit sees it: what belongs to the kit is there to be set. */
+type G = Own<Game> & { zone: { began?: number } };
+type Hook<F> = F extends (game: Game, ...rest: infer A) => infer R ? (game: G, ...rest: A) => R : F;
+type Rules = { [K in keyof Hooks]: Hook<Hooks[K]> } & Pick<Kit, 'settings' | 'counts' | 'duration'>;
+type Make<F extends (...a: any) => Kit> = (...a: Parameters<F>) => Rules;
+/** Each kit takes what games/forkade.d.ts says. */
+interface Kits {
+  rounds(o?: Parameters<typeof rounds>[0]): Rounds;
+  credit: Make<typeof credit>;
+  bounds: Make<typeof bounds>;
+  collect: Make<typeof collect>;
+  loot: Make<typeof loot>;
+  zone: Make<typeof zone>;
+  shove: Make<typeof shove>;
+  floor: Make<typeof floor>;
+  arcade: Make<typeof arcade>;
+  archery: Make<typeof archery>;
+  parachutes: Make<typeof parachutes>;
+  race: Make<typeof race>;
+  football: Make<typeof football>;
+  horses: Make<typeof horses>;
+  pets: Make<typeof pets>;
+  felling: Make<typeof felling>;
+  cars: Make<typeof cars>;
+  /** For games that say nothing about their bots. */
+  brain(): Rules;
+}
+type Later = 'archery' | 'loot' | 'football' | 'horses' | 'pets' | 'felling' | 'cars';
+type Win = NonNullable<Parameters<Game['endRound']>[0]>;
+/** The rounds have steps of their own, which the races change. */
+interface Rounds extends Rules {
+  counts: number;
+  settings: NonNullable<Kit['settings']>;
+  setup(game: G): void;
+  ready(game: G): void;
+  go(game: G): void;
+  next(game: G): void;
+  standing(game: G): Player[][];
+  finish(game: G, e: Win): void;
+}
+/** What the race kit keeps for itself in game.race. */
+interface Course extends Own<Game['race']> {
+  /** When the race began. */
+  began: number;
+}
+interface Arrow {
+  player: Player;
+  thing: Thing;
+  v: Pos;
+  age: number;
+  hits: number;
+  seen: Set<Thing>;
+  done?: boolean;
+}
+type Walker = Game['pets']['all'][number];
+/** The API's, because the kit has a class of the same name. */
+type ApiCar = Car;
+interface Inside extends Own<Pick<Car, 'base' | 'at' | 'turn' | 'v' | 'speed' | 'on' | 'seats' | 'idle'>> {
+  game: G;
+  places: Point[];
+  axle: number;
+  long: number;
+  wheels: Thing[];
+  _steer: number;
+  /** What the wheels show of it. */
+  _shown?: number;
+  _roll: number;
+  /** Seconds that it wants to go and can't, and that it goes back. */
+  _stuck: number;
+  _back: number;
+  _side: number;
+  /** The times of the next hum and the next crash. */
+  _hum: number;
+  _crash: number;
+}
+type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
+
 (() => {
-  const { V, rand, randInt, chance, pick, shuffle, clamp } = globalThis;
+  const { V, rand, randInt, chance, pick, shuffle, clamp, WEAPONS } = globalThis as unknown as Api;
   /** What an option says, or its function. */
-  const of = (game, v, other) => (typeof v === 'function' ? v(game) : v) ?? other;
+  const of = <T>(game: G, v: T | ((game: Game) => T) | null | undefined, other: T): T =>
+    (typeof v === 'function' ? (v as (game: Game) => T)(game) : v) ?? other;
   /** A free place on the floor of an area: a radius, [width, depth], or a function that gives points. */
-  const freePoint = (game, area = 12, up = 0) => {
+  const freePoint = (game: G, area: Area = 12, up = 0): Pos | null => {
     if (typeof area !== 'function') return game.freePlace({ ...(Array.isArray(area) ? { size: area } : { radius: area }), up, high: 1.2 });
     for (let i = 0; i < 12; i++) {
       const p = area();
@@ -21,14 +101,15 @@
     /** Rounds with a start, an end, a pause, points and roles. */
     rounds(o = {}) {
       const setting = o.wins ? 'wins' : 'rounds';
-      const stops = [];
+      const stops: (() => void)[] = [];
       /** So many players have a role. */
-      const many = (game, n) => Math.min(game.players.length - 1, typeof n === 'function' ? n(game.players.length) : n);
-      const live = (game) => {
+      const many = (game: G, n: number | ((players: number) => number)) =>
+        Math.min(game.players.length - 1, typeof n === 'function' ? n(game.players.length) : n);
+      const live = (game: G) => {
         game.live = true;
         if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
       };
-      const kit = {
+      const kit: Rounds = {
         duration: 0,
         // The first time one also reads what the game is about.
         counts: o.ready ? Math.max(6, o.ready) : 0,
@@ -41,7 +122,7 @@
           game.roundWins = (game.teams.length ? game.teams : game.players).map(() => 0);
           game.endRound = (e) => kit.finish(game, e ?? {});
           // Timers that end with the round.
-          const until = (make) => (secs, f) => {
+          const until = (make: G['after']) => (secs: number, f: () => void) => {
             const stop = make(secs, f);
             stops.push(stop);
             return stop;
@@ -50,7 +131,7 @@
         },
         /** Everybody stands still until 3, 2, 1 is over. */
         ready(game) {
-          const secs = game.round === 1 ? kit.counts : Math.max(3, o.ready);
+          const secs = game.round === 1 ? kit.counts : Math.max(3, o.ready!);
           for (const p of game.players) p.frozen = true;
           [3, 2, 1].forEach((n) =>
             game.inRound.after(secs - n * 0.8, () => {
@@ -89,7 +170,7 @@
             const count = many(game, n);
             // Everybody gets a turn: the next round goes on where this one stopped.
             for (let i = 0; i < count; i++) {
-              const turn = (k) => game.players[((game.round - 1) * count + at + i + k) % game.players.length];
+              const turn = (k: number) => game.players[((game.round - 1) * count + at + i + k) % game.players.length];
               // Whoever has a role already keeps it, and the next one gets this one.
               let k = 0;
               while (k < game.players.length && turn(k).role !== 'player') k++;
@@ -118,7 +199,7 @@
         onTimeUp(game) {
           if (!game.live || game.has('onTimeUp')) return;
           // In teams that are not of the same size, the share that still stands counts.
-          const share = (l) => l.length / (game.teams.length ? game.team(l[0].team).length : 1);
+          const share = (l: Player[]) => l.length / (game.teams.length ? game.team(l[0].team).length : 1);
           const up = kit.standing(game).sort((a, b) => share(b) - share(a));
           game.endRound({ winners: o.last && up[0] && (!up[1] || share(up[0]) > share(up[1])) ? up[0] : [], text: 'Time is up' });
           return false;
@@ -129,8 +210,8 @@
           for (const stop of stops.splice(0)) stop();
           game.setTimer(null);
           // In teams one wins for all, also for who is out already.
-          const one = game.teams.length && e.winners?.length && e.winners.every((p) => p.team === e.winners[0].team);
-          const team = e.team ?? (one ? e.winners[0].team : undefined);
+          const one = game.teams.length && e.winners?.length && e.winners.every((p) => p.team === e.winners![0].team);
+          const team = e.team ?? (one ? e.winners![0].team : undefined);
           const winners = team !== undefined ? game.team(team) : (e.winners ?? []);
           if (team !== undefined) game.roundWins[team]++;
           else for (const p of winners) game.roundWins[game.players.indexOf(p)]++;
@@ -172,8 +253,8 @@
 
     /** Remembers who hit whom last, so that a fall counts for who gave the shove. */
     credit(o = {}) {
-      const hits = new Map();
-      const note = (game, player, by) => {
+      const hits = new Map<number, { by: Player; at: number }>();
+      const note = (game: G, player: Player, by: Player | null) => {
         if (by && by !== player) hits.set(player.id, { by, at: game.time });
       };
       return {
@@ -198,11 +279,11 @@
     },
 
     /** An invisible fence around the place. */
-    bounds(o = {}) {
+    bounds(o = {} as Parameters<typeof bounds>[0]) {
       const high = (o.high ?? 8) + 1;
       return {
         setup(game) {
-          const wall = (pos, turn, size) => game.spawn({ shape: 'none', pos, turn, size, solid: true });
+          const wall = (pos: Point, turn: number, size: Point) => game.spawn({ shape: 'none', pos, turn, size, solid: true });
           const [cx, , cz] = o.at ?? [0, 0, 0];
           if (o.size) {
             const [w, d] = o.size;
@@ -224,7 +305,7 @@
     /** Things to run over. onCollect decides what they do; without it they give points. */
     collect(o = {}) {
       const tag = o.tag ?? 'collect';
-      const more = (game) => {
+      const more = (game: G) => {
         const pos = freePoint(game, o.area, o.up ?? 0.25);
         if (pos)
           game.spawn({
@@ -261,11 +342,11 @@
 
     /** A circle to stay in. It shrinks, or the game moves it: game.zone.at and game.zone.radius. */
     zone(o = {}) {
-      let ring;
-      let from;
+      let ring: Thing;
+      let from: number;
       let drawn = '';
-      const out = new Set();
-      const draw = (game) => {
+      const out = new Set<Player>();
+      const draw = (game: G) => {
         const { at, radius } = game.zone;
         const pos = [at[0], (o.at?.[1] ?? 0) + 0.06, at[2]];
         const size = Math.round(radius * 20) / 10;
@@ -278,7 +359,7 @@
       return {
         setup(game) {
           from = of(game, o.from, 24);
-          game.zone = { at: o.at ?? [0, 0, 0], radius: from };
+          game.zone = { at: (o.at ?? [0, 0, 0]) as Pos, radius: from };
           game.inZone = (p) => V.flat(p, game.zone.at) < game.zone.radius;
           ring = game.spawn({
             shape: 'ring',
@@ -357,16 +438,16 @@
       const w = o.tile ?? 3;
       const [cx, cy, cz] = o.at ?? [0, 0, 0];
       const n = o.size ?? [0, 0].map(() => Math.floor((o.radius ?? 12) / w) * 2 + 1);
-      let up = new Map();
-      let all = [];
-      let next = null;
+      let up = new Map<string, Thing>();
+      let all: Thing[] = [];
+      let next: number | null = null;
       let gap = 1;
-      const cell = (x, z) => Math.round((x - cx) / w + (n[0] - 1) / 2) + ',' + Math.round((z - cz) / w + (n[1] - 1) / 2);
-      const wind = (game) => {
+      const cell = (x: number, z: number) => Math.round((x - cx) / w + (n[0] - 1) / 2) + ',' + Math.round((z - cz) / w + (n[1] - 1) / 2);
+      const wind = (game: G) => {
         next = game.time + of(game, o.first, 6);
         gap = of(game, o.every, 1.7);
       };
-      const lay = (game) => {
+      const lay = (game: G) => {
         for (const t of all) t.remove();
         all = [];
         up = new Map();
@@ -389,16 +470,16 @@
               return [...up.values()];
             },
             at(p) {
-              const q = p.pos ?? p;
+              const q = (p as Thing).pos ?? p;
               return up.get(cell(q[0], q[2])) ?? null;
             },
             drop(t) {
               const at = t && cell(t.pos[0], t.pos[2]);
-              if (!t || up.get(at) !== t) return;
-              up.delete(at);
+              if (!t || up.get(at!) !== t) return;
+              up.delete(at!);
               if (o.warn) t.color = o.warn;
               const how = { after: o.after ?? 1.2, fx: o.fx ?? 'dust', depth: o.depth ?? 26 };
-              const near = (a, b) => Math.abs(a - b) < w / 2 + 0.4;
+              const near = (a: number, b: number) => Math.abs(a - b) < w / 2 + 0.4;
               for (const x of game.things)
                 if (
                   x.solid === true &&
@@ -438,7 +519,7 @@
           gap = Math.max(o.least ?? 0.35, gap * (o.faster ?? 0.985));
           // The outer ones go first, more or less.
           const mix = new Map(game.floor.tiles.map((t) => [t, t.data.far + rand(o.mix ?? w * 1.5)]));
-          const t = [...mix.keys()].sort((a, b) => mix.get(b) - mix.get(a))[0];
+          const t = [...mix.keys()].sort((a, b) => mix.get(b)! - mix.get(a)!)[0];
           if (t) game.floor.drop(t);
         },
       };
@@ -450,7 +531,7 @@
       const top = o.view === 'top';
       const color = o.color ?? '#00e5ff';
       /** A place on the screen: x from the middle, y from below. */
-      const at = (x, y, z = 0) => (top ? [x, z, h / 2 - y] : [x, y, z]);
+      const at = (x: number, y: number, z = 0): Pos => (top ? [x, z, h / 2 - y] : [x, y, z]);
       return {
         duration: 0,
         setup(game) {
@@ -468,7 +549,7 @@
               [1.5, 0, 0],
             ];
           const f = 0.4;
-          const bar = (x, y, sx, sy) => game.block(at(x, y, 0), top ? [sx, 0.7, sy] : [sx, sy, 2], color, { tag: 'frame' });
+          const bar = (x: number, y: number, sx: number, sy: number) => game.block(at(x, y, 0), top ? [sx, 0.7, sy] : [sx, sy, 2], color, { tag: 'frame' });
           for (const k of [-1, 1]) bar(k * (w / 2 + f / 2), top ? h / 2 : 0, f, h);
           if (top) for (const y of [-f / 2, h + f / 2]) bar(0, y, w + f * 2, f);
           else for (const y of [-f, h]) bar(0, y, w + f * 2, f);
@@ -516,12 +597,12 @@
 
     /** A parachute over everybody who glides. With from it also opens for who falls from so many metres. */
     parachutes(o = {}) {
-      const up = new Map();
+      const up = new Map<Player, Thing>();
       /** Since when somebody has been in the air. */
-      const since = new Map();
+      const since = new Map<Player, number>();
       /** Who has got it from here, and not from the game. */
-      const falls = new Set();
-      const fold = (p) => {
+      const falls = new Set<Player>();
+      const fold = (p: Player) => {
         up.get(p)?.remove();
         up.delete(p);
       };
@@ -544,7 +625,7 @@
             }
             if (p.onGround) since.delete(p);
             else if (!since.has(p)) since.set(p, game.time);
-            const open = p.ride === 'glide' && p.alive && !p.onGround && game.time - since.get(p) > 0.15 && (falls.has(p) || !o.when || o.when(p, game));
+            const open = p.ride === 'glide' && p.alive && !p.onGround && game.time - since.get(p)! > 0.15 && (falls.has(p) || !o.when || o.when(p, game));
             if (open && !up.has(p)) {
               const t = game.spawn({ model: 'parachute', color: o.color ?? p.look.shirt, color2: '#fff3e0' });
               t.attach(p);
@@ -557,22 +638,22 @@
     },
 
     /** Races on closed courses: the road through some corners, laps, places, points, back to the road, a map. */
-    race(o = {}) {
+    race(o = {} as Parameters<typeof race>[0]) {
       const points = o.points ?? [10, 8, 6, 5, 4, 3, 2, 1];
       const wide = o.wide ?? 9;
       const tracks = o.tracks ?? [];
       const kit = kits.rounds({ count: tracks.length, banner: false, pause: 5, ready: 4.9, ...o.rounds });
       const base = { ...kit };
       kit.settings.laps = { type: 'number', label: 'Laps', default: o.laps ?? 3, min: 1, max: 6, step: 1 };
-      let road = [];
-      let play = null;
-      const near = (i) => ((i % road.length) + road.length) % road.length;
+      let road: Pos[] = [];
+      let play: G;
+      const near = (i: number) => ((i % road.length) + road.length) % road.length;
       /** A smooth way through the corners, with a point every five metres. */
-      const smooth = (way) => {
-        const flat = way.flat();
-        const corners = flat.flatMap((x, i) => (i % 2 ? [] : [[x, 0, flat[i + 1]]]));
-        const out = [];
-        let last = null;
+      const smooth = (way: number[] | [number, number][]) => {
+        const flat = way.flat() as number[];
+        const corners = flat.flatMap((x, i): Pos[] => (i % 2 ? [] : [[x, 0, flat[i + 1]]]));
+        const out: Pos[] = [];
+        let last: Pos | null = null;
         let far = 5;
         for (let i = 0; i < corners.length; i += 0.025) {
           const p = V.curve(corners, i);
@@ -621,7 +702,7 @@
         /** Fills the country beside the road: make(place, metres to the road) for so many places. */
         land(count, far, make) {
           for (let i = 0; i < count * 6 && count > 0; i++) {
-            const at = [rand(-88, 88), 0, rand(-78, 78)];
+            const at: Pos = [rand(-88, 88), 0, rand(-78, 78)];
             const off = race.off(at);
             if (off < far) continue;
             count--;
@@ -633,8 +714,8 @@
           p.teleport(V.add(race.at(p.race.at), [0, 0.3, 0]), race.heading(p.race.at));
           p.race.lost = p.race.still = 0;
         },
-      };
-      const build = (game, round) => {
+      } as Omit<Course, 'track' | 'began'> as Course;
+      const build = (game: G, round: number) => {
         const track = tracks[(round - 1) % tracks.length];
         race.track = track;
         game.clear('road');
@@ -646,7 +727,7 @@
         if (o.road !== false)
           road.forEach((p, i) => {
             const q = race.at(i + 1);
-            const lay = { color: o.road ?? '#6b5a58', tag: 'road' };
+            const lay = { color: (o.road ?? '#6b5a58') as Color, tag: 'road' };
             game.spawn({ shape: 'cyl', pos: V.add(p, [0, 0.01, 0]), size: [wide, 0.05, wide], ...lay });
             game.spawn({ pos: V.add(V.lerp(p, q, 0.5), [0, 0.01, 0]), turn: V.turn(p, q), size: [wide, 0.05, V.dist(p, q) + 0.1], ...lay });
           });
@@ -673,11 +754,11 @@
         // In rows behind the line, two by two unless the game says so. Who is last so far starts in front.
         const [across, apart] = o.grid ?? [2, 1];
         const luck = new Map(game.players.map((p) => [p, rand()]));
-        const order = [...game.players].sort((a, b) => a.score - b.score || luck.get(a) - luck.get(b));
+        const order = [...game.players].sort((a, b) => a.score - b.score || luck.get(a)! - luck.get(b)!);
         order.forEach((p, i) => {
           const at = -1 - Math.floor(i / across) * apart;
           const side = ((i % across) - (across - 1) / 2) * Math.min(4, (wide - 1) / across);
-          p.race = {
+          (p as Own<Player>).race = {
             at,
             from: at,
             lap: 0,
@@ -697,9 +778,9 @@
         if (n < 12) throw new Error('race: this track is too short');
       };
       /** The own best time on this track, with as many laps. */
-      const record = (game) => race.track.name + ' x' + game.settings.laps;
-      const best = (game, p) => p.saved.best?.[record(game)];
-      const through = (game, p) => {
+      const record = (game: G) => race.track.name + ' x' + game.settings.laps;
+      const best = (game: G, p: Player): number | undefined => p.saved.best?.[record(game)];
+      const through = (game: G, p: Player) => {
         const r = p.race;
         r.end = game.time;
         race.done.push(p);
@@ -724,7 +805,7 @@
         const time = game.players.every((x) => x.isBot || race.done.includes(x)) ? 5 : 25;
         if (place === 1 || time < (game.timeLeft ?? 99)) game.setTimer(time);
       };
-      const over = (game) => {
+      const over = (game: G) => {
         if (!game.live) return;
         // Who is still on the way gets the points of the place, too.
         const order = race.order(game);
@@ -810,25 +891,27 @@
         hud(game, p) {
           const r = p.race;
           const { laps } = game.settings;
-          const at = (v) => ({ x: -66 + v[0] * 0.19, y: 62 + v[2] * 0.19 });
+          const at = (v: Pos) => ({ x: -66 + v[0] * 0.19, y: 62 + v[2] * 0.19 });
           const every = Math.ceil(road.length / (39 - game.players.length));
           return {
             crosshair: false,
             objective: r.end ? 'Through!' : 'Lap ' + clamp(r.lap + 1, 1, laps) + ' of ' + laps + ', place ' + r.place + ' of ' + game.players.length,
             draw: [
-              ...road.filter((_, i) => i % every === 0).map((v) => ({ kind: 'circle', ...at(v), w: 1.1, h: 1.1, color: '#ffffff55' })),
+              ...road.filter((_, i) => i % every === 0).map((v) => ({ kind: 'circle' as const, ...at(v), w: 1.1, h: 1.1, color: '#ffffff55' })),
               ...game.players.map((x) => ({
-                kind: 'circle',
+                kind: 'circle' as const,
                 ...at(x.pos),
                 w: x === p ? 2.6 : 1.8,
                 h: x === p ? 2.6 : 1.8,
                 color: x === p ? '#ffd23f' : x.look.shirt,
               })),
-              ...(best(game, p) ? [{ kind: 'text', x: -66, y: 44, size: 1.9, text: 'Your best: ' + best(game, p).toFixed(1) + ' s', color: '#ffffffcc' }] : []),
+              ...(best(game, p)
+                ? [{ kind: 'text' as const, x: -66, y: 44, size: 1.9, text: 'Your best: ' + best(game, p)!.toFixed(1) + ' s', color: '#ffffffcc' }]
+                : []),
             ],
           };
         },
-      });
+      } as Partial<Rounds>);
     },
 
     /** A bot for games that don't bring one: it fights, collects, uses and wanders. */
@@ -848,14 +931,14 @@
         },
       };
     },
-  };
+  } as Omit<Kits, Later> as Kits;
   /** Bows: arrows that fly in a curve, and what they hit. */
   kits.archery = (o = {}) => {
     const tags = o.hits ?? ['target'];
-    let arrows = [];
-    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let arrows: Arrow[] = [];
+    const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     /** Where on its way (0 to 1) a step goes through a thing, or null. off: metres from the middle. */
-    const meets = (t, from, to) => {
+    const meets = (t: Thing, from: Pos, to: Pos) => {
       const r = t.size[1] / 2;
       const mid = V.add(t.pos, [0, r, 0]);
       const step = V.sub(to, from);
@@ -872,19 +955,19 @@
       const off = V.dist(V.add(from, V.scale(step, u)), mid);
       return off <= r + 0.2 ? { t, u, off, ring: 0 } : null;
     };
-    const land = (game, a) => {
+    const land = (game: G, a: Arrow) => {
       a.done = true;
       a.thing.remove(4);
       if (!a.hits) game.hook('onMiss', { player: a.player });
     };
-    const fly = (game, a, dt, all) => {
+    const fly = (game: G, a: Arrow, dt: number, all: Thing[]) => {
       const from = a.thing.pos;
       a.v = V.add(a.v, [0, -6 * dt, 0]);
       const to = V.add(from, V.scale(a.v, dt));
       const found = all
-        .filter((t) => Math.abs(t.pos[0] - to[0]) < 6 && Math.abs(t.pos[2] - to[2]) < 6 && t.exists && tags.includes(t.tag) && !t.hidden && !a.seen.has(t))
+        .filter((t) => Math.abs(t.pos[0] - to[0]) < 6 && Math.abs(t.pos[2] - to[2]) < 6 && t.exists && tags.includes(t.tag!) && !t.hidden && !a.seen.has(t))
         .map((t) => meets(t, from, to))
-        .filter(Boolean)
+        .filter((m) => m !== null)
         .sort((x, y) => x.u - y.u);
       const wall = o.walls && game.raycast(from, a.v, V.dist(from, to), { solid: true });
       a.thing.pos = wall ? wall.pos : to;
@@ -936,7 +1019,7 @@
       onLoose: (game, { player, pull }) => game.shoot(player, player.aim(60).pos, pull),
       tick(game, dt) {
         if (!arrows.length) return;
-        const all = game.things.filter((t) => tags.includes(t.tag));
+        const all = game.things.filter((t) => tags.includes(t.tag!));
         for (const a of arrows) fly(game, a, dt, all);
         arrows = arrows.filter((a) => !a.done);
       },
@@ -947,25 +1030,25 @@
     const list = o.weapons ?? ['pistol', 'shotgun', 'rifle', 'club', 'sword'];
     const tag = o.tag ?? 'loot';
     /** Every kind comes once before one comes again. */
-    let bag = [];
-    const lay = (game, weapon, pos, dropped) => {
+    let bag: (string | Weapon)[] = [];
+    const lay = (game: G, weapon: Weapon, pos: Point, dropped: boolean) => {
       const t = game.spawn({ model: weapon.model, spin: 0.3, bob: 0.15, ...o.thing, pos, touch: true, solid: false, tag, data: { weapon, dropped } });
       t.size = V.scale(t.size, weapon.kind === 'gun' ? 1.8 : 1.3);
     };
-    const own = (game) => game.find(tag).filter((t) => !t.data.dropped);
-    const more = (game) => {
+    const own = (game: G) => game.find(tag).filter((t) => !t.data.dropped);
+    const more = (game: G) => {
       // Of some free places, the one that is farthest from all the others.
       const old = game.find(tag);
-      const far = (p) => Math.min(99, ...old.map((t) => V.flat(t, p)));
+      const far = (p: Pos) => Math.min(99, ...old.map((t) => V.flat(t, p)));
       const pos = Array.from({ length: 8 }, () => freePoint(game, o.area, 0.4))
-        .filter(Boolean)
+        .filter((p) => p !== null)
         .sort((a, b) => far(b) - far(a))[0];
       if (!pos) return;
       if (!bag.length) bag = shuffle(list);
-      const w = bag.pop();
+      const w = bag.pop()!;
       lay(game, typeof w === 'string' ? WEAPONS[w] : w, pos, false);
     };
-    const fill = (game) => {
+    const fill = (game: G) => {
       while (own(game).length < (o.count ?? 6)) {
         const n = own(game).length;
         more(game);
@@ -1004,15 +1087,16 @@
     };
   };
   /** A field with low boards, a goal on each side, a ball and the score. */
-  kits.football = (o = {}) => {
-    const at = (x, y, z) => V.add(o.at ?? [0, 0, 0], [x, y, z]);
+  kits.football = (o = {} as Parameters<typeof football>[0]) => {
+    const at = (x: number, y: number, z: number) => V.add(o.at ?? [0, 0, 0], [x, y, z]);
     const [w, l] = (o.size ?? [9.2, 15.2]).map((v) => v / 2);
     const goals = [0, 0];
     const text = () => 'Red ' + goals[0] + ' : ' + goals[1] + ' Blue';
-    let ball, board, scored;
+    let ball: Thing, board: Thing, scored: boolean;
     /** Above the boards, only the ball is stopped. */
-    const fence = (game, x, z, dx, dz, y = 0) => game.spawn({ shape: 'none', pos: at(x, y, z), size: [dx, 14 - y, dz], solid: 'things' });
-    const side = (game, x, z, dx, dz) => {
+    const fence = (game: G, x: number, z: number, dx: number, dz: number, y = 0) =>
+      game.spawn({ shape: 'none', pos: at(x, y, z), size: [dx, 14 - y, dz], solid: 'things' });
+    const side = (game: G, x: number, z: number, dx: number, dz: number) => {
       game.block(at(x, 0, z), [dx, 0.3, dz], '#f5ead8');
       fence(game, x, z, dx, dz);
     };
@@ -1059,8 +1143,8 @@
   };
   /** Horses to ride. Each waits where one leaves it, and is back at its place after a while. */
   kits.horses = (o = {}) => {
-    const riders = new Map();
-    const getOff = (game, p) => {
+    const riders = new Map<Player, Thing>();
+    const getOff = (game: G, p: Player) => {
       const horse = riders.get(p);
       if (!horse) return;
       const { pos, turn } = p;
@@ -1084,7 +1168,7 @@
         game.fx('dust', horse, { size: 1.6 });
       });
     };
-    const mount = (game, p, horse) => {
+    const mount = (game: G, p: Player, horse: Thing) => {
       if (horse.data.by || p.weapon || p.ride || game.hook('onMount', { player: p, horse }) === false) return;
       Object.assign(horse.data, { by: p, leave: null });
       riders.set(p, horse);
@@ -1132,10 +1216,10 @@
   };
   /** Dogs and cats that run around, and the pets of the people who are here. */
   kits.pets = (o = {}) => {
-    let all = [];
+    let all: Walker[] = [];
     /** An animal is somebody who can't be seen, with a dog on them: so it finds its way like everybody. */
-    const add = (game, pos, look, owner = null, area = null) => {
-      const use = owner ? 'Pet ' + owner.pet.name : 'Pet';
+    const add = (game: G, pos: Point, look: ThingOptions, owner: Player | null = null, area: { at: Point; radius: number } | null = null) => {
+      const use = owner ? 'Pet ' + owner.pet!.name : 'Pet';
       const npc = game.npc({ pos, name: ' ' });
       npc.hidden = npc.ghost = npc.nameHidden = true;
       const pet = game.spawn({
@@ -1148,15 +1232,15 @@
       pet.attach(npc);
       all.push({ npc, pet });
     };
-    const idle = ({ data }) => !data.friend && !data.area;
-    const voice = (game, pet, volume) => {
+    const idle = ({ data }: Thing) => !data.friend && !data.area;
+    const voice = (game: G, pet: Thing, volume?: number) => {
       if (pet.model !== 'sheep') return game.sound(pet.model === 'cat' ? 'meow' : 'bark', pet, { volume });
-      const tones = [0, 1, 2, 3, 4].map((i) => ({ from: i % 2 ? 330 : 370, secs: 0.09, at: i * 0.08, type: 'sawtooth', volume: 0.25 }));
+      const tones = [0, 1, 2, 3, 4].map((i): Tone => ({ from: i % 2 ? 330 : 370, secs: 0.09, at: i * 0.08, type: 'sawtooth', volume: 0.25 }));
       game.synth(tones, pet, { volume });
     };
     /** Hearts, its voice, and now and then a trick. */
-    const happy = (game, pet) => {
-      const { npc } = all.find((a) => a.pet === pet);
+    const happy = (game: G, pet: Thing) => {
+      const { npc } = all.find((a) => a.pet === pet)!;
       if (!pet.data.fetch && npc.ready('trick', 1.2)) {
         if (chance(0.5)) npc.press('jump');
         else pet.during(0.8, { spin: 1.25 });
@@ -1164,12 +1248,12 @@
       game.fx('hearts', V.add(pet.pos, [0, 0.3, 0]));
       voice(game, pet, 0.6);
     };
-    const letGo = (ball, npc) => {
+    const letGo = (ball: Thing, npc: Player) => {
       ball.pos = V.add(V.go(npc.pos, npc.turn, 0.8), [0, 0.4, 0]);
       ball.carry = true;
     };
     /** The one that somebody has chosen comes along with them, if they want that. */
-    const own = (game, p, pet = p.pet?.follows ? p.pet : null) => {
+    const own = (game: G, p: Player, pet: Animal | null = p.pet?.follows ? p.pet : null) => {
       const old = all.find((a) => a.pet.data.owner === p);
       if (old && pet) return void Object.assign(old.pet, { ...pet.look, use: (old.pet.data.says = 'Pet ' + pet.name) });
       if (pet) return add(game, V.go(p.pos, p.turn + 90, 1.6), pet.look, p);
@@ -1180,7 +1264,7 @@
       old.npc.removeNpc();
     };
     /** true while an animal runs for the ball, or comes back with it. */
-    const fetch = (game, npc, pet) => {
+    const fetch = (game: G, npc: Player, pet: Thing) => {
       const f = pet.data.fetch;
       if (!f) return false;
       const { ball, to, has } = f;
@@ -1198,9 +1282,9 @@
       ball.attach(npc, [0, pet.model === 'cat' ? 0.55 : 0.72, -0.62]);
       return true;
     };
-    const live = (game, { npc, pet }) => {
+    const live = (game: G, { npc, pet }: Walker) => {
       const d = pet.data;
-      const other = (when) => game.hook('onPet', { npc, pet, when });
+      const other = (when: string) => game.hook('onPet', { npc, pet, when });
       if (d.friend && (game.time > d.until || !game.players.includes(d.friend))) d.friend = null;
       if (other('first') || fetch(game, npc, pet) || other('busy')) return;
       const close = npc.nearest(game.players);
@@ -1238,7 +1322,7 @@
       },
       onUse(game, { player, thing }) {
         if (thing.tag !== 'pet' || (player.ride && player.ride !== 'glide')) return;
-        const { npc } = all.find((a) => a.pet === thing);
+        const { npc } = all.find((a) => a.pet === thing)!;
         if (game.hook('onPet', { npc, pet: thing, when: 'use', player })) return;
         // It comes along for a while.
         if (!thing.data.owner && !thing.data.area) Object.assign(thing.data, { friend: player, until: game.time + 60 });
@@ -1272,9 +1356,9 @@
   /** Trees and masts that fall over: game.topple(f, dt) is one step of one, and what happens then is up to the game. */
   kits.felling = () => {
     const DEG = 180 / Math.PI;
-    const turn = (d) => V.turn([0, 0, 0], d);
-    const right = (d) => [-d[2], 0, d[0]];
-    const SOUNDS = {
+    const turn = (d: Point) => V.turn([0, 0, 0], d);
+    const right = (d: Point): Pos => [-d[2], 0, d[0]];
+    const SOUNDS: Record<'chop' | 'creak' | 'crash', Tone[]> = {
       chop: [
         { from: 210, to: 95, secs: 0.09, at: 0, type: 'triangle', volume: 0.8 },
         { from: 1500, to: 500, secs: 0.05, at: 0, type: 'noise', volume: 0.5 },
@@ -1294,8 +1378,8 @@
           f.a += f.w * dt;
           for (const m of f.meets ?? []) {
             if (tall * Math.sin(f.a) < m.far - 0.9) continue;
-            f.meets = f.meets.filter((o) => o !== m);
-            f.onMeet(m);
+            f.meets = f.meets!.filter((o) => o !== m);
+            f.onMeet!(m);
           }
           if (f.to) f.d = V.dir(turn(f.d) + clamp(V.bend(turn(f.d), turn(f.to)), -140 * dt, 140 * dt));
           for (const p of game.players) {
@@ -1305,7 +1389,7 @@
             if (far < 0.3 || far > tall - 0.6 * k || Math.abs(off) > (far > 3.2 * k ? 1.3 : 0.65) * k) continue;
             if (foot + far / Math.tan(f.a) < p.pos[1] + 1.4) f.onHead?.(p, V.scale(right(f.d), Math.sign(off) || 1));
           }
-          const end = f.end?.(f.d) ?? Math.PI / 2;
+          const end = f.end?.(f.d as Pos) ?? Math.PI / 2;
           f.thing.tilt = V.lean(turn(f.d), Math.min(f.a, end) * DEG, f.thing.turn);
           return f.a < end;
         };
@@ -1315,30 +1399,31 @@
   /** Cars for a whole crew: who sits in front steers, and the others stand on it and have their hands free. And streets, so
    *  that bots find the way. */
   kits.cars = () => {
-    const on = new Map();
+    const on = new Map<Player, Car>();
     /** A place that is given as seen from something with a turn. */
-    const from = (at, turn, [x, y, z]) => {
+    const from = (at: Point, turn: number, [x, y, z]: Point): Pos => {
       const [a, b] = [V.dir(turn), V.dir(turn - 90)];
       return [at[0] + b[0] * x - a[0] * z, (at[1] ?? 0) + y, at[2] + b[2] * x - a[2] * z];
     };
-    const flat = (v) => [v[0], 0, v[2]];
-    class Car {
-      constructor(game, o) {
+    const flat = (v: Point): Pos => [v[0], 0, v[2]];
+    interface Car extends Inside {}
+    class Car implements ApiCar {
+      constructor(game: G, o: CarOptions) {
         const [, , deep] = o.size;
         Object.assign(this, { game, at: flat(o.pos), turn: o.turn ?? 0, v: 0, on: false, speed: o.speed ?? 10.5, places: o.seats ?? [], idle: 0 });
         Object.assign(this, { axle: o.axle ?? deep * 0.3, long: o.long ?? deep * 0.6, _steer: 0, _roll: 0, _stuck: 0, _back: 0, _hum: 0 });
         this.seats = this.places.map(() => null);
         this.base = game.spawn({ shape: 'none', pos: this.at, turn: this.turn, size: o.size, solid: true, tag: o.tag, data: { car: this } });
         const { at: [x, y] = [], ...look } = o.wheels ?? {};
-        this.wheels = !x ? [] : [-1, 1].flatMap((k) => [this.axle - this.long, this.axle].map((z) => this.add({ turn: 90, ...look, pos: [k * x, y, z] })));
+        this.wheels = !x ? [] : [-1, 1].flatMap((k) => [this.axle - this.long, this.axle].map((z) => this.add({ turn: 90, ...look, pos: [k * x, y!, z] })));
       }
-      add(o) {
+      add(o: ThingOptions & { pos: Point }) {
         return this.game.spawn({ ...o, on: this.base, pos: from(this.at, this.turn, o.pos), turn: this.turn + (o.turn ?? 0) });
       }
-      spot(p) {
+      spot(p: Point) {
         return from(this.at, this.turn, p);
       }
-      put(p, i) {
+      put(p: Player, i: number) {
         this.game.cars.of(p)?.leave(p, true);
         this.seats[i] = p;
         on.set(p, this);
@@ -1347,7 +1432,7 @@
         p.sound('step');
       }
       /** A person gets the wheel before a bot does, and whoever comes gets the best free place. */
-      enter(p) {
+      enter(p: Player) {
         if (on.get(p) === this) return this.seats.indexOf(p);
         const driver = this.seats[0];
         const free = this.seats.findIndex((o, i) => !o && (i || !p.isBot));
@@ -1361,7 +1446,7 @@
         if (i >= 0) this.put(p, i);
         return i;
       }
-      leave(p, stay) {
+      leave(p: Player, stay?: boolean) {
         const i = this.seats.indexOf(p);
         if (i < 0) return;
         this.seats[i] = null;
@@ -1371,20 +1456,20 @@
         const [w, , d] = this.base.size;
         const [x, , z] = this.places[i];
         const [side, end] = [w / 2 + 0.95, d / 2 + 1.1];
-        const free = (q) => (this.game.floorAt(q[0], q[2]) ?? 0) < 0.3;
+        const free = (q: Pos) => (this.game.floorAt(q[0], q[2]) ?? 0) < 0.3;
         const list = [z > d * 0.38 ? [x, 0.1, end] : [(Math.sign(x) || 1) * side, 0.1, z], [-(Math.sign(x) || 1) * side, 0.1, z], [x, 0.1, end + 0.2]];
         const spots = list.map((q) => this.spot(q));
         p.teleport(spots.find(free) ?? spots[2], this.turn);
       }
       /** What the keys of somebody mean for it, however they look around. */
-      wants(p, dt = 0) {
+      wants(p: Player, dt = 0) {
         const { x, z } = p.input;
         this.idle = x || z ? 0 : this.idle + dt;
         const [d, r] = [V.dir(p.turn), V.dir(p.turn - 90)];
         return { go: x * d[0] + z * d[2], side: x * r[0] + z * r[2] };
       }
       /** How a bot steers to a place. far: how far it still is to where it stops. wait: something is in the way for a moment. */
-      pilot(to, far, dt, wait = false) {
+      pilot(to: Point, far: number, dt: number, wait = false) {
         if (this._back > 0) {
           this._back -= dt;
           return { go: -1, side: this._side };
@@ -1397,7 +1482,7 @@
         return { go: Math.abs(bend) > 50 ? 0.45 : far < 11 ? 0.5 : 0.92, side };
       }
       /** One step. go and side: -1 to 1. brake: it has to stop now. */
-      drive({ go = 0, side = 0 }, dt, brake = false) {
+      drive({ go = 0, side = 0 }: { go?: number; side?: number }, dt: number, brake = false) {
         const { game, axle, long } = this;
         const want = brake ? 0 : go > 0.1 ? go * this.speed : go < -0.1 ? go * this.speed * 0.38 : 0;
         this.v += clamp(want - this.v, -(brake ? 16 : 11) * dt, 8 * dt);
@@ -1437,7 +1522,7 @@
         game.synth([{ from: f, to: f * 1.04, secs: 0.3, type: 'sawtooth', volume: 0.1 }], this.base);
       }
       /** To another place at once, with everybody who is on it. */
-      place(pos, turn = this.turn) {
+      place(pos: Point, turn = this.turn) {
         Object.assign(this, { at: flat(pos), turn, v: 0, _steer: 0, _stuck: 0, _back: 0 });
         this.base.pos = this.at;
         this.base.turn = turn;
@@ -1445,26 +1530,26 @@
       }
       remove() {
         for (const p of this.seats) if (p) this.leave(p);
-        this.game.cars.all = this.game.cars.all.filter((c) => c !== this);
+        (this.game.cars as Own<Game['cars']>).all = this.game.cars.all.filter((c) => c !== this);
         this.base.remove();
       }
     }
     /** nodes: [[x, z], ...]. edges: which of them are joined. */
-    const streets = (nodes, edges) => {
-      const p = nodes.map(([x, z]) => [x, 0, z]);
-      const shut = new Set();
+    const streets = (nodes: Point[], edges: Point[]): Streets => {
+      const p = nodes.map(([x, z]): Pos => [x, 0, z]);
+      const shut = new Set<number>();
       /** The street that is nearest to a place, by its two ends, and the place on it. */
-      const street = (q) => {
-        let best = null;
+      const street = (q: Place) => {
+        let best: ReturnType<Streets['street']> | null = null;
         edges.forEach(([a, b], i) => {
           const d = V.sub(p[b], p[a]);
-          const on = V.lerp(p[a], p[b], clamp(V.dot(V.sub(flat(q.pos ?? q), p[a]), d) / V.dot(d, d), 0, 1));
+          const on = V.lerp(p[a], p[b], clamp(V.dot(V.sub(flat((q as Thing).pos ?? (q as Point)), p[a]), d) / V.dot(d, d), 0, 1));
           const far = V.flat(on, q);
           if (!best || far < best.far) best = { i, a, b, on, far };
         });
-        return best;
+        return best!;
       };
-      const cost = (i, far) => far + (shut.has(i) ? 500 : 0);
+      const cost = (i: number, far: number) => far + (shut.has(i) ? 500 : 0);
       return {
         nodes: p,
         shut,
@@ -1472,9 +1557,9 @@
         /** The ways from a place to everywhere. To turn around costs extra. */
         from(at, turn) {
           const A = street(at);
-          const back = (q) => (turn !== undefined && V.flat(at, q) > 3 && Math.abs(V.bend(turn, V.turn(at, q))) > 100 ? 45 : 0);
+          const back = (q: Pos) => (turn !== undefined && V.flat(at, q) > 3 && Math.abs(V.bend(turn, V.turn(at, q))) > 100 ? 45 : 0);
           const long = p.map(() => Infinity);
-          const prev = [];
+          const prev: number[] = [];
           for (const i of [A.a, A.b]) long[i] = V.flat(A.on, p[i]) + back(p[i]);
           const open = new Set(p.keys());
           while (open.size) {
@@ -1500,8 +1585,8 @@
         },
         /** The place so far along a way: { at, turn, rest: how far the next corner is }. null behind its end. */
         along(at, way, far) {
-          let a = flat(at.pos ?? at);
-          for (const b of way) {
+          let a = flat((at as Thing).pos ?? (at as Point));
+          for (const b of way as Pos[]) {
             const d = V.flat(a, b);
             if (far <= d) return { at: V.lerp(a, b, far / d), turn: V.turn(a, b), rest: Math.min(far, d - far) };
             far -= d;

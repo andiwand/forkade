@@ -15,5 +15,6 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["shared", "engine", "server", "tests"]
+  "include": ["shared", "engine", "server", "tests"],
+  "exclude": ["engine/script"]
 }

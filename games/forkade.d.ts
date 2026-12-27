@@ -317,7 +317,7 @@ interface ThingOptions {
   /** Trembles, 0 to 1. */
   shake?: number;
   /** For game.find(tag). */
-  tag?: string;
+  tag?: string | null;
   /** Your own notes; never sent to anybody. */
   data?: any;
 }
@@ -336,7 +336,7 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   /** true from collapse() on. */
   readonly falling: boolean;
   /** It trembles, falls after some seconds, and is gone. Its parts fall with it. */
-  collapse(o?: { after?: number; depth?: number; secs?: number; tumble?: boolean; fx?: FxName; sound?: SoundName | null }): Thing;
+  collapse(o?: { after?: number; depth?: number; secs?: number; tumble?: boolean; fx?: FxName | null; sound?: SoundName | null }): Thing;
   /** Glides there, and to a turn. A solid thing carries who stands on it: people, their view and loose
    *  things move and turn along, with everything that is `on` it. Who jumps or falls off keeps its speed.
    *  The turn may go on over 360. Call it in every tick with dt for a way of your own; `pos` and `turn`
@@ -546,6 +546,10 @@ interface Player {
     up?: number;
     stun?: number;
     damage?: number;
+    /** Also from the same team. */
+    friends?: boolean;
+    /** How far away it came from, for onHit. */
+    dist?: number;
     sound?: SoundName | null;
     how?: string;
     weapon?: Partial<Weapon>;
@@ -773,7 +777,7 @@ interface Game {
    *  [width, depth], the sky and the light follow the share of all. cell: how fine it is, in metres (2); at most 64 cells to
    *  each side. flowers: colours of the flowers that grow where there is colour, but not in the circles of bare. null: all
    *  colours are back. There is one at a time: a new one begins grey again. */
-  grey(o: { size: [number, number]; at?: Point; cell?: number; flowers?: Color[]; bare?: (Point | { at: Point; radius: number })[] }): Grey;
+  grey(o: GreyOptions): Grey;
   grey(o: null): void;
   explode(at: Place, o?: { radius?: number; push?: number; damage?: number; by?: Player; color?: Color }): void;
 
@@ -902,6 +906,13 @@ interface Game {
   end(o?: { winners?: Player | Player[]; team?: number; reason?: string }): void;
 }
 
+interface GreyOptions {
+  size: [number, number];
+  at?: Point;
+  cell?: number;
+  flowers?: Color[];
+  bare?: (Point | { at: Point; radius: number })[];
+}
 /** What game.grey gives. Painting a place again costs nothing, so a game may do it all the time. */
 interface Grey {
   /** Brings the colour back in a circle, or takes it away. Returns how many square metres have changed. */
@@ -915,7 +926,7 @@ interface Grey {
 /** x, y, z, and the turn when there are four. */
 type SpawnPoint = Point;
 
-interface GameDefinition {
+interface GameDefinition extends Hooks {
   name: string;
   /** One or two sentences: the aim and the twist. */
   about: string;
@@ -973,11 +984,19 @@ interface GameDefinition {
   devices?: { [device in 'phone' | 'tablet' | 'laptop' | 'pc' | 'gamepad']?: 'good' | 'ok' | 'hard' };
   tags?: string[];
 
-  /** Builds the world. The players are there and get their places afterwards. */
-  setup(game: Game): void;
   /** For a game that counts 3, 2, 1 by itself: the seconds until it goes. The engine then leaves its own countdown
    *  out, start() comes at once, and one reads meanwhile what the game is about. rounds({ ready }) sets it. */
   counts?: number;
+
+  /** Builds the world. The players are there and get their places afterwards. */
+  setup(game: Game): void;
+  /** Own fields and helpers are fine: this.helper(game). */
+  [more: string]: any;
+}
+
+/** What the engine calls, in a game and in a kit. */
+interface Hooks {
+  setup?(game: Game): void;
   /** After the countdown of the engine. */
   start?(game: Game): void;
   /** 30 times a second. Keep it small. */
@@ -1069,17 +1088,16 @@ interface GameDefinition {
   onShove?(game: Game, e: { player: Player; by: Player; dir: Pos }): void;
   /** With the zone kit: somebody went in or out. Without it there is a tip. */
   onZone?(game: Game, e: { player: Player; inside: boolean }): void;
-  /** Own fields and helpers are fine: this.helper(game). */
-  [more: string]: any;
 }
 
 // --- KITS ---
 // Rules that many games share, for use: [...]. A kit is an object with hooks like a game, so
 // { onTouch(game, e) { ... } } is one too. Kits come before the game in each hook.
-interface Kit {
-  settings?: Record<string, any>;
+interface Kit extends Hooks {
+  settings?: GameDefinition['settings'];
   /** As in a game. */
   counts?: number;
+  duration?: number;
   [hook: string]: any;
 }
 

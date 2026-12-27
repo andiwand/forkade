@@ -1,19 +1,76 @@
 // Runs inside the sandbox before a game's script. It turns the engine's plain messages into the
 // objects a script works with (game, players, things), and what the script changes into commands.
 // The script's view is documented in games/forkade.d.ts; keep the two in step.
+
+type Own<T> = { -readonly [K in keyof T]: T[K] };
+/** The API's, because the classes here have the same name, or are behind it. */
+type ApiThing = Thing;
+type ApiGame = Game;
+/** What a thing says about itself, and what the engine is told when it changes. */
+type ThingProps = Omit<Required<ThingOptions>, 'pos' | 'size' | 'on' | 'stay' | 'emote' | 'tag' | 'data'>;
+type PlayerProps = Own<
+  Pick<
+    Player,
+    | 'team'
+    | 'score'
+    | 'hp'
+    | 'maxHp'
+    | 'alive'
+    | 'speed'
+    | 'jump'
+    | 'grip'
+    | 'frozen'
+    | 'hidden'
+    | 'pose'
+    | 'ride'
+    | 'soar'
+    | 'paint'
+    | 'look'
+    | 'nameHidden'
+    | 'glow'
+    | 'scale'
+    | 'ghost'
+  >
+>;
+type Animals = Pick<Player, 'pet' | 'horse'>;
+/** Somebody as the engine describes them. */
+interface Row extends Partial<Animals> {
+  id: number;
+  name: string;
+  bot: boolean;
+  npc?: boolean;
+  saved?: Record<string, any>;
+  look: Look;
+  team?: number;
+  pos?: Pos;
+  /** Where they stood in the lobby before. */
+  at?: SpawnPoint;
+}
+type Patch = Record<string, unknown>;
+/** The kits put the rest into the game. */
+type FromKits =
+  | ('horses' | 'pets' | 'round' | 'rounds' | 'live' | 'roundWins' | 'endRound' | 'inRound' | 'zone' | 'inZone' | 'shove' | 'floor' | 'shoot' | 'lose')
+  | ('loseAll' | 'nextLevel' | 'race' | 'topple' | 'woodSound' | 'cars' | 'streets' | 'lastHitter');
+type Core = Own<Omit<ApiGame, FromKits>>;
+type ActorFields =
+  | ('id' | 'name' | 'isBot' | 'isNpc' | 'data' | 'saved' | 'race' | 'pos' | 'vel' | 'turn' | 'pitch' | 'onGround' | 'running' | 'crouching' | 'stunned')
+  | ('busy' | 'arrived' | 'ammo' | 'weapon' | 'role' | 'input' | 'cursor' | 'tank' | 'looping');
+type Order = { run?: boolean; near?: number };
+type Aim = { error?: number; delay?: number };
+
 (() => {
   // The engine's own, whatever a script does to the global one.
   const JSON = { stringify: globalThis.JSON.stringify, parse: globalThis.JSON.parse };
-  const ask = globalThis.__ask;
+  const ask = globalThis.__ask!;
   delete globalThis.__ask;
-  let cmds = [];
-  let def = null;
+  let cmds: unknown[][] = [];
+  let def = null as unknown as GameDefinition;
   let inHook = 'script';
   const DEG = 180 / Math.PI;
-  const cmd = (...c) => void cmds.push(c);
-  const num = (v, d = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
-  const vec = (v) => {
-    if (v && v.pos) v = v.pos;
+  const cmd = (...c: unknown[]) => void cmds.push(c);
+  const num = <T = number>(v: unknown, d: number | T = 0): number | T => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+  const vec = (v: Place): Pos => {
+    if (v && (v as Thing).pos) v = (v as Thing).pos;
     if (!Array.isArray(v)) throw new TypeError('expected a position [x, y, z], got ' + JSON.stringify(v));
     if (v.length === 2) return [num(v[0]), 0, num(v[1])];
     return [num(v[0]), num(v[1]), num(v[2])];
@@ -27,11 +84,11 @@
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
-  const rand = (a = 1, b) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
-  const randInt = (a, b) => Math.floor(rand(a, b + 1));
-  const chance = (p) => Math.random() < p;
-  const pick = (l) => l[Math.floor(Math.random() * l.length)];
-  const shuffle = (l) => {
+  const rand = (a = 1, b?: number) => (b === undefined ? Math.random() * a : a + Math.random() * (b - a));
+  const randInt = (a: number, b: number) => Math.floor(rand(a, b + 1));
+  const chance = (p: number) => Math.random() < p;
+  const pick = <T>(l: readonly T[]) => l[Math.floor(Math.random() * l.length)];
+  const shuffle = <T>(l: readonly T[]) => {
     const a = [...l];
     for (let i = a.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
@@ -39,9 +96,9 @@
     }
     return a;
   };
-  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-  const lerp = (a, b, t) => a + (b - a) * t;
-  const V = {
+  const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+  const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const V: Api['V'] = {
     add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
     sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
     scale: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
@@ -79,24 +136,24 @@
       const [x, , z] = V.sub(to, vec(at));
       const far = Math.hypot(x, z);
       const out = (r - far) / (far || 1);
-      return out > 0 ? [to[0] + x * out + z * out * 0.4, to[1], to[2] + z * out - x * out * 0.4] : to;
+      return out > 0 ? [to[0] + x * out + z * out * 0.4, to[1], to[2] + z * out - x * out * 0.4] : (to as Pos);
     },
     /** The tilt of a thing with this turn that leans so many degrees to where another turn looks. */
     lean(to, by, turn = 0) {
       const [x, , z] = V.dir(to - turn);
       const [s, c] = [Math.sin(by / DEG), Math.cos(by / DEG)];
-      return [Math.atan2(z * s, c + x * x * (1 - c)), Math.asin(x * z * (c - 1)), Math.atan2(-x * s, c + z * z * (1 - c))].map((a) => a * DEG);
+      return [Math.atan2(z * s, c + x * x * (1 - c)), Math.asin(x * z * (c - 1)), Math.atan2(-x * s, c + z * z * (1 - c))].map((a) => a * DEG) as Pos;
     },
     /** A point on the smooth way through all the points: 1.5 is halfway between the second and the third. */
     curve(points, at, closed = true) {
       const n = points.length;
       const i = Math.floor(at);
       const t = at - i;
-      const p = (k) => points[closed ? (((i + k) % n) + n) % n : clamp(i + k, 0, n - 1)];
+      const p = (k: number) => points[closed ? (((i + k) % n) + n) % n : clamp(i + k, 0, n - 1)];
       const [a, b, c, d] = [p(-1), p(0), p(1), p(2)];
       return [0, 1, 2].map(
         (x) => 0.5 * (2 * b[x] + (c[x] - a[x]) * t + (2 * a[x] - 5 * b[x] + 4 * c[x] - d[x]) * t * t + (3 * b[x] - a[x] - 3 * c[x] + d[x]) * t ** 3),
-      );
+      ) as Pos;
     },
     circle: (r, i, n, y = 0) => [Math.cos((i / n) * 2 * Math.PI) * r, y, Math.sin((i / n) * 2 * Math.PI) * r],
     /** All n points of a circle. */
@@ -104,12 +161,12 @@
   };
 
   // --- Things ---
-  const ownModels = new Map();
+  const ownModels = new Map<string, { size: Pos; solid: boolean }>();
   /** The size of a model, and whether it has a body. */
-  const about = (model) => ownModels.get(model) ?? ask('model', [model]);
-  const things = new Map();
+  const about = (model: string): { size: Pos; solid: boolean } => ownModels.get(model) ?? ask('model', [model]);
+  const things = new Map<number, Thing>();
   let nextId = 1000;
-  const THING = {
+  const THING: ThingProps & { pos: Pos; size: Pos } = {
     pos: [0, 0, 0],
     turn: 0,
     size: [1, 1, 1],
@@ -140,23 +197,48 @@
     only: null,
     shake: 0,
   };
-  const ids = (l) => (l === null || l === undefined ? null : (Array.isArray(l) ? l : [l]).map((p) => p.id));
-  const out = (k, v) =>
+  const ids = (l: Player | Player[] | null | undefined) => (l === null || l === undefined ? null : (Array.isArray(l) ? l : [l]).map((p) => p.id));
+  const out = (k: string, v: any) =>
     k === 'turn' ? num(v) / DEG : k === 'only' ? ids(v) : k === 'pos' || k === 'size' ? vec(v) : k === 'rope' && v ? { ...v, to: v.to?.id ?? -1 } : v;
 
   /** Whether a place is too near to one of these: places, things, or { at, radius }. */
-  const close = (list, p, gap) => list.some((m) => (m.radius === undefined ? V.flat(m, p) : V.flat(m.at, p) - m.radius) < gap);
+  const close = (list: readonly any[], p: Point, gap: number) => list.some((m) => (m.radius === undefined ? V.flat(m, p) : V.flat(m.at, p) - m.radius) < gap);
 
   /** Turns a place around the upright axis. */
-  const spin = (p, turn) => {
+  const spin = (p: Point, turn: number): Pos => {
     const [c, s] = [Math.cos(turn / DEG), Math.sin(turn / DEG)];
     return [p[0] * c + p[2] * s, p[1], p[2] * c - p[0] * s];
   };
   /** A whole moves its parts: they keep their place on it. */
   let leading = false;
 
-  class Thing {
-    constructor(o) {
+  interface Thing extends ThingProps, Pick<Own<ApiThing>, 'id' | 'exists' | 'falling' | 'data' | 'tag' | 'emote' | 'stay'> {
+    get pos(): Pos;
+    set pos(to: Point);
+    get size(): Pos;
+    set size(to: Point);
+    holder: Actor | null;
+    _: ThingProps & { pos: Pos; size: Pos };
+    /** The message that is being written about it. */
+    _patch: Patch | null;
+    _parts: Set<Thing>;
+    _on?: Thing | null;
+    /** Its place on the whole, and its turn. */
+    _off: Pos;
+    _offTurn: number;
+    /** Where moveTo takes it. */
+    _goal?: Pos | null;
+    _goalTurn?: number | null;
+    /** Who it is fixed to. */
+    _stuck?: Actor | null;
+    _was?: Record<string, { v: unknown }>;
+    /** For what comes back by itself. */
+    _home: Pos;
+    _last?: Pos;
+    _high?: number;
+  }
+  class Thing implements ApiThing {
+    constructor(o: ThingOptions) {
       this.id = nextId++;
       this.tag = o.tag ?? null;
       this.data = o.data ?? {};
@@ -167,13 +249,13 @@
       this.stay = o.stay ?? null;
       this._parts = new Set();
       this._ = { ...THING };
-      const first = {};
+      const first: Patch = {};
       if (o.model && o.size === undefined) first.size = null;
       for (const k in o) {
         if (k === 'tag' || k === 'data' || k === 'emote' || k === 'stay' || k === 'on') continue;
         if (!(k in THING)) throw new TypeError('spawn: unknown property "' + k + '"');
-        this._[k] = k === 'pos' || k === 'size' ? vec(o[k]) : o[k];
-        first[k] = out(k, o[k]);
+        (this._ as Patch)[k] = k === 'pos' || k === 'size' ? vec(o[k]!) : o[k as keyof ThingOptions];
+        first[k] = out(k, o[k as keyof ThingOptions]);
       }
       if (o.loose || o.carry) this._.loose = first.loose = true;
       if (o.model) {
@@ -186,23 +268,23 @@
       cmd('E+', this.id, first);
       things.set(this.id, this);
       this._home = this._.pos;
-      if (o.on) this.on = o.on;
+      if (o.on) this.on = o.on as Thing;
     }
     /** The thing that this one is a part of. */
     get on() {
       return this._on ?? null;
     }
-    set on(t) {
+    set on(t: Thing | null) {
       if (t !== null && !(t instanceof Thing)) throw new TypeError('on: a thing, or null');
-      for (let u = t; u; u = u._on) if (u === this) throw new TypeError('on: a thing can not be a part of itself');
+      for (let u: Thing | null | undefined = t; u; u = u._on) if (u === this) throw new TypeError('on: a thing can not be a part of itself');
       this._on?._parts.delete(this);
       this._on = t;
       t?._parts.add(this);
       if (t) this._keep(this.pos, this.turn);
     }
     /** Remembers its place on the whole, as if that looked to turn 0. */
-    _keep(pos, turn) {
-      const [at, on] = [this._on._at(), this._on._turnAt()];
+    _keep(pos: Point, turn: number) {
+      const [at, on] = [this._on!._at(), this._on!._turnAt()];
       this._off = spin(V.sub(pos, at), -on);
       this._offTurn = turn - on;
     }
@@ -214,7 +296,7 @@
       return this._goalTurn ?? this.turn;
     }
     /** Everything that hangs on it goes along. */
-    _lead(pos, turn, f) {
+    _lead(pos: Pos, turn: number, f: (t: Thing, pos: Pos, turn: number, off: Pos) => void) {
       this._goal = pos;
       this._goalTurn = turn;
       if (this._on && !leading) this._keep(pos, turn);
@@ -229,7 +311,7 @@
         leading = outer;
       }
     }
-    _set(k, v) {
+    _set(k: string, v: any) {
       if (!this.exists) return;
       // Who holds it lets go: it can't be in two places.
       if (k === 'pos') this.holder?.drop();
@@ -238,7 +320,7 @@
       if (k === 'pos') this._lead(vec(v), this.turn, (t, p) => (t.pos = p));
       if (k === 'turn') this._lead(this.pos, num(v), (t, p, turn) => ((t.pos = p), (t.turn = turn)));
       if (k === 'pos') this._free();
-      this._[k] = k === 'pos' || k === 'size' ? vec(v) : v;
+      (this._ as Patch)[k] = k === 'pos' || k === 'size' ? vec(v) : v;
       if (!this._patch) cmd('E=', this.id, (this._patch = {}));
       this._patch[k] = out(k, v);
       // Another model has another size.
@@ -254,7 +336,7 @@
       this._patch = null;
     }
     /** Glides to a place in some seconds, and to a turn; a solid thing carries who stands on it. */
-    moveTo(pos, secs = 1, turn) {
+    moveTo(pos: Point, secs = 1, turn?: number) {
       if (!this.exists) return this;
       const to = vec(pos);
       const time = Math.max(0.03, num(secs, 1));
@@ -264,7 +346,7 @@
       const by = turn === undefined ? 0 : num(turn, this.turn) - this.turn;
       cmd('glide', this.id, to, time, by ? (this.turn + by) / DEG : null);
       // The parts of the parts too, each around the middle of the whole.
-      const lead = (whole, place, look) =>
+      const lead = (whole: Thing, place: Pos, look: number) =>
         whole._lead(place, look, (t, p, own) => {
           t._patch = null;
           cmd('glide', t.id, to, time, by ? own / DEG : null, V.sub(p, to), by / DEG);
@@ -273,24 +355,24 @@
       lead(this, to, this.turn + by);
       return this;
     }
-    slide(pos, turn = this.turn) {
+    slide(pos: Point, turn = this.turn): Pos {
       // What was made in this very moment is not in the world yet.
       if (!this.exists) return vec(pos);
       // Its own parts are not in its way.
-      const all = [this];
+      const all: Thing[] = [this];
       for (const t of all) all.push(...t._parts);
       return ask('slide', [this.id, vec(pos), num(turn) / DEG, all.map((t) => t.id)]) || vec(pos);
     }
-    covers(at, gap = 0) {
-      const d = spin(V.sub(vec(at.pos ?? at), this.pos), -this.turn);
+    covers(at: Place, gap = 0) {
+      const d = spin(V.sub(vec((at as Thing).pos ?? at), this.pos), -this.turn);
       return Math.abs(d[0]) < this.size[0] / 2 + gap && Math.abs(d[2]) < this.size[2] / 2 + gap;
     }
-    push(v) {
+    push(v: Point) {
       this._patch = null;
       if (this.exists) cmd('push', this.id, vec(v));
       return this;
     }
-    attach(player, at = [0, 0, 0], o = {}) {
+    attach(player: Player | null, at: Point = [0, 0, 0], o: { lean?: [number, number] } = {}) {
       if (player !== null && !(player instanceof Actor)) throw new TypeError('attach: a player, or null to set it free');
       const place = vec(at);
       const lean = o.lean ? o.lean.map((v) => num(v) / DEG) : undefined;
@@ -315,18 +397,18 @@
       return this;
     }
     /** Is different for some seconds, and then as it was before. */
-    during(secs, props) {
+    during(secs: number, props: Partial<ThingOptions>) {
       const was = (this._was ??= {});
       for (const [k, v] of Object.entries(props)) {
         if (!(k in THING)) throw new TypeError('during: unknown property "' + k + '"');
-        const mark = { v: was[k] ? was[k].v : this[k] };
+        const mark = { v: was[k] ? was[k].v : (this as Patch)[k] };
         was[k] = mark;
-        this[k] = v;
+        (this as Patch)[k] = v;
         game.after(secs, () => {
           // Another one that began later is still going on.
           if (was[k] !== mark) return;
           delete was[k];
-          this[k] = mark.v;
+          (this as Patch)[k] = mark.v;
         });
       }
       return this;
@@ -342,10 +424,10 @@
       cmd('E-', this.id);
     }
     /** Trembles for a moment, falls, and is gone, with everything that hangs on it. */
-    collapse(o = {}) {
+    collapse(o: Parameters<ApiThing['collapse']>[0] & {} = {}) {
       if (!this.exists || this.falling) return this;
-      const all = [];
-      const add = (t) => {
+      const all: Thing[] = [];
+      const add = (t: Thing) => {
         t.falling = true;
         all.push(t);
         t._parts.forEach(add);
@@ -368,23 +450,23 @@
       });
       return this;
     }
-    distance(o) {
+    distance(o: Place) {
       return V.dist(this, o);
     }
   }
   for (const k in THING)
     Object.defineProperty(Thing.prototype, k, {
-      get() {
-        return this._[k];
+      get(this: Thing) {
+        return (this._ as Patch)[k];
       },
-      set(v) {
+      set(this: Thing, v) {
         this._set(k, v);
       },
     });
 
   // --- Players, bots and NPCs ---
-  const actors = new Map();
-  const ACTOR = {
+  const actors = new Map<number, Actor>();
+  const ACTOR: PlayerProps = {
     team: -1,
     score: 0,
     hp: 100,
@@ -399,14 +481,29 @@
     ride: null,
     soar: 0,
     paint: null,
-    look: null,
+    look: null!,
     nameHidden: false,
     glow: null,
     scale: 1,
     ghost: false,
   };
-  class Actor {
-    constructor(row) {
+  interface Actor extends PlayerProps, Pick<Own<Player>, ActorFields> {
+    _: PlayerProps;
+    _patch: Patch | null;
+    /** The row it came with, because the engine may put other animals there. */
+    _animals: Partial<Animals>;
+    _hold: Thing | null;
+    /** Stops the timer that brings it back. */
+    _respawn: (() => void) | null;
+    /** When it may do something again, or an effect ends. */
+    _cool?: Record<string, number>;
+    /** What a bot goes for, so that no other one does. */
+    _claim?: ApiThing | Player | null;
+    /** What its screen shows, from the hook hud. */
+    _sees?: string | null;
+  }
+  class Actor implements Player {
+    constructor(row: Row) {
       this.id = row.id;
       this.name = row.name;
       this.isBot = row.bot;
@@ -436,11 +533,11 @@
       this._respawn = null;
       actors.set(this.id, this);
     }
-    _set(k, v) {
-      const old = this._[k];
+    _set(k: string, v: any) {
+      const old = (this._ as Record<string, any>)[k];
       // What hardly changes from step to step is not worth a message.
       if (Object.is(old, v) ? typeof v !== 'object' : (k === 'speed' || k === 'grip') && Math.abs(old - v) < 0.015 && v !== 1) return;
-      this._[k] = v;
+      (this._ as Patch)[k] = v;
       if (!this._patch) cmd('A=', this.id, (this._patch = {}));
       this._patch[k] = v;
     }
@@ -467,16 +564,16 @@
       return this.pace > 0.6;
     }
     /** Sits down in or on a new thing, and moves like it. */
-    mount(ride, o, at, how) {
+    mount(ride: Player['ride'], o: ThingOptions, at?: Point, how?: { lean?: [number, number] }) {
       this.ride = ride;
       return new Thing(o).attach(this, at, how);
     }
-    teleport(pos, turn) {
+    teleport(pos: Point, turn?: number) {
       this.pos = vec(pos);
       if (turn !== undefined) this.turn = turn;
       cmd('A!', this.id, 'teleport', this.pos, turn === undefined ? null : num(turn) / DEG);
     }
-    push(v) {
+    push(v: Point) {
       cmd('A!', this.id, 'push', vec(v));
     }
     stun(secs = 1) {
@@ -484,17 +581,17 @@
       cmd('A!', this.id, 'stun', num(secs, 1));
     }
     /** Whether both are in the same team. */
-    mate(o) {
+    mate(o: Player | null) {
       return !!o && this.team >= 0 && o.team === this.team;
     }
     /** A hit of any kind: asks onHit, then pushes, stuns and hurts. Returns whether it counted. */
-    hit(o = {}) {
+    hit(o: Parameters<Player['hit']>[0] = {}) {
       if (!this.alive) return false;
       const by = o.by ?? null;
       if (by !== this && !o.friends && this.mate(by)) return false;
       const away = by ? V.sub(this.pos, by.pos) : [0, 0, 0];
       const dir = o.dir ? V.norm(o.dir) : V.norm([away[0], 0, away[2]]);
-      const e = { player: this, by, weapon: o.weapon ?? {}, dir, dist: o.dist ?? V.len(away), damage: num(o.damage) };
+      const e = { player: this, by, weapon: (o.weapon ?? {}) as Partial<Weapon>, dir, dist: o.dist ?? V.len(away), damage: num(o.damage) };
       if (by && hook('onHit', e) === false) return false;
       if (by) hook('onStruck', { player: this, by });
       if (o.push) this.push([dir[0] * o.push, num(o.up, 2.5), dir[2] * o.push]);
@@ -505,30 +602,30 @@
       return true;
     }
     /** True at most once in so many seconds. */
-    ready(name, secs = 1) {
+    ready(name: string, secs = 1) {
       if (this.wait(name) > 0) return false;
       (this._cool ??= {})[name] = game.time + num(secs, 1);
       return true;
     }
     /** Something that lasts for some seconds from now: wait(name) is what is left of it. */
-    effect(name, secs = 1) {
+    effect(name: string | null, secs = 1) {
       if (name === null) return void (this._cool = {});
       (this._cool ??= {})[name] = game.time + num(secs, 1);
     }
     /** Seconds until ready(name) is true again. */
-    wait(name) {
+    wait(name: string) {
       return Math.max(0, (this._cool?.[name] ?? 0) - game.time);
     }
-    damage(n, by = null, how = '') {
+    damage(n: number, by: Player | null = null, how = '') {
       if (!this.alive || !game.playing) return;
       this.hp = Math.max(0, this.hp - num(n));
       if (this.hp <= 0) this.kill(by, how);
       else this.sound('hurt');
     }
-    heal(n) {
+    heal(n: number) {
       if (this.alive) this.hp = Math.min(this.maxHp || 100, this.hp + num(n));
     }
-    kill(by = null, how = '') {
+    kill(by: Player | null = null, how = '') {
       if (!this.alive) return;
       this.alive = false;
       this.arrived = true;
@@ -540,7 +637,7 @@
           if (!this.alive && !game.ended) this.revive();
         });
     }
-    revive(pos) {
+    revive(pos?: Point) {
       if (this._respawn) this._respawn();
       this._respawn = null;
       this.alive = true;
@@ -550,20 +647,20 @@
       else toSpawn(this);
       if (!this.isNpc) hook('onRevive', { player: this });
     }
-    give(weapon) {
+    give(weapon: Weapon | string | null) {
       if (typeof weapon === 'string') {
         if (!Object.hasOwn(WEAPONS, weapon)) throw new TypeError('give: there is no weapon "' + weapon + '"; there are: ' + Object.keys(WEAPONS).join(', '));
-        weapon = WEAPONS[weapon];
+        weapon = WEAPONS[weapon as keyof typeof WEAPONS];
       }
       this.weapon = weapon ? { ...weapon } : null;
       this.ammo = weapon ? num(weapon.ammo, -1) : 0;
       cmd('A!', this.id, 'weapon', this.weapon);
     }
-    setAmmo(n) {
+    setAmmo(n: number) {
       this.ammo = n;
       cmd('A!', this.id, 'ammo', num(n));
     }
-    pickUp(thing) {
+    pickUp(thing: Thing) {
       if (!thing.exists || thing.holder) return;
       if (this._hold) this.drop();
       this._hold = thing;
@@ -581,7 +678,7 @@
     }
     // For one player's eyes and ears.
     /** Points, and everybody who gets them reads for what. */
-    gain(points, text) {
+    gain(points: number, text?: string) {
       this.score += points;
       this.tip((points < 0 ? '' : '+') + points + (text ? ' ' + text : ''));
     }
@@ -589,43 +686,43 @@
     mark(color = '#ffffff') {
       return game.spawn({ shape: 'ring', size: [1.3, 0.05, 1.3], color, mat: 'glow', only: this }).attach(this, [0, 0.05, 0]);
     }
-    tip(text) {
+    tip(text: string) {
       cmd('tell', this.id, { e: 'tip', text: String(text) });
     }
-    banner(text, o = {}) {
+    banner(text: string, o: object = {}) {
       cmd('tell', this.id, { e: 'banner', text: String(text), ...o });
     }
-    sound(n, o = {}) {
+    sound(n: SoundName, o: { volume?: number } = {}) {
       cmd('tell', this.id, { e: 'sound', n, v: o.volume });
     }
     shake(v = 0.4) {
       cmd('tell', this.id, { e: 'shake', v });
     }
-    hud(h) {
+    hud(h: Hud) {
       cmd('hud', this.id, h);
     }
-    open(panel, arg) {
+    open(panel: string, arg?: string) {
       cmd('tell', this.id, { e: 'ui', panel, arg });
     }
-    say(text, secs = 2.5) {
+    say(text: string, secs = 2.5) {
       cmd('A!', this.id, 'say', String(text), secs);
     }
-    emote(name, secs = 2) {
+    emote(name: EmoteName, secs = 2) {
       cmd('A!', this.id, 'emote', name, secs);
     }
     // Orders for bots and NPCs. An order holds until the next one.
-    goTo(to, o = {}) {
+    goTo(to: Place, o: Order = {}) {
       this.arrived = false;
       const t = to instanceof Actor ? { a: to.id } : to instanceof Thing ? { e: to.id } : { p: vec(to) };
       cmd('A!', this.id, 'go', { ...t, run: !!o.run, near: num(o.near, 0.5) });
     }
-    wander(o = {}) {
+    wander(o: Order & { around?: Point | ApiThing; radius?: number; force?: boolean } = {}) {
       if (!this.arrived && !o.force) return;
       const c = o.around ? vec(o.around) : this.pos;
       const r = num(o.radius, 8);
       this.goTo([c[0] + rand(-r, r), c[1], c[2] + rand(-r, r)], o);
     }
-    flee(from, o = {}) {
+    flee(from: Place, o: Order = {}) {
       const f = vec(from);
       const d = V.norm([this.pos[0] - f[0], 0, this.pos[2] - f[2]]);
       const a = rand(-0.8, 0.8);
@@ -637,23 +734,23 @@
       this.arrived = true;
       cmd('A!', this.id, 'stop');
     }
-    lookAt(to) {
+    lookAt(to: Place) {
       cmd('A!', this.id, 'look', vec(to));
     }
     /** Goes to a thing and uses it, also when it takes a while. */
-    useThing(thing, o = {}) {
+    useThing(thing: ApiThing, o: Order = {}) {
       this.arrived = false;
       cmd('A!', this.id, 'useThing', thing.id, !!o.run);
     }
     /** Aims at somebody and strikes or fires as soon as it can hit; error in degrees. */
-    attack(target, o = {}) {
+    attack(target: Player | null, o: Aim = {}) {
       cmd('A!', this.id, 'attack', target ? { a: target.id, error: num(o.error, 4), delay: num(o.delay, 0.35) } : null);
     }
-    press(button, at) {
+    press(button: string, at?: Place) {
       if (at) this.lookAt(at);
       cmd('A!', this.id, 'press', button);
     }
-    canSee(o, range = 60) {
+    canSee(o: Place, range = 60): boolean {
       return ask('see', [this.id, o instanceof Actor ? { a: o.id } : { p: vec(o), e: o instanceof Thing ? o.id : 0 }, range]);
     }
     /** What the crosshair is on. */
@@ -667,46 +764,46 @@
         thing: r.e ? (things.get(r.e) ?? null) : null,
       };
     }
-    distance(o) {
+    distance(o: Place) {
       return V.dist(this, o);
     }
     /** Seen from above: 1 is straight ahead, 0 beside, -1 behind. */
-    facing(o) {
-      const [x, , z] = V.sub(o?.pos ?? o, this.pos);
+    facing(o: Place) {
+      const [x, , z] = V.sub((o as ApiThing)?.pos ?? o, this.pos);
       const far = Math.hypot(x, z);
       const dir = V.dir(this.turn);
       return far < 0.01 ? 1 : (x * dir[0] + z * dir[2]) / far;
     }
     /** The nearest of a list, or null. */
-    nearest(list) {
-      let best = null;
+    nearest<T extends Place>(list: T[]): T | null {
+      let best: T | null = null;
       let bestD = Infinity;
       for (const t of list) {
-        const d = t === this ? Infinity : V.dist(this, t);
+        const d = (t as Place) === this ? Infinity : V.dist(this, t);
         if (d < bestD) [best, bestD] = [t, d];
       }
       return best;
     }
     /** The nearest of a list, or the one that is worth most, that no other bot goes for. It is taken until this one
      *  claims again or dies. */
-    claim(list, worth) {
+    claim<T extends ApiThing | Player>(list: T[], worth?: (one: T) => number): T | null {
       this._claim = null;
-      const taken = new Set(game.players.filter((p) => p !== this && p.isBot && p.alive).map((p) => p._claim));
-      const free = list.filter((t) => !taken.has(t) && t.exists !== false && t.alive !== false);
+      const taken = new Set<unknown>(game.players.filter((p) => p !== this && p.isBot && p.alive).map((p) => (p as Actor)._claim));
+      const free = list.filter((t) => !taken.has(t) && (t as ApiThing).exists !== false && (t as Player).alive !== false);
       if (!worth) return (this._claim = this.nearest(free));
       let best = -Infinity;
       for (const t of free) {
         const w = worth(t);
         if (w > best) [best, this._claim] = [w, t];
       }
-      return this._claim;
+      return this._claim as T | null;
     }
     /** Living players of other teams, the nearest first. */
     foes() {
       return game.alive.filter((o) => o !== this && !o.hidden && (this.team < 0 || o.team !== this.team)).sort((a, b) => this.distance(a) - this.distance(b));
     }
     /** For bots: goes for somebody with the weapon in hand, keeps its distance with a gun, moves sideways. */
-    fight(foe = this.foes()[0], o = {}) {
+    fight(foe: Player | undefined = this.foes()[0], o: Aim = {}): void {
       if (!foe) return this.attack(null);
       if (this._hold) {
         // Who still swings at somebody doesn't throw.
@@ -716,7 +813,11 @@
       }
       const gun = this.weapon?.kind === 'gun' || this.weapon?.kind === 'bow';
       // A weapon that scatters is for close by.
-      const range = !gun ? 1.2 : this.weapon.pellets > 1 ? Math.min(this.weapon.range * 0.6, 45 / this.weapon.spread) : Math.min(this.weapon.range * 0.6, 17);
+      const range = !gun
+        ? 1.2
+        : this.weapon!.pellets! > 1
+          ? Math.min(this.weapon!.range! * 0.6, 45 / this.weapon!.spread!)
+          : Math.min(this.weapon!.range! * 0.6, 17);
       this.attack(foe, { error: gun ? 5 : 10, delay: gun ? 0.6 : 0.3, ...o });
       if (!gun) return this.goTo(foe, { near: 1.1, run: this.distance(foe) > 3 });
       if (!this.canSee(foe)) return this.goTo(foe, { near: 1 });
@@ -724,13 +825,13 @@
       if (this.arrived) this.goTo(V.add(this.pos, V.scale(V.dir(this.turn + 90), pick([-3, 3]))));
     }
     /** Moves the picture of this player: a mode, or a place and what it looks at. null is normal again. */
-    camera(o) {
+    camera(o: Parameters<Player['camera']>[0]) {
       cmd('tell', this.id, {
         e: 'camera',
         cam: o ? { mode: o.mode, at: o.at && vec(o.at), to: o.to && vec(o.to), fov: o.fov, follow: o.follow?.id, back: o.back, up: o.up } : null,
       });
     }
-    save(o) {
+    save(o: Record<string, any>) {
       Object.assign(this.saved, o);
       cmd('save', this.id, this.saved);
     }
@@ -750,17 +851,17 @@
   }
   for (const k in ACTOR)
     Object.defineProperty(Actor.prototype, k, {
-      get() {
-        return this._[k];
+      get(this: Actor) {
+        return (this._ as Patch)[k];
       },
-      set(v) {
+      set(this: Actor, v) {
         // A sum that went wrong would show up as 0 much later, and nobody would know why.
-        if (typeof ACTOR[k] === 'number' && !Number.isFinite(v)) throw new TypeError(k + ' has to be a number, not ' + v);
-        if (this._[k] !== v || typeof v === 'object') this._set(k, v);
+        if (typeof ACTOR[k as keyof PlayerProps] === 'number' && !Number.isFinite(v)) throw new TypeError(k + ' has to be a number, not ' + v);
+        if ((this._ as Patch)[k] !== v || typeof v === 'object') this._set(k, v);
       },
     });
 
-  const WEAPONS = {
+  const WEAPONS: Api['WEAPONS'] = {
     fists: { kind: 'melee', model: null, damage: 0, range: 1.7, cooldown: 0.55, push: 9, stun: 0.35 },
     club: { kind: 'melee', model: 'club', damage: 40, range: 2, cooldown: 0.7, push: 7, stun: 0.2 },
     axe: { kind: 'melee', model: 'axe', damage: 60, range: 2.1, cooldown: 0.8, push: 5, stun: 0.2 },
@@ -773,15 +874,15 @@
   };
 
   /** A place to start at. A fourth number is the turn. */
-  const spot = (v) => (typeof v[3] === 'number' ? [...vec(v), num(v[3])] : vec(v));
+  const spot = (v: Point): SpawnPoint => (typeof v[3] === 'number' ? [...vec(v), num(v[3])] : vec(v));
   /** Without a turn of its own one looks to the middle. */
-  const toSpawn = (p, at = spawnPoint(p)) => p.teleport(at, at[3] ?? V.turn(at, [0, 0, 0]));
-  const spawnPoint = (p) => {
+  const toSpawn = (p: Player, at = spawnPoint(p)) => p.teleport(at, at[3] ?? V.turn(at, [0, 0, 0]));
+  const spawnPoint = (p: Player): SpawnPoint => {
     for (const k of [def, ...kits]) {
       const own =
         k.spawnPoint &&
         guard('spawnPoint', () => {
-          const at = k.spawnPoint(game, p);
+          const at = k.spawnPoint!(game, p);
           return at ? spot(at) : null;
         });
       if (own) return own;
@@ -802,23 +903,23 @@
   };
 
   // --- The game ---
-  let timers = [];
+  let timers: { id: number; at: number; f: () => void; every: number }[] = [];
   let timerId = 0;
-  let kits = [];
-  const has = (name) => typeof def?.[name] === 'function';
+  let kits: Kit[] = [];
+  const has = (name: string) => typeof def?.[name] === 'function';
   /** The kits come first; one that returns false ends it there. */
-  const hook = (name, ...args) => {
+  const hook = (name: string, ...args: unknown[]) => {
     for (const k of kits) if (typeof k[name] === 'function' && guard(name, () => k[name](game, ...args)) === false) return false;
     const f = def?.[name];
     if (!f) return undefined;
     return guard(name, () => f.call(def, game, ...args));
   };
-  const guard = (name, f) => {
+  const guard = <T>(name: string, f: () => T): T | undefined => {
     const before = inHook;
     inHook = name;
     try {
       return f();
-    } catch (e) {
+    } catch (e: any) {
       if (e && e.message === 'interrupted') throw e;
       cmd('err', name, String(e && e.message ? e.name + ': ' + e.message : e), String((e && e.stack) || ''));
       return undefined;
@@ -827,7 +928,7 @@
     }
   };
 
-  const game = {
+  const game: Own<ApiGame> = {
     players: [],
     settings: {},
     state: {},
@@ -859,7 +960,7 @@
     find: (tag) => [...things.values()].filter((t) => t.tag === tag),
     /** Removes everything with one of these tags. */
     clear(...tags) {
-      for (const t of [...things.values()]) if (tags.includes(t.tag)) t.remove();
+      for (const t of [...things.values()]) if (tags.includes(t.tag!)) t.remove();
     },
     spawn: (o) => new Thing(o),
     /** A place on the floor where nothing stands, or null. */
@@ -868,8 +969,8 @@
       const [r, inner] = [num(o.radius, 12), num(o.inner)];
       for (let i = 0; i < num(o.tries, 20); i++) {
         // Everywhere as likely, not more often near the middle.
-        const off = o.size ? [rand(-0.5, 0.5) * o.size[0], 0, rand(-0.5, 0.5) * o.size[1]] : V.circle(Math.sqrt(rand(inner * inner, r * r)), rand(1), 1);
-        const p = [c[0] + off[0], 0, c[2] + off[2]];
+        const off: Pos = o.size ? [rand(-0.5, 0.5) * o.size[0], 0, rand(-0.5, 0.5) * o.size[1]] : V.circle(Math.sqrt(rand(inner * inner, r * r)), rand(1), 1);
+        const p: Pos = [c[0] + off[0], 0, c[2] + off[2]];
         if (close(o.avoid ?? [], p, num(o.gap, 2)) || (o.where && !o.where(p))) continue;
         const y = game.floorAt(p[0], p[2]);
         if (y !== null && y <= num(o.high)) return [p[0], y + num(o.up), p[2]];
@@ -882,7 +983,7 @@
       const pos = vec(o.pos ?? [0, 0, 0]);
       const look = o.look ?? ask('look', [Math.floor(Math.random() * 1e5)]);
       cmd('N+', id, { pos, look, name: o.name ?? null, turn: num(o.turn) / DEG });
-      const a = new Actor({ id, name: o.name ?? null, bot: true, npc: true, look, pos });
+      const a = new Actor({ id, name: o.name ?? null!, bot: true, npc: true, look, pos });
       if (o.data) a.data = o.data;
       return a;
     },
@@ -893,15 +994,15 @@
     model(name, o) {
       const parts = (o.parts ?? []).flatMap(({ both, ...p }) => {
         const [[x, y, z], [a, b, c], size] = [vec(p.at ?? [0, 0, 0]), vec(p.turn ?? [0, 0, 0]), vec(p.size ?? [1, 1, 1])];
-        const part = (k) => ({ ...p, at: [x * k, y, z], size, turn: p.turn && [a, b * k, c * k] });
+        const part = (k: number) => ({ ...p, at: [x * k, y, z], size, turn: p.turn && [a, b * k, c * k] });
         return both ? [part(1), part(-1)] : [part(1)];
       });
       if (!parts.length) throw new TypeError('model: "' + name + '" has no parts');
       const size = o.size
         ? vec(o.size)
-        : [0, 1, 2].map((i) =>
+        : ([0, 1, 2].map((i) =>
             i === 1 ? Math.max(...parts.map((p) => p.at[1] + p.size[1] / 2)) : 2 * Math.max(...parts.map((p) => Math.abs(p.at[i]) + p.size[i] / 2)),
-          );
+          ) as Pos);
       ownModels.set(String(name), { size, solid: !!o.solid });
       cmd('model', String(name), { size, solid: o.solid ?? null, parts });
     },
@@ -927,19 +1028,19 @@
     },
     shake: (v = 0.4) => cmd('tell', null, { e: 'shake', v }),
     /** Takes the colour out of the world, and gives it back where the game paints. */
-    grey(o) {
+    grey(o: GreyOptions | null): any {
       if (!o) return cmd('grey', null);
       const cell = clamp(num(o.cell, 2), 0.5, 8);
       const [nx, nz] = [0, 1].map((i) => clamp(Math.ceil(num(o.size?.[i], 40) / cell), 1, 64));
       const at = vec(o.at ?? [0, 0, 0]);
       const [x0, z0] = [at[0] - (nx * cell) / 2, at[2] - (nz * cell) / 2];
-      const bare = (o.bare ?? []).map((b) => (b.at && !Array.isArray(b) ? [vec(b.at)[0], vec(b.at)[2], num(b.radius, 1)] : [vec(b)[0], vec(b)[2], 1]));
+      const bare = (o.bare ?? []).map((b: any) => (b.at && !Array.isArray(b) ? [vec(b.at)[0], vec(b.at)[2], num(b.radius, 1)] : [vec(b)[0], vec(b)[2], 1]));
       cmd('grey', { at, nx, nz, cell, flowers: o.flowers ?? [], bare });
       // Each cell has 0 to 9, so that all of them fit into one line of digits.
       const cells = new Uint8Array(nx * nz);
       let sum = 0;
       /** Calls f(index, how much of it the circle covers) for each cell. */
-      const each = (to, r, f) => {
+      const each = (to: Place, r: number, f: (i: number, part: number) => void) => {
         const [x, , z] = vec(to);
         for (let k = Math.max(0, Math.floor((z - r - z0) / cell)); k < Math.min(nz, (z + r - z0) / cell + 1); k++)
           for (let i = Math.max(0, Math.floor((x - r - x0) / cell)); i < Math.min(nx, (x + r - x0) / cell + 1); i++) {
@@ -947,8 +1048,8 @@
             if (part > 0) f(k * nx + i, Math.min(1, part));
           }
       };
-      const change = (to, r, how) => {
-        const list = [];
+      const change = (to: Place, r: number, how: (old: number, v: number) => number) => {
+        const list: number[] = [];
         let by = 0;
         each(to, num(r, 1), (i, part) => {
           const v = how(cells[i], Math.round(part * 9));
@@ -961,9 +1062,9 @@
         return (Math.abs(by) / 9) * cell * cell;
       };
       return {
-        paint: (to, r) => change(to, r, Math.max),
-        wash: (to, r) => change(to, r, (old, v) => Math.min(old, 9 - v)),
-        share(to, r) {
+        paint: (to: Place, r: number) => change(to, r, Math.max),
+        wash: (to: Place, r: number) => change(to, r, (old, v) => Math.min(old, 9 - v)),
+        share(to?: Place, r?: number) {
           if (!to) return sum / 9 / cells.length;
           let [has, all] = [0, 0];
           each(to, num(r, 1), (i, part) => ((has += cells[i] * part), (all += 9 * part)));
@@ -1020,14 +1121,14 @@
       const [w, d] = o.size;
       const h = num(o.height, 3);
       const t = num(o.thick, 0.3);
-      const made = [];
+      const made: ApiThing[] = [];
       if (o.floor) made.push(game.block([cx, cy - 0.3, cz], [w, 0.3, d], o.floor, { pattern: o.floorPattern ?? 'planks' }));
       for (const side of ['n', 'e', 's', 'w']) {
         const along = side === 'n' || side === 's';
         const L = along ? w : d;
         const holes = (o.openings ?? []).filter((x) => x.side === side).sort((a, b) => num(a.at) - num(b.at));
         let from = -L / 2;
-        const put = (a, b, y, hh) => {
+        const put = (a: number, b: number, y: number, hh: number) => {
           if (b - a < 0.05 || hh <= 0.05) return;
           const m = (a + b) / 2;
           const at =
@@ -1056,8 +1157,8 @@
     /** A path on the ground through all the points, with round corners. Returns places along it, for `avoid`. */
     path(points, o = {}) {
       const [color, wide] = [o.color ?? '#d8b98a', num(o.wide, 2.2)];
-      const flat = points.map((p) => [vec(p)[0], 0.01, vec(p)[2]]);
-      const along = [];
+      const flat = points.map((p): Pos => [vec(p)[0], 0.01, vec(p)[2]]);
+      const along: Pos[] = [];
       flat.forEach((to, i) => {
         if (flat.length > 2) game.spawn({ shape: 'cyl', pos: to, size: [wide, 0.04, wide], color });
         if (!i) return;
@@ -1081,14 +1182,14 @@
     },
     /** Puts models around at random places, not nearer than `gap` to each other or the avoided points. */
     scatter(model, count, o = {}) {
-      const made = [];
+      const made: ApiThing[] = [];
       const c = vec(o.at ?? [0, 0, 0]);
       const outer = num(o.radius, 20);
       const inner = num(o.inner, 0);
       // Not into what already stands there. Floors and whole buildings of the map don't count.
-      const wide = (s) => Math.max(s[0], s[2]) * 0.45;
-      const sizes = {};
-      const sizeOf = (m) => (sizes[m] ??= o.size ? vec(o.size) : about(m).size);
+      const wide = (s: Pos) => Math.max(s[0], s[2]) * 0.45;
+      const sizes: Record<string, Pos> = {};
+      const sizeOf = (m: string) => (sizes[m] ??= o.size ? vec(o.size) : about(m).size);
       const there = [...things.values()].filter((t) => (t.solid || t.touch) && !t.hidden && t.size[1] > 0.3 && wide(t.size) < 5.5);
       for (let i = 0; i < count * 8 && made.length < count; i++) {
         const a = rand(0, 2 * Math.PI);
@@ -1131,79 +1232,79 @@
       );
     },
     teamScore: (n) => game.team(n).reduce((s, p) => s + p.score, 0),
-  };
+  } satisfies Core as Core as Own<ApiGame>;
 
   // --- Messages from the engine ---
-  const A = (id) => actors.get(id) ?? null;
-  const T = (id) => things.get(id) ?? null;
+  const A = (id: number) => actors.get(id) ?? null;
+  const T = (id: number) => things.get(id) ?? null;
   const EVENTS = {
-    use(p, t) {
+    use(p: number, t: number) {
       if (A(p) && T(t)) hook('onUse', { player: A(p), thing: T(t) });
     },
-    touch(p, t) {
+    touch(p: number, t: number) {
       const e = { player: A(p), thing: T(t) };
       // Who may not have it yet and stands on it is asked again.
-      if (e.player && e.thing && hook('onTouch', e) === false) later.set(p + ' ' + t, e);
+      if (e.player && e.thing && hook('onTouch', e) === false) later.set(p + ' ' + t, e as { player: Actor; thing: Thing });
     },
-    leave(p, t) {
+    leave(p: number, t: number) {
       later.delete(p + ' ' + t);
       if (A(p) && T(t)) hook('onLeave', { player: A(p), thing: T(t) });
     },
-    bump(a, b, force) {
+    bump(a: number, b: number, force: number) {
       if (A(a) && A(b)) hook('onBump', { player: A(a), other: A(b), force });
     },
-    hit(target, by, w, dir, dist) {
+    hit(target: number, by: number, w: Weapon | null, dir: Pos, dist: number) {
       const t = A(target);
       const b = A(by);
       if (!t || !t.alive || !b) return;
-      const weapon = w ?? {};
+      const weapon: Partial<Weapon> = w ?? {};
       const { damage, push, stun, kind } = weapon;
       t.hit({ by: b, weapon, dir, dist, damage, push, stun, how: kind, sound: null });
     },
-    work(p, t) {
+    work(p: number, t: number) {
       const a = A(p);
       const e = T(t);
       if (!a || !e) return;
       if (e.emote) a.emote(e.emote, e.hold + 0.2);
       hook('onWork', { player: a, thing: e });
     },
-    hitThing(by, t, pos) {
+    hitThing(by: number, t: number, pos: Pos) {
       if (A(by) && T(t)) hook('onHitThing', { player: A(by), thing: T(t), pos });
     },
-    shot(by, pos, a, t) {
+    shot(by: number, pos: Pos, a: number, t: number) {
       const p = A(by);
       const w = p?.weapon;
-      if (w?.reload && p.ammo === 0)
+      if (p && w?.reload && p.ammo === 0)
         game.after(w.reload, () => {
           if (p.weapon !== w || p.ammo > 0) return;
-          p.setAmmo(w.ammo);
+          p.setAmmo(w.ammo!);
           p.sound('reload');
         });
-      if (p) hook('onShot', { player: A(by), pos, target: a ? A(a) : null, thing: t ? T(t) : null });
+      if (p) hook('onShot', { player: p, pos, target: a ? A(a) : null, thing: t ? T(t) : null });
     },
-    action(p, name) {
+    action(p: number, name: string) {
       if (!A(p)) return;
       hook('onAction', { player: A(p), action: name });
-      sight(A(p));
+      sight(A(p)!);
     },
-    emote(p, name) {
+    emote(p: number, name: EmoteName) {
       if (A(p)) hook('onEmote', { player: A(p), emote: name });
     },
-    loose(p, pull) {
+    loose(p: number, pull: number) {
       const a = A(p);
       if (a) hook('onLoose', { player: a, pull });
     },
-    land(p, speed) {
+    land(p: number, speed: number) {
       if (A(p)) hook('onLand', { player: A(p), speed });
     },
-    fell(p) {
+    fell(p: number) {
       const a = A(p);
       if (!a || !a.alive) return;
       if (has('onFall') || kits.some((k) => k.onFall)) hook('onFall', { player: a });
       else if (game.playing && !a.isNpc) a.kill(null, 'fall');
       if (a.alive && a.pos[1] < game.killY) toSpawn(a);
     },
-    pickup(p, t) {
+    pickup(p: number, t: number) {
       const a = A(p);
       const e = T(t);
       if (!a || !e) return;
@@ -1212,7 +1313,7 @@
       e._stuck = null;
       hook('onPickup', { player: a, thing: e });
     },
-    drop(p, t, thrown) {
+    drop(p: number, t: number, thrown: boolean) {
       const a = A(p);
       const e = T(t);
       // The game may have put something else into these hands by now.
@@ -1220,7 +1321,7 @@
       if (e && e.holder === a) e.holder = null;
       if (a && e) hook('onDrop', { player: a, thing: e, thrown });
     },
-    propHit(t, a, by, speed, dir) {
+    propHit(t: number, a: number, by: number, speed: number, dir: Pos) {
       const e = T(t);
       const p = A(a);
       if (!e || !p || !p.alive || (A(by) !== p && p.mate(A(by)))) return;
@@ -1229,27 +1330,27 @@
       p.push([dir[0] * Math.min(12, speed * 0.8), 3, dir[2] * Math.min(12, speed * 0.8)]);
       p.stun(0.6);
     },
-    propLand(t, speed) {
+    propLand(t: number, speed: number) {
       if (T(t)) hook('onThingLand', { thing: T(t), speed });
     },
-    arrived(p) {
+    arrived(p: number) {
       const a = A(p);
       if (!a) return;
       a.arrived = true;
       if (a.isNpc) hook('onArrive', { npc: a });
     },
-    data(what, value) {
+    data(what: string, value: any) {
       if (what === 'games') game.games = value;
       hook('onData', { what, value });
     },
-    dress(p, look, animals) {
+    dress(p: number, look: Look, animals: Partial<Animals>) {
       const a = A(p);
       if (!a) return;
       a._.look = look;
       a._animals = animals;
       hook('onDress', { player: a });
     },
-    swap(p, name, bot, look, saved, animals) {
+    swap(p: number, name: string, bot: boolean, look: Look | null, saved: Record<string, any> | null, animals: Partial<Animals>) {
       const a = A(p);
       if (!a) return;
       a.name = name;
@@ -1265,13 +1366,13 @@
       hook('onDress', { player: a });
       sight(a);
     },
-    join(row) {
+    join(row: Row) {
       const a = new Actor(row);
       game.players.push(a);
       toSpawn(a, row.at ?? undefined);
       hook('onJoin', { player: a });
     },
-    part(p) {
+    part(p: number) {
       const a = A(p);
       if (!a) return;
       hook('onPart', { player: a });
@@ -1281,29 +1382,29 @@
   };
 
   /** A loose thing that has gone too far, fell out of the world, or lies where nobody can reach it. */
-  const comeBack = (t, dt) => {
+  const comeBack = (t: Thing, dt: number) => {
     const [x, y, z] = t.pos;
     const home = t._home;
     const still = t._last && V.dist(t._last, t.pos) < 0.02;
     t._last = [x, y, z];
     t._high = still && y > home[1] + 1.7 ? (t._high ?? 0) + dt : 0;
-    if (V.flat(t, home) > t.stay || y < Math.max(game.killY, home[1] - 8) || t._high > 2) t.pos = V.add(home, [0, 0.5, 0]);
+    if (V.flat(t, home) > t.stay! || y < Math.max(game.killY, home[1] - 8) || t._high > 2) t.pos = V.add(home, [0, 0.5, 0]);
   };
 
   /** What the hook hud says that somebody sees, when it has changed. */
-  const sight = (p) => {
+  const sight = (p: Player) => {
     if (p.isBot || p.isNpc || !(has('hud') || kits.some((k) => k.hud))) return;
     const h = {};
-    for (const k of [...kits, def]) if (k.hud) Object.assign(h, guard('hud', () => k.hud(game, p)) ?? {});
+    for (const k of [...kits, def]) if (k.hud) Object.assign(h, guard('hud', () => k.hud!(game, p)) ?? {});
     const now = JSON.stringify(h);
-    if (now === p._sees) return;
-    p._sees = now;
+    if (now === (p as Actor)._sees) return;
+    (p as Actor)._sees = now;
     p.hud(h);
   };
   /** Touches that a game has refused so far. */
-  const later = new Map();
+  const later = new Map<string, { player: Actor; thing: Thing }>();
   let sightClock = 0;
-  let brain = null;
+  let brain: typeof __brain;
   let botClock = 0;
   const flush = () => {
     for (const t of things.values()) t._patch = null;
@@ -1399,10 +1500,10 @@
     if (f.start) {
       game.playing = true;
       // The kits start last: the first round begins when the game is ready.
-      if (has('start')) guard('start', () => def.start(game));
-      for (const k of kits) if (k.start) guard('start', () => k.start(game));
+      if (has('start')) guard('start', () => def.start!(game));
+      for (const k of kits) if (k.start) guard('start', () => k.start!(game));
     }
-    for (const [name, ...args] of f.ev) EVENTS[name]?.(...args);
+    for (const [name, ...args] of f.ev) (EVENTS as Record<string, (...args: any[]) => void>)[name]?.(...args);
     // Before the start, what one sees is what the game says at first.
     if (!f.run && !game.playing && !game.ended && (sightClock += 1 / 30) > 0.2) {
       sightClock = 0;
@@ -1431,7 +1532,7 @@
         if (botClock > 0.2) {
           const mind = has('bot') ? def : (kits.find((k) => k.bot) ?? brain);
           // Each time in another order, or the first one always has the first choice.
-          for (const p of shuffle(game.players)) if (p.isBot && p.alive && !game.ended) guard('bot', () => mind.bot(game, p, botClock));
+          for (const p of shuffle(game.players)) if (p.isBot && p.alive && !game.ended) guard('bot', () => mind.bot!(game, p, botClock));
           botClock = 0;
         }
         if (game.timeLeft !== null && !game.ended) {
@@ -1449,7 +1550,7 @@
   };
 
   // A script can tell who sees what; the engine asks for nothing else.
-  globalThis.defineGame = (d) => {
+  globalThis.defineGame = (d: GameDefinition) => {
     if (def) throw new Error('defineGame was called twice');
     if (!d || typeof d !== 'object') throw new TypeError('defineGame needs an object');
     def = d;
@@ -1461,11 +1562,11 @@
   const PART = Object.fromEntries(
     Object.entries({ ball: 'sphere', cyl: 'cyl', cone: 'cone', box: 'box', ring: 'ring', rock: 'rock' }).map(([name, shape]) => [
       name,
-      (at, size, color, more) => ({ shape, at, size, color, ...more }),
+      (at: Point, size: Point, color?: Color, more?: Partial<Part>): Part => ({ shape, at, size, color, ...more }),
     ]),
   );
   Object.assign(globalThis, { V, PART, rand, randInt, chance, pick, shuffle, clamp, lerp, WEAPONS });
-  const log = (...a) =>
+  const log = (...a: unknown[]) =>
     cmd(
       'log',
       a

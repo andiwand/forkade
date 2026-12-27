@@ -1,0 +1,24 @@
+// What the engine's two scripts share with each other and with sandbox.ts. A game sees none of it.
+
+/** What a game can use without a kit. */
+interface Api {
+  V: typeof V;
+  PART: typeof PART;
+  WEAPONS: typeof WEAPONS;
+  rand: typeof rand;
+  randInt: typeof randInt;
+  chance: typeof chance;
+  pick: typeof pick;
+  shuffle: typeof shuffle;
+  clamp: typeof clamp;
+  lerp: typeof lerp;
+}
+
+/** Asks the engine at once. Only the prelude has it. */
+declare var __ask: ((what: string, args: unknown[]) => any) | undefined;
+/** What plays for the bots when neither the game nor a kit does. */
+declare var __brain: { bot?(game: Game, bot: Player, dt: number): void };
+declare var __manifest: () => string;
+declare var __setup: (json: string) => string;
+declare var __frame: (json: string) => string;
+declare var console: Record<'log' | 'info' | 'warn' | 'error', (...a: unknown[]) => void>;

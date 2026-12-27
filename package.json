@@ -9,13 +9,13 @@
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server/main.ts",
-    "dev": "node --watch-path=server --watch-path=engine --watch-path=shared --watch-path=games server/main.ts",
+    "start": "node --disable-warning=ExperimentalWarning server/main.ts",
+    "dev": "node --disable-warning=ExperimentalWarning --watch-path=server --watch-path=engine --watch-path=shared --watch-path=games server/main.ts",
     "dev:web": "vite web",
     "build": "vite build web",
-    "check": "tsc && tsc -p games && svelte-check --tsconfig web/tsconfig.json --threshold error",
+    "check": "tsc && tsc -p games && tsc -p engine/script && svelte-check --tsconfig web/tsconfig.json --threshold error",
     "test": "vitest run",
-    "playtest": "node engine/playtest-cli.ts",
+    "playtest": "node --disable-warning=ExperimentalWarning engine/playtest-cli.ts",
     "format": "prettier --write ."
   },
   "dependencies": {

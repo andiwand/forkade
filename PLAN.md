@@ -30,7 +30,6 @@
 
 ## Next
 
-- **`prelude.js` and `kits.js` in TypeScript**, like the games.
 - **Faster scripts**, when the numbers in the admin panel ask for it. Measured: compiled by V8 instead of read by QuickJS, the scripts
   of six games ran 1.8 to 8 times faster, and a whole step 1.4 to 7 times. V8 alone is no safe sandbox, so the process around it
   would have to be the wall. Games in another language would need a compiler on the server, and nobody could change them
