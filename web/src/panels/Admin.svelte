@@ -220,8 +220,6 @@
                 onclick={() => void run('admin/block', { id: u.id, on: !u.blocked }, 'users')}
               >
                 {u.blocked ? 'Unblock' : 'Block'}
-              </button>{/if}{#if u.id !== app.me?.id && !u.blocked}<button class="plain small" onclick={() => void forgot(u.id)}>
-                Password forgotten
               </button>{/if}<select
               style="width: 110px"
               value={u.kid ? 'child' : u.role}
@@ -232,6 +230,9 @@
               {#each PEOPLE as r (r)}<option>{r}</option>{/each}
             </select>
           </div>
+          {#if u.id !== app.me?.id && !u.blocked && reset?.id !== u.id}<div class="row may">
+              <button class="plain small" onclick={() => void forgot(u.id)}>Password forgotten</button>
+            </div>{/if}
           {#if d.lobbies.length > 1}<div class="row small may">
               {#if u.role === 'admin'}<span class="dim">An admin may go to every lobby</span>{:else}{#each d.lobbies as l (l.id)}<label>
                     <input type="checkbox" checked={may(u).includes(l.id)} onchange={(e) => void allow(u, l.id, e.currentTarget)} />

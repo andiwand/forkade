@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { save, saved } from './lib/saved.ts';
+  import { saved } from './lib/saved.ts';
   import { onMount } from 'svelte';
   import type { CameraMode } from '../../shared/physics.ts';
   import { EMOTES } from '../../shared/models.ts';
   import { PHRASES } from '../../shared/protocol.ts';
-  import { CHOICES, loadGraphics, type Graphics } from './game/graphics.ts';
   import { acts } from '../../shared/devices.ts';
   import { Input } from './game/input.ts';
   import { View } from './game/view.ts';
@@ -21,8 +20,7 @@
   import Menu from './panels/Menu.svelte';
   import Mini from './panels/Mini.svelte';
   import Night from './panels/Night.svelte';
-  import Keys from './panels/Keys.svelte';
-  import Password from './panels/Password.svelte';
+  import Options from './panels/Options.svelte';
   import Players from './panels/Players.svelte';
   import Devices from './panels/Devices.svelte';
   import Records from './panels/Records.svelte';
@@ -34,7 +32,7 @@
   import { scoreText, time } from './lib/score.ts';
 
   let canvas: HTMLCanvasElement;
-  let view: View | null = null;
+  let view = $state.raw<View | null>(null);
   let input = $state.raw<Input | null>(null);
   let locked = $state(false);
   const pad = $derived(playing.how === 'pad');
@@ -59,14 +57,6 @@
     if (view) view.above = above;
   }
   let failed = $state('');
-  let volume = $state(0.7);
-  let tunes = $state(0.5);
-  let mouse = $state(1);
-  let graphics = $state.raw<Graphics>(loadGraphics());
-  function draw(key: keyof Graphics, value: string) {
-    graphics = { ...graphics, [key]: value };
-    view?.setGraphics(graphics);
-  }
 
   const inMatch = $derived(!!app.scene?.match);
   let mode = $state<CameraMode>('third');
@@ -128,9 +118,6 @@
     }
     const v = view;
     if (new URL(location.href).searchParams.has('debug')) Object.assign(window, { forkade: { view: v, input: i, app } });
-    volume = v.sound.volume;
-    tunes = v.sound.music.volume;
-    mouse = i.speed;
     app.onWorld = (m) => v.message(m);
     app.onChat = (from, t) => v.said(from, t);
     app.onPing = (ms) => (v.ping = Math.round(v.ping ? v.ping * 0.8 + ms * 0.2 : ms));
@@ -167,7 +154,8 @@
     input.blocked = !!app.panel || app.typing || !app.connected;
     if (app.panel || app.replaced) input.unlock();
     if (input.blocked) input.release();
-    if (view) view.paused = app.panel?.kind === 'code';
+    // Nobody looks at the world behind these.
+    if (view) view.paused = ['code', 'wardrobe', 'mini'].includes(app.panel?.kind ?? '');
   });
   $effect(() => {
     if (!input || !view) return;
@@ -514,55 +502,7 @@
       </div>
     </Panel>
   {:else if p.kind === 'options'}
-    <Panel title="Settings">
-      <div class="col">
-        <div class="card options">
-          <h3>Sound and view</h3>
-          <label>
-            <span>Sounds</span><input type="range" min="0" max="1" step="0.05" bind:value={volume} oninput={() => view?.sound.setVolume(volume)} />
-          </label>
-          <label>
-            <span>Music</span><input type="range" min="0" max="1" step="0.05" bind:value={tunes} oninput={() => view?.sound.music.setVolume(tunes)} />
-          </label>
-          <label>
-            <span>Speed of looking around</span><input
-              type="range"
-              min="0.2"
-              max="3"
-              step="0.1"
-              bind:value={mouse}
-              oninput={() => {
-                if (input) input.speed = mouse;
-                save('mouse', String(mouse));
-              }}
-            />
-          </label>
-        </div>
-        <div class="card options">
-          <h3>Graphics</h3>
-          {#each CHOICES as c (c.key)}<div class="option" role="group" aria-label={c.label}>
-              <span>{c.label}</span>
-              <div class="picks">
-                {#each c.options as [v, name] (v)}<button
-                    class:soft={graphics[c.key] !== v}
-                    aria-pressed={graphics[c.key] === v}
-                    onclick={() => draw(c.key, v)}
-                  >
-                    {name}
-                  </button>{/each}
-              </div>
-            </div>{/each}
-          <label class="option">
-            <span>Show the keys of a game</span><input type="checkbox" bind:checked={showKeys} onchange={() => save('keys', showKeys ? '1' : '0')} />
-          </label>
-          <label class="option">
-            <span>Show frame rate</span><input type="checkbox" bind:checked={showStats} onchange={() => save('stats', showStats ? '1' : '0')} />
-          </label>
-        </div>
-        {#if !app.me?.kid}<Keys />{/if}
-        <Password />
-      </div>
-    </Panel>
+    <Options {view} {input} bind:showKeys bind:showStats />
   {:else}
     <Menu {mode} shoot={inMatch && mayShow ? shoot : null} />
   {/if}
@@ -977,27 +917,6 @@
     font-size: 20px;
     z-index: 30;
   }
-  .options {
-    display: grid;
-    gap: 12px;
-  }
-  .options label,
-  .option {
-    display: grid;
-    grid-template-columns: 130px 1fr;
-    align-items: center;
-    gap: 14px;
-  }
-  .picks {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
-    gap: 8px;
-  }
-  .picks button {
-    padding: 6px 4px;
-    font-size: 14px;
-  }
   .emotes {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
@@ -1162,11 +1081,6 @@
     :global(.touch) .hud:has(.time) .tl,
     :global(.touch) .hud:has(.time) .right {
       max-width: calc(50vw - 56px);
-    }
-    .options label,
-    .option {
-      grid-template-columns: 1fr;
-      gap: 5px;
     }
     /* Upright there is no room between the thumbs. */
     :global(.touch) .bottom {

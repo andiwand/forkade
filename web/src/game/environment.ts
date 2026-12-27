@@ -237,7 +237,14 @@ export class Environment {
     q.waves!.value = r.water.waves;
     this.water.visible = r.water.on;
     const key = r.ground.color + r.ground.pattern;
-    if (key !== this.groundKey) {
+    if (this.ground && key !== this.groundKey && this.groundKey.slice(7) === r.ground.pattern) {
+      // Only another color, as in each step of a sunset.
+      const c = new THREE.Color(r.ground.color);
+      const all = this.ground.geometry.getAttribute('color');
+      for (let i = 0; i < all.count; i++) all.setXYZ(i, c.r, c.g, c.b);
+      all.needsUpdate = true;
+      this.groundKey = key;
+    } else if (key !== this.groundKey) {
       this.groundKey = key;
       if (this.ground) {
         this.ground.removeFromParent();
