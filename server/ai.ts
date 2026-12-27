@@ -412,6 +412,11 @@ export class Ai {
     if (job && (job.user === u.id || u.role === 'admin')) job.abort.abort();
   }
 
+  /** Ends everything that somebody has running. */
+  stopAll(user: string) {
+    for (const job of this.jobs.values()) if (job.user === user) job.abort.abort();
+  }
+
   private log(job: Job, line: TalkLine) {
     job.log.push({ ...line, text: line.text.slice(0, 12_000) });
     this.onChange();

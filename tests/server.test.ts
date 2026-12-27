@@ -633,6 +633,27 @@ describe('accounts', () => {
   });
 });
 
+test('an admin can block somebody, but not the only one who could undo it', async () => {
+  const p = await Player.join('Gone', (await admin.api('admin/invite', { role: 'dev', uses: 1 })).v.code);
+  expect((await user.api('admin/block', { id: p.me.id, on: true })).status).toBe(403);
+  expect((await admin.api('admin/block', { id: admin.me.id, on: true })).status).toBe(400);
+  const closed = new Promise((r) => p.ws.on('close', r));
+  expect((await admin.api('admin/block', { id: p.me.id, on: true })).status).toBe(200);
+  expect(await closed).toBe(4003);
+  expect((await p.api('session')).v.me).toBeNull();
+  expect((await p.api('login', { name: 'Gone', password: 'only for this test' })).v.error).toContain('blocked');
+  await admin.api('admin/block', { id: p.me.id, on: false });
+  expect((await p.api('login', { name: 'Gone', password: 'only for this test' })).status).toBe(200);
+  await p.api('logout', {});
+  expect((await p.api('session')).v.me).toBeNull();
+});
+
+test('an invite can be taken back', async () => {
+  const { code } = (await admin.api('admin/invite', { role: 'user', uses: 3 })).v;
+  expect((await admin.api('admin/uninvite', { code })).v.ok).toBe(true);
+  await expect(Player.join('Nobody', code)).rejects.toThrow('not valid');
+});
+
 describe('spectators', () => {
   class Guest {
     ws = new WebSocket(BASE.replace('http', 'ws') + '/watch', { headers: { origin: BASE } });

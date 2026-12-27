@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { join, resolve } from 'node:path';
-import { WebSocketServer } from 'ws';
+import { WebSocketServer, type WebSocket } from 'ws';
 import { isMini } from '../shared/minis.ts';
 import type { Role } from '../shared/protocol.ts';
 import { Ai } from './ai.ts';
@@ -291,7 +291,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       };
     if (route === 'GET admin')
       return {
-        users: db.all('SELECT id, name, role, kid, stars, created, lobbies FROM users ORDER BY created'),
+        users: db.all('SELECT id, name, role, kid, blocked, stars, created, lobbies FROM users ORDER BY created'),
         invites: db.all('SELECT code, role, kid, uses, expires, lobby FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
         ai: { ...ai.settings(), models: ai.models, spent: ai.spent(), ready: ai.ready, source: ai.source },
         lobbies: lobbies.list().map((l) => {
@@ -349,6 +349,17 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       hub.userChanged(text(o.id, 40));
       return { ok: true };
     }
+    if (path[1] === 'block') {
+      const id = text(o.id, 40);
+      // So there is always an admin left.
+      if (id === u.id) throw new HttpError(400, 'You can’t block yourself');
+      auth.block(id, o.on === true);
+      if (o.on === true) {
+        ai.stopAll(id);
+        hub.putOut(id);
+      }
+      return { ok: true };
+    }
     if (path[1] === 'ai') {
       ai.configure(o);
       return { ok: true };
@@ -387,7 +398,7 @@ const server = createServer(async (req, res) => {
     else if (url.pathname.startsWith('/api/')) {
       const out = await api(req, res, url);
       if (!res.headersSent) json(res, 200, out);
-    } else await asset(res, WEB, url.pathname);
+    } else await asset(res, WEB, url.pathname, String(req.headers['accept-encoding'] ?? ''));
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     // Somebody who left in the middle of an upload is no error of ours.
@@ -398,17 +409,30 @@ const server = createServer(async (req, res) => {
 });
 
 const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+/** Whoever has walked out of the network says nothing any more, not even goodbye. */
+function keep(ws: WebSocket): WebSocket {
+  let missed = 0;
+  const heard = () => (missed = 0);
+  const beat = setInterval(() => {
+    if (++missed > 2) ws.terminate();
+    else if (ws.readyState === 1) ws.ping();
+  }, 15_000).unref();
+  ws.on('pong', heard)
+    .on('message', heard)
+    .on('close', () => clearInterval(beat));
+  return ws;
+}
 server.on('upgrade', (req, socket, head) => {
   // Without this, a connection that breaks here takes the server down.
   socket.on('error', () => socket.destroy());
   // Spectators have no account. Their link comes with the first message, so that no log on the way sees it.
-  if (req.url === '/watch' && sameSite(req)) return void sockets.handleUpgrade(req, socket, head, (ws) => hub.watch.connect(ws, ip(req)));
+  if (req.url === '/watch' && sameSite(req)) return void sockets.handleUpgrade(req, socket, head, (ws) => hub.watch.connect(keep(ws), ip(req)));
   const u = auth.bySession(session(req));
   if (req.url !== '/ws' || !u || !sameSite(req)) {
     socket.end('HTTP/1.1 ' + (u ? '403 Forbidden' : '401 Unauthorized') + '\r\nConnection: close\r\n\r\n');
     return;
   }
-  sockets.handleUpgrade(req, socket, head, (ws) => hub.connect(ws, u));
+  sockets.handleUpgrade(req, socket, head, (ws) => hub.connect(keep(ws), u));
 });
 
 server.listen(PORT, HOST, () => {

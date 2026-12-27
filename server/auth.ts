@@ -85,6 +85,8 @@ export interface User {
   animals: string;
   stars: number;
   kid: number;
+  /** An admin has shut this account. */
+  blocked: number;
   /** The lobbies they may go to, as JSON. Empty: the first one. */
   lobbies: string;
   /** The one they were in last. */
@@ -130,10 +132,15 @@ export class Auth {
 
   bySession(token: string | undefined): User | undefined {
     if (!token) return undefined;
-    return this.db.get<User>('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user WHERE s.token = ? AND s.expires > ?', hash(token), Date.now());
+    return this.db.get<User>(
+      'SELECT u.* FROM sessions s JOIN users u ON u.id = s.user WHERE s.token = ? AND s.expires > ? AND u.blocked = 0',
+      hash(token),
+      Date.now(),
+    );
   }
 
   private open(user: string): string {
+    if (this.user(user)?.blocked) throw new HttpError(403, 'An admin has blocked this account');
     const token = randomBytes(24).toString('base64url');
     this.db.run('INSERT INTO sessions VALUES (?, ?, ?)', hash(token), user, Date.now() + SESSION);
     return token;
@@ -163,7 +170,7 @@ export class Auth {
     if (!key) return undefined;
     const k = this.db.get<{ id: number; user: string }>('SELECT id, user FROM keys WHERE key = ?', hash(key));
     const user = k && this.user(k.user);
-    if (!user || user.kid) return undefined;
+    if (!user || user.kid || user.blocked) return undefined;
     this.db.run('UPDATE keys SET used = ? WHERE id = ? AND used < ?', Date.now(), k.id, Date.now() - 60_000);
     // Not its number: that can be given out again after a key is gone.
     return { user, id: hash(key) };
@@ -280,7 +287,9 @@ export class Auth {
 
   /** A code to set a new password once, for who has forgotten theirs. A newer one replaces it. */
   resetCode(id: string): string {
-    if (!this.user(id)) throw new HttpError(404, 'There is no such player');
+    const u = this.user(id);
+    if (!u) throw new HttpError(404, 'There is no such player');
+    if (u.blocked) throw new HttpError(400, 'This account is blocked');
     const code = randomBytes(18).toString('base64url');
     this.db.run('INSERT OR REPLACE INTO resets VALUES (?, ?, ?)', hash(code), id, Date.now() + DAY);
     return code;
@@ -297,7 +306,11 @@ export class Auth {
     return { user: id, token: await this.renew(id, password, () => this.byReset(code)?.id === id) };
   }
   private byReset(code: string): User | undefined {
-    return this.db.get<User>('SELECT u.* FROM resets r JOIN users u ON u.id = r.user WHERE r.code = ? AND r.expires > ?', hash(code), Date.now());
+    return this.db.get<User>(
+      'SELECT u.* FROM resets r JOIN users u ON u.id = r.user WHERE r.code = ? AND r.expires > ? AND u.blocked = 0',
+      hash(code),
+      Date.now(),
+    );
   }
   /** Only wrong links are counted: whoever has forgotten a password has often tried too much already. */
   private resetting(code: string, ip: string): User {
@@ -323,13 +336,25 @@ export class Auth {
     return code;
   }
 
+  /** Nothing that an admin has handed out, or kept, may lead back in. Nobody knows who made which reset link. */
+  private takeBack(id: string) {
+    if (this.user(id)?.role !== 'admin') return;
+    this.db.run('DELETE FROM invites WHERE by_user = ?', id);
+    this.db.run('DELETE FROM resets');
+  }
+
+  /** Shuts an account, and ends everything that is signed in with it. What belongs to it stays. */
+  block(id: string, on: boolean) {
+    if (!this.user(id)) throw new HttpError(404, 'There is no such player');
+    this.db.run('UPDATE users SET blocked = ? WHERE id = ?', on ? 1 : 0, id);
+    if (!on) return;
+    this.takeBack(id);
+    for (const t of ['sessions', 'keys', 'resets']) this.db.run('DELETE FROM ' + t + ' WHERE user = ?', id);
+  }
+
   /** A child is always a user: no code, no computer, nothing to decide. */
   setRole(id: string, role: Role, kid: boolean) {
-    if (this.user(id)?.role === 'admin' && (role !== 'admin' || kid)) {
-      // Nothing that this person has handed out, or kept, may lead back in. Nobody knows who made which reset link.
-      this.db.run('DELETE FROM invites WHERE by_user = ?', id);
-      this.db.run('DELETE FROM resets');
-    }
+    if (role !== 'admin' || kid) this.takeBack(id);
     this.db.run('UPDATE users SET role = ?, kid = ? WHERE id = ?', kid ? 'user' : role, kid ? 1 : 0, id);
     if (kid) this.db.run('DELETE FROM keys WHERE user = ?', id);
   }

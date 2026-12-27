@@ -4,7 +4,7 @@
   import Panel from './Panel.svelte';
   import Resources from './Resources.svelte';
   interface Data {
-    users: { id: string; name: string; role: Role; kid: number; stars: number; lobbies: string }[];
+    users: { id: string; name: string; role: Role; kid: number; blocked: number; stars: number; lobbies: string }[];
     lobbies: { id: string; name: string; game: string; watch: { code: string; until: number; count: number } | null }[];
     invites: { code: string; role: Role; kid: number; uses: number; expires: number; lobby: string }[];
     ai: { budget: number; role: Role; spent: number; ready: boolean; source: 'game' | 'server' | null; model: string; effort: string; models: string[] };
@@ -214,10 +214,13 @@
           computer.
         </p>
         {#each d.users as u (u.id)}<div class="row">
-            <span class="grow">{u.name} <span class="dim small">★ {u.stars}</span></span>{#if u.id !== app.me?.id}<button
+            <span class="grow">{u.name} <span class="dim small">{u.blocked ? 'blocked' : '★ ' + u.stars}</span></span>{#if u.id !== app.me?.id}<button
                 class="plain small"
-                onclick={() => void forgot(u.id)}
+                title={u.blocked ? 'Lets ' + u.name + ' sign in again' : 'Signs ' + u.name + ' out everywhere, and nobody can sign in with this account'}
+                onclick={() => void run('admin/block', { id: u.id, on: !u.blocked }, 'users')}
               >
+                {u.blocked ? 'Unblock' : 'Block'}
+              </button>{/if}{#if u.id !== app.me?.id && !u.blocked}<button class="plain small" onclick={() => void forgot(u.id)}>
                 Password forgotten
               </button>{/if}<select
               style="width: 110px"

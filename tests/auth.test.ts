@@ -3,7 +3,8 @@ import { scryptSync } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, expect, test } from 'vitest';
+import { DatabaseSync } from 'node:sqlite';
+import { afterAll, beforeAll, expect, test, vi } from 'vitest';
 import { Auth, type User } from '../server/auth.ts';
 import { Db } from '../server/db.ts';
 import { origin } from '../server/http.ts';
@@ -109,4 +110,84 @@ test('who is no admin any more has no way back', async () => {
   expect(await status(auth.register(back, 'Carl', 'green tea at ten', 'inn'))).toBe(403);
   expect(await status(auth.reset(link, 'green tea at ten', 'inn'))).toBe(403);
   expect(await status(auth.register(good, 'Carl', 'green tea at ten', 'inn'))).toBe(200);
+});
+
+/** Somebody new, with an invite. */
+async function guest(name: string) {
+  const token = await auth.register(auth.invite(db.get<User>('SELECT * FROM users')!, 'user', false, 1, 1), name, right, 'home');
+  return { token, id: auth.bySession(token)!.id, user: () => auth.user(auth.bySession(token)!.id)! };
+}
+
+test('sessions, invites and reset links end by themselves', { timeout: 60_000 }, async () => {
+  const a = await guest('Late');
+  const [invite, link] = [auth.invite(a.user(), 'user', false, 5, 14), auth.resetCode(a.id)];
+  const now = Date.now();
+  const at = (days: number) => vi.spyOn(Date, 'now').mockReturnValue(now + days * 86_400_000);
+  try {
+    at(0.9);
+    expect(auth.resetName(link, 'home')).toBe('Late');
+    at(1.1);
+    expect(() => auth.resetName(link, 'home')).toThrow();
+    at(15);
+    expect(await status(auth.register(invite, 'Too Late', right, 'home'))).toBe(403);
+    at(59);
+    expect(auth.bySession(a.token)?.name).toBe('Late');
+    at(61);
+    expect(auth.bySession(a.token)).toBeUndefined();
+  } finally {
+    vi.restoreAllMocks();
+  }
+  auth.close(a.token);
+  expect(auth.bySession(a.token)).toBeUndefined();
+});
+
+test('a blocked account is shut everywhere, and works again afterwards', { timeout: 60_000 }, async () => {
+  const a = await guest('Blocked');
+  const key = 'Bearer ' + auth.makeKey(a.user(), 'x');
+  const link = auth.resetCode(a.id);
+  expect(auth.byKey(key)?.user.id).toBe(a.id);
+  auth.block(a.id, true);
+  expect(auth.bySession(a.token)).toBeUndefined();
+  expect(auth.byKey(key)).toBeUndefined();
+  expect(await status(auth.login('Blocked', right, 'home'))).toBe(403);
+  expect(await status(auth.reset(link, right, 'home'))).toBe(403);
+  expect(() => auth.resetCode(a.id)).toThrow('blocked');
+  auth.block(a.id, false);
+  expect(await status(auth.login('Blocked', right, 'home'))).toBe(200);
+  expect(auth.byKey(key)).toBeUndefined();
+});
+
+test('who becomes a child has no keys any more', { timeout: 60_000 }, async () => {
+  const a = await guest('Younger');
+  const key = 'Bearer ' + auth.makeKey(a.user(), 'x');
+  auth.setRole(a.id, 'user', true);
+  expect(auth.byKey(key)).toBeUndefined();
+  auth.setRole(a.id, 'user', false);
+  expect(auth.byKey(key)).toBeUndefined();
+  expect(auth.keys(a.user())).toEqual([]);
+});
+
+test('the database of the first version still opens', { timeout: 60_000 }, async () => {
+  const path = join(dir, 'old.db');
+  const old = new DatabaseSync(path);
+  old.exec(`
+    CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL UNIQUE COLLATE NOCASE, password TEXT NOT NULL,
+      role TEXT NOT NULL, look TEXT NOT NULL, stars INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+    CREATE TABLE sessions (token TEXT PRIMARY KEY, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires INTEGER NOT NULL);
+    CREATE TABLE invites (code TEXT PRIMARY KEY, role TEXT NOT NULL, uses INTEGER NOT NULL, expires INTEGER NOT NULL, by_user TEXT);
+    CREATE TABLE games (id TEXT PRIMARY KEY, status TEXT NOT NULL, owner TEXT, plays INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+    INSERT INTO invites VALUES ('come-in', 'user', 1, ${Date.now() + 1e8}, NULL);`);
+  const salt = '00'.repeat(16);
+  const kept = salt + ':' + scryptSync(right, Buffer.from(salt, 'hex'), 64, { N: 2 ** 14, r: 8, p: 1 }).toString('hex');
+  old.prepare('INSERT INTO users VALUES (?, ?, ?, ?, ?, ?, ?)').run('u1', 'Old', kept, 'admin', '{}', 7, 1);
+  old.close();
+  for (let i = 0; i < 2; i++) {
+    const again = new Db(path);
+    const a = new Auth(again);
+    expect(a.setupCode).toBeNull();
+    const u = a.bySession(await a.login('Old', right, 'home'))!;
+    expect(a.me(u)).toMatchObject({ name: 'Old', role: 'admin', stars: 7, kid: false, outfits: [] });
+    if (!i) await a.register('come-in', 'New', right, 'home');
+    again.close();
+  }
 });

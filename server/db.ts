@@ -49,6 +49,7 @@ export class Db {
     this.column('users', 'animals', "TEXT NOT NULL DEFAULT '{}'");
     this.column('users', 'lobbies', "TEXT NOT NULL DEFAULT '[]'");
     this.column('users', 'lobby', "TEXT NOT NULL DEFAULT ''");
+    this.column('users', 'blocked', 'INTEGER NOT NULL DEFAULT 0');
     this.column('invites', 'kid', 'INTEGER NOT NULL DEFAULT 0');
     this.column('invites', 'lobby', "TEXT NOT NULL DEFAULT ''");
     this.column('games', 'approved', 'INTEGER NOT NULL DEFAULT 0');

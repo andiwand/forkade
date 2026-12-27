@@ -513,6 +513,12 @@ export class Hub {
   drop(id: string) {
     this.clients.get(id)?.ws.close(4003, 'Signed out');
   }
+  /** Somebody may not be here any more: out of the match at once, and out of the door. */
+  putOut(id: string) {
+    for (const m of [...this.matches.values()]) if (m.members.includes(id)) this.quit(m, id);
+    this.drop(id);
+    this.checkLinks();
+  }
 
   private everyoneChanged() {
     const all = [...this.clients.values()];
@@ -553,7 +559,7 @@ export class Hub {
   private checkLinks() {
     this.watch.check((l) => {
       const u = this.auth.user(l.by);
-      return !!u && !u.kid && this.lobbies.of(u).some((x) => x.id === l.lobby);
+      return !!u && !u.kid && !u.blocked && this.lobbies.of(u).some((x) => x.id === l.lobby);
     });
   }
   /** Everybody who may turn up in a lobby has a nickname before a spectator sees them. */
