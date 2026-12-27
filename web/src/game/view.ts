@@ -571,7 +571,7 @@ export class View {
       const a = this.actors.get(String(e.a));
       if (a) {
         a.ch.swing = 1;
-        a.turnUntil = performance.now() + 500;
+        a.turnUntil = performance.now() + 650;
       }
     } else if (e.e === 'turn') this.input.yaw = e.r;
     else if (e.e === 'synth') this.sound.synth(e.tones, e.p, e.v);

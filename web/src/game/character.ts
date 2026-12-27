@@ -408,6 +408,20 @@ const SHAPE: Record<string, [number, number]> = { normal: [1, 1], round: [1.24, 
 
 /** Weapons that are held out and point to where one aims. */
 export const pointed = (weapon: string) => ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(weapon);
+/** An axe is swung with both hands. */
+const isAxe = (weapon: string) => weapon.endsWith('axe');
+/** How long that takes. It hits after a third. */
+const CHOP_SECS = 0.65;
+/** When in the swing; right arm forward and out; torso to the left and forward; the axe in the hand. */
+const CHOP: [number, number, number, number, number, number][] = [
+  [0, 0.9, 0.12, 0, 0, 0],
+  [0.24, 2.25, 0.7, -0.95, -0.14, 0.35],
+  [0.34, 0.95, 0.06, -0.08, 0.34, -0.7],
+  [0.42, 0.9, 0.05, -0.04, 0.38, -0.72],
+  [0.56, 0.95, 0.06, -0.06, 0.32, -0.65],
+  [1, 0.9, 0.12, 0, 0, 0],
+];
+const HIGHER = new THREE.Vector3(0, 0.24, 0);
 const GRIP = new THREE.Vector3(0, 0, 0);
 const spot = new THREE.Vector3();
 
@@ -442,6 +456,8 @@ export class Character {
   private yaw = 0;
   private turn = 0;
   swing = 0;
+  /** The axe in the right hand. */
+  private axe: THREE.Group | null = null;
   step: (() => void) | null = null;
 
   constructor() {
@@ -475,7 +491,7 @@ export class Character {
       this.weapon = weapon;
       this.hand.clear();
       this.bow?.root.removeFromParent();
-      this.bow = null;
+      this.bow = this.axe = null;
       // Only the bow turns them like this.
       for (const arm of this.arms) arm.rotation.y = 0;
       if (weapon === 'bow') this.torso.add((this.bow = new Bow()).root);
@@ -490,6 +506,11 @@ export class Character {
         } else {
           g.rotation.x = -Math.PI / 2 + 0.25;
           g.position.set(0, 0, 0.12);
+          if (isAxe(weapon)) {
+            // The edge goes first.
+            g.rotation.y = Math.PI;
+            this.axe = g;
+          }
         }
         this.hand.add(g);
       }
@@ -642,11 +663,12 @@ export class Character {
     this.phase += dt * (moving ? 5 + v * 1.9 : 2);
     if (moving && Math.floor(before / Math.PI) !== Math.floor(this.phase / Math.PI)) this.step?.();
     const s = Math.sin(this.phase);
-    const k = 1 - Math.exp(-dt * 14);
+    // A blow is too fast to be smoothed.
+    const k = 1 - Math.exp(-dt * (this.axe && this.swing > 0 ? 45 : 14));
     if (ground && !this.wasGround) this.squash = 0.22;
     this.wasGround = ground;
     this.squash *= Math.exp(-dt * 9);
-    this.swing = Math.max(0, this.swing - dt * 3.6);
+    this.swing = Math.max(0, this.swing - dt * (this.axe ? 1 / CHOP_SECS : 3.6));
 
     const walk = moving ? 0.35 + run * 0.7 : 0;
     // Left arm, right arm, left leg, right leg: forward is positive; then sideways for the arms.
@@ -751,7 +773,22 @@ export class Character {
       }
     // Behind on the runners, with both hands on the bow.
     if (a.ride === 'sled' && !down && !e && (a.pose ?? 'stand') === 'stand') [la, ra, lo, ro, bend, ll, rl] = [1.15, 1.15, 0, 0, 0.16, 0.05, -0.05];
-    if (this.swing > 0) {
+    let wrist = 0;
+    if (this.swing > 0 && this.axe && !down) {
+      const u = 1 - this.swing;
+      const i = Math.max(
+        1,
+        CHOP.findIndex((c) => c[0] >= u),
+      );
+      const [a, b] = [CHOP[i - 1]!, CHOP[i]!];
+      const w = (u - a[0]) / (b[0] - a[0]);
+      // Faster and faster into the wood, and gently everywhere else.
+      const ease = i === 2 ? w * w : w * w * (3 - 2 * w);
+      const at = (n: number) => a[n]! + (b[n]! - a[n]!) * ease;
+      [ra, ro, spin, wrist] = [at(1), at(2), at(3), at(5)];
+      bend += at(4);
+      if (!moving) [ll, rl] = [0.28, -0.28];
+    } else if (this.swing > 0) {
       const w = Math.sin(this.swing * Math.PI);
       if (this.weapon && pointed(this.weapon)) ra += w * 0.3;
       else if (!this.bow) {
@@ -812,9 +849,20 @@ export class Character {
     to(this.legs[0], ll, -apart);
     to(this.legs[1], rl, apart);
     for (const x of this.arms) x.scale.y += (1 - x.scale.y) * k;
+    if (this.axe) this.axe.rotation.x += (wrist - Math.PI / 2 + 0.25 - this.axe.rotation.x) * k;
     if (this.bow) this.archer(this.bow, a.draw ?? 0, dt, pitch + bend, down);
     this.torso.rotation.x += (-bend - this.torso.rotation.x) * k;
     this.torso.rotation.y += (spin - this.torso.rotation.y) * k;
+    // The left hand goes to the handle too, and lets go of it afterwards.
+    if (this.axe) this.arms[0].rotation.y = 0;
+    if (this.axe && this.swing > 0 && !down) {
+      spot.copy(HIGHER);
+      for (const o of [this.axe, this.hand, this.arms[1]]) {
+        o.updateMatrix();
+        spot.applyMatrix4(o.matrix);
+      }
+      reach(this.arms[0], spot, Math.min(1, (1 - this.swing) * 8, this.swing * 4));
+    }
     this.head.rotation.x += (Math.max(-0.6, Math.min(0.6, pitch * 0.6)) + bend * 0.7 - nod - this.head.rotation.x) * k;
     this.lean += (tilt - this.lean) * k;
     this.hips.rotation.z = this.lean;
