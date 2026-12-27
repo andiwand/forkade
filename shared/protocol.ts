@@ -238,8 +238,8 @@ export interface Manifest {
   duration: number;
   /** The teams it can be played in. */
   teams: { name: string; color: string }[];
-  /** Everybody for themselves, in teams, or both: then the setting "sides" says which, and the first is the usual one. */
-  modes: ('alone' | 'teams')[];
+  /** Everybody for themselves, all together, in teams, or several: then the setting "sides" says which, and the first is the usual one. */
+  modes: ('alone' | 'together' | 'teams')[];
   settings: Record<string, SettingDef>;
   controls: { key: string; label: string }[];
   /** How well it plays on each device: a guess from the controls, or what the game says. */

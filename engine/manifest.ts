@@ -10,8 +10,9 @@ import { Sandbox, ScriptError } from './sandbox.ts';
 const text = (v: unknown, max: number, d = '') => (typeof v === 'string' ? v.trim().slice(0, max) : d);
 const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v))) : d);
 const TEAM_COLORS = ['#ff5d5d', '#3f8cff', '#63c74d', '#ffd23f'];
-/** What one can choose in the settings of a game that can be played in both ways. */
-export const SIDES = { alone: 'Everybody for themselves', teams: 'In teams' };
+/** What one can choose in the settings of a game that can be played in several ways. */
+export const SIDES = { alone: 'Everybody for themselves', together: 'All together', teams: 'In teams' };
+export type Mode = keyof typeof SIDES;
 
 export function cleanManifest(raw: Record<string, unknown>): Manifest {
   const name = text(raw.name, 40);
@@ -44,8 +45,8 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     name: text(t?.name, 24, 'Team ' + (i + 1)),
     color: isColor(t?.color) ? (t.color as string) : TEAM_COLORS[i]!,
   }));
-  const said = (Array.isArray(raw.modes) ? raw.modes : []).filter((x): x is 'alone' | 'teams' => x === 'alone' || x === 'teams');
-  const modes = said.length ? [...new Set(said)] : [named.length ? ('teams' as const) : ('alone' as const)];
+  const said = (Array.isArray(raw.modes) ? raw.modes : []).filter((x): x is Mode => typeof x === 'string' && Object.hasOwn(SIDES, x));
+  const modes = said.length ? [...new Set(said)] : ([named.length ? ('teams' as const) : ('alone' as const)] as Mode[]);
   const teams = !modes.includes('teams') ? [] : named.length > 1 ? named : TWO;
   const controls = (Array.isArray(raw.controls) ? raw.controls : [])
     .slice(0, 10)
@@ -80,7 +81,7 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
   };
 }
 
-/** The teams of a match: none when everybody plays for themselves. */
+/** The teams of a match: none when everybody plays for themselves, or all together. */
 export function teamsOf(m: Manifest, s: Settings): Manifest['teams'] {
   return m.modes.length > 1 && s.sides !== SIDES.teams ? [] : m.teams;
 }

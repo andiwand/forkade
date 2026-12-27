@@ -30,7 +30,10 @@
       if (g.secs) out.push({ icon: 'time', text: Math.max(1, Math.round(g.secs / 60)) + ' min', what: 'How long a match takes' });
       if (m.teams.length) {
         const both = m.modes.length > 1;
-        const what = m.teams.map((t) => t.name).join(' against ') + (both ? ', or everybody for themselves' : '');
+        const what =
+          m.teams.map((t) => t.name).join(' against ') +
+          (m.modes.includes('together') ? ', or all together' : '') +
+          (m.modes.includes('alone') ? ', or everybody for themselves' : '');
         out.push({ icon: 'teams', text: words ? (both ? 'With or without teams' : m.teams.length + ' teams') : '' + m.teams.length, what });
       }
     }
