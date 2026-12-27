@@ -31,6 +31,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Night Shift | a dark museum | A ghost that nobody sees carries the treasures away. The others have torches. |
 | Moving Day | a house from above | Everything into the truck, together. Two carry a sofa fast, one only drags it, and the vases stand in the way. |
 | Nobody Move | a canteen full of flying pies | Pies fly only while somebody walks. Carry five orders across together, and know when to stand still. |
+| Where's the Fire? | a toy town in the evening | One fire engine for the whole crew. One drives, the others hang on. Plug the hose into a hydrant, splash, and hold the sheet for whoever jumps. |
 | Big Feet | a toy town on a play mat | A whole team steers one robot: two feet, a fist and the eyes. Step in time, or it sits down. |
 | Snail Derby | a garden race track | Back a snail in secret, help it along, and guess who backs which one before they guess you. |
 | Grumpy Woods | a wood in the evening | Knight, shield, archer and mage carry a flame home. What one friend stops, another one breaks. |
