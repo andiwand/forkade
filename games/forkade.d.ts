@@ -363,15 +363,13 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
 
 /** A piece of a model. */
 interface Part {
-  /** box, cyl, sphere, cone, ring or rock. */
-  shape?: string;
+  shape?: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'rock' | (string & {});
   /** 'A' and 'B' are color and color2 of the thing. */
   color?: Color | 'A' | 'B';
   at: Point;
   size: Point;
   turn?: Point;
-  /** glow, metal or glass. */
-  mat?: string;
+  mat?: 'matte' | 'glow' | 'metal' | 'glass' | (string & {});
   /** On both sides, also at -x: two eyes, two wheels. */
   both?: boolean;
 }
@@ -526,8 +524,8 @@ interface Player {
   paint: { head?: Color; top?: Color; legs?: Color } | null;
   look: Look;
   /** The animals of this person from the wardrobe, or null: bots have none, and nobody in an anonymous game.
-   *  spawn({ ...p.pet.look, pos }), p.mount('gallop', { model: 'horse', ...p.horse?.look }). */
-  /** follows: whether this person wants it to run behind them. */
+   *  spawn({ ...p.pet.look, pos }), p.mount('gallop', { model: 'horse', ...p.horse?.look }).
+   *  follows: whether this person wants it to run behind them. */
   readonly pet: (Animal & { follows: boolean }) | null;
   readonly horse: Animal | null;
   /** An outline of light in this colour. */
@@ -578,6 +576,9 @@ interface Player {
   /** A ring on the floor that goes along, for a game seen from above: which one am I? */
   mark(color?: Color): Thing;
   tip(text: string): void;
+  /** An arrow over a place, for who has to go there: up metres above it. It glides along when you call it again, a few
+   *  times a second is enough. null takes it away. Bots have none. */
+  point(at: Place | null, o?: { up?: number; color?: Color }): void;
   banner(text: string, o?: { sub?: string; color?: Color; secs?: number }): void;
   hud(hud: Hud): void;
   /** Opens a panel, for the doors of a lobby: the card of a game, the computer or the wardrobe. */
@@ -602,7 +603,7 @@ interface Player {
   // so giving the same one again is fine.
   goTo(to: Place, o?: { run?: boolean; near?: number }): void;
   /** Goes to some place around, when the last walk is done. */
-  wander(o?: { around?: Point | Thing; radius?: number; run?: boolean; force?: boolean }): void;
+  wander(o?: { around?: Place; radius?: number; run?: boolean; force?: boolean }): void;
   flee(from: Place, o?: { run?: boolean }): void;
   /** Goes to a thing and uses it (also with hold) or picks it up. */
   useThing(thing: Thing, o?: { run?: boolean }): void;
@@ -627,8 +628,9 @@ interface Player {
   foes(): Player[];
   nearest<T extends Place = any>(list: T[]): T | null;
   /** For bots: the nearest of the list, or the one that is worth most, that no other bot has claimed. It is theirs
-   *  until they claim again, so do it in each bot() call. */
-  claim<T extends Thing | Player = any>(list: T[], worth?: (one: T) => number): T | null;
+   *  until they claim again, so do it in each bot() call. With worth the list may also have objects of your own. */
+  claim<T extends Thing | Player = any>(list: T[]): T | null;
+  claim<T extends object = any>(list: T[], worth: (one: T) => number): T | null;
   /** Keeps a few small values for this person until the next match of this game. */
   save(values: Record<string, any>): void;
   /** Takes an NPC away. */
@@ -714,7 +716,7 @@ interface Game {
     tries?: number;
   }): Pos | null;
   npc(o?: { pos?: Point; turn?: number; name?: string; look?: Partial<Look>; data?: any }): Player;
-  randomLook(): any;
+  randomLook(): Look;
   /** Makes a model of your own out of simple parts; then use its name like any other. Do it in setup.
    *  at is the middle of a part, y = 0 the floor. The colours 'A' and 'B' are color and color2 of the thing. */
   model(
@@ -922,8 +924,7 @@ interface Grey {
   share(at?: Place, radius?: number): number;
 }
 
-/** A place to start at. A fourth number is the turn; without it one looks to the middle. */
-/** x, y, z, and the turn when there are four. */
+/** A place to start at: x, y, z. A fourth number is the turn; without it one looks to the middle. */
 type SpawnPoint = Point;
 
 interface GameDefinition extends Hooks {
@@ -1069,7 +1070,7 @@ interface Hooks {
   onRound?(game: Game, e: { round: number }): void;
   onRoundEnd?(game: Game, e: { round: number; winners: Player[] }): void;
   /** With the rounds kit and in a race: the round runs. With `ready` that is when the countdown is over. */
-  onGo?(game: Game): void;
+  onGo?(game: Game, e: { round: number }): void;
   /** With the arcade kit, after game.nextLevel(): build the next one. */
   onLevel?(game: Game, e: { level: number }): void;
   /** With the race kit: a new track is there. Build what stands beside it; it goes away with the track. */
@@ -1353,6 +1354,8 @@ declare function randInt(from: number, to: number): number;
 declare function chance(p: number): boolean;
 declare function pick<T = any>(list: readonly T[]): T;
 declare function shuffle<T = any>(list: readonly T[]): T[];
+/** The one of a list that is worth most, or null: best(game.players, (p) => p.score). */
+declare function best<T = any>(list: readonly T[], worth: (one: T) => number): T | null;
 declare function clamp(v: number, min: number, max: number): number;
 declare function lerp(a: number, b: number, t: number): number;
 declare const V: {
@@ -1365,9 +1368,18 @@ declare const V: {
   dist(a: Place, b: Place): number;
   /** Distance without the height. */
   flat(a: Place, b: Place): number;
-  /** The turn that looks from a to b. */
+  /** The turn that looks from a to b; with one argument the turn of a direction, like a speed. */
   turn(a: Place, b: Place): number;
-  dir(turn: number): Pos;
+  turn(direction: Point): number;
+  /** How far up a direction goes, in degrees; less than 0 is down. */
+  pitch(direction: Point): number;
+  /** Where a turn looks to. V.dir(p.turn, p.pitch) is where somebody looks. */
+  dir(turn: number, pitch?: number): Pos;
+  /** The same place at another height, 0 when there is none: V.at(p) is the floor below p. */
+  at(place: Place, y?: number): Pos;
+  /** A place as seen from something with a turn: V.from(door, door.turn, [1, 2, -0.5]) is one metre to its right, two up
+   *  and half a metre in front of it. */
+  from(place: Place, turn: number, by: Point): Pos;
   /** So far from a place: in a direction, or to where a turn looks. V.go(p, p.turn, 2) is two metres in front of p. */
   go(from: Place, to: Point | number, far: number): Pos;
   /** How far one has to turn to get from one turn to another, -180 to 180. */

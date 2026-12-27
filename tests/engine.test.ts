@@ -45,11 +45,11 @@ describe('sandbox', () => {
   });
   test('stops an endless loop', { timeout: 20_000 }, async () => {
     const r = await playtest(game('duration: 3, tick() { for (;;); }'));
-    expect(r.ok).toBe(false);
+    expect(r.errors.join()).toContain('took too long');
   });
   test('stops a script that eats memory', { timeout: 20_000 }, async () => {
     const r = await playtest(game("duration: 3, setup() { const a = []; for (;;) a.push('x'.repeat(100000) + a.length); }"));
-    expect(r.ok).toBe(false);
+    expect(r.errors.join()).toMatch(/memory|took too long/);
   });
   test('says where an error is', async () => {
     const r = await playtest("defineGame({\n name: 'T', about: 'x', realm: 'plaza', duration: 3,\n setup() { nope(); },\n});");

@@ -10,6 +10,7 @@ interface Api {
   chance: typeof chance;
   pick: typeof pick;
   shuffle: typeof shuffle;
+  best: typeof best;
   clamp: typeof clamp;
   lerp: typeof lerp;
 }

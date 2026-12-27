@@ -701,7 +701,7 @@ describe('spectators', () => {
     g.ws.send(JSON.stringify({ t: 'see', id: null }));
     await g.until((x) => x.at() === null && scenes(x) === 3);
     expect(admin.got.some((m) => m.t === 'chat' && m.text.includes('outside'))).toBe(false);
-    expect((await admin.wait('online')).users.map((u) => u.id)).not.toContain(expect.stringContaining('watch'));
+    expect((await admin.wait('online')).users.some((u) => u.id.includes('watch'))).toBe(false);
     expect((await admin.wait('online')).users.every((u) => /\w/.test(u.name))).toBe(true);
     expect((await admin.wait('matches', (m) => !!m.mine)).matches.find((x) => x.id === mine)!.members.length).toBe(2);
     g.ws.send(JSON.stringify({ t: 'see', id: mine }));

@@ -214,7 +214,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           const team = e.team ?? (one ? e.winners![0].team : undefined);
           const winners = team !== undefined ? game.team(team) : (e.winners ?? []);
           if (team !== undefined) game.roundWins[team]++;
-          else for (const p of winners) game.roundWins[game.players.indexOf(p)]++;
+          else for (const i of new Set(winners.map((p) => (game.teams.length ? p.team : game.players.indexOf(p))))) game.roundWins[i]++;
           for (const p of winners) {
             p.score += e.points ?? o.points ?? 0;
             if (p.alive && !p.hidden) game.fx('confetti', p);
@@ -572,7 +572,10 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
               p.hidden = p.ghost = p.frozen = true;
               if (game.players.some((x) => x.data.lives > 0)) p.banner('Game over', { sub: p.score + ' points' });
               else
-                game.after(0.8, () => game.end({ winners: game.ranking().slice(0, 1), reason: game.players.length > 1 ? 'Game over' : p.score + ' points' }));
+                game.after(0.8, () => {
+                  const top = game.ranking()[0].score;
+                  game.end({ winners: game.players.filter((x) => x.score === top), reason: game.players.length > 1 ? 'Game over' : p.score + ' points' });
+                });
             }
             return p.data.lives <= 0;
           };
@@ -701,7 +704,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         },
         /** Fills the country beside the road: make(place, metres to the road) for so many places. */
         land(count, far, make) {
-          for (let i = 0; i < count * 6 && count > 0; i++) {
+          for (let i = count * 6; i > 0 && count > 0; i--) {
             const at: Pos = [rand(-88, 88), 0, rand(-78, 78)];
             const off = race.off(at);
             if (off < far) continue;
@@ -971,10 +974,12 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         .sort((x, y) => x.u - y.u);
       const wall = o.walls && game.raycast(from, a.v, V.dist(from, to), { solid: true });
       a.thing.pos = wall ? wall.pos : to;
-      a.thing.turn = V.turn([0, 0, 0], [a.v[0], 0, a.v[2]]);
-      a.thing.tilt = [Math.atan2(a.v[1], Math.hypot(a.v[0], a.v[2])) * 57.3, 0, 0];
+      a.thing.turn = V.turn(a.v);
+      a.thing.tilt = [V.pitch(a.v), 0, 0];
       for (const { t, u, off, ring } of found) {
         const pos = V.lerp(from, to, u);
+        // Behind the wall that stops it. A target may be the wall itself.
+        if (wall && wall.thing !== t && V.dist(from, pos) > wall.dist + 0.05) break;
         a.seen.add(t);
         if (game.hook('onArrow', { player: a.player, thing: t, pos, off, ring }) === false) continue;
         a.hits++;
@@ -1195,7 +1200,8 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
               use: 'Ride',
               reach: 2,
               tag: 'steed',
-              data: { home: pos, turn, coat, by: null, leave: null },
+              // All of it, so that nothing of the horse of a rider stays on it.
+              data: { home: pos, turn, coat: { color2: null, color3: null, style: null, ...coat }, by: null, leave: null },
             }),
           of: (p) => riders.get(p) ?? null,
           getOff: (p) => getOff(game, p),
@@ -1356,7 +1362,6 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
   /** Trees and masts that fall over: game.topple(f, dt) is one step of one, and what happens then is up to the game. */
   kits.felling = () => {
     const DEG = 180 / Math.PI;
-    const turn = (d: Point) => V.turn([0, 0, 0], d);
     const right = (d: Point): Pos => [-d[2], 0, d[0]];
     const SOUNDS: Record<'chop' | 'creak' | 'crash', Tone[]> = {
       chop: [
@@ -1381,7 +1386,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
             f.meets = f.meets!.filter((o) => o !== m);
             f.onMeet!(m);
           }
-          if (f.to) f.d = V.dir(turn(f.d) + clamp(V.bend(turn(f.d), turn(f.to)), -140 * dt, 140 * dt));
+          if (f.to) f.d = V.dir(V.turn(f.d) + clamp(V.bend(V.turn(f.d), V.turn(f.to)), -140 * dt, 140 * dt));
           for (const p of game.players) {
             const v = V.sub(p.pos, at);
             const [far, off] = [V.dot(v, f.d), V.dot(v, right(f.d))];
@@ -1390,7 +1395,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
             if (foot + far / Math.tan(f.a) < p.pos[1] + 1.4) f.onHead?.(p, V.scale(right(f.d), Math.sign(off) || 1));
           }
           const end = f.end?.(f.d as Pos) ?? Math.PI / 2;
-          f.thing.tilt = V.lean(turn(f.d), Math.min(f.a, end) * DEG, f.thing.turn);
+          f.thing.tilt = V.lean(V.turn(f.d), Math.min(f.a, end) * DEG, f.thing.turn);
           return f.a < end;
         };
       },
@@ -1400,17 +1405,11 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
    *  that bots find the way. */
   kits.cars = () => {
     const on = new Map<Player, Car>();
-    /** A place that is given as seen from something with a turn. */
-    const from = (at: Point, turn: number, [x, y, z]: Point): Pos => {
-      const [a, b] = [V.dir(turn), V.dir(turn - 90)];
-      return [at[0] + b[0] * x - a[0] * z, (at[1] ?? 0) + y, at[2] + b[2] * x - a[2] * z];
-    };
-    const flat = (v: Point): Pos => [v[0], 0, v[2]];
     interface Car extends Inside {}
     class Car implements ApiCar {
       constructor(game: G, o: CarOptions) {
         const [, , deep] = o.size;
-        Object.assign(this, { game, at: flat(o.pos), turn: o.turn ?? 0, v: 0, on: false, speed: o.speed ?? 10.5, places: o.seats ?? [], idle: 0 });
+        Object.assign(this, { game, at: V.at(o.pos), turn: o.turn ?? 0, v: 0, on: false, speed: o.speed ?? 10.5, places: o.seats ?? [], idle: 0 });
         Object.assign(this, { axle: o.axle ?? deep * 0.3, long: o.long ?? deep * 0.6, _steer: 0, _roll: 0, _stuck: 0, _back: 0, _hum: 0 });
         this.seats = this.places.map(() => null);
         this.base = game.spawn({ shape: 'none', pos: this.at, turn: this.turn, size: o.size, solid: true, tag: o.tag, data: { car: this } });
@@ -1418,13 +1417,15 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         this.wheels = !x ? [] : [-1, 1].flatMap((k) => [this.axle - this.long, this.axle].map((z) => this.add({ turn: 90, ...look, pos: [k * x, y!, z] })));
       }
       add(o: ThingOptions & { pos: Point }) {
-        return this.game.spawn({ ...o, on: this.base, pos: from(this.at, this.turn, o.pos), turn: this.turn + (o.turn ?? 0) });
+        return this.game.spawn({ ...o, on: this.base, pos: V.from(this.at, this.turn, o.pos), turn: this.turn + (o.turn ?? 0) });
       }
       spot(p: Point) {
-        return from(this.at, this.turn, p);
+        return V.from(this.at, this.turn, p);
       }
       put(p: Player, i: number) {
         this.game.cars.of(p)?.leave(p, true);
+        const old = this.seats[i];
+        if (old) this.leave(old);
         this.seats[i] = p;
         on.set(p, this);
         p.speed = p.jump = 0;
@@ -1494,7 +1495,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           // It turns around the rear axle.
           const rear = V.go(this.spot([0, 0, axle]), V.dir(turn), this.v * dt);
           const to = V.go(rear, V.dir(turn), axle);
-          const at = this.base.slide(flat(to), turn);
+          const at = this.base.slide(V.at(to), turn);
           const off = V.flat(at, to);
           if (off > 0.02) {
             const speed = Math.abs(this.v);
@@ -1507,7 +1508,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
             this.v *= 1 - Math.min(0.6, off * 5);
             if (hard) game.hook('onCrash', { car: this, speed });
           }
-          Object.assign(this, { at: flat(at), turn });
+          Object.assign(this, { at: V.at(at), turn });
           this._roll = (this._roll - ((this.v * dt) / 0.5) * 57.3 * 0.55) % 360;
           this.base.moveTo(this.at, dt, turn);
         }
@@ -1523,7 +1524,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       }
       /** To another place at once, with everybody who is on it. */
       place(pos: Point, turn = this.turn) {
-        Object.assign(this, { at: flat(pos), turn, v: 0, _steer: 0, _stuck: 0, _back: 0 });
+        Object.assign(this, { at: V.at(pos), turn, v: 0, _steer: 0, _stuck: 0, _back: 0 });
         this.base.pos = this.at;
         this.base.turn = turn;
         this.seats.forEach((p, i) => p?.teleport(this.spot(this.places[i]), turn));
@@ -1543,7 +1544,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         let best: ReturnType<Streets['street']> | null = null;
         edges.forEach(([a, b], i) => {
           const d = V.sub(p[b], p[a]);
-          const on = V.lerp(p[a], p[b], clamp(V.dot(V.sub(flat((q as Thing).pos ?? (q as Point)), p[a]), d) / V.dot(d, d), 0, 1));
+          const on = V.lerp(p[a], p[b], clamp(V.dot(V.sub(V.at(q), p[a]), d) / V.dot(d, d), 0, 1));
           const far = V.flat(on, q);
           if (!best || far < best.far) best = { i, a, b, on, far };
         });
@@ -1585,7 +1586,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         },
         /** The place so far along a way: { at, turn, rest: how far the next corner is }. null behind its end. */
         along(at, way, far) {
-          let a = flat((at as Thing).pos ?? (at as Point));
+          let a = V.at(at);
           for (const b of way as Pos[]) {
             const d = V.flat(a, b);
             if (far <= d) return { at: V.lerp(a, b, far / d), turn: V.turn(a, b), rest: Math.min(far, d - far) };

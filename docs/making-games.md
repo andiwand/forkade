@@ -146,7 +146,10 @@ What it shows:
 ## The basics
 
 - `V` does the sums with places and directions: `V.go(p, p.turn, 2)` is two metres in front of somebody,
-  `V.bend(a, b)` how far one has to turn, and `V.lean(turn, 20)` the tilt of something that leans that way.
+  `V.bend(a, b)` how far one has to turn, `V.lean(turn, 20)` the tilt of something that leans that way,
+  `V.at(p)` the floor below somebody, and `V.from(car, car.turn, [1, 0, 2])` a place as seen from the car.
+- `best(list, (one) => …)` is the one of a list that is worth most, and `player.point(place)` shows an arrow over it
+  to this player alone.
 - `game.world({ sun: {...}, fog: {...}, fade: 20 })` lets the light go over in 20 seconds: a sunset in one call.
 - `game.world({ wind: [4, 0, 1] })` carries leaves, snow and dust along. What it does to the game is up to you.
 - `const land = game.grey({ size: [80, 60] })` takes the colour out of the world. `land.paint(p, 2)` brings it back in soft

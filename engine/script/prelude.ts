@@ -98,6 +98,20 @@ type Aim = { error?: number; delay?: number };
   };
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  /** The one that is worth most, the first of them when some are worth the same; null for an empty list. */
+  const best = <T>(list: readonly T[], worth: (one: T) => number): T | null => {
+    let [top, most]: [T | null, number] = [null, -Infinity];
+    for (const one of list) {
+      const w = worth(one);
+      if (w > most) [top, most] = [one, w];
+    }
+    return top;
+  };
+  /** Turns a place around the upright axis. */
+  const spin = (p: Point, turn: number): Pos => {
+    const [c, s] = [Math.cos(turn / DEG), Math.sin(turn / DEG)];
+    return [p[0] * c + p[2] * s, p[1], p[2] * c - p[0] * s];
+  };
   const V: Api['V'] = {
     add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
     sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
@@ -118,14 +132,25 @@ type Aim = { error?: number; delay?: number };
       b = vec(b);
       return Math.hypot(a[0] - b[0], a[2] - b[2]);
     },
-    /** The turn, in degrees, that looks from a to b. */
-    turn: (a, b) => {
-      a = vec(a);
-      b = vec(b);
+    /** The turn, in degrees, that looks from a to b, or along a direction. */
+    turn: (from: Place, to?: Place) => {
+      const [a, b] = to === undefined ? [[0, 0, 0], vec(from)] : [vec(from), vec(to)];
       return Math.atan2(a[0] - b[0], a[2] - b[2]) * DEG;
     },
-    /** The direction that a turn looks to. */
-    dir: (turn) => [-Math.sin(turn / DEG), 0, -Math.cos(turn / DEG)],
+    /** How far one looks up for it, in degrees. */
+    pitch: (d) => Math.atan2(d[1], Math.hypot(d[0], d[2])) * DEG,
+    /** The direction that a turn looks to, and how far up. */
+    dir: (turn, pitch = 0) => {
+      const flat = Math.cos(pitch / DEG);
+      return [-Math.sin(turn / DEG) * flat, Math.sin(pitch / DEG), -Math.cos(turn / DEG) * flat];
+    },
+    /** The same place at another height. */
+    at: (place, y = 0) => {
+      const p = vec(place);
+      return [p[0], y, p[2]];
+    },
+    /** A place that is given as seen from something with a turn: to its right, up, and behind it. */
+    from: (place, turn, by) => V.add(vec(place), spin(by, turn)),
     /** So far from a place, in a direction or to where a turn looks. */
     go: (from, to, far) => V.add(vec(from), V.scale(typeof to === 'number' ? V.dir(to) : to, far)),
     /** How far one has to turn, -180 to 180. */
@@ -204,11 +229,6 @@ type Aim = { error?: number; delay?: number };
   /** Whether a place is too near to one of these: places, things, or { at, radius }. */
   const close = (list: readonly any[], p: Point, gap: number) => list.some((m) => (m.radius === undefined ? V.flat(m, p) : V.flat(m.at, p) - m.radius) < gap);
 
-  /** Turns a place around the upright axis. */
-  const spin = (p: Point, turn: number): Pos => {
-    const [c, s] = [Math.cos(turn / DEG), Math.sin(turn / DEG)];
-    return [p[0] * c + p[2] * s, p[1], p[2] * c - p[0] * s];
-  };
   /** A whole moves its parts: they keep their place on it. */
   let leading = false;
 
@@ -231,7 +251,7 @@ type Aim = { error?: number; delay?: number };
     _goalTurn?: number | null;
     /** Who it is fixed to. */
     _stuck?: Actor | null;
-    _was?: Record<string, { v: unknown }>;
+    _was?: Record<string, { v: unknown; on: { v: unknown }[] }>;
     /** For what comes back by itself. */
     _home: Pos;
     _last?: Pos;
@@ -401,14 +421,16 @@ type Aim = { error?: number; delay?: number };
       const was = (this._was ??= {});
       for (const [k, v] of Object.entries(props)) {
         if (!(k in THING)) throw new TypeError('during: unknown property "' + k + '"');
-        const mark = { v: was[k] ? was[k].v : (this as Patch)[k] };
-        was[k] = mark;
+        const mark = { v };
+        const { on, v: before } = (was[k] ??= { v: (this as Patch)[k], on: [] });
+        on.push(mark);
         (this as Patch)[k] = v;
         game.after(secs, () => {
-          // Another one that began later is still going on.
-          if (was[k] !== mark) return;
-          delete was[k];
-          (this as Patch)[k] = mark.v;
+          const last = on.at(-1) === mark;
+          on.splice(on.indexOf(mark), 1);
+          // Another one may still be going on.
+          if (last) (this as Patch)[k] = on.length ? on.at(-1)!.v : before;
+          if (!on.length) delete was[k];
         });
       }
       return this;
@@ -490,6 +512,8 @@ type Aim = { error?: number; delay?: number };
   interface Actor extends PlayerProps, Pick<Own<Player>, ActorFields> {
     _: PlayerProps;
     _patch: Patch | null;
+    /** What the engine knows of these two. */
+    _told: { speed: number; grip: number };
     /** The row it came with, because the engine may put other animals there. */
     _animals: Partial<Animals>;
     _hold: Thing | null;
@@ -498,7 +522,9 @@ type Aim = { error?: number; delay?: number };
     /** When it may do something again, or an effect ends. */
     _cool?: Record<string, number>;
     /** What a bot goes for, so that no other one does. */
-    _claim?: ApiThing | Player | null;
+    _claim?: object | null;
+    /** What point() shows. */
+    _arrow?: Thing;
     /** What its screen shows, from the hook hud. */
     _sees?: string | null;
   }
@@ -510,6 +536,7 @@ type Aim = { error?: number; delay?: number };
       this.isNpc = row.npc ?? false;
       this.data = {};
       this.saved = row.saved ?? {};
+      this._told = { speed: 1, grip: 1 };
       this._animals = row;
       this._ = { ...ACTOR, look: row.look, team: row.team ?? -1 };
       this.pos = row.pos ?? [0, 0, 0];
@@ -535,9 +562,13 @@ type Aim = { error?: number; delay?: number };
     }
     _set(k: string, v: any) {
       const old = (this._ as Record<string, any>)[k];
-      // What hardly changes from step to step is not worth a message.
-      if (Object.is(old, v) ? typeof v !== 'object' : (k === 'speed' || k === 'grip') && Math.abs(old - v) < 0.015 && v !== 1) return;
+      if (Object.is(old, v) && typeof v !== 'object') return;
       (this._ as Patch)[k] = v;
+      // What hardly changes from step to step is not worth a message.
+      if (k === 'speed' || k === 'grip') {
+        if (Math.abs(this._told[k] - v) < 0.015 && v !== 1) return;
+        this._told[k] = v;
+      }
       if (!this._patch) cmd('A=', this.id, (this._patch = {}));
       this._patch[k] = v;
     }
@@ -686,6 +717,21 @@ type Aim = { error?: number; delay?: number };
     mark(color = '#ffffff') {
       return game.spawn({ shape: 'ring', size: [1.3, 0.05, 1.3], color, mat: 'glow', only: this }).attach(this, [0, 0.05, 0]);
     }
+    /** An arrow over a place, which nobody else sees. */
+    point(at: Place | null, { up = 0, color = '#ffd23f' }: { up?: number; color?: Color } = {}) {
+      if (this.isBot && !this._arrow?.exists) return;
+      if (!at || this.isBot) {
+        if (this._arrow && !this._arrow.hidden) this._arrow.hidden = true;
+        return;
+      }
+      const to = V.add(vec(at), [0, up, 0]);
+      const look = { pos: to, color, shape: 'cone', size: [0.62, 0.8, 0.62], tilt: [180, 0, 0], bob: 0.25, mat: 'glow', only: this } as const;
+      if (!this._arrow?.exists) this._arrow = new Thing(look);
+      const a = this._arrow;
+      if (a.color !== color) a.color = color;
+      if (a.hidden) Object.assign(a, { hidden: false, pos: to });
+      else if (V.dist(a, to) > 0.05) a.moveTo(to, 0.2);
+    }
     tip(text: string) {
       cmd('tell', this.id, { e: 'tip', text: String(text) });
     }
@@ -786,17 +832,13 @@ type Aim = { error?: number; delay?: number };
     }
     /** The nearest of a list, or the one that is worth most, that no other bot goes for. It is taken until this one
      *  claims again or dies. */
-    claim<T extends ApiThing | Player>(list: T[], worth?: (one: T) => number): T | null {
+    claim<T extends object>(list: T[], worth?: (one: T) => number): T | null {
       this._claim = null;
       const taken = new Set<unknown>(game.players.filter((p) => p !== this && p.isBot && p.alive).map((p) => (p as Actor)._claim));
       const free = list.filter((t) => !taken.has(t) && (t as ApiThing).exists !== false && (t as Player).alive !== false);
-      if (!worth) return (this._claim = this.nearest(free));
-      let best = -Infinity;
-      for (const t of free) {
-        const w = worth(t);
-        if (w > best) [best, this._claim] = [w, t];
-      }
-      return this._claim as T | null;
+      const mine = worth ? best(free, worth) : this.nearest(free as (T & Place)[]);
+      this._claim = mine;
+      return mine;
     }
     /** Living players of other teams, the nearest first. */
     foes() {
@@ -1565,7 +1607,7 @@ type Aim = { error?: number; delay?: number };
       (at: Point, size: Point, color?: Color, more?: Partial<Part>): Part => ({ shape, at, size, color, ...more }),
     ]),
   );
-  Object.assign(globalThis, { V, PART, rand, randInt, chance, pick, shuffle, clamp, lerp, WEAPONS });
+  Object.assign(globalThis, { V, PART, rand, randInt, chance, pick, shuffle, best, clamp, lerp, WEAPONS });
   const log = (...a: unknown[]) =>
     cmd(
       'log',

@@ -91,6 +91,84 @@ describe('helpers for games', () => {
       game.after(3, () => is('full', p.ammo, 1));
     }`));
 
+  test('best, claim with objects of a game, and directions', () =>
+    run(`start(game) {
+      is('best', best([3, 9, 9, 2], (n) => n), 9);
+      is('nothing', best([], (n) => n), null);
+      const [a, b] = game.players;
+      a.isBot = b.isBot = true;
+      const jobs = [{ n: 1 }, { n: 5 }];
+      is('first', a.claim(jobs, (j) => j.n).n, 5);
+      is('second', b.claim(jobs, (j) => j.n).n, 1);
+      const round = (p) => p.map((n) => Math.round(n * 100) / 100 + 0);
+      is('at', V.at([1, 2, 3]), [1, 0, 3]);
+      is('at height', V.at({ pos: [1, 2, 3] }, 5), [1, 5, 3]);
+      is('dir', round(V.dir(90, 30)), [-0.87, 0.5, 0]);
+      is('turn', Math.round(V.turn(V.dir(70, 20))), 70);
+      is('pitch', Math.round(V.pitch(V.dir(70, 20))), 20);
+      is('from', round(V.from([10, 0, 0], 90, [1, 2, -3])), [7, 2, -1]);
+    }`));
+
+  test('slow changes of the speed add up', () =>
+    run(`start(game) {
+      const p = game.players[0];
+      for (let i = 0; i < 50; i++) p.speed -= 0.01;
+      is('speed', Math.round(p.speed * 100), 50);
+    }`));
+
+  test('during: a short change on top of a long one ends in the long one', () =>
+    run(`setup(game) {
+      const t = game.spawn({ color: '#111111' });
+      t.during(2, { color: '#222222' });
+      t.during(1, { color: '#333333' });
+      is('now', t.color, '#333333');
+      game.after(1.5, () => is('the long one', t.color, '#222222'));
+      game.after(2.5, () => is('as before', t.color, '#111111'));
+    }`));
+
+  test('an arrow over a place: once, only for one person, and not for bots', () =>
+    run(`start(game) {
+      const [a, b] = game.players;
+      const n = game.things.length;
+      a.point([0, 0, 0]);
+      is('a bot has none', game.things.length, n);
+      a.isBot = false;
+      a.point([1, 0, 1], { up: 2 });
+      a.point([1, 0, 1], { up: 2 });
+      const t = game.things.at(-1);
+      is('one', game.things.length, n + 1);
+      is('where', [t.pos, t.only.id], [[1, 2, 1], a.id]);
+      a.point(null);
+      is('gone', t.hidden, true);
+    }`));
+
+  test('a horse gives back what its rider has put on it', () =>
+    run(
+      `setup(game) {
+      const h = game.horses.add([0, 0, 0], 0, { color: '#aa5500' });
+      const p = game.players[0];
+      p._animals = { horse: { name: 'X', look: { color: '#ffffff', style: { horn: 'gold' } } } };
+      const use = () => game.hook('onUse', { player: p, thing: h });
+      use();
+      is('unicorn', h.style, { horn: 'gold' });
+      game.horses.getOff(p);
+      game.after(4, () => is('horse', [h.color, h.style], ['#aa5500', null]));
+    }`,
+      'horses({ back: 3 })',
+    ));
+
+  test('who takes a seat of somebody else puts them out of the car', () =>
+    run(
+      `setup(game) {
+      const car = game.cars.add({ pos: [0, 0, 0], turn: 0, size: [3, 0.6, 7], seats: [[0, 0.6, -1]] });
+      const [a, b] = game.players;
+      car.put(a, 0);
+      car.put(b, 0);
+      is('seats', [game.cars.of(a), game.cars.of(b) === car, a.speed], [null, true, 1]);
+    }`,
+      'cars()',
+    ));
+
   test('a score has to be a number', async () => {
     const r = await playtest(
       "defineGame({ name: 'T', about: 'x', realm: 'plaza', duration: 3, players: { min: 1, max: 2, fill: 2 }, start(game) { game.players[0].score += undefined; } });",
