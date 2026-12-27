@@ -20,6 +20,7 @@ import {
   TICK_HZ,
   aimRay,
   RIDE,
+  PLANE,
   steers,
   lookDir,
   makeSolid,
@@ -55,6 +56,7 @@ import type { Input } from './input.ts';
 import { material } from './materials.ts';
 import { box, COATS, forgetModels, model, modelDef, normalSize, ownModels, round } from './models.ts';
 import { Sound } from './sound.ts';
+import { Ribbon } from './ribbon.ts';
 import { dropMirror, MINE, mirror, mirrors, nextMirror } from './mirror.ts';
 import { TextSprite } from './text.ts';
 
@@ -124,6 +126,10 @@ interface Actor {
   yaw: number;
   /** On a sled: how much its way turns with each metre. */
   bend: number;
+  /** In a plane: how it lies in the air, how far it leans into the curve, and how far it has rolled out of control. */
+  lies: THREE.Quaternion | null;
+  roll: number;
+  tumble: number;
   tag: TextSprite | null;
   bubble: TextSprite | null;
   said: { text: string; until: number } | null;
@@ -156,6 +162,7 @@ interface Ent {
   freed: number;
   slip: THREE.Vector3;
   was: EntView['to'];
+  ribbon: Ribbon | null;
 }
 
 export interface ViewEvents {
@@ -215,6 +222,7 @@ export class View {
   me: MeState | null = null;
   private deadSince = 0;
   private spot = new THREE.Vector3();
+  private quat = new THREE.Quaternion();
   /** A camera that the game has set for this player. */
   private shot: CameraShot | null = null;
   private tuneSeed = 7;
@@ -226,8 +234,9 @@ export class View {
 
   private focus = new THREE.Vector3();
   private back = CAMERA_BACK;
-  /** Where the camera behind a car or a helicopter looks. */
+  /** Where the camera behind a car, a helicopter or a plane looks. Behind a plane it also looks up and down, and leans a bit. */
   private trail = 0;
+  private tip = 0;
   private shaking = 0;
   private last = 0;
   private frame = 0;
@@ -366,6 +375,9 @@ export class View {
           go: [0, 0],
           yaw: v.r ?? 0,
           bend: 0,
+          lies: null,
+          roll: 0,
+          tumble: 0,
           tag: null,
           bubble: null,
           said: null,
@@ -421,6 +433,7 @@ export class View {
           freed: -1,
           slip: new THREE.Vector3(),
           was: null,
+          ribbon: null,
         };
         this.ents.set(id, e);
       }
@@ -557,6 +570,7 @@ export class View {
   private dropEnt(e: Ent) {
     e.g.removeFromParent();
     e.own.forEach((g) => g.dispose());
+    e.ribbon?.dispose();
     e.tag?.dispose();
   }
   private dropActor(a: Actor) {
@@ -601,8 +615,8 @@ export class View {
     const first = !this.params;
     this.params = m.params;
     const before = { ...this.char };
-    const [x, y, z, vx, vy, vz, ground, air, on, fx, fz] = m.s;
-    this.char = { x, y, z, vx, vy, vz, ground: !!ground, air, on, fx, fz };
+    const [x, y, z, vx, vy, vz, ground, air, on, fx, fz, yaw = this.input.yaw, nose = 0, tank = 1, loop = 0] = m.s;
+    this.char = { x, y, z, vx, vy, vz, ground: !!ground, air, on, fx, fz, yaw, nose, tank, loop };
     this.pending = this.pending.filter((i) => i.s > m.ack);
     for (const i of this.pending) this.step(i);
     const d = new THREE.Vector3(before.x - this.char.x, before.y - this.char.y, before.z - this.char.z);
@@ -672,6 +686,7 @@ export class View {
       this.input.wheels = !steers(this.params.ride) ? null : this.params.ride === 'drive' ? ahead : Math.max(this.params.ride === 'gallop' ? 2.8 : 1.6, ahead);
       // In the air it flies straight on, so the nose hardly turns.
       if (this.input.wheels !== null && !c.ground) this.input.wheels = Math.max(-0.8, Math.min(0.8, this.input.wheels));
+      this.input.plane = this.params.ride === 'plane' ? { yaw: c.yaw, nose: c.nose } : null;
       const i = this.input.step(++this.seq);
       this.prev = { ...this.char };
       this.step(i);
@@ -746,6 +761,7 @@ export class View {
         }
         this.late = { on: c.on, by: late, turn };
         this.yaw = at.r = this.input.yaw + turn + this.slipTurn;
+        if (this.params?.ride === 'plane') at.r = b.yaw + angle(c.yaw - b.yaw) * k + turn + this.slipTurn;
         at.p = [at.p[0] + late[0], at.p[1] + late[1], at.p[2] + late[2]];
       } else a.track.at(this.renderK, at);
       a.p = [...at.p];
@@ -792,6 +808,8 @@ export class View {
       const root = a.ch.root;
       root.position.set(...at.p);
       root.rotation.set(0, a.yaw - a.bend * RUNNERS, 0);
+      if (a.v.ride === 'plane') this.inPlane(a, turned, dt);
+      else a.lies = null;
       root.scale.setScalar(a.v.scale ?? 1);
       const hidden = !!a.v.hidden || !!((a.v.f ?? 1) & 64) || (this.mode === 'first' && a === own && !this.watching);
       root.visible = !hidden;
@@ -802,9 +820,11 @@ export class View {
       if (a.v.ride === 'gallop') root.position.y += SADDLE;
       // Above the floor of the helicopter, with the feet inside.
       if (a.v.ride === 'fly') root.position.y += 0.34;
-      a.ch.animate(dt, a.v, riding || (ride && a.speed < 0.7) ? 0 : a.speed, a.vy, holds, me ? this.input.pitch : (a.v.pitch ?? 0));
+      const flies = !!a.lies;
+      const v2 = flies ? { ...a.v, f: (a.v.f ?? 1) & ~2 } : a.v;
+      a.ch.animate(dt, v2, riding || (ride && a.speed < 0.7) ? 0 : a.speed, flies ? 0 : a.vy, holds, flies ? 0 : me ? this.input.pitch : (a.v.pitch ?? 0));
       // Names over the heads of the others.
-      const high = 1.95 * (a.v.scale ?? 1);
+      const high = (flies ? 2.7 : 1.95) * (a.v.scale ?? 1);
       const name = a === own || hidden ? null : a.v.name;
       if (name && d < 45) {
         if (!a.tag) this.scene.add((a.tag = new TextSprite()).sprite);
@@ -830,6 +850,28 @@ export class View {
       } else if (a.bubble) a.bubble.sprite.visible = false;
     }
     this.stack(names, dt);
+  }
+
+  /** How somebody in a plane lies in the air: along the way they fly, leaning into the curve. It needs nothing from the
+   *  server, so it is the same for oneself and for the others, also in a loop. */
+  private inPlane(a: Actor, turned: number, dt: number) {
+    const ahead = -a.go[0] * Math.sin(a.yaw) - a.go[1] * Math.cos(a.yaw);
+    const fast = Math.min(1, Math.max(0, Math.hypot(ahead, a.vy) - 1) / 4);
+    a.roll += (Math.max(-1.05, Math.min(1.05, (turned / dt) * 0.62)) * fast - a.roll) * (1 - Math.exp(-dt * 6));
+    const TURN = Math.PI * 2;
+    if ((a.v.f ?? 1) & 2) a.tumble += dt * 8;
+    // It goes on to the end of the roll.
+    else if (a.tumble) a.tumble = a.tumble % TURN < 0.3 && a.tumble > 0.3 ? 0 : a.tumble + dt * 8;
+    a.lies ??= new THREE.Quaternion();
+    a.lies.setFromEuler(new THREE.Euler(Math.atan2(a.vy, ahead) * fast, a.yaw, a.roll + a.tumble, 'YXZ'));
+    const root = a.ch.root;
+    root.quaternion.copy(a.lies);
+    root.position.set(...this.onPlane(a, [0, PLANE.seat[0], PLANE.seat[1]]));
+  }
+  /** Where a place on a plane is, when it turns around its middle. */
+  private onPlane(a: Actor, at: Vec3): Vec3 {
+    const o = this.spot.set(at[0], at[1] - PLANE.middle, at[2]).applyQuaternion(a.lies!);
+    return [a.p[0] + o.x, a.p[1] + PLANE.middle + o.y, a.p[2] + o.z];
   }
 
   /** Where names would lie over each other, one of them moves up. */
@@ -864,6 +906,8 @@ export class View {
       e.g.visible = !v.hidden;
       if (v.hidden) {
         if (e.tag) e.tag.sprite.visible = false;
+        e.ribbon?.dispose();
+        e.ribbon = null;
         // Nobody sees it turn, so it comes back as it is then.
         if (v.tilt) e.tilt = [...v.tilt];
         continue;
@@ -871,6 +915,7 @@ export class View {
       const size = v.size ?? e.size;
       let lean = 0;
       let side = 0;
+      let lies: THREE.Quaternion | null = null;
       const holder = v.by !== null && v.by !== undefined ? this.actors.get(String(v.by)) : null;
       let k = 1;
       if (holder) {
@@ -899,7 +944,10 @@ export class View {
             [at.p[0], at.p[2]] = [x, z];
             at.r += turn;
           }
-          if (to[4] || to[5]) {
+          if (a.lies) {
+            lies = a.lies;
+            at.p = this.onPlane(a, [to[1], to[2], to[3]]);
+          } else if (to[4] || to[5]) {
             // It leans into where its bearer goes.
             lean = (a.go[0] * sin + a.go[1] * cos) * (to[4] ?? 0);
             side = (a.go[1] * sin - a.go[0] * cos) * (to[5] ?? 0);
@@ -964,8 +1012,17 @@ export class View {
       e.p = [...at.p];
       e.r = at.r;
       e.g.position.set(at.p[0], at.p[1] + (v.bob ? (Math.sin(now * 2.4 + e.phase) + 1) * v.bob * 0.5 : 0), at.p[2]);
-      e.g.rotation.y = at.r;
+      e.g.rotation.set(0, at.r, 0);
+      if (lies) e.g.quaternion.copy(lies).multiply(this.quat.setFromAxisAngle(this.spot.set(0, 1, 0), v.r ?? 0));
       e.g.scale.setScalar(k);
+      if (v.ribbon) {
+        const color = v.color ?? '#ffffff';
+        e.ribbon ??= new Ribbon(this.scene);
+        e.ribbon.update(dt, now + e.phase, at.p, { ...v.ribbon, color, color2: v.color2 ?? color, shown: e.g.visible }, this.camera.position);
+      } else if (e.ribbon) {
+        e.ribbon.dispose();
+        e.ribbon = null;
+      }
       if (v.label) {
         if (!e.tag) this.scene.add((e.tag = new TextSprite()).sprite);
         const d = this.camera.position.distanceTo(e.g.position);
@@ -1073,15 +1130,19 @@ export class View {
     } else {
       // Behind a car or a helicopter it stays in the middle, and swings after the turns.
       const ride = f?.v.ride && f.v.ride !== 'glide' ? f.v.ride : null;
-      this.trail = ride ? this.trail + angle(yaw - this.trail) * (1 - Math.exp(-dt * (steers(ride) ? 5 : 14))) : yaw;
-      const { o, d } = aimRay(c, this.trail, pitch, 'third', ride);
+      const flies = ride === 'plane';
+      // Whom one watches has no stick here.
+      const [to, up] = flies && f !== own ? [f!.yaw, 0] : [yaw, pitch];
+      this.trail = ride ? this.trail + angle(to - this.trail) * (1 - Math.exp(-dt * (flies ? 4.5 : steers(ride) ? 5 : 14))) : yaw;
+      this.tip = flies ? this.tip + (up * 0.7 - this.tip) * (1 - Math.exp(-dt * 4)) : pitch;
+      const { o, d } = aimRay(c, this.trail, this.tip, 'third', ride);
       // The shoulder point may be inside a wall next to the character.
       const side: Vec3 = [o[0] - c.x, 0, o[2] - c.z];
       const sl = Math.hypot(side[0], side[2]) || 0.001;
       // A fence that nobody sees doesn't stop the camera.
       const fence = (id: number) => {
         const v = this.ents.get(id)?.v;
-        return v?.shape === 'none' && !v.model && Math.min(v.size?.[0] ?? 1, v.size?.[2] ?? 1) <= 0.5;
+        return v?.shape === 'none' && !v.model && Math.min(v.size?.[0] ?? 1, v.size?.[2] ?? 1, flies ? (v.size?.[1] ?? 1) : 1) <= 0.5;
       };
       const wall = this.world.raycast([c.x, o[1], c.z], [side[0] / sl, 0, side[2] / sl], sl + 0.2, fence);
       const free = wall ? Math.max(0, wall.t - 0.2) / sl : 1;
@@ -1095,6 +1156,14 @@ export class View {
       cam.rotation.set(Math.asin(d[1]), this.trail, 0, 'YXZ');
       if (own && f === own) own.ch.root.visible &&= this.back > 0.9;
       if (own && this.input.buttons & BTN.sprint && own.speed > 5.5) fov = 67;
+      if (flies) {
+        wide = 58;
+        fov = f === own && this.input.buttons & BTN.jump && this.char.tank > 0 ? 74 : 65;
+        // The horizon leans only a little.
+        if (this.graphics.shake !== 'off') cam.rotateZ(f!.roll * 0.11);
+        // A bit down, so that the plane is above the bars.
+        cam.rotateX(-0.08);
+      }
     }
     if (this.above) {
       const all = [...this.actors.values()].filter((a) => !((a.v.f ?? 1) & 4) && !a.v.hidden);

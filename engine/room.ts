@@ -31,6 +31,7 @@ import {
   STEP,
   STEER,
   RIDES,
+  PLANE,
   RUNNERS,
   SADDLE,
   rideSize,
@@ -733,6 +734,8 @@ export class Room {
     const step = (i: CharInput) => {
       const hit = stepChar(a.c, { ...i, yaw: a.yaw, down: !!(a.buttons & BTN.crouch) }, p, this.world);
       if (hit > 9) this.events.push(['land', a.id, r2(hit)]);
+      // A plane has its own mind about where it points to.
+      if (p.ride === 'plane') [a.yaw, a.pitch] = [a.c.yaw, a.c.nose];
     };
     if (a.pid) {
       a.silent += dt;
@@ -744,8 +747,10 @@ export class Room {
         a.budget--;
         a.ack = i.s;
         // A car can't turn around at once.
-        a.yaw = steers(a.ride) ? turnTo(a.yaw, i.r, STEER * 1.6 * STEP) : i.r;
-        a.pitch = i.p;
+        if (p.ride !== 'plane') {
+          a.yaw = steers(a.ride) ? turnTo(a.yaw, i.r, STEER * 1.6 * STEP) : i.r;
+          a.pitch = i.p;
+        }
         a.buttons = i.b;
         a.wish = [i.mx, i.mz];
         a.cursor = i.c ?? null;
@@ -858,8 +863,9 @@ export class Room {
           this.arrive(a);
           return out;
         }
-        const near = Math.abs(t[1] - a.c.y) < (this.camera === 'side' ? 0.6 : a.ride === 'fly' ? 0.8 : 1.5);
+        const near = Math.abs(t[1] - a.c.y) < (this.camera === 'side' ? 0.6 : a.ride === 'fly' ? 0.8 : a.ride === 'plane' ? Math.max(1.5, g.near) : 1.5);
         if (far <= g.near && near && a.useEnt === null) this.arrive(a);
+        else if (a.ride === 'plane') out = this.pilot(a, t, g.run);
         else if (rideSize(a.ride)) out = this.steer(a, t, dt);
         else if (this.camera === 'side') out = this.sideways(a, t, g.run);
         else {
@@ -991,6 +997,28 @@ export class Room {
     // It brakes early, because it goes on by itself.
     const k = Math.min(1, d / 5) / (d || 1);
     return { mx: dx * k, mz: dz * k, jump: up, sprint: false };
+  }
+
+  /** A bot in a plane. What is near and not ahead can't be reached in one curve: it flies on, and turns with more room. */
+  private pilot(a: Actor, t: Vec3, run: boolean): CharInput {
+    const { c } = a;
+    const [dx, dy, dz] = [t[0] - c.x, t[1] - c.y, t[2] - c.z];
+    const d = Math.hypot(dx, dz);
+    const off = Math.atan2(Math.sin(Math.atan2(-dx, -dz) - c.yaw), Math.cos(Math.atan2(-dx, -dz) - c.yaw));
+    const curve = Math.hypot(c.vx, c.vz) / PLANE.turn;
+    const wide = d < 2 * curve * Math.abs(Math.sin(off)) + 1 || (d < curve * 2 && Math.abs(off) > 1.6);
+    let up = Math.atan2(dy, Math.max(4, d)) * 1.3;
+    // Over or under whoever is just ahead.
+    for (const o of this.actors.values()) {
+      if (o === a || o.dead || o.ride !== 'plane') continue;
+      const [x, y, z] = [o.c.x - c.x, o.c.y - c.y, o.c.z - c.z];
+      const gap = Math.hypot(x, z);
+      if (gap < 12 && Math.abs(y) < 4 && (x * c.vx + z * c.vz) / (gap || 1) > 4) up += (y || o.id - a.id) > 0 ? -0.55 : 0.55;
+    }
+    // The stick is full at 0.7.
+    const turn = wide ? 0 : Math.max(-1, Math.min(1, -off * 2.2)) * 0.7;
+    const climb = Math.max(-1, Math.min(1, up / (up > 0 ? PLANE.up : PLANE.down))) * 0.7;
+    return { mx: turn, mz: -climb, jump: run || !!(a.buttons & BTN.jump), sprint: false };
   }
 
   private idle(a: Actor) {
@@ -1571,6 +1599,8 @@ export class Room {
         r2(x.wish[1]),
         x.cursor && r2(x.cursor[0]),
         x.cursor && r2(x.cursor[1]),
+        r2(Math.max(0, x.c.tank)),
+        x.c.loop > 0,
       ]);
     const e: unknown[] = [];
     for (const x of this.ents.values())
@@ -2033,6 +2063,15 @@ export class Room {
         case 'tilt':
           this.patch(e, 'tilt', v ? vec(v).map((x) => r3(x / 57.29578)) : [0, 0, 0]);
           break;
+        case 'ribbon': {
+          const o = v as { long?: unknown; wide?: unknown } | null;
+          this.patch(
+            e,
+            'ribbon',
+            o ? { long: r2(Math.max(0, Math.min(120, finite(o.long, 8)))), wide: r2(Math.max(0.05, Math.min(3, finite(o.wide, 0.5)))) } : null,
+          );
+          break;
+        }
         case 'spin':
         case 'bob':
         case 'hold':
@@ -2070,8 +2109,11 @@ export class Room {
       else if (k === 'paint') {
         const p = (v ?? null) as Record<string, unknown> | null;
         a.view.paint = p && Object.fromEntries(['head', 'top', 'legs'].filter((x) => isColor(p[x])).map((x) => [x, p[x]]));
-      } else if (k === 'ride') a.ride = RIDES.find((r) => r === v) ?? null;
-      else if (k === 'pose') {
+      } else if (k === 'ride') {
+        const ride = RIDES.find((r) => r === v) ?? null;
+        if (ride === 'plane' && a.ride !== ride) Object.assign(a.c, { yaw: a.yaw, nose: 0, tank: 1, loop: 0 });
+        a.ride = ride;
+      } else if (k === 'pose') {
         // Standing is no pose of its own: who has a ride sits in it.
         if (typeof v === 'string' && v !== 'stand') a.view.pose = v.slice(0, 16);
         else delete a.view.pose;
@@ -2090,6 +2132,7 @@ export class Room {
           a.yaw = y;
           for (const v of this.viewers.values()) if (v.actor === a) v.events.push({ e: 'turn', r: r3(y) });
         }
+        a.c.yaw = a.yaw;
         break;
       }
       case 'push': {
@@ -2387,7 +2430,20 @@ export class Room {
         const using = me.using?.v.hold ? Math.min(1, me.used / me.using.v.hold) : 0;
         const s = JSON.stringify({
           ack: me.ack,
-          s: [r3(c.x), r3(c.y), r3(c.z), r3(c.vx), r3(c.vy), r3(c.vz), c.ground ? 1 : 0, r3(c.air), c.on, r3(c.fx), r3(c.fz)],
+          s: [
+            r3(c.x),
+            r3(c.y),
+            r3(c.z),
+            r3(c.vx),
+            r3(c.vy),
+            r3(c.vz),
+            c.ground ? 1 : 0,
+            r3(c.air),
+            c.on,
+            r3(c.fx),
+            r3(c.fz),
+            ...(rideOf(me) === 'plane' ? [r4(c.yaw), r4(c.nose), r4(c.tank), r4(c.loop)] : []),
+          ],
           params: this.params(me),
           hp: me.maxHp > 0 ? [Math.ceil(me.hp), me.maxHp] : null,
           ammo: me.weapon && me.weapon.kind !== 'melee' && me.ammo >= 0 ? me.ammo : null,

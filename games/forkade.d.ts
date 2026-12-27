@@ -119,6 +119,8 @@ type ModelName =
   | 'kart' // for player.ride: attach them to who sits in them, in the middle and on the ground
   | 'helicopter' // without its rotor, which goes 2.32 m above with spin: 3
   | 'rotor'
+  | 'plane' // for the ride 'plane'. Without its propeller, which goes to [0, 1.05, -1.98] with tilt: [90, 0, 0], spin: 4
+  | 'propeller'
   | 'parachute'
   | 'beam' // the light of a torch in the air: from its place 7.5 m to where it looks, 2.4 m to each side at the end
   | 'sled'
@@ -264,6 +266,9 @@ interface ThingOptions {
   spin?: number;
   bob?: number;
   light?: { color: Color; power?: number; range?: number } | null;
+  /** A paper streamer that it pulls behind it, striped in color and color2, for the eyes only. When long gets less, the
+   *  piece at the end comes off and flutters down. long: metres, up to 120. wide: 0.05 to 3 (0.6). */
+  ribbon?: { long: number; wide?: number } | null;
   /** Text that floats above it. */
   label?: string | null;
   /** Makes it usable with E; the text is the prompt. Then onUse is called. */
@@ -448,12 +453,16 @@ interface Player {
   /** Moves in another way, with the same buttons: 'drive' is a car (forward, back and steering; jump makes
    *  it slide), 'gallop' a horse (steers like a car, and jumps), 'sled' a sled (slides a lot; jump brakes; one stands 2.4 m behind
    *  `pos`, and what is attached in front and behind follows the curve like a train),
-   *  'fly' a helicopter (jump goes up, crouch goes down), 'glide' a parachute that brakes every
-   *  fall. `speed` and the speed of the world count here too. Show it with a model: kart.attach(player). */
-  ride: 'drive' | 'gallop' | 'sled' | 'fly' | 'glide' | null;
+   *  'fly' a helicopter (jump goes up, crouch goes down), 'plane' a plane that always flies forward (left, right, up and
+   *  down steer; jump is a boost, crouch a loop; it helps to keep off the ground and off what is solid; with `speed` 0 it
+   *  lands), 'glide' a parachute that brakes every fall. `speed` and the speed of the world count here too. Show it with a model: kart.attach(player). */
+  ride: 'drive' | 'gallop' | 'sled' | 'fly' | 'plane' | 'glide' | null;
   /** Sets `ride`, and fixes a new thing to the player to show it (at and o as in attach):
    *  p.data.kart = p.mount('drive', { model: 'kart' }). */
   mount(ride: Player['ride'], thing: ThingOptions, at?: Pos, o?: { lean?: [number, number] }): Thing;
+  /** In a plane: how much is left for the boost and for loops (a loop takes 0.4), 0 to 1. */
+  readonly tank: number;
+  readonly looping: boolean;
   /** Colours over the normal clothes. */
   paint: { head?: Color; top?: Color; legs?: Color } | null;
   look: Look;
@@ -925,7 +934,7 @@ interface GameDefinition {
   onRevive?(game: Game, e: { player: Player }): void;
   /** Below killY. Without this hook a player dies. */
   onFall?(game: Game, e: { player: Player }): void;
-  /** A hard landing; speed 13 is a fall of about 4 m. */
+  /** A hard landing; speed 13 is a fall of about 4 m. Also a plane that flies against something. */
   onLand?(game: Game, e: { player: Player; speed: number }): void;
   /** "primary" (left click), "secondary" (right click), "ability" (Q), "reload" (R), "1" to "9". */
   onAction?(game: Game, e: { player: Player; action: string }): void;

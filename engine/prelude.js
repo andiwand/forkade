@@ -119,6 +119,7 @@
     spin: 0,
     bob: 0,
     light: null,
+    ribbon: null,
     label: null,
     use: null,
     hold: 0,
@@ -419,6 +420,8 @@
       this.role = 'player';
       this.input = { x: 0, z: 0, jump: false, sprint: false, use: false, primary: false, secondary: false, crouch: false };
       this.cursor = null;
+      this.tank = 1;
+      this.looping = false;
       this._hold = null;
       this._respawn = null;
       actors.set(this.id, this);
@@ -1315,6 +1318,8 @@
       i.x = r[12];
       i.z = r[13];
       a.cursor = r[14] === null ? null : [r[14], 0, r[15]];
+      a.tank = r[16];
+      a.looping = r[17];
     }
     for (const r of f.e) {
       const t = things.get(r[0]);

@@ -1,7 +1,7 @@
 // Keys and mouse, a gamepad or a touch screen, turned into the steps that the server understands.
 import type { How } from '../../../shared/devices.ts';
 import * as THREE from 'three';
-import { STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
+import { PLANE, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
 import { BTN, type InputStep } from '../../../shared/protocol.ts';
 import { Gamepads, PAD, PadMenu } from './gamepad.ts';
 import { Touches, type Stick } from './touch.ts';
@@ -42,6 +42,8 @@ const HOLD: Record<string, number> = {
 };
 const EMOTE_KEYS: Record<string, string> = { KeyF: 'bow', KeyG: 'wave', KeyH: 'laugh', KeyJ: 'dance' };
 
+const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+
 export class Input {
   zoom = 1;
   yaw = 0;
@@ -51,6 +53,11 @@ export class Input {
   wheels: number | null = null;
   /** How far the wheel is turned: it follows the keys, but not at once. */
   private wheel = 0;
+  /** Where the nose of the plane under one points to, or null without one. Then the stick steers it, and the mouse shows
+   *  where to: `yaw` and `pitch` go ahead, and the plane comes after. */
+  plane: { yaw: number; nose: number } | null = null;
+  private lever = 0;
+  private shows = false;
   /** A panel or a text field has the keys. */
   blocked = false;
   speed = Number(localStorage.getItem('forkade.mouse') ?? 1);
@@ -165,6 +172,26 @@ export class Input {
     const k = this.speed * this.zoom;
     this.yaw += yaw * k;
     this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch + pitch * k));
+    if (!this.plane || (!yaw && !pitch)) return;
+    this.shows = true;
+    this.yaw = this.plane.yaw + Math.max(-1.3, Math.min(1.3, angle(this.yaw - this.plane.yaw)));
+    this.pitch = Math.max(-PLANE.down, Math.min(PLANE.up, this.pitch));
+  }
+  /** The stick of a plane, from the keys, a stick or the mouse. */
+  private fly(x: number, z: number, nose: { yaw: number; nose: number }): [number, number] {
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    // A mouse stays where it is. After a thumb the plane comes back to level flight.
+    if (x || z || (this.how !== 'keys' && performance.now() - this.turned > 250)) this.shows = false;
+    if (this.shows) {
+      this.wheel = this.lever = 0;
+      // The stick is full at 0.7, so that both ways at once are full, too.
+      return [clamp(-angle(this.yaw - nose.yaw) * 2.4) * 0.7, -clamp(this.pitch / (this.pitch > 0 ? PLANE.up : PLANE.down)) * 0.7];
+    }
+    this.wheel += (x - this.wheel) * (1 - Math.exp(-STEP * 9));
+    this.lever += (z - this.lever) * (1 - Math.exp(-STEP * 9));
+    this.yaw = nose.yaw;
+    this.pitch = nose.nose;
+    return [this.wheel, this.lever];
   }
   /** A button on the screen goes down or up. */
   press(bit: number, on: boolean) {
@@ -293,7 +320,8 @@ export class Input {
     x /= len;
     z /= len;
     if (!this.blocked && !x && !z && this.how !== 'keys') [x, z] = this.how === 'pad' ? this.pad.left : this.touch.walk;
-    if (this.wheels !== null) {
+    if (this.plane) [x, z] = this.fly(x, z, this.plane);
+    else if (this.wheels !== null) {
       // The nose follows only while it rolls, and faster in a slide.
       const v = Math.max(-1, Math.min(1, this.wheels / 4));
       const to = Math.sign(x) * Math.min(1, Math.abs(x) * 1.42);
@@ -303,7 +331,9 @@ export class Input {
       x = 0;
     } else this.wheel = 0;
     const up = this.mode === 'side' && z < 0 && this.how === 'keys';
-    if (this.mode === 'side') z = 0;
+    if (this.plane) {
+      // The stick is not turned with the view.
+    } else if (this.mode === 'side') z = 0;
     else if (this.needsLock || this.wheels !== null) {
       const c = Math.cos(this.yaw);
       const n = Math.sin(this.yaw);

@@ -28,6 +28,8 @@ export interface EntView {
   tilt?: Vec3;
   spin?: number;
   bob?: number;
+  /** A paper streamer behind it, on the way it has gone. */
+  ribbon?: { long: number; wide: number } | null;
   light?: { color: string; power: number; range: number } | null;
   label?: string | null;
   /** The prompt of a thing one can use, and how long to hold the key. */
@@ -111,7 +113,8 @@ export interface ScoreRow {
 export interface MeState {
   /** The last input that the server has used. */
   ack: number;
-  s: [number, number, number, number, number, number, number, number, number, number, number];
+  /** A plane has four more numbers: see CharState. */
+  s: [number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?, number?];
   params: CharParams;
   ammo: number | null;
   /** The own health and how much there can be, in games that have it. */

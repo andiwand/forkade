@@ -297,10 +297,16 @@ export interface CharState {
   /** In the air: the speed that is left from a moving floor. Walking has nothing to do with it. */
   fx: number;
   fz: number;
+  /** Only for a plane: where its nose points to and how far up, how much boost is left (0 to 1), and how much of a
+   *  loop is flown. Everything else gets the turn from outside. */
+  yaw: number;
+  nose: number;
+  tank: number;
+  loop: number;
 }
 
-/** drive: a car. fly: a helicopter. glide: a parachute, for as long as one is in the air. */
-export const RIDES = ['drive', 'gallop', 'sled', 'fly', 'glide'] as const;
+/** drive: a car. fly: a helicopter. plane: always goes forward. glide: a parachute, for as long as one is in the air. */
+export const RIDES = ['drive', 'gallop', 'sled', 'fly', 'plane', 'glide'] as const;
 export type Ride = (typeof RIDES)[number];
 /** What a ride is like: how wide and high, how far behind it the camera is, and how well it holds the curve. */
 export const RIDE = {
@@ -308,7 +314,12 @@ export const RIDE = {
   gallop: { radius: 0.75, height: 2.3, back: 6.8, grip: 11 },
   sled: { radius: 0.7, height: 1.8, back: 8.6, grip: 2.6 },
   fly: { radius: 1.1, height: 2.5, back: 9.5, grip: 0 },
+  plane: { radius: 1.3, height: 2, back: 11.5, grip: 0 },
 };
+/** How a plane flies. turn: radians a second. up, down: how steep, at most. boost: so much faster, for `burn` seconds, and
+ *  after `fill` seconds it is full again. A loop takes `loop` seconds and `cost` of the boost. middle: it turns around this
+ *  height. seat: how high above the ground and how far back the pilot sits. */
+export const PLANE = { turn: 1.65, up: 0.75, down: 0.95, boost: 1.5, burn: 2.6, fill: 8, loop: 1.35, cost: 0.4, middle: 1.05, seat: [1.02, 0.34] } as const;
 /** How high one sits on a horse, and how far behind the middle one stands on the runners of a sled. */
 export const SADDLE = 0.98;
 export const RUNNERS = 2.4;
@@ -339,7 +350,7 @@ export interface CharParams {
 }
 
 export interface CharInput {
-  /** Wanted direction in the world, at most 1 long. */
+  /** Wanted direction in the world, at most 1 long. In a plane it is the stick: mx to the right, mz less than 0 up. */
   mx: number;
   mz: number;
   jump: boolean;
@@ -350,7 +361,7 @@ export interface CharInput {
 }
 
 export function newCharState(x: number, y: number, z: number): CharState {
-  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: false, air: 1, on: 0, fx: 0, fz: 0 };
+  return { x, y, z, vx: 0, vy: 0, vz: 0, ground: false, air: 1, on: 0, fx: 0, fz: 0, yaw: 0, nose: 0, tank: 1, loop: 0 };
 }
 
 /** Takes a character along with the solid that it stands on, and turns it too. One step can't do it: the
@@ -365,6 +376,7 @@ export function carry(c: CharState, was: Solid, now: Solid): number {
   c.z = now.z - x * sin + z * cos;
   c.vx = vx * cos + vz * sin;
   c.vz = vz * cos - vx * sin;
+  c.yaw += d;
   if (c.ground) c.y += now.y - was.y;
   return d;
 }
@@ -416,6 +428,85 @@ function fly(c: CharState, input: CharInput, p: CharParams, dt: number) {
   c.vy = ease(c.vy, ((input.jump ? 1 : 0) - (input.down ? 1 : 0)) * k * 0.55, 3 * dt);
 }
 
+const between = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+
+/** What a plane does by itself when something solid is ahead: turns and climbs (right and up are more than 0) to where it is
+ *  free, the more the nearer it is. That holds for hills as well as for a fence or a lid that nobody sees. */
+function evade(c: CharState, world: SolidWorld, speed: number, turn: number, climb: number): [number, number] {
+  const range = Math.max(8, speed * 1.5);
+  const [rx, rz] = [Math.cos(c.yaw), -Math.sin(c.yaw)];
+  const free = (yaw: number, nose: number, low = 0, side = 0) => {
+    const hit = world.raycast([c.x + rx * side, c.y + PLANE.middle - low, c.z + rz * side], lookDir(c.yaw + yaw, nose), range);
+    // Over the ground there is another help.
+    return hit?.id ? hit.t : range;
+  };
+  // With both wings and the wheels, and also along the curve that it flies.
+  const curve = Math.abs(turn) > 0.3 ? free(-turn * 0.5, c.nose) : range;
+  const ahead = Math.min(free(0, c.nose, 0, 1.3), free(0, c.nose, 0, -1.3), free(0, c.nose, 1.3), curve);
+  if (ahead >= range) return [turn, climb];
+  const k = Math.min(1, 2.2 * (1 - ahead / range));
+  // Rather over it, but only where it gets up in time with its wheels, and rather to where one steers anyway.
+  const first = turn < 0 ? -1 : 1;
+  let best = -1;
+  let way: [number, number] = [first, 0];
+  const look = (far: number, x: number, y: number) => {
+    if (far > best + 0.5) [best, way] = [far, [x, y]];
+  };
+  look(free(0, Math.min(0.55, c.nose + 0.35), 1.6) * 2, 0, 1);
+  // Two looks to each side: whoever has begun to turn to one goes on with it.
+  for (const x of [first, -first]) look(free(-x * 0.7, c.nose) + free(-x * 0.3, c.nose), x, 0);
+  look(free(0, c.nose - 0.35) * 2, 0, -1);
+  return way[0] ? [turn + (way[0] - turn) * k, climb] : [turn, climb + (way[1] - climb) * k];
+}
+
+/** The speed of a plane. It goes where its nose points to: slower up and faster down. */
+function soar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt: number) {
+  const v = Math.hypot(c.vx, c.vy, c.vz);
+  // With no speed at all it comes down and stands.
+  const lands = p.speed < 1 && !p.frozen;
+  const looping = c.loop > 0;
+  let turn = p.frozen ? 0 : between(input.mx * 1.42, -1, 1);
+  let climb = p.frozen || looping ? 0 : between(-input.mz * 1.42, -1, 1);
+  // Who is held at the start stays as they are.
+  if (!c.ground && !looping && !lands && (!p.frozen || v > 3)) [turn, climb] = evade(c, world, v, turn, climb);
+
+  if (input.down && !looping && !p.frozen && !lands && !c.ground && c.tank >= PLANE.cost) {
+    c.tank -= PLANE.cost;
+    c.loop = 1e-6;
+  }
+  const boost = input.jump && !p.frozen && !lands && c.tank > 0;
+  if (boost) {
+    c.tank -= dt / PLANE.burn;
+    // Quite empty, it needs a moment.
+    if (c.tank <= 0) c.tank = -0.15;
+  } else c.tank = Math.min(1, c.tank + dt / PLANE.fill);
+  if (c.loop > 0 && (c.loop += dt / PLANE.loop) >= 1) c.loop = 0;
+
+  if (v > 1 || !c.ground) c.yaw -= turn * PLANE.turn * Math.min(1.3, p.grip) * (looping ? 0.3 : 1) * dt;
+  c.nose = ease(c.nose, lands ? 0 : climb * (climb > 0 ? PLANE.up : PLANE.down), 3.2 * dt);
+  // Near the floor below and ahead it can sink only slowly, and then not at all.
+  let floor = -Infinity;
+  for (const t of [0, 0.4, 0.8]) floor = Math.max(floor, world.floorAt(c.x + c.vx * t, c.z + c.vz * t, c.y + 1) ?? -Infinity);
+  const least = Math.asin(between(((1.8 - (c.y - floor)) * 1.6) / Math.max(6, v), -1, 0.35));
+  if (!lands && v > 1 && c.nose < least) c.nose = Math.min(least, c.nose + 5 * dt);
+
+  const d = lookDir(c.yaw, c.nose + c.loop * Math.PI * 2);
+  const along = c.vx * d[0] + c.vy * d[1] + c.vz * d[2];
+  const want = p.speed * (looping ? 1.1 : (boost ? PLANE.boost : 1) * (1 - 0.35 * Math.sin(c.nose)));
+  const rest = Math.exp(-(looping ? 10 : 7) * dt);
+  const slip = Math.sqrt(Math.max(0, v * v - along * along)) * rest;
+  // A curve costs no speed: what it slides less, it flies faster. But who goes quite another way than the nose has to
+  // begin anew, and who has lost control only rolls on.
+  const had = v > 0.01 ? Math.sqrt(Math.max(0, v * v - slip * slip)) * between((along / v) * 1.35, 0, 1) : 0;
+  const s = ease(had, p.frozen ? (v > 1 ? Math.min(v, want * 0.7) : 0) : lands ? 0 : want, (boost ? 2.6 : 1.2) * dt);
+  const sinks = ease(c.vy, -3, 2 * dt);
+  c.vx = d[0] * s + (c.vx - d[0] * along) * rest;
+  c.vy = d[1] * s + (c.vy - d[1] * along) * rest;
+  c.vz = d[2] * s + (c.vz - d[2] * along) * rest;
+  if (lands) c.vy = sinks;
+}
+
 /** One step of a character. It changes c, and returns how fast it hit the floor, or 0. */
 export function stepChar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt = STEP): number {
   const radius = p.radius ?? RADIUS;
@@ -436,6 +527,7 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
   const k = 1 - Math.exp(-rate);
   if (steers(p.ride)) drive(c, { ...input, mx, mz }, p, dt);
   else if (p.ride === 'fly') fly(c, { ...input, mx, mz }, p, dt);
+  else if (p.ride === 'plane') soar(c, { ...input, mx, mz }, p, world, dt);
   else {
     c.vx += (wx - c.vx) * k;
     c.vz += (wz - c.vz) * k;
@@ -445,7 +537,7 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
     c.air = 1;
     c.ground = false;
   }
-  if (p.ride !== 'fly') c.vy = Math.max(-40, c.vy - p.gravity * dt);
+  if (p.ride !== 'fly' && p.ride !== 'plane') c.vy = Math.max(-40, c.vy - p.gravity * dt);
   // A parachute brakes the fall.
   if (glides && c.vy < -GLIDE) c.vy = Math.min(-GLIDE, c.vy + (p.gravity + (-GLIDE - c.vy) * 7) * dt);
 
@@ -454,6 +546,7 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
   c.x += (c.vx + c.fx) * dt;
   c.z += (c.vz + c.fz) * dt;
   const [bx, bz] = [c.x, c.z];
+  const [ux, uz] = [c.vx, c.vz];
   const step = wasGround ? STEP_UP : 0.12;
   for (let pass = 0; pass < 3; pass++) {
     let moved = false;
@@ -462,6 +555,16 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
       moved = pushOut(c, s, radius) || moved;
     }
     if (!moved) break;
+  }
+  let crash = 0;
+  if (p.ride === 'plane' && (c.vx !== ux || c.vz !== uz)) {
+    // It bounces off, and its nose comes along.
+    const [dx, dz] = [c.vx - ux, c.vz - uz];
+    crash = Math.hypot(dx, dz);
+    c.vx += dx * 0.6;
+    c.vz += dz * 0.6;
+    c.loop = 0;
+    c.yaw += angle(Math.atan2(-c.vx, -c.vz) - c.yaw) * Math.min(1, crash / 10);
   }
   // A wall stops this speed as well.
   const into = c.fx * (c.x - bx) + c.fz * (c.z - bz);
@@ -509,10 +612,19 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
       for (const s of near)
         if (!s.top && s.y >= from + p.height - 0.05 && s.y < c.y + p.height && overlaps(s, c.x, c.z, RADIUS * 0.75)) {
           c.y = Math.max(from, s.y - p.height);
+          if (p.ride === 'plane' && !p.frozen) {
+            // Under a lid it flies on along it, also out of a loop.
+            const v = Math.hypot(c.vx, c.vy, c.vz);
+            // A loop that has hardly begun costs nothing.
+            if (c.loop > 0 && c.loop < 0.25) c.tank = Math.min(1, c.tank + PLANE.cost);
+            c.loop = 0;
+            c.nose = Math.min(0, c.nose);
+            [c.vx, c.vz] = [-Math.sin(c.yaw) * v, -Math.cos(c.yaw) * v];
+          }
           c.vy = 0;
         }
   }
-  return landed;
+  return Math.max(landed, crash);
 }
 
 /** Moves a circle out of a solid, and takes away the speed into it. */

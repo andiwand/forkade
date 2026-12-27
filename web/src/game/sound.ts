@@ -271,7 +271,7 @@ export class Sound {
   /** The engine under oneself, higher the faster it goes. null switches it off. */
   motor(ride: Ride | null, speed: number) {
     // Only the hooves of a horse are heard, and they are steps.
-    const kind = ride === 'drive' || ride === 'fly' || ride === 'sled' ? ride : null;
+    const kind = ride === 'drive' || ride === 'fly' || ride === 'sled' || ride === 'plane' ? ride : null;
     if (this.engine && this.engine.kind !== kind) {
       this.engine.stop();
       this.engine = null;
@@ -284,9 +284,9 @@ export class Sound {
       const g = c.createGain();
       f.type = 'lowpass';
       g.gain.value = 0.0001;
-      if (kind === 'drive') {
+      if (kind === 'drive' || kind === 'plane') {
         o.type = 'sawtooth';
-        f.frequency.value = 420;
+        f.frequency.value = kind === 'plane' ? 300 : 420;
         o.connect(f).connect(g).connect(this.master);
       } else if (kind === 'sled') {
         // Runners on the snow.
@@ -324,8 +324,8 @@ export class Sound {
       };
     }
     const t = this.ctx.currentTime;
-    this.engine.o.frequency.setTargetAtTime(kind === 'drive' ? 48 + speed * 6 : 10 + speed * 0.25, t, 0.12);
-    this.engine.g.gain.setTargetAtTime(kind === 'drive' ? 0.05 : kind === 'sled' ? 0.0001 + Math.min(0.09, speed * 0.006) : 0.11, t, 0.2);
+    this.engine.o.frequency.setTargetAtTime(kind === 'drive' ? 48 + speed * 6 : kind === 'plane' ? 46 + speed * 2.6 : 10 + speed * 0.25, t, 0.12);
+    this.engine.g.gain.setTargetAtTime(kind === 'drive' || kind === 'plane' ? 0.05 : kind === 'sled' ? 0.0001 + Math.min(0.09, speed * 0.006) : 0.11, t, 0.2);
   }
 
   ambience(kind: string) {
