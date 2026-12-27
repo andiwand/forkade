@@ -1,6 +1,6 @@
 // The whole server as a process of its own, with a new data folder: accounts, children, matches, code.
 import { spawn, execFileSync, type ChildProcess } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:http';
 import { connect, type AddressInfo } from 'node:net';
@@ -558,12 +558,14 @@ describe('settings that count at once', () => {
   });
   test('games say how long they take', async () => {
     const until = Date.now() + 50_000;
+    // These don't say it themselves, so the server plays them with bots, one after the other.
+    const open = readdirSync('games').filter((f) => f.endsWith('.js') && readFileSync('games/' + f, 'utf8').includes('\n  duration: 0,'));
     let g: GameInfo | undefined;
-    while (!g?.secs && Date.now() < until) {
+    while (!g && Date.now() < until) {
       await pause(300);
-      g = (await admin.games()).find((x) => x.id === 'last-circle');
+      g = (await admin.games()).find((x) => open.includes(x.id + '.js') && (x.secs ?? 0) > 20);
     }
-    expect(g!.secs).toBeGreaterThan(20);
+    expect(g).toBeDefined();
   }, 60_000);
 });
 
