@@ -79,3 +79,21 @@ test('who has changed a game here keeps it', { timeout: 60_000 }, async () => {
   expect(await sync.offer('dash', code(5), 'c5')).toContain('changed on this server');
   expect(games.library.latest('dash')).toBe(3);
 });
+
+test('a crash while a game of Forkade is being written does not make it a changed one', async () => {
+  const from = join(dir, 'ours');
+  mkdirSync(from);
+  writeFileSync(join(from, 'half.ts'), code(1));
+  const lib = new Library(join(dir, 'crash'));
+  await lib.open(from);
+  // The file is there, the commit is not.
+  mkdirSync(join(dir, 'crash/half'));
+  writeFileSync(join(dir, 'crash/half/game.ts'), code(1));
+  mkdirSync(join(dir, 'crash/other'));
+  writeFileSync(join(dir, 'crash/other/game.ts'), code(9));
+  const next = new Library(join(dir, 'crash'));
+  await next.open(from);
+  expect(next.history('half').map((v) => [v.author, !!v.builtin])).toEqual([['Forkade', true]]);
+  expect(next.history('other').map((v) => [v.author, !!v.builtin])).toEqual([['git', false]]);
+  expect(next.compare('half', code(2))).toBe('new');
+});

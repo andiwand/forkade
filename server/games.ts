@@ -39,7 +39,7 @@ export class Games {
   }
 
   async open(builtin: string) {
-    await this.library.open();
+    await this.library.open(builtin);
     await this.library.seed(builtin);
     for (const id of this.library.list())
       this.db.run(

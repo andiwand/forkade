@@ -98,7 +98,8 @@ export class Library {
     await this.queue;
   }
 
-  async open() {
+  /** With the folder of the games that come with Forkade, so that one of them is known also after a crash. */
+  async open(from?: string) {
     mkdirSync(this.dir, { recursive: true });
     // Left behind when the computer went off in the middle of a commit. Nobody else writes here now.
     rmSync(join(this.dir, '.git/index.lock'), { force: true });
@@ -117,7 +118,9 @@ export class Library {
         const code = readFileSync(file, 'utf8');
         const last = this.latest(e.name);
         if (last && (await this.code(e.name, last)) === code) continue;
-        await this.save(e.name, code, { author: 'git', note: 'Changed outside of Forkade' });
+        const ours = from && this.file(from, e.name);
+        if (ours && readFileSync(ours, 'utf8') === code) await this.save(e.name, code, this.own(e.name, code));
+        else await this.save(e.name, code, { author: 'git', note: 'Changed outside of Forkade' });
       } catch (err) {
         // One broken game must not keep the others away.
         console.error('The game ' + e.name + ' can not be read:', (err as Error).message);
@@ -254,10 +257,17 @@ export class Library {
     return known.length && !known.at(-1)!.builtin ? 'changed here' : 'new';
   }
 
+  private file(from: string, id: string): string | undefined {
+    return [id + '.ts', id + '.js'].map((x) => join(from, x)).find((x) => existsSync(x));
+  }
+  private own(id: string, code: string) {
+    return { author: 'Forkade', note: this.latest(id) ? 'Update from Forkade' : 'Comes with Forkade', builtin: this.hash(code) };
+  }
+
   /** The versions that are the same as the files that come with Forkade. */
   shipped(from: string): { id: string; n: number }[] {
     return this.list().flatMap((id) => {
-      const f = [id + '.ts', id + '.js'].map((x) => join(from, x)).find((x) => existsSync(x));
+      const f = this.file(from, id);
       if (!f) return [];
       const hash = this.hash(readFileSync(f, 'utf8'));
       const v = this.history(id).find((h) => h.builtin === hash);
@@ -272,11 +282,7 @@ export class Library {
       if (!id) continue;
       const code = readFileSync(join(from, f), 'utf8');
       if (this.compare(id, code) !== 'new') continue;
-      await this.save(id, code, {
-        author: 'Forkade',
-        note: this.latest(id) ? 'Update from Forkade' : 'Comes with Forkade',
-        builtin: this.hash(code),
-      });
+      await this.save(id, code, this.own(id, code));
     }
   }
 }
