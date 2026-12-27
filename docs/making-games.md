@@ -284,6 +284,8 @@ setup(game) {
 - A plane needs room: 120 m from side to side, a fence around it, and a lid (`shape: 'none', solid: true`). `player.tank` is
   what is left for the boost, `player.looping` says who flies a loop, and `onLand` who flew against something.
 - `thing.ribbon = { long: 12 }` lets anything pull a paper streamer. When it gets shorter, the rest flutters down.
+- `thing.rope = { points: [[1, 0, 2], [3, 0, 2]], to: other }` draws a soft tube from the thing through these places to the other one: a rope, a
+  hose, or with `mat: 'glass'` a stream of water. `flow` lets something run through it. How it lies is up to your script.
 - Name what jump and crouch do in `controls`: `{ key: 'Space', label: 'Up' }` is then the word on the button.
 
 [`dust-devils.js`](../games/dust-devils.js), [`giddy-up.js`](../games/giddy-up.js),
@@ -429,6 +431,7 @@ each part is proven.
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`; with `solid: true` they are also in the way while they lie still
 - big things that people move: `thing.slide(place, turn)` keeps them out of the walls, and `thing.covers(player)` says who is in the way
 - `stay`, `reload` and `onWork`
+- `thing.rope`, with Where's the Fire?
 - `ride`, `player.slip` and the kit `race`, with four games and the lobby. A track can be written flat: `way: [x, z, x, z, ...]`
 - `counts`, for a game that counts down by itself instead of the engine
 - the kit `archery`, with Quiver River and the lobby
@@ -507,6 +510,7 @@ children don't see it.
 | [Night Shift](../games/night-shift.js), [Counting Sheep](../games/counting-sheep.js) | one role against the others, players that are `hidden` |
 | [Copycat](../games/copycat.js) | `pose`, walls that come closer |
 | [Moving Day](../games/moving-day.js) | carrying big things together |
+| [Where's the Fire?](../games/wheres-the-fire.js) | a vehicle with room for everybody on it, a hose with `rope`, jobs that bots leave to people |
 | [Nobody Move](../games/nobody-move.js) | time that runs as fast as people walk, and music that follows it |
 | [Snail Derby](../games/snail-derby.js) | a secret for each player, and guessing it |
 | [Timber!](../games/timber.js) | things that fall over and knock down others, wind, breath, better tools for a while |

@@ -62,6 +62,7 @@ import { box, COATS, forgetModels, model, modelDef, normalSize, ownModels, round
 import { Sound } from './sound.ts';
 import { Grey } from './grey.ts';
 import { Ribbon } from './ribbon.ts';
+import { Rope } from './rope.ts';
 import { dropMirror, MINE, mirror, mirrors, nextMirror } from './mirror.ts';
 import { TextSprite } from './text.ts';
 
@@ -180,6 +181,7 @@ interface Ent {
   was: EntView['to'];
   ribbon: Ribbon | null;
   faint: boolean;
+  rope: Rope | null;
 }
 
 export interface ViewEvents {
@@ -472,6 +474,7 @@ export class View {
           was: null,
           ribbon: null,
           faint: false,
+          rope: null,
         };
         this.ents.set(id, e);
       }
@@ -659,6 +662,7 @@ export class View {
     e.g.removeFromParent();
     e.own.forEach((g) => g.dispose());
     e.ribbon?.dispose();
+    e.rope?.dispose();
     e.tag?.dispose();
   }
   private dropActor(a: Actor) {
@@ -1020,6 +1024,8 @@ export class View {
         if (e.tag) e.tag.sprite.visible = false;
         e.ribbon?.dispose();
         e.ribbon = null;
+        e.rope?.dispose();
+        e.rope = null;
         // Nobody sees it turn, so it comes back as it is then.
         if (v.tilt) e.tilt = [...v.tilt];
         continue;
@@ -1183,6 +1189,19 @@ export class View {
       }
     }
     this.thin(signs);
+    // After all things have their place, because a rope goes from one to another.
+    for (const e of this.ents.values()) {
+      const { rope, color = '#ffffff', color2, hidden, mat = 'matte' } = e.v;
+      if (!rope || hidden || !e.g.visible) {
+        e.rope?.dispose();
+        e.rope = null;
+        continue;
+      }
+      e.rope ??= new Rope(this.scene);
+      e.rope.mesh.castShadow = mat === 'matte' || mat === 'metal';
+      const end = rope.to >= 0 ? this.ents.get(rope.to) : undefined;
+      e.rope.update(dt, now, e.p, end?.p ?? null, { ...rope, color, color2: color2 ?? color }, material(mat));
+    }
   }
 
   /** Where signs would lie over each other, only the nearest is shown. */

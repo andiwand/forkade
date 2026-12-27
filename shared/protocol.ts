@@ -30,6 +30,8 @@ export interface EntView {
   bob?: number;
   /** A paper streamer behind it, on the way it has gone. */
   ribbon?: { long: number; wide: number } | null;
+  /** A tube from this thing through these places, to the thing `to` when that is not -1. */
+  rope?: { points: Vec3[]; wide: number; flow: number; to: number } | null;
   light?: { color: string; power: number; range: number } | null;
   label?: string | null;
   /** The prompt of a thing one can use, and how long to hold the key. */

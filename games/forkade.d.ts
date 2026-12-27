@@ -283,6 +283,11 @@ interface ThingOptions {
   /** A paper streamer that it pulls behind it, striped in color and color2, for the eyes only. When long gets less, the
    *  piece at the end comes off and flutters down. long: metres, up to 120. wide: 0.05 to 3 (0.6). */
   ribbon?: { long: number; wide?: number } | null;
+  /** A soft tube from this thing through up to 40 places, for the eyes only: a rope, a hose, or a stream of water with
+   *  mat: 'glass'. With `to` it ends at that thing, and otherwise at the last place. Set all of it again to move it, five or
+   *  ten times a second is enough. A match can have 60 of them. wide: 0.02 to 1 (0.12). flow: metres a second that something runs through it, which one
+   *  sees. It has the color of the thing, with rings in color2. */
+  rope?: { points: Pos[]; wide?: number; flow?: number; to?: Thing | null } | null;
   /** Text that floats above it. */
   label?: string | null;
   /** Makes it usable with E; the text is the prompt. Then onUse is called. */

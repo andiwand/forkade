@@ -150,6 +150,32 @@ test('loose things: ceilings, thin walls, lifts and the deep', async () => {
   expect(box.pos[1]).toBeCloseTo(5.2, 0);
 });
 
+test('ropes: only so many, only so long, and always numbers', async () => {
+  const { inside, errors, run } = await open(`setup(g) {
+    const end = g.spawn({ shape: 'none', tag: 'end' });
+    const set = (tag, rope) => (g.spawn({ shape: 'none', tag }).rope = rope);
+    set('good', { points: [[1, 2, 3], [4, 5, 6]], wide: 0.2, flow: 5, to: end });
+    set('bad', { points: [[NaN, 'x', 1e99], null, 7, { x: 1 }], wide: 1e9, flow: -1e9, to: 'end' });
+    set('long', { points: Array.from({ length: 5000 }, (_, i) => [i, 0, 0]) });
+    set('odd', { points: 'abc', to: { id: 'x' } });
+    set('gone', { points: [[1, 1, 1]] });
+    for (let i = 0; i < 200; i++) set('many', { points: [[i, 0, 0]] });
+  }, tick(g) { g.find('gone')[0].rope = null; }`);
+  run(0.2);
+  expect(errors).toEqual([]);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const all = [...inside.ents.values()] as any[];
+  const names = ['end', 'good', 'bad', 'long', 'odd', 'gone'];
+  const rope = (name: string) => all[names.indexOf(name)].v.rope;
+  expect(rope('good')).toEqual({ points: [[1, 2, 3], [4, 5, 6]], wide: 0.2, flow: 5, to: all[0].id }); // prettier-ignore
+  expect(rope('bad')).toMatchObject({ wide: 1, flow: -30, to: -1 });
+  for (const n of rope('bad').points.flat()) expect(Number.isFinite(n)).toBe(true);
+  expect(rope('long').points.length).toBe(40);
+  expect(rope('odd')).toMatchObject({ points: [], to: -1 });
+  expect(rope('gone')).toBe(null);
+  expect(all.filter((e) => e.v.rope).length).toBeLessThanOrEqual(60);
+});
+
 test('a bot gives up what it cannot reach', async () => {
   const { inside, run } = await open(
     "setup(g) { g.block([0, 0, 12], [2, 4, 2], '#ffffff'); g.gem = g.spawn({ model: 'gem', pos: [0, 4, 12], use: 'Take' }); g.got = 0; }, bot(g, b) { if (!g.sent) { g.sent = true; b.useThing(g.gem); } }",

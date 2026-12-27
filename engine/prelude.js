@@ -127,6 +127,7 @@
     bob: 0,
     light: null,
     ribbon: null,
+    rope: null,
     label: null,
     use: null,
     hold: 0,
@@ -140,7 +141,8 @@
     shake: 0,
   };
   const ids = (l) => (l === null || l === undefined ? null : (Array.isArray(l) ? l : [l]).map((p) => p.id));
-  const out = (k, v) => (k === 'turn' ? num(v) / DEG : k === 'only' ? ids(v) : k === 'pos' || k === 'size' ? vec(v) : v);
+  const out = (k, v) =>
+    k === 'turn' ? num(v) / DEG : k === 'only' ? ids(v) : k === 'pos' || k === 'size' ? vec(v) : k === 'rope' && v ? { ...v, to: v.to?.id ?? -1 } : v;
 
   /** Whether a place is too near to one of these: places, things, or { at, radius }. */
   const close = (list, p, gap) => list.some((m) => (m.radius === undefined ? V.flat(m, p) : V.flat(m.at, p) - m.radius) < gap);

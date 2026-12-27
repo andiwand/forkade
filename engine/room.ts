@@ -67,6 +67,8 @@ import { aboutModel, cleanManifest, cleanSettings, teamsOf } from './manifest.ts
 import { Nav } from './nav.ts';
 import { MAX_ERROR, Sandbox, ScriptError, place } from './sandbox.ts';
 
+/** So many ropes in one match. */
+const ROPES = 60;
 const MAX_THINGS = 2000;
 
 type Point = [number, number];
@@ -2111,6 +2113,24 @@ export class Room {
             e,
             'ribbon',
             o ? { long: r2(Math.max(0, Math.min(120, finite(o.long, 8)))), wide: r2(Math.max(0.05, Math.min(3, finite(o.wide, 0.5)))) } : null,
+          );
+          break;
+        }
+        case 'rope': {
+          const o = v as { points?: unknown; wide?: unknown; flow?: unknown; to?: unknown } | null;
+          // Each one is a mesh that changes all the time, so there are only so many.
+          const full = () => [...this.ents.values()].filter((x) => x.v.rope).length >= ROPES;
+          this.patch(
+            e,
+            'rope',
+            o && (e.v.rope || !full())
+              ? {
+                  points: (Array.isArray(o.points) ? o.points : []).slice(0, 40).map((p) => vec(p).map(r2)),
+                  wide: r2(Math.max(0.02, Math.min(1, finite(o.wide, 0.12)))),
+                  flow: r2(Math.max(-30, Math.min(30, finite(o.flow)))),
+                  to: count(o.to),
+                }
+              : null,
           );
           break;
         }
