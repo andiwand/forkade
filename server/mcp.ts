@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import type { Ai } from './ai.ts';
 import { rank, type User } from './auth.ts';
-import { GUIDE, TOOLS, read, useTool, type Answer, type Desk } from './desk.ts';
+import { GUIDE, TOOLS, read, tool, useTool, type Answer, type Desk } from './desk.ts';
 import type { Games } from './games.ts';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
@@ -14,56 +14,30 @@ interface MyDesk extends Desk {
   from: { id: string; version: number } | null;
 }
 
-const text = (description: string) => ({ type: 'string' as const, description });
 const MINE = [
-  {
-    name: 'guide',
-    description: 'How to make a game for Forkade. Read part "how" and then part "api" before you write or change one.',
-    schema: z.object({ part: z.enum(['how', 'api']) }),
-    input_schema: { type: 'object' as const, properties: { part: { type: 'string', enum: ['how', 'api'] } }, required: ['part'] },
-  },
-  {
-    name: 'open_game',
-    description: 'Puts the newest version of a game into the draft, to change it with edit_game, and shows it.',
-    schema: z.object({ id: z.string() }),
-    input_schema: { type: 'object' as const, properties: { id: text('The id from list_games') }, required: ['id'] },
-  },
-  {
-    name: 'save_game',
-    description:
-      'Tests the draft with bots and saves it in the name of the player. With an id it is the next version of that game, which has to be opened first; without one it is a new game.',
-    schema: z.object({ id: z.string().optional(), note: z.string().min(1).max(200), wish: z.number().int().optional() }),
-    input_schema: {
-      type: 'object' as const,
-      properties: {
-        id: text('The game that gets a new version'),
-        note: text('What is new, in one short sentence for the players'),
-        wish: { type: 'integer', description: 'The number of the wish that has come true with it' },
-      },
-      required: ['note'],
+  tool('guide', 'How to make a game for Forkade. Read part "how" and then part "api" before you write or change one.', { part: z.enum(['how', 'api']) }),
+  tool('open_game', 'Puts the newest version of a game into the draft, to change it with edit_game, and shows it.', {
+    id: z.string().describe('The id from list_games'),
+  }),
+  tool(
+    'save_game',
+    'Tests the draft with bots and saves it in the name of the player. With an id it is the next version of that game, which has to be opened first; without one it is a new game.',
+    {
+      id: z.string().optional().describe('The game that gets a new version'),
+      note: z.string().min(1).max(200).describe('What is new, in one short sentence for the players'),
+      wish: z.number().int().optional().describe('The number of the wish that has come true with it'),
     },
-  },
-  {
-    name: 'list_wishes',
-    description: 'Wishes of players for new games or changes, which the owner of this key has let through to you. Work on them when you are asked to.',
-    schema: z.object({}),
-    input_schema: { type: 'object' as const, properties: {} },
-  },
-  {
-    name: 'answer_wish',
-    description:
-      'Says something to the player whose wish it is, on the screen in the lobby: a question, or why it will not be done. When a wish has come true, use save_game with its number instead.',
-    schema: z.object({ wish: z.number().int(), text: z.string().trim().min(1).max(500), done: z.boolean().optional() }),
-    input_schema: {
-      type: 'object' as const,
-      properties: {
-        wish: { type: 'integer', description: 'Its number from list_wishes' },
-        text: text('One to three friendly sentences, without code'),
-        done: { type: 'boolean', description: 'true: nothing more is going to happen with it' },
-      },
-      required: ['wish', 'text'],
+  ),
+  tool('list_wishes', 'Wishes of players for new games or changes, which the owner of this key has let through to you. Work on them when you are asked to.'),
+  tool(
+    'answer_wish',
+    'Says something to the player whose wish it is, on the screen in the lobby: a question, or why it will not be done. When a wish has come true, use save_game with its number instead.',
+    {
+      wish: z.number().int().describe('Its number from list_wishes'),
+      text: z.string().trim().min(1).max(500).describe('One to three friendly sentences, without code'),
+      done: z.boolean().optional().describe('true: nothing more is going to happen with it'),
     },
-  },
+  ),
 ];
 /** Who decides about the wishes of others. */
 const DEVS = ['list_wishes', 'answer_wish'];
