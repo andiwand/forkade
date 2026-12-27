@@ -35,8 +35,6 @@
   of six games ran 1.8 to 8 times faster, and a whole step 1.4 to 7 times. V8 alone is no safe sandbox, so the process around it
   would have to be the wall. Games in another language would need a compiler on the server, and nobody could change them
   quickly in the browser any more.
-- **Bank heist**: driving there, the safe, the getaway; all together, or robbers against police. Several people on one
-  engine work in Where's the Fire.
 
 1. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
    wants them

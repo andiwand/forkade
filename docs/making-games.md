@@ -529,6 +529,7 @@ children don't see it.
 | [Copycat](../games/copycat.ts) | `pose`, walls that come closer |
 | [Moving Day](../games/moving-day.ts) | carrying big things together |
 | [Where's the Fire?](../games/wheres-the-fire.ts) | a vehicle with room for everybody on it, a hose with `rope`, jobs that bots leave to people |
+| [Bank Holiday](../games/bank-holiday.ts) | the `cars` kit with a chase and closed streets, one game for all together and for teams with different jobs, a safe that one cracks by ear |
 | [Nobody Move](../games/nobody-move.ts) | time that runs as fast as people walk, and music that follows it |
 | [Snail Derby](../games/snail-derby.ts) | a secret for each player, and guessing it |
 | [Timber!](../games/timber.ts) | things that fall over and knock down others, wind, breath, better tools for a while |
