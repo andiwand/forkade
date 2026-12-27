@@ -1,4 +1,5 @@
 // All sounds are made here from tones and noise, so there are no files to load.
+import { save, saved } from '../lib/saved.ts';
 import type { Ride, Vec3 } from '../../../shared/physics.ts';
 import type { Tone } from '../../../shared/protocol.ts';
 import { Music } from './music.ts';
@@ -16,7 +17,7 @@ export class Sound {
   private last = new Map<string, number>();
   readonly music = new Music();
   ear: { p: Vec3; yaw: number } = { p: [0, 0, 0], yaw: 0 };
-  volume = Number(localStorage.getItem('forkade.volume') ?? 0.7);
+  volume = Number(saved('volume') ?? 0.7);
 
   /** Browsers allow sound only after a click or a key. */
   wake() {
@@ -44,7 +45,7 @@ export class Sound {
 
   setVolume(v: number) {
     this.volume = v;
-    localStorage.setItem('forkade.volume', String(v));
+    save('volume', String(v));
     if (this.master) this.master.gain.value = v;
   }
 

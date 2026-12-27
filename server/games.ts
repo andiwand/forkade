@@ -224,7 +224,6 @@ export class Games {
           secs: this.length(g.id),
           likes: likes.get(g.id) ?? 0,
           liked: mine.has(g.id),
-          builtin: !!history[0]?.builtin,
           approved: g.approved,
           pictures: this.pictures.list(u, g.id),
           created: g.created,

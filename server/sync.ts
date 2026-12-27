@@ -15,7 +15,7 @@ const exec = promisify(execFile);
 const EVERY = 5 * 60_000;
 const MAX_GAMES = 200;
 
-export interface SyncState {
+interface SyncState {
   /** "https://github.com/somebody/games", with "#branch" if it is not the main one. Empty is off. */
   url: string;
   at: number;

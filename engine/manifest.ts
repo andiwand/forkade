@@ -12,7 +12,7 @@ const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'nu
 const TEAM_COLORS = ['#ff5d5d', '#3f8cff', '#63c74d', '#ffd23f'];
 /** What one can choose in the settings of a game that can be played in several ways. */
 export const SIDES = { alone: 'Everybody for themselves', together: 'All together', teams: 'In teams' };
-export type Mode = keyof typeof SIDES;
+type Mode = keyof typeof SIDES;
 
 export function cleanManifest(raw: Record<string, unknown>): Manifest {
   const name = text(raw.name, 40);
@@ -100,7 +100,7 @@ export function cleanSettings(m: Manifest, chosen: unknown): Settings {
   return out;
 }
 
-export function askWithoutWorld(what: string, args: unknown[]): unknown {
+function askWithoutWorld(what: string, args: unknown[]): unknown {
   if (what === 'model') return aboutModel(String(args[0]));
   if (what === 'look') return randomLook();
   return null;

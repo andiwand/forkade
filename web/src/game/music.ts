@@ -1,6 +1,7 @@
 // Music without files: a small band that plays chords, bass, melody and drums by a few rules. Each
 // style is a page of these rules. A melody is made up once for a scene and comes back, so it sounds
 // like a tune and not like dice.
+import { save, saved } from '../lib/saved.ts';
 import type { MusicWish } from '../../../shared/protocol.ts';
 import { chord, notes, TUNES, type Tune } from './tunes.ts';
 
@@ -205,7 +206,7 @@ const STYLES: Record<string, Style> = {
 };
 
 export class Music {
-  volume = Number(localStorage.getItem('forkade.music') ?? 0.5);
+  volume = Number(saved('music') ?? 0.5);
   private out: GainNode | null = null;
   private song: GainNode | null = null;
   private ctx: AudioContext | null = null;
@@ -235,7 +236,7 @@ export class Music {
 
   setVolume(v: number) {
     this.volume = v;
-    localStorage.setItem('forkade.music', String(v));
+    save('music', String(v));
     if (this.out) this.out.gain.value = v;
   }
 

@@ -184,7 +184,7 @@ interface Ent {
   rope: Rope | null;
 }
 
-export interface ViewEvents {
+interface ViewEvents {
   onEvent(e: GameEvent): void;
   onMode(m: CameraMode): void;
   /** Whether one can jump right now. */
@@ -499,7 +499,17 @@ export class View {
         v.pattern
       )
         this.shape(e, old);
-      if (v.p || v.r !== undefined || v.size || v.solid !== undefined || v.hidden !== undefined || v.by !== undefined || v.loose !== undefined) {
+      if (
+        v.p ||
+        v.r !== undefined ||
+        v.size ||
+        v.shape !== undefined ||
+        v.model !== undefined ||
+        v.solid !== undefined ||
+        v.hidden !== undefined ||
+        v.by !== undefined ||
+        v.loose !== undefined
+      ) {
         const was = this.world.solids.get(id);
         this.solid(e);
         const s = this.world.solids.get(id);

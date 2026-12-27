@@ -1,4 +1,5 @@
 // Keys and mouse, a gamepad or a touch screen, turned into the steps that the server understands.
+import { saved } from '../lib/saved.ts';
 import type { How } from '../../../shared/devices.ts';
 import * as THREE from 'three';
 import { LEVEL, PLANE, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
@@ -66,7 +67,7 @@ export class Input {
   private shows = false;
   /** A panel or a text field has the keys. */
   blocked = false;
-  speed = Number(localStorage.getItem('forkade.mouse') ?? 1);
+  speed = Number(saved('mouse') ?? 1);
   /** From above: the place on the floor under the mouse. */
   private floor: [number, number] | null = null;
   onKey: (code: string, letter: string) => boolean = () => false;

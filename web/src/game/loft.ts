@@ -38,7 +38,7 @@ function between(rings: P[][]): THREE.BufferGeometry {
 }
 
 /** Half of the length and of the width of the ship, and how high its deck lies. */
-export const HULL = { long: 9.5, wide: 3.2, deck: 1.7 };
+const HULL = { long: 9.5, wide: 3.2, deck: 1.7 };
 const keel = (t: number) => 2.2 * Math.abs(t) ** 5;
 const rail = (t: number) => 2.4 + 0.9 * Math.abs(t) ** 3.5;
 /** How far from the middle the hull is, at a part of its height. The sea stays outside of it: see the water in environment.ts. */
@@ -148,9 +148,9 @@ const curve = (a: number, b: number, c: number, d: number, t: number) =>
   0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3);
 
 /** square: 2 is round, more has flatter sides. upright: the rings don't lean with the way. */
-export type Skin = { corners?: number; square?: number; upright?: boolean };
+type Skin = { corners?: number; square?: number; upright?: boolean };
 /** A smooth skin over rings, for bodies, necks and lines. It may go anywhere but straight to the side. */
-export function tube(rings: Ring[], { corners = 12, square = 2, upright = false }: Skin = {}): THREE.BufferGeometry {
+function tube(rings: Ring[], { corners = 12, square = 2, upright = false }: Skin = {}): THREE.BufferGeometry {
   const PARTS = 4;
   const at = (t: number): Ring => {
     const i = Math.min(rings.length - 2, Math.floor(t));

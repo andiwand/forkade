@@ -115,7 +115,7 @@ export interface Seat {
   saved?: Record<string, unknown>;
 }
 
-export interface Weapon {
+interface Weapon {
   kind: 'melee' | 'gun' | 'bow';
   model: string | null;
   damage: number;
@@ -286,7 +286,7 @@ interface Viewer {
   me: string;
 }
 
-export interface RoomOptions {
+interface RoomOptions {
   code: string;
   match: string | null;
   settings?: unknown;
@@ -2351,8 +2351,12 @@ export class Room {
     }));
     const solid = o.solid === 'cyl' ? 'cyl' : o.solid ? 'box' : null;
     const size = abs(o.size);
+    const made = { size, solid, parts };
+    const old = this.view.models?.[name];
+    // The browsers have built the first one already.
+    if (old) return JSON.stringify(old) === JSON.stringify(made) ? undefined : this.error('model', 'there is already another "' + name + '"');
     this.ownModels.set(name, { size, group: 'own', ...(solid ? { solid } : {}) });
-    this.show('models', { ...this.view.models, [name]: { size, solid, parts } });
+    this.show('models', { ...this.view.models, [name]: made });
   }
 
   private part(shape: unknown): OwnModel['parts'][number]['shape'] {

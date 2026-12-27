@@ -282,7 +282,6 @@ export interface GameInfo {
   secs: number | null;
   likes: number;
   liked: boolean;
-  builtin: boolean;
   /** The version that an admin has published. Children play this one. */
   approved: number;
   /** Names of its pictures, the newest first: /api/picture/<game>/<name>. */

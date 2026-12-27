@@ -32,7 +32,7 @@ export function bone(a: P3, b: P3, thick: number, thin = thick): THREE.BufferGeo
   return new THREE.LatheGeometry(outline, 10).applyQuaternion(turn).translate(...a);
 }
 /** The other side of a shape, with its faces to the outside again. */
-export function mirrored(from: THREE.BufferGeometry): THREE.BufferGeometry {
+function mirrored(from: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = (from.index ? from.toNonIndexed() : from).scale(-1, 1, 1);
   for (const name of ['position', 'normal']) {
     const a = g.getAttribute(name);

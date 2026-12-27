@@ -29,7 +29,7 @@ export const gameOf = (file: string): string | null => {
 };
 export const isSlug = (v: unknown): v is string => typeof v === 'string' && SLUG.test(v);
 
-export interface Version {
+interface Version {
   n: number;
   author: string;
   at: number;

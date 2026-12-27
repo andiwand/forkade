@@ -6,7 +6,7 @@
 export type Vec3 = [number, number, number];
 
 /** Steps of a character per second. The world itself ticks at TICK_HZ. */
-export const STEP_HZ = 60;
+const STEP_HZ = 60;
 export const TICK_HZ = 30;
 export const STEP = 1 / STEP_HZ;
 export const TICK = 1 / TICK_HZ;
@@ -328,7 +328,7 @@ export const steers = (r: Ride | null | undefined): r is 'drive' | 'gallop' | 's
 /** The size of a ride. A parachute has none. */
 export const rideSize = (r: Ride | null | undefined) => (r && r !== 'glide' ? RIDE[r] : null);
 /** How fast one sinks under a parachute, and how fast a car turns at most, in metres and radians per second. */
-export const GLIDE = 2.6;
+const GLIDE = 2.6;
 export const STEER = 2.1;
 
 export interface CharParams {
@@ -800,7 +800,7 @@ export function lookDir(yaw: number, pitch: number): Vec3 {
 
 /** Where the third-person camera stands without walls: behind the right shoulder. */
 export const CAMERA_BACK = 4.2;
-export const CAMERA_SIDE = 0.55;
+const CAMERA_SIDE = 0.55;
 export const CAMERA_UP = 1.75;
 
 /** The ray through the crosshair, starting beside the character and not at the camera. Behind a car or a helicopter

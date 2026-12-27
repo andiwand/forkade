@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { save, saved } from './lib/saved.ts';
   import { onMount } from 'svelte';
   import type { CameraMode } from '../../shared/physics.ts';
   import { EMOTES } from '../../shared/models.ts';
@@ -42,8 +43,8 @@
   let point = $state.raw<{ x: number; y: number } | null>(null);
   let prompt = $state.raw<{ text: string; using: number; at: { x: number; y: number } | null } | null>(null);
   let stats = $state.raw({ fps: 0, ping: 0, calls: 0 });
-  let showKeys = $state(localStorage.getItem('forkade.keys') !== '0');
-  let showStats = $state(localStorage.getItem('forkade.stats') === '1');
+  let showKeys = $state(saved('keys') !== '0');
+  let showStats = $state(saved('stats') === '1');
   let text = $state('');
   let chatBox = $state<HTMLInputElement>();
   let chatLog = $state<HTMLElement>();
@@ -532,7 +533,7 @@
               bind:value={mouse}
               oninput={() => {
                 if (input) input.speed = mouse;
-                localStorage.setItem('forkade.mouse', String(mouse));
+                save('mouse', String(mouse));
               }}
             />
           </label>
@@ -552,18 +553,10 @@
               </div>
             </div>{/each}
           <label class="option">
-            <span>Show the keys of a game</span><input
-              type="checkbox"
-              bind:checked={showKeys}
-              onchange={() => localStorage.setItem('forkade.keys', showKeys ? '1' : '0')}
-            />
+            <span>Show the keys of a game</span><input type="checkbox" bind:checked={showKeys} onchange={() => save('keys', showKeys ? '1' : '0')} />
           </label>
           <label class="option">
-            <span>Show frame rate</span><input
-              type="checkbox"
-              bind:checked={showStats}
-              onchange={() => localStorage.setItem('forkade.stats', showStats ? '1' : '0')}
-            />
+            <span>Show frame rate</span><input type="checkbox" bind:checked={showStats} onchange={() => save('stats', showStats ? '1' : '0')} />
           </label>
         </div>
         {#if !app.me?.kid}<Keys />{/if}

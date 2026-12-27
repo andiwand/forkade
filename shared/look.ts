@@ -105,7 +105,7 @@ export function randomLook(rnd: () => number = Math.random): Look {
 
 /** What a realm makes of a character: the same person, dressed for the place. Colours, face and build
  *  stay, so friends still know each other. */
-export const COSTUMES = {
+const COSTUMES = {
   own: () => ({}),
   viking: () => ({ outfit: 'fur', hat: 'viking', back: 'cape' }),
   winter: () => ({ outfit: 'fur', hat: 'beanie' }),

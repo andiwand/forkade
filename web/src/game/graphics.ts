@@ -1,4 +1,5 @@
 // What the player chose for the picture. Kept in the browser, because it depends on the machine.
+import { save, saved } from '../lib/saved.ts';
 export interface Graphics {
   glow: 'off' | 'soft' | 'full';
   shadows: 'off' | 'simple' | 'fine';
@@ -68,19 +69,19 @@ const DEFAULTS: Graphics = {
   // Phones and tablets: easy on the battery, and still pretty.
   ...(coarse ? { glow: 'off', shadows: 'simple', rate: '60', mirrors: 'off' } : {}),
 } as Graphics;
-const KEY = 'forkade.graphics';
+const KEY = 'graphics';
 
 export function loadGraphics(): Graphics {
-  let saved: Record<string, unknown> = {};
+  let old: Record<string, unknown> = {};
   try {
-    saved = (JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}) as Record<string, unknown>;
+    old = (JSON.parse(saved(KEY) ?? '{}') ?? {}) as Record<string, unknown>;
   } catch {
     // Broken: the defaults.
   }
-  const known = CHOICES.filter((c) => c.options.some(([v]) => v === saved[c.key])).map((c) => [c.key, saved[c.key]]);
+  const known = CHOICES.filter((c) => c.options.some(([v]) => v === old[c.key])).map((c) => [c.key, old[c.key]]);
   return { ...DEFAULTS, ...(Object.fromEntries(known) as Partial<Graphics>) };
 }
-export const saveGraphics = (g: Graphics) => localStorage.setItem(KEY, JSON.stringify(g));
+export const saveGraphics = (g: Graphics) => save(KEY, JSON.stringify(g));
 
 /** Says which pictures of the screen to draw, so that on average there are no more than wanted. */
 export class Pace {

@@ -27,7 +27,7 @@ export class ScriptError extends Error {
   }
 }
 
-export type Ask = (what: string, args: unknown[]) => unknown;
+type Ask = (what: string, args: unknown[]) => unknown;
 
 export class Sandbox {
   private runtime: QuickJSRuntime;

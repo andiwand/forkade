@@ -316,7 +316,7 @@ const HOT = ['#fff3b0', '#ffd23f', '#ff9b2f', '#f2552c'].map((c) => new THREE.Co
 const ball = new THREE.IcosahedronGeometry(0.5, 1);
 const flame = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.86 });
 
-export interface Flight {
+interface Flight {
   speed: number;
   up: number;
   /** Radians per second. */

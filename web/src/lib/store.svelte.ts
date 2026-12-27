@@ -31,6 +31,9 @@ export async function api<T = { ok: boolean }>(path: string, data?: unknown): Pr
 export const linked = (what: 'invite' | 'reset' | 'watch') =>
   new URLSearchParams(location.hash.slice(1)).get(what) ?? new URLSearchParams(location.search).get(what) ?? '';
 
+/** What a message of the server says. */
+type Told<T extends ServerMsg['t']> = Omit<Extract<ServerMsg, { t: T }>, 't'>;
+
 export type Panel =
   | { kind: 'menu' }
   | { kind: 'options' }
@@ -50,7 +53,7 @@ export type Panel =
   | { kind: 'emotes' }
   | { kind: 'phrases' };
 
-export interface ChatLine {
+interface ChatLine {
   from: string;
   text: string;
   at: number;
@@ -69,7 +72,7 @@ class Store {
   /** Why there is nothing to see any more. */
   ended = $state('');
   /** Who watches this lobby, and as whom they see oneself. */
-  watched = $state.raw<{ on: boolean; count: number; nick: string; code: string | null; until: number }>({
+  watched = $state.raw<Told<'watched'>>({
     on: false,
     count: 0,
     nick: '',
@@ -83,7 +86,7 @@ class Store {
   ai = $state(false);
   games = $state.raw<GameInfo[]>([]);
   /** Where one may go, each with the game that is its world. */
-  lobbies = $state.raw<{ id: string; name: string; game: string }[]>([]);
+  lobbies = $state.raw<Told<'lobbies'>['list']>([]);
   private at = $state('');
   /** The lobby one is in, also during a match. */
   here = $derived(this.lobbies.find((l) => l.id === this.at) ?? { id: this.at, name: 'Forkade', game: '' });
@@ -352,7 +355,7 @@ const old = {
 };
 
 /** Code that is not saved yet, for each game. It outlives the editor, and a reload of the page. */
-export interface Draft {
+interface Draft {
   code: string;
   note: string;
   /** The version that it was made from. */

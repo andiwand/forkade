@@ -6,7 +6,7 @@ import type { Db } from './db.ts';
 import type { Games } from './games.ts';
 import { HttpError } from './http.ts';
 
-export interface Lobby {
+interface Lobby {
   id: string;
   name: string;
   game: string;

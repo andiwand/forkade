@@ -286,7 +286,7 @@ interface ThingOptions {
   bob?: number;
   light?: { color: Color; power?: number; range?: number } | null;
   /** A paper streamer that it pulls behind it, striped in color and color2, for the eyes only. When long gets less, the
-   *  piece at the end comes off and flutters down. long: metres, up to 120. wide: 0.05 to 3 (0.6). */
+   *  piece at the end comes off and flutters down. long: metres, up to 120. wide: 0.05 to 3 (0.5). */
   ribbon?: { long: number; wide?: number } | null;
   /** A soft tube from this thing through up to 40 places, for the eyes only: a rope, a hose, or a stream of water with
    *  mat: 'glass'. With `to` it ends at that thing, and otherwise at the last place. Set all of it again to move it, five or
@@ -533,6 +533,7 @@ interface Player {
 
   teleport(pos: Point, turn?: number): void;
   push(speed: Point): void;
+  /** At most 10 seconds. */
   stun(seconds?: number): void;
   damage(amount: number, by?: Player | null, how?: string): void;
   /** A hit of your own: asks onHit first, then pushes, stuns and hurts. It goes away from `by` when there is
@@ -631,7 +632,7 @@ interface Player {
    *  until they claim again, so do it in each bot() call. With worth the list may also have objects of your own. */
   claim<T extends Thing | Player = any>(list: T[]): T | null;
   claim<T extends object = any>(list: T[], worth: (one: T) => number): T | null;
-  /** Keeps a few small values for this person until the next match of this game. */
+  /** Keeps a few small values for this person until the next match of this game: at most 8000 letters as JSON. */
   save(values: Record<string, any>): void;
   /** Takes an NPC away. */
   removeNpc(): void;

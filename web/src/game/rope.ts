@@ -9,7 +9,7 @@ const PIECES = 4;
 const RINGS = 1.6;
 const BULGE = 1.3;
 
-export interface RopeLook {
+interface RopeLook {
   points: readonly (readonly number[])[];
   wide: number;
   flow: number;

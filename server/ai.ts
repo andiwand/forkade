@@ -17,8 +17,8 @@ import { playtestOf } from './rooms.ts';
 
 type Message = Anthropic.Beta.Messages.BetaMessageParam;
 const DEFAULT_MODEL = 'claude-opus-5-6';
-export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
-export type Effort = (typeof EFFORTS)[number];
+const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const;
+type Effort = (typeof EFFORTS)[number];
 const MAX_TURNS = 40;
 /** Dollars per million tokens: input, output, cache read. Writing the cache costs 1.25 times the input. */
 const PRICES: Record<string, [number, number, number]> = {

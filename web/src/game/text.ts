@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { canvas } from './materials.ts';
 import { MINE } from './mirror.ts';
 
-export type TextStyle = 'name' | 'label' | 'say';
+type TextStyle = 'name' | 'label' | 'say';
 
 export class TextSprite {
   readonly sprite = new THREE.Sprite(

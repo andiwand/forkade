@@ -4,7 +4,7 @@ import { TWO } from '../shared/teams.ts';
 
 /** For who won, and then for each place behind them. */
 const POINTS = [5, 3, 2, 1];
-export const MAX_NIGHT = 8;
+const MAX_NIGHT = 8;
 
 export class Night {
   of: number;

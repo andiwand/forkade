@@ -4,13 +4,13 @@ import type { CameraMode } from './physics.ts';
 export const DEVICES = ['phone', 'tablet', 'laptop', 'pc', 'gamepad'] as const;
 export type Device = (typeof DEVICES)[number];
 /** hard: it works, but others have it much easier. */
-export const FITS = ['hard', 'ok', 'good'] as const;
-export type Fit = (typeof FITS)[number];
+const FITS = ['hard', 'ok', 'good'] as const;
+type Fit = (typeof FITS)[number];
 export type Fits = Record<Device, Fit>;
 
 /** What somebody sits at, and plays with. A browser can't tell a laptop from a PC. */
-export const MACHINES = ['phone', 'tablet', 'pc'] as const;
-export const HOWS = ['touch', 'keys', 'pad'] as const;
+const MACHINES = ['phone', 'tablet', 'pc'] as const;
+const HOWS = ['touch', 'keys', 'pad'] as const;
 export type How = (typeof HOWS)[number];
 export interface Plays {
   on: (typeof MACHINES)[number];
@@ -69,7 +69,7 @@ export function short(label: string): string {
   return s.length <= 10 ? s : s.split(' ')[0]!.slice(0, 10);
 }
 
-export interface TouchButton {
+interface TouchButton {
   act: Act;
   text: string;
 }

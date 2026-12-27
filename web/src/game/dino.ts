@@ -512,7 +512,7 @@ export const posed = (name: string): Part[] => {
 const shelf = new Shelf(420);
 export const forgetDinos = () => shelf.clear();
 
-export interface Gait {
+interface Gait {
   speed: number;
   up: number;
   /** Radians per second. */

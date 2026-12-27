@@ -61,7 +61,7 @@ export class Nicknames {
   }
 }
 
-export interface Link {
+interface Link {
   code: string;
   lobby: string;
   /** Who has made it. */
