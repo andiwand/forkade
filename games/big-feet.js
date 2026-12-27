@@ -82,7 +82,6 @@ const ROBOT = {
     ['sphere', GOLD, [0.5, 0.15, -0.7], [0.3, 0.3, 0.3]],
   ],
 };
-const COLORS = ['#ff7a2f', '#2f9bf0'];
 /** A place on a robot: to its right, up, and ahead of it. */
 const on = (g, [side, up, ahead], turn = g.look) => V.add([g.pos[0], up, g.pos[2]], V.go(V.scale(V.dir(turn - 90), side), turn, ahead));
 /** Up and down again, from 0 to 1. */
@@ -99,8 +98,8 @@ defineGame({
   players: { min: 2, max: 8, fill: 8 },
   duration: 150,
   teams: [
-    { name: 'Orange', color: COLORS[0] },
-    { name: 'Blue', color: COLORS[1] },
+    { name: 'Orange', color: '#ff7a2f' },
+    { name: 'Blue', color: '#2f9bf0' },
   ],
   controls: [
     { key: 'Space', label: 'Step (feet)' },
@@ -148,7 +147,7 @@ defineGame({
   },
   giant(game, team) {
     const side = team ? 1 : -1;
-    const made = (model, more) => game.spawn({ model, color: COLORS[team], color2: CREAM, solid: false, ...more });
+    const made = (model, more) => game.spawn({ model, color: game.teams[team].color, color2: CREAM, solid: false, ...more });
     const beads = (n) => Array.from({ length: n }, (_, i) => game.spawn({ shape: 'sphere', size: [0.56, 0.5, 0.56], color: i % 2 ? '#dfe6ef' : '#aab6c8' }));
     const g = { team, pos: [side * 14, 0, 0], turn: side * 90, look: side * 90, high: 1.15, last: 1, row: 0, honk: -9, lit: -1, you: [] };
     Object.assign(g, { sit: 0, safe: 0, swing: 0, cool: 0, hips: made('hips'), belly: made('belly'), head: made('head') });
@@ -157,7 +156,7 @@ defineGame({
     g.arms = [beads(3), beads(5)];
     for (const f of g.feet) f.ring = game.spawn({ shape: 'ring', size: [2.5, 0.25, 2.5], color: '#ffffff', mat: 'glow', hidden: true });
     g.stars = made('dizzy', { spin: 0.7, hidden: true });
-    g.beam = game.spawn({ model: 'beam', color: COLORS[team], size: [4.4, 1.5, 6.5] });
+    g.beam = game.spawn({ model: 'beam', color: game.teams[team].color, size: [4.4, 1.5, 6.5] });
     this.show(game, g, 0);
     return g;
   },
@@ -285,7 +284,7 @@ defineGame({
     const toy = s.toys.filter((t) => !t.data.down && ahead(t.pos)).sort((a, b) => V.flat(g.pos, a) - V.flat(g.pos, b))[0];
     if (!toy) return;
     const right = toy === s.want;
-    game.banner((right ? 'The ' : 'Not the ') + toy.model + '!', { color: COLORS[g.team], secs: 1.2 });
+    game.banner((right ? 'The ' : 'Not the ') + toy.model + '!', { color: game.teams[g.team].color, secs: 1.2 });
     game.sound(right ? 'fanfare' : 'break', toy);
     if (right) game.fx('confetti', V.add(toy.pos, [0, 2, 0]), { size: 2 });
     this.topple(game, toy, V.norm(V.sub(toy.data.home, g.pos)));
@@ -436,7 +435,7 @@ defineGame({
     return {
       objective: 'You: ' + this.title(p),
       lines: [...this.todo(p), ...(next > 0 && next < 6 ? ['New parts in ' + next] : [])],
-      bars: parts[0] > 1 ? [] : [{ label: 'In step', value: game.state.giants[p.team].row, max: 5, color: COLORS[p.team] }],
+      bars: parts[0] > 1 ? [] : [{ label: 'In step', value: game.state.giants[p.team].row, max: 5, color: game.teams[p.team].color }],
       crosshair: false,
     };
   },

@@ -21,7 +21,8 @@
 - Players connect their own Claude over MCP
 - Things that one carries are solid while they lie there, furniture that slides along walls, mirrors, tunes for the jukebox
 - A Ferris wheel and a forest with squirrels and birds in the lobby
-- Votes for the next game, and game nights with one score over several games
+- Votes for the next game, and game nights with one score over several games, also with the same two teams all night
+- Teams or everybody for themselves, in most of the games
 - Links for spectators without an account, and players who only watch for a while
 
 ## Next

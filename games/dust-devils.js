@@ -46,6 +46,7 @@ defineGame({
   realm: 'canyon',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },
+  modes: ['alone', 'teams'],
   use: [race({ tracks: TRACKS, world: DAY, skill: [0.82, 0.95], rounds: { reason: 'The cup is over' } })],
   controls: [
     { key: 'W A S D', label: 'Drive and steer' },
@@ -243,7 +244,7 @@ defineGame({
         p,
       );
       game.fx('ring', p, { color: '#ffd23f', size: 5 });
-      for (const o of game.players) if (o !== p && p.distance(o) < 7) this.spin(game, o, p);
+      for (const o of game.players) if (o !== p && !p.mate(o) && p.distance(o) < 7) this.spin(game, o, p);
     }
   },
 

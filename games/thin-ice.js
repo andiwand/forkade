@@ -12,6 +12,7 @@ defineGame({
   costume: 'winter',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 8 },
+  modes: ['alone', 'teams'],
   use: [
     rounds({ count: 3, last: true, points: 5, sub: ['Snow makes it grow', 'Big ones break the ice', 'Mind the edge'] }),
     floor({
@@ -256,7 +257,8 @@ defineGame({
   /** What a rolling ball runs into. A big one goes on through the small ones. */
   meets(game, b) {
     for (const p of game.alive) {
-      if (b.hit.has(p) || (p === b.owner && b.age < 0.6) || V.flat(p, b.thing) > b.r + 0.4 || p.pos[1] > b.r * 2) continue;
+      if (b.hit.has(p) || p.mate(p === b.owner ? null : b.owner) || (p === b.owner && b.age < 0.6) || V.flat(p, b.thing) > b.r + 0.4 || p.pos[1] > b.r * 2)
+        continue;
       b.hit.add(p);
       const k = 5 + b.r * 13;
       p.hit({ by: b.owner, dir: b.v, push: k, up: 2.2 + b.r * 2.4, stun: 0.35 + b.r * 0.5 });

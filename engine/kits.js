@@ -37,7 +37,8 @@
           game.round = 0;
           game.rounds = game.settings[setting];
           game.live = false;
-          game.roundWins = game.teams.map(() => 0);
+          // For each team, or for each player when there are none.
+          game.roundWins = (game.teams.length ? game.teams : game.players).map(() => 0);
           game.endRound = (e) => kit.finish(game, e ?? {});
           // Timers that end with the round.
           const until = (make) => (secs, f) => {
@@ -127,9 +128,12 @@
           game.live = false;
           for (const stop of stops.splice(0)) stop();
           game.setTimer(null);
-          const team = e.team ?? (game.teams.length && e.winners?.length ? e.winners[0].team : undefined);
-          const winners = e.winners ?? (team !== undefined ? game.team(team) : []);
+          // In teams one wins for all, also for who is out already.
+          const one = game.teams.length && e.winners?.length && e.winners.every((p) => p.team === e.winners[0].team);
+          const team = e.team ?? (one ? e.winners[0].team : undefined);
+          const winners = team !== undefined ? game.team(team) : (e.winners ?? []);
           if (team !== undefined) game.roundWins[team]++;
+          else for (const p of winners) game.roundWins[game.players.indexOf(p)]++;
           for (const p of winners) {
             p.score += e.points ?? o.points ?? 0;
             if (p.alive && !p.hidden) game.fx('confetti', p);
@@ -154,7 +158,8 @@
               if (best >= n || game.round >= n * 3) {
                 const first = game.roundWins.indexOf(best);
                 const tie = game.roundWins.lastIndexOf(best) !== first;
-                game.end({ ...(tie ? { winners: [] } : { team: first }), reason: game.roundWins.join(' : ') });
+                if (game.teams.length) game.end({ ...(tie ? { winners: [] } : { team: first }), reason: game.roundWins.join(' : ') });
+                else game.end({ winners: tie ? [] : [game.players[first]], reason: best + (best === 1 ? ' round won' : ' rounds won') });
               } else kit.next(game);
             } else if (game.round >= n) game.end({ reason: o.reason ?? '' });
             else kit.next(game);
@@ -331,9 +336,9 @@
             for (const t of game.alive) {
               const d = V.sub(t.pos, p.pos);
               const far = Math.hypot(d[0], d[2]);
-              if (t === p || t.ghost || t.hidden || (p.team >= 0 && t.team === p.team && !o.friends)) continue;
+              if (t === p || t.ghost || t.hidden || (p.mate(t) && !o.friends)) continue;
               if (far > (o.range ?? 1.8) || Math.abs(d[1]) > 1.3 || (far > 0.4 && p.facing(t) < 0.35)) continue;
-              if (!t.hit({ by: p, dir, push: o.push ?? 10, up: o.up ?? 3, stun: o.stun ?? 0.4 })) continue;
+              if (!t.hit({ by: p, dir, push: o.push ?? 10, up: o.up ?? 3, stun: o.stun ?? 0.4, friends: o.friends })) continue;
               game.fx('dust', t);
               game.hook('onShove', { player: t, by: p, dir });
             }

@@ -2,6 +2,7 @@
 import type { Manifest, SettingDef, Settings } from '../shared/protocol.ts';
 import { fits } from '../shared/devices.ts';
 import { REALMS, isRealm } from '../shared/realms.ts';
+import { TWO } from '../shared/teams.ts';
 import { isColor, isCostume, randomLook } from '../shared/look.ts';
 import { MODELS } from '../shared/models.ts';
 import { Sandbox, ScriptError } from './sandbox.ts';
@@ -9,6 +10,8 @@ import { Sandbox, ScriptError } from './sandbox.ts';
 const text = (v: unknown, max: number, d = '') => (typeof v === 'string' ? v.trim().slice(0, max) : d);
 const int = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(Math.max(lo, Math.min(hi, v))) : d);
 const TEAM_COLORS = ['#ff5d5d', '#3f8cff', '#63c74d', '#ffd23f'];
+/** What one can choose in the settings of a game that can be played in both ways. */
+export const SIDES = { alone: 'Everybody for themselves', teams: 'In teams' };
 
 export function cleanManifest(raw: Record<string, unknown>): Manifest {
   const name = text(raw.name, 40);
@@ -17,7 +20,7 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
   const players = (raw.players ?? {}) as Record<string, unknown>;
   const max = int(players.max, 1, 32, 8);
   const min = int(players.min, 1, max, 1);
-  const settings: Record<string, SettingDef> = {};
+  const own: Record<string, SettingDef> = {};
   for (const [k, v] of Object.entries((raw.settings ?? {}) as Record<string, SettingDef>).slice(0, 16)) {
     if (!v || !['number', 'boolean', 'choice'].includes(v.type) || v.default === undefined)
       throw new ScriptError(`setting "${k}" needs a type (number, boolean or choice) and a default`);
@@ -26,7 +29,7 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     const n = (x: unknown) => typeof x === 'number' && Number.isFinite(x);
     if (typeof v.default !== (v.type === 'choice' ? 'string' : v.type) || (v.type === 'number' && !n(v.default)))
       throw new ScriptError(`the default of setting "${k}" is not a ${v.type}`);
-    settings[k.slice(0, 30)] = {
+    own[k.slice(0, 30)] = {
       type: v.type,
       label: text(v.label, 60, k),
       default: typeof v.default === 'string' ? v.default.slice(0, 40) : v.default,
@@ -37,6 +40,13 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     };
   }
   const camera = ['third', 'first', 'top', 'side'].includes(raw.camera as string) ? (raw.camera as Manifest['camera']) : REALMS[raw.realm].camera;
+  const named = (Array.isArray(raw.teams) ? raw.teams : []).slice(0, 4).map((t: Record<string, unknown>, i) => ({
+    name: text(t?.name, 24, 'Team ' + (i + 1)),
+    color: isColor(t?.color) ? (t.color as string) : TEAM_COLORS[i]!,
+  }));
+  const said = (Array.isArray(raw.modes) ? raw.modes : []).filter((x): x is 'alone' | 'teams' => x === 'alone' || x === 'teams');
+  const modes = said.length ? [...new Set(said)] : [named.length ? ('teams' as const) : ('alone' as const)];
+  const teams = !modes.includes('teams') ? [] : named.length > 1 ? named : TWO;
   const controls = (Array.isArray(raw.controls) ? raw.controls : [])
     .slice(0, 10)
     .map((c: Record<string, unknown>) => ({ key: text(c?.key, 16), label: text(c?.label, 60) }))
@@ -49,11 +59,12 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     costume: isCostume(raw.costume) ? raw.costume : REALMS[raw.realm].costume,
     players: { min, max, fill: int(players.fill, 0, max, Math.min(max, 6)) },
     duration: int(raw.duration, 0, 3600, 180),
-    teams: (Array.isArray(raw.teams) ? raw.teams : []).slice(0, 4).map((t: Record<string, unknown>, i) => ({
-      name: text(t?.name, 24, 'Team ' + (i + 1)),
-      color: isColor(t?.color) ? (t.color as string) : TEAM_COLORS[i]!,
-    })),
-    settings,
+    teams,
+    modes,
+    settings:
+      modes.length > 1
+        ? { sides: { type: 'choice', label: 'Who plays together', default: SIDES[modes[0]!], options: modes.map((x) => SIDES[x]) }, ...own }
+        : own,
     controls,
     devices: fits(camera, controls, raw.devices),
     rating: raw.rating === 'everyone' ? 'everyone' : '12',
@@ -65,6 +76,11 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
       .map((t) => text(t, 20))
       .filter(Boolean),
   };
+}
+
+/** The teams of a match: none when everybody plays for themselves. */
+export function teamsOf(m: Manifest, s: Settings): Manifest['teams'] {
+  return m.modes.length > 1 && s.sides !== SIDES.teams ? [] : m.teams;
 }
 
 /** The settings of a match: what was chosen where it is valid, and the defaults. */

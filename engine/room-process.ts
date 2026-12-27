@@ -1,6 +1,6 @@
 // A process of its own for one match, the lobby or one playtest. The server starts it without its
 // environment (no keys), and with Node's permission model: it can only read the code.
-import type { ClientMsg, MatchResult, ServerMsg } from '../shared/protocol.ts';
+import type { ClientMsg, Manifest, MatchResult, ServerMsg } from '../shared/protocol.ts';
 import type { Animals } from '../shared/animals.ts';
 import type { Look } from '../shared/look.ts';
 import { TICK } from '../shared/physics.ts';
@@ -9,7 +9,7 @@ import { readManifest } from './manifest.ts';
 import { Raw, Room, type Seat } from './room.ts';
 
 export type ToRoom =
-  | { t: 'open'; code: string; match: string | null; settings: unknown; seats: Seat[]; lobby: boolean; games?: unknown }
+  | { t: 'open'; code: string; match: string | null; settings: unknown; seats: Seat[]; lobby: boolean; teams?: Manifest['teams'] | null; games?: unknown }
   | { t: 'connect'; pid: string; name: string; look: Look; animals: Animals; saved: Record<string, unknown>; watch?: boolean }
   | { t: 'disconnect'; pid: string }
   | { t: 'look'; pid: string; look: Look; name: string; animals: Animals }
@@ -82,6 +82,7 @@ process.on('message', async (m: ToRoom) => {
         settings: m.settings,
         seats: m.seats,
         lobby: m.lobby,
+        teams: m.teams ?? null,
         games: m.games,
         send: (pid, msg: ServerMsg) => post({ t: 'send', pid, json: msg instanceof Raw ? msg.json : JSON.stringify(msg) }),
         onEnd: (result) => post({ t: 'end', result }),

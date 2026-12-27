@@ -9,6 +9,7 @@ defineGame({
     'A very formal dinner on a floor that falls apart. Shove your friends off the edge, throw the furniture, and be the last guest standing. But if you bump into somebody, bow and apologise, or it costs you a point.',
   realm: 'manor',
   players: { min: 1, max: 8, fill: 6 },
+  modes: ['alone', 'teams'],
   rating: 'everyone',
   use: [
     rounds({

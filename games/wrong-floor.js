@@ -227,6 +227,7 @@ defineGame({
   rating: 'everyone',
   music: 'quirky',
   players: { min: 2, max: 8, fill: 6 },
+  modes: ['alone', 'teams'],
   duration: 0,
   use: [shove({ button: 'primary', push: 7, up: 2, stun: 0, every: 1.6 }), bounds({ size: [S * 2, S * 2] })],
   settings: { floors: { type: 'number', label: 'Floors before the basement', default: 9, min: 3, max: 16, step: 1 } },

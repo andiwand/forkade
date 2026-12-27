@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import type { Device } from '../shared/devices.ts';
 import type { GameInfo, GameStatus, Manifest, Role } from '../shared/protocol.ts';
 import { REALMS } from '../shared/realms.ts';
+import { TWO } from '../shared/teams.ts';
 import { rank, type User } from './auth.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http.ts';
@@ -186,10 +187,11 @@ export class Games {
 
   /** All games that a group could play next, the best first: made for all of them, and good on what they play on. The host's version counts.
    *  had: what they have played, the last one at the end. It comes again only when nothing else is left. */
-  suggest(host: User, group: { user: User; device: Device }[], had: string[]): { game: string; title: string }[] {
+  suggest(host: User, group: { user: User; device: Device }[], had: string[], teams = false): { game: string; title: string }[] {
     const all = this.db.all<Row>("SELECT * FROM games WHERE status = 'published'").flatMap((g) => {
       const version = this.version(host, g);
       const m = this.manifests.get(g.id + '/v' + version);
+      if (teams && m?.teams.length !== TWO.length) return [];
       if (!m || m.lobby || m.arcade || m.players.max < group.length || !this.sees(host, g)) return [];
       if (group.some(({ user }) => user.kid && !this.kidsPlay(g.id, version))) return [];
       const hard = group.filter(({ device }) => m.devices[device] === 'hard').length;

@@ -211,6 +211,16 @@ Things that nearly every game needs, so you don't write them again:
 | each eye and wheel of a model twice | `both: true` in a part of `game.model` puts it at x and at -x |
 | a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 
+### Teams
+
+`modes: ['alone', 'teams']` lets the host choose, and the first is the usual one. Without teams `game.teams` is empty. Many games need
+nothing else for it, when they
+
+- give points to players: the points of a team count together, and bots make the teams the same size,
+- ask `player.foes()` for whom to go after, and `player.mate(other)` where somebody of the own team is no target,
+- use `player.hit()`, weapons, throwing or the kits, which leave the own team alone,
+- take names and colours from `game.teams`. A game night can have its own teams.
+
 ### Ships, trains and carousels
 
 A solid thing that glides is a floor like any other. Whoever stands on it moves and turns along, with their

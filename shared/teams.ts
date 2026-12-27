@@ -1,3 +1,9 @@
+/** The teams of a game that names none, and those of a whole game night. */
+export const TWO = [
+  { name: 'Red', color: '#ff5d5d' },
+  { name: 'Blue', color: '#3f8cff' },
+];
+
 /** Who plays for which team: what is given stays, everybody else goes where the fewest are. */
 export function fillTeams(given: readonly (number | null | undefined)[], teams: number): number[] {
   const size = Array.from({ length: teams }, () => 0);

@@ -544,6 +544,8 @@ interface Player {
   distance(to: Pos | Thing | Player): number;
   /** Seen from above: 1 is straight ahead, 0 beside, -1 behind. Above 0.9 it is in a narrow beam. */
   facing(to: Pos | Thing | Player): number;
+  /** Whether both are in the same team; false when there are no teams. */
+  mate(other: Player | null): boolean;
   /** Living players who are not on the same team, the nearest first. */
   foes(): Player[];
   nearest<T extends Pos | Thing | Player>(list: T[]): T | null;
@@ -569,6 +571,7 @@ interface Game {
   readonly settings: Record<string, any>;
   /** Your own notes. */
   state: any;
+  /** Empty when everybody plays for themselves. */
   readonly teams: { name: string; color: Color }[];
   /** Players of a team, by its number from 0. People choose before the match, and the others are spread
    *  evenly, before setup. So teams may differ in size, but none is empty when there are enough players. */
@@ -751,6 +754,7 @@ interface Game {
   rounds: number;
   /** false between rounds. */
   readonly live: boolean;
+  /** For each team, or for each player when there are no teams. */
   readonly roundWins: number[];
   endRound(o?: { winners?: Player[]; team?: number; points?: number; text?: string; sub?: string; color?: Color }): void;
   /** Like after and every, but only until this round is over. */
@@ -833,7 +837,13 @@ interface GameDefinition {
   players: { min?: number; max: number; fill?: number };
   /** Seconds; 0 for no timer. Without it 180, but 0 with the kits rounds, race and arcade. */
   duration?: number;
+  /** Two to four. Take names and colours from game.teams, not from here: a game night can have teams of its own. */
   teams?: { name: string; color?: Color }[];
+  /** In which ways it can be played, the usual one first. With both, the host chooses. 'alone' is everybody for
+   *  themselves: game.teams is empty then, and player.team -1. Without `teams`, 'teams' means red against blue.
+   *  A game that only asks player.foes() and gives points to players needs nothing else: the points of a team count
+   *  together, a weapon and a shove leave the own team alone, and the names have the colour of the team. */
+  modes?: ('alone' | 'teams')[];
   /** Not a match but a place to meet, where people come and go: an admin can make it the lobby of the server.
    *  It has no countdown, no end and no bots. Give it rating: 'everyone', because children are there too. */
   lobby?: boolean;
@@ -969,7 +979,7 @@ interface Kit {
  *  "rounds" (or "wins") and "seconds" by itself. Calls onRound and onRoundEnd. */
 declare function rounds(o?: {
   count?: number;
-  /** Instead of count: the first team with so many won rounds wins. For games with teams. */
+  /** Instead of count: the first team, or player when there are no teams, with so many won rounds wins. */
   wins?: number;
   /** Ends the round when one player or one team is left. Otherwise call game.endRound(). */
   last?: boolean;

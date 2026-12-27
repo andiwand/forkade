@@ -1,11 +1,11 @@
 <script lang="ts">
   import { fullscreen } from '../lib/fullscreen.svelte.ts';
   import { app } from '../lib/store.svelte.ts';
+  import Standing from './Standing.svelte';
   /** What a spectator has instead of a menu: whom and what to look at, and who is ahead. */
   let { name, above, next, onabove }: { name: string | null; above: boolean; next: () => void; onabove: () => void } = $props();
   const { now, games, night, last } = $derived(app.seen);
   const rows = $derived([...(last?.result.rows ?? [])].sort((a, b) => Number(b.won) - Number(a.won) || b.score - a.score));
-  const over = $derived(!!night && night.played >= night.of);
 </script>
 
 {#if !now && (last || night?.rows.length)}
@@ -21,17 +21,7 @@
         </ol>
       </div>
     {/if}
-    {#if night?.rows.length}
-      <div class="card">
-        <h3>{over ? 'After ' + night.played + ' games' : 'Game night: ' + night.played + ' of ' + night.of + ' games'}</h3>
-        <ol>
-          {#each night.rows as r, i (r.id)}{@const first = over && r.points === night.rows[0]!.points}
-            <li class:won={first}>
-              <span>{first ? '👑' : i + 1}</span><span class="grow">{r.name}</span><b>{r.points}</b>
-            </li>{/each}
-        </ol>
-      </div>
-    {/if}
+    {#if night?.rows.length}<Standing {night} />{/if}
   </div>
 {/if}
 

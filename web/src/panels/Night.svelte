@@ -1,9 +1,17 @@
 <script lang="ts">
+  import type { NightTeams } from '../../../shared/protocol.ts';
   import { app } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
   /** The planning table: how many games, and with whom. */
-  let of = $state(4);
   const p = $derived(app.match);
+  // What the night is now, until one chooses something else.
+  let of = $derived(p?.night?.of ?? 4);
+  let teams = $derived<NightTeams>(p?.night?.teams ?? 'own');
+  const TEAMS: [NightTeams, string, string][] = [
+    ['own', 'As each game has it', 'Everybody collects points for themselves.'],
+    ['new', 'New teams each game', 'In teams wherever that is possible. Everybody collects points for themselves.'],
+    ['same', 'Same teams all night', 'Red against blue. You make the teams next, and there are only games with two teams.'],
+  ];
   const over = $derived(!!p?.night && p.night.played >= p.night.of);
   const mine = $derived(!!p?.night && !over);
   const others = $derived(app.matches.filter((m) => m.night && m.id !== app.mine && m.night.played < m.night.of));
@@ -60,10 +68,17 @@
         </div>
         {#if each}<p class="small dim">About {minutes} minutes</p>{/if}
       </div>
+      <div class="card col">
+        <h3>Who plays together?</h3>
+        <div class="numbers teams" role="group" aria-label="Teams">
+          {#each TEAMS as [k, text] (k)}<button class:soft={teams !== k} aria-pressed={teams === k} onclick={() => (teams = k)}>{text}</button>{/each}
+        </div>
+        <p class="small dim">{TEAMS.find(([k]) => k === teams)![2]}</p>
+      </div>
       <div class="row wrap actions">
         <button
           onclick={() => {
-            app.send({ t: 'match.night', of });
+            app.send({ t: 'match.night', of, teams });
             app.panel = { kind: 'party' };
           }}
         >
@@ -93,5 +108,9 @@
   .numbers button {
     padding: 10px 4px;
     font-size: 18px;
+  }
+  .teams button {
+    font-size: 15px;
+    line-height: 1.2;
   }
 </style>

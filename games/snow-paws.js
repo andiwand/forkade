@@ -52,6 +52,7 @@ defineGame({
   music: { style: 'sunny' },
   costume: 'winter',
   players: { min: 1, max: 8, fill: 6 },
+  modes: ['alone', 'teams'],
   use: [
     race({
       tracks: TRACKS,

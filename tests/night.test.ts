@@ -21,3 +21,28 @@ test('nobody wins a night alone, and it has two to eight games', () => {
   n.count({ rows: [row('a', 1, true)], reason: '' });
   expect([n.of, n.best(), new Night(50).of, new Night(NaN).of]).toEqual([2, [], 8, 2]);
 });
+test('with the same teams all night, a team gets a point for each game, and its people win together', () => {
+  const n = new Night(3, 'same');
+  const at = (pid: string | null, team: number, won: boolean, score = 0) => ({ ...row(pid, score, won), team });
+  n.count({ rows: [at('a', 0, true), at('b', 0, true), at('c', 1, false), at(null, 1, false)], reason: '' });
+  // Nobody has won, or both: no point.
+  n.count({ rows: [at('a', 0, false), at('c', 1, false)], reason: '' });
+  expect([n.view(String).sides.map((s) => s.wins), n.best()]).toEqual([
+    [1, 0],
+    ['a', 'b'],
+  ]);
+  n.count({ rows: [at('a', 0, false), at('b', 0, false), at('c', 1, true)], reason: '' });
+  expect([n.over, n.view(String).sides.map((s) => s.wins), n.best()]).toEqual([true, [1, 1], []]);
+  expect(
+    n
+      .view(String)
+      .rows.map((r) => [r.id, r.team])
+      .sort(),
+  ).toEqual([
+    ['a', 0],
+    ['b', 0],
+    ['c', 1],
+  ]);
+  const plain = new Night(2, 'nonsense').view(String);
+  expect([plain.teams, plain.sides]).toEqual(['own', []]);
+});

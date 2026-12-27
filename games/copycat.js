@@ -31,6 +31,7 @@ defineGame({
   rating: 'everyone',
   music: 'bouncy',
   players: { min: 1, max: 8, fill: 6 },
+  modes: ['alone', 'teams'],
   duration: 150,
   use: [shove({ button: 'primary', push: 7, up: 2, stun: 0, every: 2 }), bounds({ size: [W + 6, 60] })],
   settings: {

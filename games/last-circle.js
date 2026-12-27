@@ -6,6 +6,7 @@ defineGame({
   realm: 'plaza',
   music: { style: 'tense' },
   players: { min: 1, max: 8, fill: 8 },
+  modes: ['alone', 'teams'],
   use: [
     rounds({ count: 3, last: true, points: 5 }),
     credit({ points: 2 }),

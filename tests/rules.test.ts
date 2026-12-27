@@ -59,6 +59,49 @@ test('a push to the side does not stop a fall', async () => {
   expect(errors).toEqual([]);
 });
 
+test('a game for both ways: in teams nobody hurts their own, and one round counts for all of them', async () => {
+  const body = (modes: string) => `modes: ${modes}, use: [rounds({ count: 1, last: true, points: 5 })],
+    setup(g) { g.spawnPoints = [[0, 0, 0], [3, 0, 0], [6, 0, 0], [9, 0, 0]]; g.got = {}; },
+    tick(g) {
+      if (!g.live || g.did) return;
+      g.did = true;
+      const [a, ...rest] = g.players;
+      console.log(JSON.stringify([g.teams.map((t) => t.name), rest.map((o) => [a.mate(o), o.hit({ by: a }), o.hit({ by: a, friends: true }), a.foes().includes(o)])]));
+      for (const o of a.foes()) o.kill();
+      if (g.teams.length) a.kill();
+    },
+    onRoundEnd(g, e) { console.log(JSON.stringify(e.winners.map((p) => p.score))); }`;
+  for (const [modes, teams] of [
+    ["['teams', 'alone']", true],
+    ["['alone', 'teams']", false],
+  ] as const) {
+    const said: unknown[] = [];
+    const room = await Room.open({
+      code: `defineGame({ name: 'T', about: 'x', realm: 'plaza', players: { max: 4 }, duration: 0, ${body(modes)} });`,
+      match: 't',
+      seed: 1,
+      seats: [0, 1, 0, 1].map((team, i) => ({ pid: null, name: 'B' + i, look: DEFAULT_LOOK, team })),
+      send() {},
+      onEnd() {},
+      onLog: (kind, text) => said.push(kind === 'error' ? text : JSON.parse(text)),
+    });
+    for (let i = 0; i < 300; i++) room.tick();
+    const foe = [false, true, true, true];
+    expect(said).toEqual(
+      teams
+        ? [
+            [
+              ['Red', 'Blue'],
+              [foe, [true, false, true, false], foe],
+            ],
+            [5, 5],
+          ]
+        : [[[], [foe, foe, foe]], [5]],
+    );
+    room.close();
+  }
+});
+
 test('the dead have no ride, and it is there again after the revival', async () => {
   const { errors, tick, inside, actors } = await play(`
     setup(g) { g.spawnPoints = [[0, 0, 0]]; }, respawn: 2,

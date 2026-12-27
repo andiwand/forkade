@@ -83,6 +83,7 @@ defineGame({
   rating: 'everyone',
   music: 'sunny',
   players: { min: 2, max: 8, fill: 5 },
+  modes: ['alone', 'teams'],
   duration: 210,
   use: [bounds({ size: [2 * EDGE - 1, 32], at: [0, 0, 1] }), shove({ button: 'secondary', every: 3, push: 8, up: 2, stun: 0.3 })],
   controls: [
@@ -377,7 +378,7 @@ defineGame({
     p.shake(1);
     game.fx('dust', p);
     if (by === p) game.feed(p.name + pick([' was under their own tree', ' has made a flat friend: themselves', ' forgot to look up']));
-    else by.gain(2, 'on the head of ' + p.name);
+    else if (!p.mate(by)) by.gain(2, 'on the head of ' + p.name);
   },
 
   // --- What lies on the ground ---

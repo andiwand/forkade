@@ -4,7 +4,7 @@ import { TICK_HZ } from '../shared/physics.ts';
 import type { MatchResult } from '../shared/protocol.ts';
 import { BOT_NAMES, randomLook } from '../shared/look.ts';
 import { REALMS } from '../shared/realms.ts';
-import { readManifest } from './manifest.ts';
+import { cleanSettings, readManifest, teamsOf } from './manifest.ts';
 import { Raw, Room } from './room.ts';
 import { ScriptError } from './sandbox.ts';
 
@@ -42,7 +42,10 @@ export async function playtest(
   let room: Room | null = null;
   try {
     const { manifest, hooks } = await readManifest(code);
-    const n = Math.max(manifest.players.min, Math.min(manifest.players.max, o.players ?? Math.max(4, manifest.players.fill)));
+    // In teams of the same size, as the server does it.
+    const teams = Math.max(1, teamsOf(manifest, cleanSettings(manifest, o.settings)).length);
+    const some = Math.ceil((o.players ?? Math.max(4, manifest.players.fill)) / teams) * teams;
+    const n = Math.max(manifest.players.min, Math.min(manifest.players.max, some));
     let result: MatchResult | null = null;
     let first = 0;
     room = await Room.open({

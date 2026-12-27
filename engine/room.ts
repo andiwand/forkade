@@ -61,7 +61,7 @@ import { EMOTES, FX, MODELS, PATTERNS, SOUNDS, bodyKind, type ModelDef } from '.
 import { fillTeams } from '../shared/teams.ts';
 import { REALMS, type Realm } from '../shared/realms.ts';
 import { cleanEvent, cleanWorld, count, finite, vec, words } from './clean.ts';
-import { aboutModel, cleanManifest, cleanSettings } from './manifest.ts';
+import { aboutModel, cleanManifest, cleanSettings, teamsOf } from './manifest.ts';
 import { Nav } from './nav.ts';
 import { MAX_ERROR, Sandbox, ScriptError, place } from './sandbox.ts';
 
@@ -286,6 +286,8 @@ export interface RoomOptions {
   seed?: number;
   /** The lobby has no countdown and no end, and everybody who comes gets a new character. */
   lobby?: boolean;
+  /** Names and colours instead of those of the game: a game night can have the same teams all the time. */
+  teams?: Manifest['teams'] | null;
   games?: unknown;
   send: (pid: string, msg: ServerMsg) => void;
   onEnd?: (r: MatchResult) => void;
@@ -296,6 +298,8 @@ export interface RoomOptions {
 export class Room {
   manifest!: Manifest;
   settings: Settings = {};
+  /** The teams of this match. Empty when everybody plays for themselves. */
+  teams: Manifest['teams'] = [];
   phase: 'countdown' | 'play' | 'over' = 'countdown';
   time = 0;
   ticks = 0;
@@ -369,7 +373,9 @@ export class Room {
     this.world.ground = this.realm.ground.on ? 0 : null;
     this.timeLeft = this.manifest.duration || null;
     for (const s of this.o.seats) this.players.push(this.makeActor(this.nextSeat++, s));
-    const teams = this.manifest.teams.length;
+    this.teams = teamsOf(this.manifest, this.settings);
+    if (this.o.teams?.length === this.teams.length) this.teams = this.o.teams;
+    const teams = this.teams.length;
     if (teams)
       fillTeams(
         this.o.seats.map((s) => s.team),
@@ -384,7 +390,7 @@ export class Room {
       JSON.stringify({
         seed,
         settings: this.settings,
-        teams: this.manifest.teams,
+        teams: this.teams,
         duration: this.timeLeft,
         games: this.o.games ?? [],
         roster: this.players.map((p, i) => this.row(p, this.o.seats[i]?.saved, this.o.seats[i]?.animals)),
@@ -594,7 +600,7 @@ export class Room {
       realm: this.manifest.realm,
       camera: this.camera,
       you: a?.pub ?? null,
-      teams: this.manifest.teams,
+      teams: this.teams,
     };
   }
 
@@ -1854,7 +1860,7 @@ export class Room {
     // Nobody wins against nobody.
     const alone = rows.length === 1;
     const names = rows.filter((r) => r.won).map((r) => r.name);
-    const team = this.manifest.teams.length && names.length ? this.manifest.teams[rows.find((r) => r.won)!.team] : null;
+    const team = this.teams.length && names.length ? this.teams[rows.find((r) => r.won)!.team] : null;
     this.all({
       e: 'banner',
       text: alone
@@ -2279,7 +2285,7 @@ export class Room {
       name: a.nameHidden || secret ? null : a.name || null,
       look: a.look,
       team: secret ? -1 : a.team,
-      teamColor: secret ? null : (this.manifest.teams[a.team]?.color ?? null),
+      teamColor: secret ? null : (this.teams[a.team]?.color ?? null),
       f: this.flags(a) & (secret ? ~32 : ~0),
       hp: a.maxHp > 0 && !secret ? Math.round(a.hp) : null,
       maxHp: secret ? 0 : a.maxHp,

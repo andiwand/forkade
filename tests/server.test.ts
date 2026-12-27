@@ -779,7 +779,7 @@ describe('teams', () => {
     guest.send({ t: 'match.team', id: user.me.id, team: 1 });
     admin.send({ t: 'match.team', id: admin.me.id, team: 7 });
 
-    // All three on one side: a bot comes for the other.
+    // All three on one side: three bots come for the other.
     user.send({ t: 'match.team', id: user.me.id, team: 1 });
     admin.send({ t: 'match.team', id: admin.me.id, team: 1 });
     await is(admin, 1, 0);
@@ -788,7 +788,7 @@ describe('teams', () => {
     const top = await user.wait('s', (m) => !!m.top?.scores?.length, 20_000);
     const rows = top.top!.scores!;
     expect(rows.filter((r) => r.pid).map((r) => r.team)).toEqual([1, 1, 1]);
-    expect(rows.filter((r) => !r.pid).map((r) => r.team)).toEqual([0]);
+    expect(rows.filter((r) => !r.pid).map((r) => r.team)).toEqual([0, 0, 0]);
     for (const p of [guest, admin, user]) p.send({ t: 'match.leave' });
     await user.wait('matches', (m) => m.mine === null);
   });
@@ -809,6 +809,60 @@ describe('teams', () => {
     expect([m.id, m.state, m.teams.length, m.members.length]).toEqual([id, 'gathering', 0, 2]);
     expect(m.members.every((x) => x.team === null)).toBe(true);
     for (const p of [admin, user]) p.send({ t: 'match.leave' });
+  });
+
+  test('the host says whether a game is played in teams, when it can be both', { timeout: 40_000 }, async () => {
+    for (const p of [user, admin]) p.fresh();
+    user.send({ t: 'match.create', game: 'thin-ice', settings: {}, bots: 0 });
+    const m = await party(user, (x) => x.game === 'thin-ice');
+    expect([m.teams, m.settings.sides]).toEqual([[], 'Everybody for themselves']);
+    user.send({ t: 'match.set', settings: { ...m.settings, sides: 'In teams' } });
+    expect((await party(user, (x) => x.teams.length > 0)).teams.map((t) => t.name)).toEqual(['Red', 'Blue']);
+    user.send({ t: 'match.team', id: user.me.id, team: 1 });
+    await party(user, (x) => x.members[0]!.team === 1);
+    user.fresh();
+    user.send({ t: 'match.set', settings: { ...m.settings, sides: 'whatever' } });
+    const back = await party(user, (x) => !x.teams.length);
+    expect(back.members[0]!.team).toBe(null);
+    user.send({ t: 'match.leave' });
+    await user.wait('matches', (x) => x.mine === null);
+  });
+
+  test('a game night with the same teams: they are made before it begins, and stay', { timeout: 40_000 }, async () => {
+    await user.connect();
+    const list = await user.games();
+    for (const p of [user, admin]) p.fresh();
+    user.send({ t: 'match.night', of: 3, teams: 'same' });
+    const first = await party(user, (m) => m.night?.teams === 'same');
+    expect([first.teams.map((t) => t.name), first.night!.sides.map((s) => s.wins)]).toEqual([
+      ['Red', 'Blue'],
+      [0, 0],
+    ]);
+    admin.send({ t: 'match.join', id: first.id });
+    await party(user, (m) => m.members.length === 2);
+    user.send({ t: 'match.team', id: user.me.id, team: 1 });
+    await party(user, (m) => m.members.some((x) => x.team === 1));
+    // Every choice has two teams, and nothing else can be taken.
+    const now = await party(user, (m) => m.next.length === 3);
+    for (const n of now.next) expect(list.find((g) => g.id === n.game)!.manifest!.teams.length, n.game).toBe(2);
+    user.fresh();
+    user.send({ t: 'match.game', game: 'longship' });
+    expect((await user.wait('toast')).text).toContain('no two teams');
+    // Another game, and the teams are still there.
+    user.send({ t: 'match.game', game: 'one-bullet' });
+    const other = await party(user, (m) => m.game === 'one-bullet');
+    expect([other.teams[0]!.name, other.members.find((x) => x.id === user.me.id)!.team]).toEqual(['Red', 1]);
+    user.send({ t: 'match.start' });
+    const run = await party(user, (m) => m.state === 'playing');
+    // Who had said nothing is in the smaller team now, and nobody changes it alone.
+    expect(run.members.map((x) => [x.team, x.fixed > 0]).sort()).toEqual([
+      [0, true],
+      [1, true],
+    ]);
+    const scene = await user.wait('scene', (s) => s.scene.game === 'One Bullet', 20_000);
+    expect(scene.scene.teams.map((t) => t.name)).toEqual(['Red', 'Blue']);
+    for (const p of [admin, user]) p.send({ t: 'match.leave' });
+    await user.wait('matches', (m) => m.mine === null);
   });
 
   test('a game night: everybody votes, and there is only what all of them may play', { timeout: 40_000 }, async () => {

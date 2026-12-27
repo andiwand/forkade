@@ -470,10 +470,15 @@
       this.stunned = true;
       cmd('A!', this.id, 'stun', num(secs, 1));
     }
+    /** Whether both are in the same team. */
+    mate(o) {
+      return !!o && this.team >= 0 && o.team === this.team;
+    }
     /** A hit of any kind: asks onHit, then pushes, stuns and hurts. Returns whether it counted. */
     hit(o = {}) {
       if (!this.alive) return false;
       const by = o.by ?? null;
+      if (by !== this && !o.friends && this.mate(by)) return false;
       const away = by ? V.sub(this.pos, by.pos) : [0, 0, 0];
       const dir = o.dir ? V.norm(o.dir) : V.norm([away[0], 0, away[2]]);
       const e = { player: this, by, weapon: o.weapon ?? {}, dir, dist: o.dist ?? V.len(away), damage: num(o.damage) };
@@ -1149,7 +1154,7 @@
     propHit(t, a, by, speed, dir) {
       const e = T(t);
       const p = A(a);
-      if (!e || !p || !p.alive) return;
+      if (!e || !p || !p.alive || (A(by) !== p && p.mate(A(by)))) return;
       if (hook('onThrowHit', { thing: e, player: p, by: by ? A(by) : null, speed, dir }) === false) return;
       if (A(by)) hook('onStruck', { player: p, by: A(by) });
       p.push([dir[0] * Math.min(12, speed * 0.8), 3, dir[2] * Math.min(12, speed * 0.8)]);
@@ -1241,7 +1246,7 @@
 
   globalThis.__manifest = () => {
     if (!def) throw new Error('the script never called defineGame({ ... })');
-    const { name, about, realm, camera, costume, players, teams, controls, devices, tags, rating, lobby, arcade } = def;
+    const { name, about, realm, camera, costume, players, teams, modes, controls, devices, tags, rating, lobby, arcade } = def;
     const settings = Object.assign({}, ...kits.map((k) => k.settings ?? {}), def.settings);
     const hooks = Object.keys(def).filter((k) => typeof def[k] === 'function');
     return JSON.stringify({
@@ -1254,6 +1259,7 @@
       // Some kits end the match themselves.
       duration: def.duration ?? kits.find((k) => k.duration !== undefined)?.duration,
       teams,
+      modes,
       settings,
       controls,
       devices,

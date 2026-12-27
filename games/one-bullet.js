@@ -1,14 +1,15 @@
-// One Bullet: two teams, and one bullet for everybody. Miss, and you have to go and get it.
+// One Bullet: two teams or nobody's friend, and one bullet for everybody. Miss, and you have to go and get it.
 defineGame({
   name: 'One Bullet',
   about:
-    'Two teams on a rooftop. Everybody has exactly one bullet, and one hit is enough. After a shot the bullet lies where it landed, and anybody can take it. A shove knocks the bullet out of your enemy’s hand.',
+    'On a rooftop at night, everybody has exactly one bullet, and one hit is enough. After a shot the bullet lies where it landed, and anybody can take it. A shove knocks the bullet out of your enemy’s hand.',
   realm: 'neon',
   players: { min: 1, max: 8, fill: 6 },
   teams: [
     { name: 'Cyan', color: '#00e5ff' },
     { name: 'Magenta', color: '#ff2e88' },
   ],
+  modes: ['teams', 'alone'],
   use: [
     bounds({ size: [36, 26] }),
     rounds({ wins: 4, last: true, seconds: 75, pause: 3.5, ready: 3, sub: 'One bullet. Make it count.' }),
@@ -36,9 +37,10 @@ defineGame({
     ])
       game.spawn({ pos: [x, 1.3, z], size: [Math.max(0.12, w), 0.08, Math.max(0.12, d)], color: '#7a5cff', mat: 'glow' });
     // Each block on one side has a twin on the other.
+    const [one, two] = game.teams.length ? game.teams.map((t) => t.color) : ['#00e5ff', '#ff2e88'];
     const twin = (x, z, w, h, d, o = {}) => {
       for (const k of [1, -1]) {
-        const c = k > 0 ? '#ff2e88' : '#00e5ff';
+        const c = k > 0 ? two : one;
         game.block([x * k, 0, z * k], [w, h, d], wall, o);
         game.spawn({ pos: [x * k, h - 0.2, z * k], size: [w + 0.05, 0.08, d + 0.05], color: c, mat: 'glow' });
       }
@@ -73,18 +75,25 @@ defineGame({
   },
 
   spawnPoint(game, p) {
-    const list = game.team(p.team);
-    const k = p.team ? 1 : -1;
+    const i = game.players.indexOf(p);
+    // Everybody for themselves: half of them on each side, and all behind a wall.
+    const list = game.teams.length ? game.team(p.team) : game.players.filter((_, n) => n % 2 === i % 2);
+    const k = (game.teams.length ? p.team : i % 2) ? 1 : -1;
     return [k * 15.5, 0.1, (list.indexOf(p) - (list.length - 1) / 2) * 3];
   },
 
-  hud: (game) => ({ objective: 'Cyan ' + game.roundWins[0] + ' : ' + game.roundWins[1] + ' Magenta' }),
+  hud: (game, p) => ({
+    objective: game.teams.length
+      ? game.teams[0].name + ' ' + game.roundWins.join(' : ') + ' ' + game.teams[1].name
+      : 'Rounds won: ' + game.roundWins[game.players.indexOf(p)],
+  }),
 
   onRound(game) {
     game.clear('bullet');
     // Fewer hands get more bullets, taking turns.
     const sizes = game.teams.map((_, i) => game.team(i).length);
     const extra = (p) => {
+      if (!sizes.length) return 0;
       const missing = Math.max(...sizes) - sizes[p.team];
       const team = game.team(p.team);
       const i = (team.indexOf(p) + game.round) % team.length;
@@ -100,7 +109,7 @@ defineGame({
         cooldown: 0.45,
         spread: 0.05,
         push: 9,
-        color: game.teams[p.team].color,
+        color: game.teams[p.team]?.color ?? p.look.shirt,
       });
     game.sound('reload');
   },
@@ -153,12 +162,12 @@ defineGame({
   },
 
   onHit(game, { player, by }) {
-    return player.team !== by.team && game.live;
+    return (player.team < 0 || player.team !== by.team) && game.live;
   },
 
   onDeath(game, { player }) {
     for (let i = 0; i < player.ammo; i++) this.leave(game, V.add(player.pos, [rand(-0.5, 0.5), 0, rand(-0.5, 0.5)]), player.pos);
-    game.fx('explosion', V.add(player.pos, [0, 1, 0]), { size: 1.2, color: game.teams[player.team].color });
+    game.fx('explosion', V.add(player.pos, [0, 1, 0]), { size: 1.2, color: game.teams[player.team]?.color ?? '#ffe14d' });
   },
 
   bot(game, p) {

@@ -40,6 +40,7 @@ defineGame({
   rating: 'everyone',
   camera: 'first',
   players: { min: 1, max: 8, fill: 5 },
+  modes: ['alone', 'teams'],
   music: { style: 'sunny' },
   use: [
     rounds({ count: 3, ready: 3, seconds: 55, banner: false, reason: 'The river ends here' }),

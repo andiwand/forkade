@@ -11,7 +11,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Bad Manners | a dining hall without walls | Bow, shove, and throw the furniture. Rudeness has a price. |
 | Odd One Out | a sunny town | Behave like the townspeople, or a hunter finds you. |
 | Wet Paint | a gallery | Paint yourself like the wall, stripe by stripe, and hold still. Then the lights go out. |
-| One Bullet | a rooftop at night | Two teams, one bullet each. Pick it up again. |
+| One Bullet | a rooftop at night | One bullet each, in two teams or everybody alone. Pick it up again. |
 | Last Light | a dark forest | One lantern keeps you all alive. Feed it with wood, take turns, and carry it to the fire that burns blue. |
 | Spaghetti Factory | a toy factory from above | Two teams lay belts from the hoppers to the pot. The dish changes, crates fall on the belts, and you can turn those of the others. |
 | Longship | a ship at sea | Row, bail and patch together, duck under the big waves, all the way home. |
@@ -147,7 +147,9 @@ Everybody can change their own password in the settings. That ends all their oth
 ## Play together
 
 - **Teams.** In a game with teams everybody can pick a side before the start. The host may move people, and an
-  admin has the last word. Whoever doesn't care, and the bots, even it out.
+  admin has the last word. Whoever doesn't care, and the bots, even it out. Many games can be played both ways: the
+  host chooses teams or everybody for themselves. A game night can also have the same two teams from the first game to the last, made
+  before it begins, or new ones for each game. Bots make the teams the same size.
 - **Play something else.** After a match, or before it starts, the host can change to another game, or let
   chance pick one. Everybody stays together.
 - **Records.** Best scores are on the card of each game. *Records* in the menu shows who has won how often, and how

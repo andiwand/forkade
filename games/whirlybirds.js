@@ -28,6 +28,7 @@ defineGame({
   realm: 'lagoon',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 5 },
+  modes: ['alone', 'teams'],
   duration: TIME,
   use: [parachutes({ color: '#ffd23f', when: (p) => !p.data.by })],
   controls: [
@@ -286,7 +287,7 @@ defineGame({
   },
 
   onBump(game, { player, other, force }) {
-    if (player.isNpc || other.isNpc || force < 5 || !player.ready('ram', 1.5)) return;
+    if (player.isNpc || other.isNpc || player.mate(other) || force < 5 || !player.ready('ram', 1.5)) return;
     game.fx('sparks', V.add(V.lerp(player.pos, other.pos, 0.5), [0, 1.2, 0]), { sound: 'punch' });
     game.shake(0.2);
     // The one who was rammed loses somebody.

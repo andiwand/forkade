@@ -211,7 +211,10 @@ export interface Manifest {
   costume: Costume;
   players: { min: number; max: number; fill: number };
   duration: number;
+  /** The teams it can be played in. */
   teams: { name: string; color: string }[];
+  /** Everybody for themselves, in teams, or both: then the setting "sides" says which, and the first is the usual one. */
+  modes: ('alone' | 'teams')[];
   settings: Record<string, SettingDef>;
   controls: { key: string; label: string }[];
   /** How well it plays on each device: a guess from the controls, or what the game says. */
@@ -290,6 +293,10 @@ export interface MatchInfo {
   night: Night | null;
 }
 
+/** own: as each game has it. new: in teams wherever that is possible, and others each time. same: two teams for the whole
+ *  night, made before it begins, and only games with teams. */
+export type NightTeams = 'own' | 'new' | 'same';
+
 /** Several games in a row for the same people, with points over all of them. */
 export interface Night {
   /** How many games, and how many of them are over. */
@@ -297,7 +304,10 @@ export interface Night {
   played: number;
   /** Seconds until the next one begins by itself, or null. */
   wait: number | null;
-  rows: { id: string; name: string; points: number; wins: number }[];
+  teams: NightTeams;
+  rows: { id: string; name: string; points: number; wins: number; team: number | null }[];
+  /** With the same teams all night: how many games each has won. */
+  sides: { name: string; color: string; wins: number }[];
 }
 
 /** What a spectator knows besides the world. */
@@ -434,7 +444,7 @@ export type ClientMsg =
   /** For the next game: one of those in `next`, or the same again. */
   | { t: 'match.vote'; game: string }
   /** So many games in a row. 0: only this one. Without a match it proposes one. */
-  | { t: 'match.night'; of: number }
+  | { t: 'match.night'; of: number; teams?: NightTeams }
   | { t: 'match.start' }
   /** Makes or ends the link for spectators of this lobby. */
   | { t: 'watch.link'; on: boolean }

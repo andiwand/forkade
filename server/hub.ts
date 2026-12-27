@@ -14,9 +14,10 @@ import {
   type Settings,
   type Watching,
 } from '../shared/protocol.ts';
+import { fillTeams } from '../shared/teams.ts';
 import { cleanPlays, deviceOf, type Plays } from '../shared/devices.ts';
 import { BOT_NAMES, randomLook } from '../shared/look.ts';
-import { cleanSettings } from '../engine/manifest.ts';
+import { SIDES, cleanSettings, teamsOf } from '../engine/manifest.ts';
 import type { Auth, User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
@@ -725,7 +726,11 @@ export class Hub {
         const p = c.party;
         if (!p || p.host !== c.user.id || p.state === 'playing') return;
         const man = await this.games.manifest(p.game, p.version);
-        if (man && m.settings) p.settings = cleanSettings(man, m.settings);
+        if (man && m.settings) {
+          p.settings = cleanSettings(man, m.settings);
+          p.teams = teamsOf(man, p.settings);
+          if (!p.teams.length) p.picks.clear();
+        }
         if (m.bots !== undefined) p.bots = Math.max(0, Math.min(p.max, Math.round(Number(m.bots) || 0)));
         return this.everyoneChanged();
       }
@@ -756,14 +761,22 @@ export class Hub {
       }
       case 'match.night': {
         const p = c.party;
+        const night = m.of ? new Night(m.of, m.teams) : null;
         if (!p) {
-          const [first] = this.games.suggest(c.user, [{ user: c.user, device: deviceOf(c.plays) }], []);
+          const [first] = this.games.suggest(c.user, [{ user: c.user, device: deviceOf(c.plays) }], [], !!night?.sides);
           if (!first) throw new Error('There are no games for this');
-          return this.mayTalk(c, 'propose') ? this.create(c, { game: first.game }, new Night(m.of)) : undefined;
+          return this.mayTalk(c, 'propose') ? this.create(c, { game: first.game }, night) : undefined;
         }
         if (p.host !== c.user.id || p.state === 'playing') return;
         this.schedule(p, null);
-        p.night = m.of ? new Night(m.of) : null;
+        if ((night?.teams ?? 'own') !== (p.night?.teams ?? 'own')) {
+          // Another way to play needs a game for it.
+          const fits = night?.sides ? this.games.suggest(c.user, this.group(p), p.had, true) : [];
+          if (night?.sides && !fits.length) throw new Error('There are no games for this');
+          await this.change(p, c.user, night?.sides && !fits.some((g) => g.game === p.game) ? fits[0]!.game : p.game, night);
+          if (!this.matches.has(p.id) || p.host !== c.user.id || (p.state as Match['state']) === 'playing') return;
+        }
+        p.night = night;
         if (p.night || p.state === 'results') this.offer(p);
         else p.next = [];
         return this.everyoneChanged();
@@ -777,34 +790,37 @@ export class Hub {
   }
 
   /** What a match has to know about a game. */
-  private async choose(u: User, game: string, want?: number, settings: Settings = {}, bots?: number) {
+  private async choose(u: User, game: string, want?: number, settings: Settings = {}, bots?: number, night: Night | null = null) {
     const g = this.games.need(u, game);
     const latest = this.games.version(u, g);
     const version = !u.kid && Number.isInteger(want) && want! > 0 && want! <= latest ? want! : latest;
     const man = await this.games.manifest(g.id, version);
     if (!man) throw new Error('This version does not load');
+    const chosen = cleanSettings(man, night && night.teams !== 'own' ? { ...settings, sides: SIDES.teams } : settings);
+    const teams = teamsOf(man, chosen);
+    if (night?.sides && teams.length !== night.sides.length) throw new Error(man.name + ' has no two teams. This night has the same teams all the time');
     return {
       game: g.id,
       version,
       title: man.name,
-      settings: cleanSettings(man, settings),
+      settings: chosen,
       bots: Math.max(0, Math.min(man.players.max, Math.round(Number(bots ?? man.players.fill) || 0))),
       min: man.players.min,
       max: man.players.max,
-      teams: man.teams,
+      teams: night?.sides ?? teams,
       meeting: man.lobby,
     };
   }
 
   /** Another game for the same people. */
-  private async change(m: Match, u: User, game: string) {
-    const { meeting: _, ...next } = await this.choose(u, game);
+  private async change(m: Match, u: User, game: string, night = m.night) {
+    const { meeting: _, ...next } = await this.choose(u, game, undefined, {}, undefined, night);
     // Things may have changed while the game was loading.
     if (!this.matches.has(m.id) || m.host !== u.id || m.state === 'playing') return;
     if (next.max < m.members.length) throw new Error(next.title + ' is for ' + next.max + ' players at most');
     if (!this.allPlay({ ...m, ...next })) throw new Error('Not everybody here may play ' + next.title);
     this.schedule(m, null);
-    Object.assign(m, next, { state: 'gathering', results: null, picks: new Map(), next: [], votes: new Map() });
+    Object.assign(m, next, { state: 'gathering', results: null, picks: night?.sides && m.night?.sides ? m.picks : new Map(), next: [], votes: new Map() });
   }
 
   /** May everybody in it play this version? */
@@ -815,13 +831,16 @@ export class Hub {
     return this.clients.get(id)?.plays ?? { on: 'pc', with: 'keys' };
   }
 
+  /** Who is in it, and on what. */
+  private group(m: Match) {
+    return m.members.map((id) => ({ user: this.auth.user(id)!, device: deviceOf(this.playsOn(id)) }));
+  }
   /** Three games to choose from. A night that has not begun yet has its first one among them. Asked again whenever
    *  something changes, because the group and what it may play change too. What still fits stays, with its votes. */
   private offer(m: Match) {
     const host = this.auth.user(m.host);
     if (!host) return;
-    const group = m.members.map((id) => ({ user: this.auth.user(id)!, device: deviceOf(this.playsOn(id)) }));
-    const all = this.games.suggest(host, group, [...m.had, m.game]);
+    const all = this.games.suggest(host, this.group(m), [...m.had, m.game], !!m.night?.sides);
     const others = all.filter((o) => o.game !== m.game);
     const isOld = (o: { game: string }) => m.next.some((n) => n.game === o.game);
     const list = [...others.filter(isOld), ...others.filter((o) => !isOld(o))].slice(0, 3);
@@ -855,7 +874,7 @@ export class Hub {
     if (host && (game !== m.game || !this.allPlay(m))) {
       await this.change(m, host, game);
       // First one chooses the teams. The host can start at once.
-      if (m.teams.length && m.members.length > 1 && m.state === 'gathering') {
+      if (m.teams.length && m.members.length > 1 && m.state === 'gathering' && (m.night?.teams ?? 'own') === 'own') {
         this.schedule(m, TEAMS);
         return this.everyoneChanged();
       }
@@ -886,7 +905,7 @@ export class Hub {
   }
 
   private async create(c: Client, m: { game: string; settings?: Settings; bots?: number; version?: number }, night: Night | null = null) {
-    const { meeting, ...what } = await this.choose(c.user, m.game, m.version, m.settings, m.bots);
+    const { meeting, ...what } = await this.choose(c.user, m.game, m.version, m.settings, m.bots, night);
     // Gone, or here again over a new connection, while the game was loading.
     if (this.clients.get(c.user.id) !== c) return;
     if (c.party) this.quit(c.party, c.user.id);
@@ -928,6 +947,12 @@ export class Hub {
   }
 
   private async start(m: Match) {
+    // The teams of a whole night are made when it begins, and who comes later goes where the fewest are.
+    if (m.night?.sides)
+      fillTeams(
+        m.members.map((id) => m.picks.get(id)?.team),
+        m.night.sides.length,
+      ).forEach((team, i) => m.picks.set(m.members[i]!, { team, by: Math.max(1, m.picks.get(m.members[i]!)?.by ?? 0) }));
     this.sides(m);
     this.schedule(m, null);
     m.state = 'playing';
@@ -951,8 +976,18 @@ export class Hub {
     // m.bots is the number of players that bots fill up to. A game for more people gets at least that many.
     const man = await this.games.manifest(m.game, m.version);
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
-    while (seats.length < Math.max(m.bots, m.min, this.sides(m)))
+    const bot = () =>
       seats.push({ pid: null, name: names[seats.length % names.length]!, look: randomLook(), animals: { pet: null, horse: null }, saved: {}, team: null });
+    while (seats.length < Math.max(m.bots, m.min, this.sides(m))) bot();
+    // Teams of the same size, if there is room for it: the points of a team count together.
+    if (m.teams.length) {
+      const team = fillTeams(
+        seats.map((s) => s.team),
+        m.teams.length,
+      );
+      const most = Math.max(...m.teams.map((_, i) => team.filter((t) => t === i).length));
+      while (seats.length < Math.min(m.max, most * m.teams.length)) bot();
+    }
     // People don't always start, or always play for the first team.
     seats.sort(() => Math.random() - 0.5);
     const room: RoomProcess = new RoomProcess((msg) => {
@@ -971,7 +1006,16 @@ export class Hub {
     });
     m.room = room;
     m.began = Date.now();
-    room.send({ t: 'open', code, match: m.id, settings: m.settings, seats, lobby: false, games: man?.lobby ? this.games.doors() : [] });
+    room.send({
+      t: 'open',
+      code,
+      match: m.id,
+      settings: m.settings,
+      seats,
+      lobby: false,
+      teams: m.night?.sides ?? null,
+      games: man?.lobby ? this.games.doors() : [],
+    });
     this.db.run('UPDATE games SET plays = plays + 1 WHERE id = ?', m.game);
     for (const id of m.members) {
       const c = this.clients.get(id);

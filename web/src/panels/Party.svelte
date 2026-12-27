@@ -7,6 +7,7 @@
   import Games from './Games.svelte';
   import Panel from './Panel.svelte';
   import Settings from './Settings.svelte';
+  import Standing from './Standing.svelte';
   /** id: what somebody else proposes, to look at before one joins. */
   let { id }: { id?: string } = $props();
   const p = $derived(id ? (app.matches.find((m) => m.id === id) ?? null) : app.match);
@@ -77,18 +78,7 @@
   >
     <div class="col">
       {#if p.night && p.night.rows.length && p.state !== 'playing'}
-        <div class="card">
-          <h3>{over ? 'After ' + p.night.played + ' games' : 'Game night: ' + p.night.played + ' of ' + p.night.of + ' games'}</h3>
-          <ol>
-            {#each p.night.rows as r, i (r.id)}{@const first = over && r.points === p.night.rows[0]!.points}
-              <li class:won={first} class:me={r.id === app.me?.id}>
-                <span>{first ? '👑' : i + 1}</span><span class="grow">{r.name}</span><span class="dim small">
-                  {r.wins ? '🏆'.repeat(Math.min(5, r.wins)) : ''}
-                </span><b>{r.points}</b>
-              </li>{/each}
-          </ol>
-          <p class="small dim">5 points for a win, then 3, 2 and 1. Bots don’t count.</p>
-        </div>
+        <Standing night={p.night} me={app.me?.id} />
       {/if}
       {#if p.state === 'results' && p.results}
         {#if p.results.error}<p class="error">The game crashed.</p>
@@ -120,9 +110,12 @@
         </div>
       {/if}
       {#if g && p.state !== 'results' && !(p.night && inside)}<About {g} />{/if}
-      {#if inside && p.teams.length && p.state !== 'playing'}
+      {#if inside && p.night?.teams === 'new' && !over && p.state !== 'playing'}<p class="card small dim">
+          New teams come out of the hat before each game.
+        </p>{/if}
+      {#if inside && p.teams.length && p.night?.teams !== 'new' && !over && p.state !== 'playing'}
         <div class="card">
-          <h3>Teams</h3>
+          <h3>{p.night?.teams === 'same' ? 'Teams for the whole night' : 'Teams'}</h3>
           {#each p.members as m (m.id)}
             {@const may = (m.id === app.me?.id || power > 0) && power >= m.fixed}
             <div class="row wrap member">

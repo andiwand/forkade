@@ -25,8 +25,11 @@
       out.push({ icon: 'people', text: min === max ? '' + max : min + '–' + max, what: (min === max ? max : min + ' to ' + max) + ' players' });
       if (fill) out.push({ icon: 'bot', text: words ? 'Bots' : '', what: 'Bots take the free places' });
       if (g.secs) out.push({ icon: 'time', text: Math.max(1, Math.round(g.secs / 60)) + ' min', what: 'How long a match takes' });
-      if (m.teams.length)
-        out.push({ icon: 'teams', text: words ? m.teams.length + ' teams' : '' + m.teams.length, what: m.teams.map((t) => t.name).join(' against ') });
+      if (m.teams.length) {
+        const both = m.modes.length > 1;
+        const what = m.teams.map((t) => t.name).join(' against ') + (both ? ', or everybody for themselves' : '');
+        out.push({ icon: 'teams', text: words ? (both ? 'With or without teams' : m.teams.length + ' teams') : '' + m.teams.length, what });
+      }
     }
     if (words) out.push({ icon: 'view', text: LOOK[m.camera], what: 'How one sees the game' });
     if (m.rating === 'everyone') out.push({ icon: 'everyone', text: words ? 'For everyone' : '', what: 'For everyone, also for children' });
