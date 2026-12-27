@@ -27,6 +27,15 @@
 
 ## Next
 
+- **An eye on the computer** (before 0.13): the admin sees processor, memory and disk, and for each running game its
+  processor time, memory and slowest steps. Settings for how many games may run at once, and how much memory and time one
+  may take. The computer waits its turn: a new match beyond the limit says so in a friendly way, and playtests queue.
+- **Types in games**: `npm run check` reads the games in `games/` with `forkade.d.ts` too (today 363 complaints, nearly all
+  because `[x, y, z]` counts as any list of numbers). Then `prelude.js` and `kits.js` in TypeScript, and games
+  that may be written in TypeScript: the server removes the types before the sandbox. JavaScript stays fine.
+- **Faster scripts**, when the numbers above ask for it: heavy loops of games into kits and engine first, then another engine
+  for the sandbox.
+
 1. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
    wants them
 2. More realms, and characters that differ more than by their clothes (an animal, a ghost)
@@ -42,6 +51,10 @@
 ## Decisions
 
 - **One script per game, on the server.** Cheating is hard, and a game needs no network code.
+- **One process per game**, so games use all cores, and one that hangs or crashes takes no other with it. No threads: they
+  would share memory with code that players wrote.
+- **No engine in Rust or C++.** 55 to 90 % of the time of a step is the script of the game in its sandbox, which that would not
+  make faster, and the browser needs the same physics.
 - **Own physics, no Rapier.** Boxes, cylinders and capsules are enough, and the same small step runs
   in the browser for prediction.
 - **Messages API with an own loop**, no hosted agent and no Claude Code: the only tools are reading and
