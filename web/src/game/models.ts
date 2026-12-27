@@ -940,6 +940,16 @@ const SHAPES: Record<string, [Part[], string, string]> = {
     '#8a5a3c',
     'A',
   ],
+  // The head points to -z, away from who holds it, and hits to both sides.
+  putter: [
+    [
+      ['c', '#d5dbe6', [0, 0.36, 0], [0.035, 0.6, 0.035], undefined, 'metal'],
+      ['c', 'B', [0, 0.6, 0], [0.055, 0.26, 0.055]],
+      ['r', 'A', [0, 0.05, -0.07], [0.09, 0.1, 0.3]],
+    ],
+    '#e8ecf4',
+    '#3a3f4a',
+  ],
   axe: [
     [
       ['c', 'B', [0, 0.38, 0], [0.05, 0.76, 0.05]],

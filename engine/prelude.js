@@ -721,7 +721,7 @@
     camera(o) {
       cmd('tell', this.id, {
         e: 'camera',
-        cam: o ? { mode: o.mode, at: o.at && vec(o.at), to: o.to && vec(o.to), fov: o.fov, follow: o.follow?.id, back: o.back } : null,
+        cam: o ? { mode: o.mode, at: o.at && vec(o.at), to: o.to && vec(o.to), fov: o.fov, follow: o.follow?.id, back: o.back, up: o.up } : null,
       });
     }
     save(o) {

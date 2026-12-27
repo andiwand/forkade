@@ -140,9 +140,10 @@ export interface CameraShot {
   at?: Vec3;
   to?: Vec3;
   fov?: number;
-  /** The id of a thing to stay behind, and how far. */
+  /** The id of a thing to stay behind, how far, and how much higher. */
   follow?: number;
   back?: number;
+  up?: number;
 }
 export interface OwnModel {
   size: Vec3;

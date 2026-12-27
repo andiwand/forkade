@@ -19,6 +19,8 @@ import {
   TICK,
   TICK_HZ,
   aimRay,
+  rayCylinder,
+  raySolid,
   RIDE,
   PLANE,
   steers,
@@ -50,11 +52,11 @@ import { Beast, BEASTS, forgetBeasts } from './beast.ts';
 import { Critter, CRITTERS, forgetCritters } from './critter.ts';
 import { Dragon, forgetDragons } from './dragon.ts';
 import { Archer } from './bow.ts';
-import { Character, forgetCharacters, heldAt, pointed } from './character.ts';
+import { Character, forgetCharacters, heldAt, pointed, putts } from './character.ts';
 import { Environment } from './environment.ts';
 import { Fx } from './fx.ts';
 import type { Input } from './input.ts';
-import { material } from './materials.ts';
+import { faint, material } from './materials.ts';
 import { box, COATS, forgetModels, model, modelDef, normalSize, ownModels, round } from './models.ts';
 import { Sound } from './sound.ts';
 import { Ribbon } from './ribbon.ts';
@@ -67,6 +69,8 @@ const MOST_BEHIND = 9;
 const LIGHTS = 8;
 /** How high the hips of somebody who sits are above their feet. */
 const HIP = 0.4;
+/** How far beside a ball one stands to putt. */
+const BESIDE = 0.62;
 
 interface Sample {
   k: number;
@@ -133,6 +137,9 @@ interface Actor {
   lies: THREE.Quaternion | null;
   roll: number;
   tumble: number;
+  /** Beside the place where it is, to putt: 1 on the left, -1 on the right. */
+  beside: number;
+  faint: boolean;
   tag: TextSprite | null;
   bubble: TextSprite | null;
   said: { text: string; until: number } | null;
@@ -167,6 +174,7 @@ interface Ent {
   slip: THREE.Vector3;
   was: EntView['to'];
   ribbon: Ribbon | null;
+  faint: boolean;
 }
 
 export interface ViewEvents {
@@ -384,6 +392,8 @@ export class View {
           lies: null,
           roll: 0,
           tumble: 0,
+          beside: 0,
+          faint: false,
           tag: null,
           bubble: null,
           said: null,
@@ -398,8 +408,11 @@ export class View {
       }
       Object.assign(a.v, v);
       if (v.p || v.r !== undefined) a.track.push(m.k, v.p, v.r);
-      if (v.look || v.paint !== undefined || v.weapon !== undefined || v.glow !== undefined)
+      if (v.look || v.paint !== undefined || v.weapon !== undefined || v.glow !== undefined) {
+        // It is made faint again in the next frame, with what is new.
+        if (a.faint) faint(a.ch.root, (a.faint = false));
         a.ch.dress(a.v.look ?? DEFAULT_LOOK, a.v.paint, a.v.weapon, a.v.glow);
+      }
     }
     const halt = this.movers;
     this.movers = new Set();
@@ -441,6 +454,7 @@ export class View {
           slip: new THREE.Vector3(),
           was: null,
           ribbon: null,
+          faint: false,
         };
         this.ents.set(id, e);
       }
@@ -532,6 +546,7 @@ export class View {
       return;
     }
     e.body.clear();
+    e.faint = false;
     // A ball that has rolled turns around its middle.
     e.body.position.set(0, 0, 0);
     e.body.quaternion.identity();
@@ -581,7 +596,10 @@ export class View {
     } else if (v.shape !== 'none') {
       const mat = v.mat ?? 'matte';
       const g =
-        v.shape === 'box' || !v.shape ? box(size, v.color ?? '#cccccc', mat === 'matte' || mat === 'metal') : round(v.shape, size, v.color ?? '#cccccc');
+        v.shape === 'box' || !v.shape
+          ? // Pieces of a lawn or a carpet lie side by side without a seam.
+            box(size, v.color ?? '#cccccc', (mat === 'matte' || mat === 'metal') && v.pattern !== 'grass' && v.pattern !== 'carpet')
+          : round(v.shape, size, v.color ?? '#cccccc');
       e.own.push(g);
       const m = new THREE.Mesh(g, material(mat, v.pattern ?? 'none'));
       m.castShadow = (mat === 'matte' || mat === 'metal') && size[1] > 0.07;
@@ -711,6 +729,7 @@ export class View {
       this.input.wheels = !steers(this.params.ride) ? null : this.params.ride === 'drive' ? ahead : Math.max(this.params.ride === 'gallop' ? 2.8 : 1.6, ahead);
       // In the air it flies straight on, so the nose hardly turns.
       if (this.input.wheels !== null && !c.ground) this.input.wheels = Math.max(-0.8, Math.min(0.8, this.input.wheels));
+      this.input.turns = !!this.shot?.follow;
       this.input.plane = this.params.ride === 'plane' ? { yaw: c.yaw, nose: c.nose } : null;
       const i = this.input.step(++this.seq);
       this.prev = { ...this.char };
@@ -834,9 +853,15 @@ export class View {
         // One stands behind, where the sled has been a moment ago.
         [at.p[0], at.p[2]] = onCurve(a.p, a.yaw, a.bend, 0, -RUNNERS);
       } else a.bend = 0;
+      // Beside the ball, and across the way it goes.
+      const side = (a.v.f ?? 1) & 6 ? 0 : putts(a.v.pose);
+      const step = side && side * a.beside < 0 ? side : a.beside + (side - a.beside) * (1 - Math.exp(-dt * 9));
+      const stepped = Math.abs(step - a.beside);
+      a.beside = Math.abs(step) < 0.002 ? 0 : step;
+      if (a.beside) at.p = [at.p[0] - Math.cos(a.yaw) * BESIDE * a.beside, at.p[1], at.p[2] + Math.sin(a.yaw) * BESIDE * a.beside];
       const root = a.ch.root;
       root.position.set(...at.p);
-      root.rotation.set(0, a.yaw - a.bend * RUNNERS, 0);
+      root.rotation.set(0, a.yaw - a.bend * RUNNERS - (a.beside * Math.PI) / 2, 0);
       if (a.v.ride === 'plane') this.inPlane(a, turned, dt);
       else a.lies = null;
       root.scale.setScalar(a.v.scale ?? 1);
@@ -852,10 +877,17 @@ export class View {
       const flies = !!a.lies;
       // Who sits in a plane or on a dragon holds on when it tumbles. On a dragon one sits as on a horse.
       const how = flies || saddled ? { ...a.v, ...(saddled && { ride: 'gallop' as const }), f: (a.v.f ?? 1) & ~2 } : a.v;
-      a.ch.animate(dt, how, riding || (ride && a.speed < 0.7) ? 0 : a.speed, flies ? 0 : a.vy, holds, flies ? 0 : me ? this.input.pitch : (a.v.pitch ?? 0));
+      a.ch.animate(
+        dt,
+        how,
+        riding || (ride && a.speed < 0.7) ? 0 : Math.max(a.speed, stepped < 0.5 ? (stepped * BESIDE) / dt : 0),
+        flies ? 0 : a.vy,
+        holds,
+        flies ? 0 : me ? this.input.pitch : (a.v.pitch ?? 0),
+      );
       // Names over the heads of the others.
       const high = (flies ? 2.7 : 1.95) * (a.v.scale ?? 1);
-      const name = a === own || hidden ? null : a.v.name;
+      const name = a === own || hidden || a.faint ? null : a.v.name;
       if (name && d < 45) {
         if (!a.tag) this.scene.add((a.tag = new TextSprite()).sprite);
         a.tag.set(
@@ -1236,10 +1268,15 @@ export class View {
     if (lead) {
       // One looks where one steers, and the thing comes after.
       const d = lookDir(yaw, pitch);
-      const back = this.shot!.back ?? 3;
-      cam.position.set(lead.p[0] - d[0] * back, Math.max(0.3, lead.p[1] + 0.35 - d[1] * back), lead.p[2] - d[2] * back);
-      cam.rotation.set(pitch, yaw, 0, 'YXZ');
+      const { back = 3, up = 0 } = this.shot!;
+      if (this.lead.distanceTo(this.spot.set(...lead.p)) > 4) this.lead.copy(this.spot);
+      else this.lead.lerp(this.spot, 1 - Math.exp(-dt * 22));
+      const { x, y, z } = this.lead;
+      cam.position.set(x - d[0] * back, Math.max(0.3, y + 0.35 + up - d[1] * back), z - d[2] * back);
+      // Down to the thing, but a little over it, so that one sees where it goes.
+      cam.rotation.set(Math.max(-1.5, pitch - Math.atan2(up, back) * 0.75), yaw, 0, 'YXZ');
     }
+    this.clear(lead, own);
     if (this.shot?.fov) fov = Math.max(15, Math.min(110, this.shot.fov));
     // A fixed picture shows its whole width, also on a phone that is held upright.
     if (this.shot?.at && cam.aspect < 1.5) fov = Math.min(110, (Math.atan((Math.tan((fov * Math.PI) / 360) * 1.5) / cam.aspect) * 360) / Math.PI);
@@ -1270,6 +1307,37 @@ export class View {
     for (const e of this.ents.values()) if (e.v.model === 'ship' && !e.v.hidden) ship = e.meshes[0] ?? null;
     this.env.ship(ship);
     this.env.update(dt, this.focus, cam, wide);
+  }
+
+  private lead = new THREE.Vector3();
+  /** Nothing hides the thing that the camera follows, or the first part of its way: what stands there gets faint. */
+  private clear(lead: Ent | undefined, own: Actor | undefined) {
+    const cam = this.camera.position;
+    const o: Vec3 = [cam.x, cam.y, cam.z];
+    const to = lead ? [this.lead.x - cam.x, this.lead.y + 0.3 - cam.y, this.lead.z - cam.z] : [0, 0, 1];
+    const far = Math.hypot(...to);
+    const d = to.map((v) => v / far) as Vec3;
+    const hides = (t: number | null) => !!lead && t !== null && t < far - 0.3;
+    for (const e of this.ents.values()) {
+      const tall = (e.v.size?.[1] ?? 0) > 0.9 && e !== lead && !e.v.hidden && !e.v.to && e.v.shape !== 'none';
+      // A little more than its box, and all around for what turns, such as sails.
+      const [w, h, l] = tall ? e.v.size! : [0, 0, 0];
+      const turns = e.v.tilt && Math.abs(e.v.tilt[2]) > 5 ? h : 0;
+      const box = tall && makeSolid(0, 'box', [e.p[0], e.p[1] - turns, e.p[2]], e.v.model ? [w + 0.5, h + turns, l + 0.5] : [w, h, l], e.r);
+      // Also what is right in front of the camera.
+      const now = box && (hides(raySolid(box, o, d)) || (!!lead && !!e.v.model && Math.hypot(e.p[0] - o[0], e.p[2] - o[2]) < 2.4));
+      if (now !== e.faint) faint(e.body, (e.faint = now));
+    }
+    for (const a of this.actors.values()) {
+      const { x, y, z } = a.ch.root.position;
+      // Also beside the way that it is going to take.
+      const [ax, az] = lead ? [x - this.lead.x, z - this.lead.z] : [0, 0];
+      const ahead = -ax * Math.sin(this.yaw) - az * Math.cos(this.yaw);
+      const off = Math.abs(ax * Math.cos(this.yaw) - az * Math.sin(this.yaw));
+      const near = Math.hypot(x - o[0], z - o[2]) < 2.6;
+      const now = a !== own && !!lead && (near || hides(rayCylinder(o, d, x, y, z, 0.55, 1.9)) || (ahead > -0.5 && ahead < 5 && off < 0.6));
+      if (now !== a.faint) faint(a.ch.root, (a.faint = now));
+    }
   }
 
   /** The eight brightest lamps near the camera become real lights. */

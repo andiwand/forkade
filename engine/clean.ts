@@ -50,7 +50,7 @@ export function cleanEvent(raw: unknown): GameEvent | null {
           ...(c.at ? { at: vec(c.at) } : {}),
           ...(c.to ? { to: vec(c.to) } : {}),
           ...(c.fov ? { fov: within(c.fov, 15, 110, 62) } : {}),
-          ...(Number.isInteger(c.follow) ? { follow: c.follow as number, back: within(c.back, 0.5, 30, 3) } : {}),
+          ...(Number.isInteger(c.follow) ? { follow: c.follow as number, back: within(c.back, 0.5, 30, 3), up: within(c.up, 0, 30, 0) } : {}),
         },
       };
     }

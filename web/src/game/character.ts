@@ -410,6 +410,12 @@ const SHAPE: Record<string, [number, number]> = { normal: [1, 1], round: [1.24, 
 export const pointed = (weapon: string) => ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(weapon);
 /** An axe is swung with both hands. */
 const isAxe = (weapon: string) => weapon.endsWith('axe');
+/** A putter hangs from both hands and swings like a pendulum, when its owner stands beside a ball in the pose for that. */
+const isPutter = (weapon: string) => weapon.endsWith('putter');
+/** 1 on the left of the ball, -1 on the right of it, 0 for every other pose. */
+export const putts = (pose: string | undefined) => (pose === 'putt' ? 1 : pose === 'puttleft' ? -1 : 0);
+/** Between the shoulders: from there the club goes down to the ball. */
+const HANGS = { at: [0, 0.47, -0.08], long: 0.87, lean: 0.8 } as const;
 /** How long that takes. It hits after a third. */
 const CHOP_SECS = 0.65;
 /** When in the swing; right arm forward and out; torso to the left and forward; the axe in the hand. */
@@ -458,6 +464,8 @@ export class Character {
   swing = 0;
   /** The axe in the right hand. */
   private axe: THREE.Group | null = null;
+  /** The putter: in the hand, and as a pendulum in both hands. */
+  private putter: { held: THREE.Group; hangs: THREE.Group; club: THREE.Group } | null = null;
   step: (() => void) | null = null;
 
   constructor() {
@@ -491,7 +499,8 @@ export class Character {
       this.weapon = weapon;
       this.hand.clear();
       this.bow?.root.removeFromParent();
-      this.bow = this.axe = null;
+      this.putter?.hangs.removeFromParent();
+      this.bow = this.axe = this.putter = null;
       // Only the bow turns them like this.
       for (const arm of this.arms) arm.rotation.y = 0;
       if (weapon === 'bow') this.torso.add((this.bow = new Bow()).root);
@@ -506,6 +515,21 @@ export class Character {
         } else {
           g.rotation.x = -Math.PI / 2 + 0.25;
           g.position.set(0, 0, 0.12);
+          if (isPutter(weapon)) {
+            const [hangs, club] = [new THREE.Group(), new THREE.Group()];
+            this.fill(club, model(weapon));
+            for (const o of club.children) o.position.y = -HANGS.long;
+            hangs.add(club);
+            hangs.position.set(...HANGS.at);
+            hangs.rotation.x = HANGS.lean;
+            this.torso.add(hangs);
+            this.putter = { held: g, hangs, club };
+            // The grip is at the other end.
+            for (const o of g.children) {
+              o.rotation.z = Math.PI;
+              o.position.y = 0.72;
+            }
+          }
           if (isAxe(weapon)) {
             // The edge goes first.
             g.rotation.y = Math.PI;
@@ -524,7 +548,8 @@ export class Character {
     const skin = paint?.head ?? look.skin;
     const hands = paint ? top : look.skin;
     for (const g of [this.head, this.legs[0], this.legs[1]]) g.clear();
-    for (const o of [...this.torso.children]) if (o !== this.head && o !== this.arms[0] && o !== this.arms[1] && o !== this.bow?.root) this.torso.remove(o);
+    for (const o of [...this.torso.children])
+      if (o !== this.head && o !== this.arms[0] && o !== this.arms[1] && o !== this.bow?.root && o !== this.putter?.hangs) this.torso.remove(o);
     for (const a of this.arms) for (const o of [...a.children]) if (o !== this.hand) a.remove(o);
     const [wide, high] = SHAPE[look.shape] ?? SHAPE.normal!;
     // Who is painted wants to look like the wall: nothing that shines, and no second colour.
@@ -699,7 +724,8 @@ export class Character {
     if (this.weapon && !this.bow) ra = pointed(this.weapon) ? Math.PI / 2 + pitch : 0.9;
     // Drawn back to throw: the arm behind the head, the other one points the way.
     let wind = 0;
-    if (a.draw && !this.bow && !down) {
+    const side = down ? 0 : putts(a.pose);
+    if (a.draw && !this.bow && !this.putter && !down) {
       wind = 0.35 + a.draw * 0.65;
       [ra, ro, la, lo] = [2.6 + wind * 0.9, 0.35, 1.5 * wind, 0];
       bend -= wind * 0.16;
@@ -774,6 +800,10 @@ export class Character {
           // In the saddle, with a leg on each side.
           if (a.ride === 'gallop') [ll, rl, y, la, ra, bend] = [0.45, 0.45, 0, 1, 1, 0.14];
           break;
+        case 'putt':
+        case 'puttleft':
+          [bend, nod, la, ra, lo, ro, ll, rl] = [0.36, 0.34, 0.8, 0.8, 0, 0, 0.1, 0.1];
+          break;
         case 'hang':
           [la, ra, lo, ro, ll, rl] = [2.75, 2.75, 0.35, 0.35, 0.25 + s * 0.12, -0.1 - s * 0.12];
           break;
@@ -795,7 +825,7 @@ export class Character {
       [ra, ro, spin, wrist] = [at(1), at(2), at(3), at(5)];
       bend += at(4);
       if (!moving) [ll, rl] = [0.28, -0.28];
-    } else if (this.swing > 0) {
+    } else if (this.swing > 0 && !this.putter) {
       const w = Math.sin(this.swing * Math.PI);
       if (this.weapon && pointed(this.weapon)) ra += w * 0.3;
       else if (!this.bow) {
@@ -837,7 +867,9 @@ export class Character {
       glance = Math.abs(l) > 1 ? Math.sign(l) * 0.45 : 0;
       tilt += Math.sin(this.life * 0.9) * 0.018;
     }
-    glance += this.turn * 0.35;
+    glance += this.turn * (side ? 0 : 0.35);
+    // After the ball, once it is on its way.
+    if (side && this.swing > 0) glance = side * 0.8;
     spin -= wind * 0.6;
     glance += wind * 0.6;
     const aim = this.bow && !down ? this.bow.up * (0.3 + this.bow.pull * 0.6) : 0;
@@ -854,7 +886,7 @@ export class Character {
     };
     to(this.arms[0], la, -lo);
     to(this.arms[1], ra, ro);
-    const apart = a.pose === 'star' ? 0.45 : a.ride === 'gallop' && !down ? 0.62 : 0;
+    const apart = a.pose === 'star' ? 0.45 : a.ride === 'gallop' && !down ? 0.62 : side ? 0.2 : 0;
     to(this.legs[0], ll, -apart);
     to(this.legs[1], rl, apart);
     for (const x of this.arms) x.scale.y += (1 - x.scale.y) * k;
@@ -872,6 +904,7 @@ export class Character {
       }
       reach(this.arms[0], spot, Math.min(1, (1 - this.swing) * 8, this.swing * 4));
     }
+    if (this.putter) this.putting(this.putter, side, a.draw ?? 0, dt);
     this.head.rotation.x += (Math.max(-0.6, Math.min(0.6, pitch * 0.6)) + bend * 0.7 - nod - this.head.rotation.x) * k;
     this.lean += (tilt - this.lean) * k;
     this.hips.rotation.z = this.lean;
@@ -887,6 +920,28 @@ export class Character {
       to(this.arms[1], 0.3, 1.2 + Math.sin(t) * 0.1);
     }
     if (this.hat) this.hat.rotation.y += dt * (3 + v * 3);
+  }
+
+  /** Behind the ball, back as far as it is drawn, and through. */
+  private putting({ held, hangs, club }: NonNullable<Character['putter']>, side: number, draw: number, dt: number) {
+    held.visible = !side;
+    hangs.visible = !!side;
+    // Not from one side to the other.
+    if (!side || club.rotation.z * side < -1) club.rotation.z = 0.2 * side;
+    if (!side) {
+      for (const arm of this.arms) arm.rotation.y = 0;
+      return;
+    }
+    const hits = this.swing > 0;
+    club.rotation.z += ((hits ? -0.85 : 0.2 + draw * 0.95) * side - club.rotation.z) * (1 - Math.exp(-dt * (hits ? 24 : 12)));
+    for (const [i, arm] of this.arms.entries()) {
+      spot.set(0, (i ? 0.72 : 0.62) - HANGS.long, 0);
+      for (const o of [club, hangs]) {
+        o.updateMatrix();
+        spot.applyMatrix4(o.matrix);
+      }
+      reach(arm, spot, 1);
+    }
   }
 
   /** The left hand has the bow, the right one the string, whatever the body does. */

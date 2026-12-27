@@ -55,6 +55,8 @@ export class Input {
   soars = 0;
   /** How far the wheel is turned: it follows the keys, but not at once. */
   private wheel = 0;
+  /** One stays behind a thing and doesn't walk: left and right turn the view, slowly at first. */
+  turns = false;
   /** Where the nose of the plane under one points to, or null without one. Then the stick steers it, and the mouse shows
    *  where to: `yaw` and `pitch` go ahead, and the plane comes after. */
   plane: { yaw: number; nose: number } | null = null;
@@ -340,6 +342,12 @@ export class Input {
       x = 0;
       // Who doesn't hold the view flies level again after a moment. With a mouse it stays where it is.
       if (this.how !== 'keys' && performance.now() - this.turned > 700) this.pitch += (LEVEL - this.pitch) * (1 - Math.exp(-STEP * 1.6));
+    } else if (this.turns) {
+      // The other way begins slowly again.
+      if (this.wheel * x < 0) this.wheel = 0;
+      this.wheel = x ? this.wheel + (x - this.wheel) * (1 - Math.exp(-STEP * 2.5)) : 0;
+      this.yaw -= this.wheel * 1.7 * STEP;
+      x = z = 0;
     } else this.wheel = 0;
     const up = this.mode === 'side' && z < 0 && this.how === 'keys';
     if (this.plane) {

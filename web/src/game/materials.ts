@@ -108,6 +108,30 @@ function pattern(name: string): THREE.Texture | null {
   return t;
 }
 
+const thin = new Map<THREE.Material, THREE.Material>();
+/** Lets one see through everything in a group, or draws it as usual again. */
+export function faint(group: THREE.Object3D, on: boolean) {
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return;
+    if (!on) {
+      if (o.userData.full) o.material = o.userData.full;
+      o.userData.full = null;
+      return;
+    }
+    if (o.userData.full) return;
+    const full = o.material as THREE.Material;
+    let m = thin.get(full);
+    if (!m) {
+      m = full.clone();
+      m.onBeforeCompile = full.onBeforeCompile;
+      Object.assign(m, { transparent: true, opacity: full.opacity * 0.2 });
+      thin.set(full, m);
+    }
+    o.userData.full = full;
+    o.material = m;
+  });
+}
+
 export function material(kind: string, patternName = 'none'): THREE.Material {
   const key = kind + '/' + patternName;
   let m = materials.get(key);

@@ -106,6 +106,7 @@ type ModelName =
   | 'axe'
   | 'sword'
   | 'bow'
+  | 'putter' // with the pose 'putt'
   | 'belt'
   | 'machine'
   | 'pot'
@@ -221,7 +222,9 @@ interface Music {
 type FxName = 'explosion' | 'sparks' | 'smoke' | 'splash' | 'confetti' | 'dust' | 'paint' | 'tracer' | 'ring' | 'hearts' | 'lightning';
 type EmoteName =
   'wave' | 'bow' | 'dance' | 'laugh' | 'cry' | 'point' | 'clap' | 'angry' | 'sit' | 'sweep' | 'water' | 'read' | 'hammer' | 'row' | 'bail' | 'browse' | 'pray'; // players can do the first eight with keys
-type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit' | 'hang';
+/** putt: stands 0.62 m to the left of `pos`, where the ball lies, and looks across the way it will go. puttleft: on the right of it.
+ *  A weapon of the kind 'bow' whose model ends with 'putter' is then drawn back and swung with both hands. */
+type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit' | 'hang' | 'putt' | 'puttleft';
 type Pattern = 'none' | 'checker' | 'tiles' | 'planks' | 'bricks' | 'grass' | 'grid' | 'stripes' | 'dots' | 'carpet';
 
 /** Ears and tail are only for dogs: a cat has its own. Horn and mane are only for horses: with a horn it is a unicorn, and a
@@ -534,9 +537,9 @@ interface Player {
   sound(name: SoundName, o?: { volume?: number }): void;
   shake(strength?: number): void;
   /** A camera for this player alone: another mode, a fixed place and what it looks at, or one that flies
-   *  `back` metres (3) behind a thing. Then the player still looks around: steer the thing with `turn` and
-   *  `pitch`. null is normal. */
-  camera(o: { mode?: 'third' | 'first' | 'top' | 'side'; at?: Pos; to?: Pos | Player; fov?: number; follow?: Thing; back?: number } | null): void;
+   *  `back` metres (3) behind a thing, and `up` metres (0) higher. Then the player still looks around, also with left
+   *  and right: steer the thing with `turn` and `pitch`. What stands in front of the thing gets faint. null is normal. */
+  camera(o: { mode?: 'third' | 'first' | 'top' | 'side'; at?: Pos; to?: Pos | Player; fov?: number; follow?: Thing; back?: number; up?: number } | null): void;
   // Everybody sees these.
   say(text: string, seconds?: number): void;
   emote(name: EmoteName, seconds?: number): void;
