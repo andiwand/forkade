@@ -1,4 +1,5 @@
-// Timber!: a tree falls away from whoever made the last hit, and takes every neighbour with a notch along.
+// Timber!: a tree falls away from whoever made the last hit, and a little with the wind, and takes every neighbour
+// with a notch along.
 /** How high a tree is, where the axe goes in, and what stays on the ground: how thick, how long, and how far from the stump. */
 const TALL = 7;
 const CUT = 0.42;
@@ -8,7 +9,7 @@ const GAP = 0.78;
 /** A falling tree reaches so far, and so far to each side. */
 const REACH = 6.3;
 const WIDE = 1.3;
-/** Hits for a tree, and for the old giant, which is so many times as big. A hit with a full breath counts twice. */
+/** Hits for a tree, and for the old giant, which is so many times as big. A hit with a full breath counts for one more. */
 const HITS = 5;
 const OLD = 40;
 const BIG = 1.9;
@@ -17,6 +18,17 @@ const TOP = -20;
 const FOOT = 12;
 const STEEP = 0.13;
 const EDGE = 17;
+const TREES = 36;
+/** Seconds from the click until the axe is in the wood. */
+const SWING = 0.2;
+/** Better axes, which stick in a stump now and then. hit: counts for so many. tires: how much breath a hit takes. */
+const PLAIN = { model: 'axe', hit: 1, tires: 0.34, worth: 1 };
+const AXES = [
+  { ...PLAIN, model: 'heavy-axe', name: 'Heavy axe', says: 'Every hit counts twice', color: '#e0503c', hit: 2 },
+  { ...PLAIN, model: 'light-axe', name: 'Light axe', says: 'It hardly takes any breath', color: '#4aa8ff', tires: 0.12 },
+  { ...PLAIN, model: 'golden-axe', name: 'Golden axe', says: 'Your trees are worth twice as much', color: '#ffd23f', worth: 2 },
+];
+const LASTS = 30;
 const DEG = 180 / Math.PI;
 const GRASS = '#a3a552';
 const PALE = '#e6bf83';
@@ -35,30 +47,22 @@ const LEAVES = {
 
 const high = (z) => clamp(FOOT - z, 0, FOOT - TOP) * STEEP;
 const on = (p, up = 0) => [p[0], high(p[2]) + up, p[2]];
-const dot = (a, b) => a[0] * b[0] + a[2] * b[2];
-const go = (p, d, far) => [p[0] + d[0] * far, 0, p[2] + d[2] * far];
 const right = (d) => [-d[2], 0, d[0]];
 const way = (a, b) => V.norm([b[0] - a[0], 0, b[2] - a[2]]);
 const turn = (d) => V.turn([0, 0, 0], d);
 const swing = (d, by) => V.dir(turn(d) + by);
 /** From one direction to another, -180 to 180. */
-const between = (a, b) => ((turn(b) - turn(a) + 540) % 360) - 180;
-/** The tilt of something that leans by so many degrees towards d. */
-const lean = (d, by, own = 0) => {
-  const [x, , z] = swing(d, -own);
-  const [s, c] = [Math.sin(by / DEG), Math.cos(by / DEG)];
-  return [Math.atan2(z * s, c + x * x * (1 - c)), Math.asin(x * z * (c - 1)), Math.atan2(-x * s, c + z * z * (1 - c))].map((a) => a * DEG);
-};
+const between = (a, b) => V.bend(turn(a), turn(b));
 /** How far a place is from a log, and which point of the log is the nearest. */
 const near = (log, p) => {
-  const at = go(log.at, log.d, clamp(dot(V.sub(p, log.at), log.d), -log.long / 2, log.long / 2));
+  const at = V.go(log.at, log.d, clamp(V.dot(V.sub(p, log.at), log.d), -log.long / 2, log.long / 2));
   return [Math.hypot(p[0] - at[0], p[2] - at[2]), at];
 };
-const ends = (o) => [-0.5, 0.5].map((k) => go(o.at, o.d, k * o.long));
+const ends = (o) => [-0.5, 0.5].map((k) => V.go(o.at, o.d, k * o.long));
 /** How far two logs are from each other. */
 const apart = (a, b) => {
   if (Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]) > (a.long + b.long) / 2 + 1.5) return 9;
-  return Math.min(...[-0.5, -0.17, 0.17, 0.5].flatMap((k) => [near(b, go(a.at, a.d, k * a.long))[0], near(a, go(b.at, b.d, k * b.long))[0]]));
+  return Math.min(...[-0.5, -0.17, 0.17, 0.5].flatMap((k) => [near(b, V.go(a.at, a.d, k * a.long))[0], near(a, V.go(b.at, b.d, k * b.long))[0]]));
 };
 const THUNK = [
   { from: 210, to: 95, secs: 0.09, at: 0, type: 'triangle', volume: 0.8 },
@@ -73,7 +77,7 @@ const CRASH = [
 defineGame({
   name: 'Timber!',
   about:
-    'A tree falls away from you, and takes every neighbour with a notch along. Cut notches first, then bring down the whole row: the longer it is, the more it is worth. But anybody can make the last hit!',
+    'A tree falls away from you, a little with the wind, and takes every neighbour with a notch along. Cut notches first, then bring down the whole row: the longer it is, the more it is worth. But anybody can make the last hit!',
   realm: 'arcade',
   costume: 'ranger',
   rating: 'everyone',
@@ -90,26 +94,22 @@ defineGame({
   setup(game) {
     this.models(game);
     this.hill(game);
-    const s = (game.state = { trees: [], falls: [], logs: [], best: null });
-    const add = (p, k = 1) => s.trees.push({ p, k, state: 'gone', back: 0 });
-    add([0, 0, -9.5], BIG);
-    s.old = s.trees[0];
-    for (let i = 0; i < 36; i++) {
-      const row = Math.floor(i / 6);
-      const p = [((i % 6) - 2.5) * 4.8 + (row % 2 ? 1.1 : -1.1) + rand(-0.45, 0.45), 0, row * 4.4 - 13 + rand(-0.35, 0.35)];
-      if (V.flat(p, s.old.p) > 3.4 && chance(0.95)) add(p);
+    const s = (game.state = { trees: [], falls: [], logs: [], best: null, prize: null, nextPrize: 14, gust: 0 });
+    s.old = { p: [0, 0, -9.5], k: BIG, old: true, state: 'gone', back: 0, near: [] };
+    s.trees.push(s.old);
+    // Where the wood is thick, and where it is open.
+    s.wild = [rand(6), rand(6), rand(0.35, 0.5), rand(0.35, 0.5)];
+    for (let i = 0; i < TREES; i++) {
+      const p = this.place(game);
+      if (p) s.trees.push({ p, k: rand(0.86, 1.14), state: 'gone', back: 0, near: [] });
     }
-    for (const t of s.trees) {
-      t.near = s.trees.filter((o) => o !== t && V.flat(o.p, t.p) < REACH * t.k).map((o) => ({ o, d: way(t.p, o.p), far: V.flat(o.p, t.p) }));
-      t.near.sort((a, b) => a.far - b.far);
-      this.grow(game, t, 1);
-    }
-    // Bots: which trees a row can go on to, nearly straight.
-    for (const t of s.trees) for (const n of t.near) n.next = n.o.near.filter((o) => Math.abs(between(n.d, o.d)) < 33);
+    for (const t of s.trees) this.grow(game, t, 1);
+    this.link(game);
+    this.blow(game);
     game.spawnPoints = Array.from({ length: 8 }, (_, i) => [(i - 3.5) * 1.9, 0.1, 14.4, 0]);
     for (const p of game.players) {
-      p.give({ kind: 'melee', model: 'axe', damage: 0, range: 2.3, cooldown: 0.45, push: 0, stun: 0 });
-      Object.assign(p.data, { breath: 1, puff: 0, best: 0, show: [], plan: null, nerve: randInt(3, 6) });
+      Object.assign(p.data, { breath: 1, puff: 0, best: 0, plan: null, nerve: randInt(3, 6) });
+      this.arm(game, p, PLAIN);
     }
   },
   models(game) {
@@ -153,14 +153,15 @@ defineGame({
     game.model('wood', { size: [0.24, 0.24, 0.7], parts: [cyl([0, 0.12, 0], 0.24, 0.7, PALE, lying), cyl([0, 0.12, 0], 0.17, 0.72, '#b98549', lying)] });
     game.model('notch', { size: [0.68, 0.2, 0.68], parts: [cyl([0, 0.1, 0], 0.68, 0.2, PALE), cyl([0, 0.1, 0], 0.7, 0.05, '#a86f38')] });
     game.model('leaves', { size: [1, 0.9, 1], parts: [blob(0, 0.45, 0, 1, 0.9)] });
-    // The shadow of a tree that is going to fall, from its stump to its top.
-    game.model('shadow', {
-      size: [2.6, 0.03, 6.6],
-      parts: [
-        { at: [0, 0, -2.05], size: [0.8, 0.03, 3.3], color: 'A' },
-        { shape: 'cyl', at: [0, 0, -5], size: [2.6, 0.03, 2.6], color: 'A' },
-      ],
-    });
+    for (const { model, color } of AXES)
+      game.model(model, {
+        size: [0.5, 0.8, 0.12],
+        parts: [
+          cyl([0, 0.38, 0], 0.055, 0.76, '#7a4a2e'),
+          { at: [0.1, 0.65, 0], size: [0.26, 0.28, 0.07], color, mat: 'metal' },
+          { at: [0.25, 0.65, 0], size: [0.05, 0.4, 0.04], color: '#eef2f5', mat: 'metal' },
+        ],
+      });
   },
   /** One sees a smooth hill, and walks on small steps under it. */
   hill(game) {
@@ -179,8 +180,7 @@ defineGame({
     const size = [160, 4, (FOOT + 4 - TOP) / Math.cos(a)];
     game.spawn({ ...look, size, tilt: [a * DEG, 0, 0], pos: [0, (FOOT - mid) * STEEP - 4 * Math.cos(a), mid - 4 * Math.sin(a)] });
     game.spawn({ pos: [0, 0, TOP - 30], size: [160, high(TOP), 60], ...look });
-    const fence = (x, z, turn) =>
-      game.spawn({ model: 'fence', pos: on([x, 0, z]), turn, tilt: turn ? lean([0, 0, 1], a * DEG, turn) : null, color: '#8a6242' });
+    const fence = (x, z, turn) => game.spawn({ model: 'fence', pos: on([x, 0, z]), turn, tilt: turn ? V.lean(180, a * DEG, turn) : null, color: '#8a6242' });
     for (let x = -16; x <= 16; x += 2) for (const z of [-15.6, 17.6]) fence(x, z, 0);
     for (let z = -14.6; z < 17.6; z += 2) for (const x of [-EDGE, EDGE]) fence(x, z, 90);
     for (let i = 0; i < 70; i++) {
@@ -199,11 +199,47 @@ defineGame({
   },
 
   // --- Trees ---
+  /** Somewhere free, and more likely where the wood is thick. */
+  place(game) {
+    const { trees, logs, wild } = game.state;
+    for (let i = 0; i < 80; i++) {
+      const p = [rand(-14.5, 14.5), 0, rand(-13.5, 10.5)];
+      const thick = Math.sin(p[0] * wild[2] + wild[0]) + Math.sin(p[2] * wild[3] + wild[1]);
+      if (chance(0.55 - thick * 0.45) || logs.some((o) => near(o, p)[0] < 1.3)) continue;
+      if (trees.every((t) => V.flat(t.p, p) > (t.old ? 3.8 : 3))) return p;
+    }
+    return null;
+  },
+  /** Which trees each one can reach. */
+  link(game) {
+    const { trees } = game.state;
+    for (const t of trees) {
+      t.near = trees.filter((o) => o !== t && V.flat(o.p, t.p) < REACH * t.k).map((o) => ({ o, d: way(t.p, o.p), far: V.flat(o.p, t.p) }));
+      t.near.sort((a, b) => a.far - b.far);
+    }
+    // Bots: where a row can go on, nearly straight.
+    for (const t of trees) for (const n of t.near) n.next = n.o.near.filter((o) => Math.abs(between(n.d, o.d)) < 33);
+  },
+  /** The wind turns. It is a direction, up to 0.65 long. */
+  blow(game) {
+    const s = game.state;
+    s.wind = V.scale(s.wind ? swing(V.norm(s.wind), rand(-130, 130)) : V.dir(rand(360)), rand(0.15, 0.65));
+    s.gust = game.time + rand(11, 18);
+    game.world({ wind: V.scale(s.wind, 11) });
+    game.sound('whoosh', null, { volume: 0.4 });
+  },
+  /** Where a tree goes that is hit in this direction, and how to hit one that has to go there. */
+  drift: (game, d) => V.norm(V.add(d, game.state.wind)),
+  against(game, d) {
+    const w = game.state.wind;
+    const along = V.dot(d, w);
+    return V.sub(V.scale(d, along + Math.sqrt(along ** 2 - V.dot(w, w) + 1)), w);
+  },
   grow(game, t, size = 0.1) {
     t.stump?.remove();
     t.wood = pick(['oak', 'oak', 'birch']);
     const [color, color2] = pick(LEAVES[t.wood]);
-    Object.assign(t, { state: 'young', dmg: 0, need: t.k > 1 ? OLD : HITS, by: null, size, color });
+    Object.assign(t, { state: 'young', dmg: 0, need: t.old ? OLD : Math.round(HITS * t.k), by: null, size, color });
     t.stump = game.spawn({ model: t.wood + '-stump' });
     t.top = game.spawn({ model: t.wood, turn: rand(360), color, color2 });
     this.swell(game, t);
@@ -219,33 +255,23 @@ defineGame({
     t.body = game.spawn({ shape: 'none', solid: true, pos: on(t.p), size: [0.6 * k, 4, 0.6 * k] });
   },
   /** Goes down when something falls on it. The old giant doesn't. */
-  weak: (o, t) => o.k === 1 && (o.dmg > 0 || t.k > 1),
+  weak: (o, t) => !o.old && (o.dmg > 0 || !!t.old),
   /** Which trees a falling one meets. */
-  meets: (t, d) => t.near.filter((n) => n.o.state === 'up' && dot(n.d, d) > 0.3 && Math.abs(dot(n.d, right(d))) * n.far < WIDE * t.k).map((n) => n.o),
+  meets: (t, d) => t.near.filter((n) => n.o.state === 'up' && V.dot(n.d, d) > 0.3 && Math.abs(V.dot(n.d, right(d))) * n.far < WIDE * t.k).map((n) => n.o),
   /** It goes for a neighbour with a notch, when there is one nearly in this direction. */
   aim(t, d, most) {
     let best = d;
     for (const n of t.near) {
-      if (n.o.state !== 'up' || !n.o.dmg || n.o.k > 1) continue;
+      if (n.o.state !== 'up' || !n.o.dmg || n.o.old) continue;
       const by = Math.abs(between(d, n.d));
       if (by < most) [most, best] = [by, n.d];
     }
     return best;
   },
-  /** Everything that would go down with it now. */
-  row(t, d) {
-    const list = [{ t, d }];
-    for (const a of list)
-      for (const o of this.meets(a.t, a.d)) {
-        if (!this.weak(o, a.t)) break;
-        if (!list.some((b) => b.t === o)) list.push({ t: o, d: this.aim(o, a.d, 35) });
-      }
-    return list;
-  },
   /** The direction next to d in which no trunk is in the way. */
   free(t, d) {
     const bad = (e) =>
-      t.near.some((n) => n.o.state === 'up' && n.far < 4.8 * t.k && dot(n.d, e) > 0 && Math.abs(dot(n.d, right(e))) * n.far < 0.4 + 0.4 * n.o.k);
+      t.near.some((n) => n.o.state === 'up' && n.far < 4.8 * t.k && V.dot(n.d, e) > 0 && Math.abs(V.dot(n.d, right(e))) * n.far < 0.4 + 0.4 * n.o.k);
     for (let by = 0; by < 90; by += 5) for (const k of [1, -1]) if (!bad(swing(d, k * by))) return swing(d, k * by);
     return d;
   },
@@ -256,10 +282,10 @@ defineGame({
     const tall = (0.12 + Math.min(0.2, t.dmg * 0.04)) * t.k;
     t.cut.size = [0.68 * t.k, tall, 0.68 * t.k];
     t.cut.pos = on(t.p, CUT * t.k - tall / 2);
-    t.top.tilt = lean(d, (4 * t.dmg) / t.need, t.top.turn);
+    t.top.tilt = V.lean(turn(d), (4 * t.dmg) / t.need, t.top.turn);
     t.top.during(0.25, { shake: 1 });
     game.synth(THUNK, on(t.p), { volume: 0.5 + power / 3 });
-    if (t.k > 1) t.top.label = t.need > t.dmg ? 'The old giant: ' + (t.need - t.dmg) : null;
+    if (t.old) t.top.label = t.need > t.dmg ? 'The old giant: ' + (t.need - t.dmg) : null;
   },
   fell(game, t, d, run, fast = 0.3) {
     t.state = 'falls';
@@ -270,19 +296,10 @@ defineGame({
     run.n++;
     run.open++;
     if (t.by && t.by !== run.by) run.from.push(t.by);
-    run.by.gain(run.n + (t.k > 1 ? 9 : 0), run.n > 1 ? 'for tree ' + run.n + ' in a row' : '');
+    run.by.gain((run.n + (t.old ? 9 : 0)) * (run.worth ?? 1), run.n > 1 ? 'for tree ' + run.n + ' in a row' : '');
     game.synth(CREAK, on(t.p));
-    const shade = game.spawn({ ...this.shade(t, d), color: '#4a1408' });
-    game.state.falls.push({ t, d, run, shade, a: 4 / DEG, w: fast, meets: this.meets(t, d) });
+    game.state.falls.push({ t, d, run, a: 4 / DEG, w: fast, meets: this.meets(t, d) });
   },
-  shade: (t, d) => ({
-    model: 'shadow',
-    mat: 'ghost',
-    pos: on(t.p, 0.06),
-    size: [2.6 * t.k, 0.03, 6.6 * t.k],
-    turn: turn(d),
-    tilt: [Math.atan((high(go(t.p, d, 6.6 * t.k)[2]) - high(t.p[2])) / 6.6 / t.k) * DEG, 0, Math.atan(STEEP * d[0]) * DEG],
-  }),
   /** true for as long as it falls. */
   falling(game, f, dt) {
     const { t, run } = f;
@@ -305,25 +322,24 @@ defineGame({
     const foot = high(t.p[2]) + CUT * k;
     for (const p of game.players) {
       const v = V.sub(p.pos, t.p);
-      const [s, off] = [dot(v, f.d), dot(v, right(f.d))];
+      const [s, off] = [V.dot(v, f.d), V.dot(v, right(f.d))];
       if (s < 0.3 || s > (TALL - 0.6) * k || Math.abs(off) > (s > 3.2 * k ? 1.3 : 0.65) * k) continue;
       if (foot + s / Math.tan(f.a) < p.pos[1] + 1.4) this.flat(game, p, run.by, V.scale(right(f.d), Math.sign(off) || 1));
     }
-    const end = Math.PI / 2 + Math.atan((foot - on(go(t.p, f.d, 3.8 * k), THICK * k)[1]) / 3.8 / k);
-    t.top.tilt = lean(f.d, Math.min(f.a, end) * DEG, t.top.turn);
+    const end = Math.PI / 2 + Math.atan((foot - on(V.go(t.p, f.d, 3.8 * k), THICK * k)[1]) / 3.8 / k);
+    t.top.tilt = V.lean(turn(f.d), Math.min(f.a, end) * DEG, t.top.turn);
     if (f.a < end) return true;
     this.land(game, f);
     return false;
   },
-  land(game, { t, d, run, shade }) {
+  land(game, { t, d, run }) {
     const { k } = t;
     d = this.free(t, d);
-    shade.remove();
     t.top.remove();
-    Object.assign(t, { state: 'gone', back: k > 1 ? Infinity : game.time + rand(13, 20) });
+    Object.assign(t, { state: 'gone', back: t.old ? Infinity : game.time + rand(13, 20) });
     // The crown breaks up.
     for (const far of [3.9, 4.9, 5.9]) {
-      const at = on(go(t.p, d, far * k), 0.8);
+      const at = on(V.go(t.p, d, far * k), 0.8);
       game.fx('paint', at, { color: t.color, size: 1.5 * k });
       const bit = game.spawn({ model: 'leaves', pos: at, size: V.scale([1, 0.9, 1], rand(0.6, 1) * k), color: t.color, loose: true, bounce: 0.4 });
       bit.push([rand(-3, 3) + d[0] * 2, rand(2, 4), rand(-3, 3) + d[2] * 2]);
@@ -332,10 +348,10 @@ defineGame({
         bit.remove();
       });
     }
-    for (const far of [1, 2.5, 4]) game.fx('dust', on(go(t.p, d, far * k), 0.2), { size: 1.3 * k, color: '#b9a878' });
-    game.synth(CRASH, on(go(t.p, d, 3)));
+    for (const far of [1, 2.5, 4]) game.fx('dust', on(V.go(t.p, d, far * k), 0.2), { size: 1.3 * k, color: '#b9a878' });
+    game.synth(CRASH, on(V.go(t.p, d, 3)));
     for (const p of game.players) if (V.flat(p, t.p) < 13 * k) p.shake(0.3 * k);
-    const log = { at: go(t.p, d, (GAP + LONG / 2) * k), d, long: LONG * k, r: THICK * k, wood: t.wood };
+    const log = { at: V.go(t.p, d, (GAP + LONG / 2) * k), d, long: LONG * k, r: THICK * k, wood: t.wood };
     for (const o of game.state.logs) if (apart(log, o) < log.r + o.r) this.split(game, o);
     this.log(game, log, run, { hop: 1.6 });
     if (!--run.open) this.done(game, run);
@@ -385,12 +401,13 @@ defineGame({
       if (t.state === 'up' || t.state === 'falls' || !t.stump || near(o, t.p)[0] > o.r + 0.32) continue;
       if (t.state === 'young') t.top.remove();
       t.stump.remove();
+      if (game.state.prize?.t === t) this.unprize(game);
       Object.assign(t, { stump: null, state: 'gone', back: Math.max(t.back, game.time + 8) });
       game.fx('dust', on(t.p));
     }
     for (const w of game.find('wood')) {
       const [far, at] = near(o, w.pos);
-      if (far < o.r + 0.25) w.moveTo(on(go(at, far > 0.01 ? way(at, w.pos) : o.n, o.r + 0.4), 0.02), 0.1);
+      if (far < o.r + 0.25) w.moveTo(on(V.go(at, far > 0.01 ? way(at, w.pos) : o.n, o.r + 0.4), 0.02), 0.1);
     }
   },
   rolling(game, o, dt) {
@@ -405,8 +422,8 @@ defineGame({
     if (!o.v && pull < -1) o.n = V.scale(o.n, -1);
     if (!o.v && Math.abs(pull) <= 1) return this.halt(o);
     const was = { ...o };
-    o.at = go(o.at, o.n, o.v * dt);
-    o.roll -= Math.sign(dot(o.n, V.dir(o.thing.turn - 90))) * ((o.v * dt) / o.r) * DEG;
+    o.at = V.go(o.at, o.n, o.v * dt);
+    o.roll -= Math.sign(V.dot(o.n, V.dir(o.thing.turn - 90))) * ((o.v * dt) / o.r) * DEG;
     let stop = ends(o).some((e) => Math.abs(e[0]) > EDGE - 0.5 || e[2] > 17 || e[2] < -15);
     for (const t of s.trees) {
       if (t.state !== 'up' || near(o, t.p)[0] > o.r + 0.32 * t.k) continue;
@@ -436,7 +453,7 @@ defineGame({
         game.spawn({
           shape: 'none',
           solid: true,
-          pos: on(go(o.at, o.d, ((i + 0.5) / n - 0.5) * o.long)),
+          pos: on(V.go(o.at, o.d, ((i + 0.5) / n - 0.5) * o.long)),
           size: [1.9 * o.r, 1.95 * o.r, o.long / n],
           turn: o.thing.turn,
         }),
@@ -450,28 +467,72 @@ defineGame({
     game.sound('break', on(o.at));
     game.fx('paint', on(o.at, 0.5), { color: PALE, size: 0.8 });
     if (p && o.long > 1.8) {
-      const n = V.scale(right(o.d), Math.sign(dot(right(o.d), V.sub(o.at, p.pos))) || 1);
+      const n = V.scale(right(o.d), Math.sign(V.dot(right(o.d), V.sub(o.at, p.pos))) || 1);
       const long = o.long / 2 - 0.1;
       for (const k of [-1, 1])
-        this.log(game, { ...o, at: go(o.at, o.d, k * (long / 2 + 0.1)), long }, { by: p, n: 0, open: 0, from: [] }, { v: 2.6, n, hop: 1.5 });
+        this.log(game, { ...o, at: V.go(o.at, o.d, k * (long / 2 + 0.1)), long }, { by: p, n: 0, open: 0, from: [] }, { v: 2.6, n, hop: 1.5 });
       return;
     }
     const n = Math.max(1, Math.round((o.long * o.r) / 0.45));
     for (let i = 0; i < n; i++) {
-      const at = go(o.at, o.d, ((i + 0.5) / n - 0.5) * o.long);
+      const at = V.go(o.at, o.d, ((i + 0.5) / n - 0.5) * o.long);
       const w = game.spawn({ model: 'wood', pos: on(at, 0.4), turn: rand(360), touch: true, tag: 'wood' });
-      w.moveTo(on(go(at, V.dir(rand(360)), 0.4), 0.02), 0.25);
+      w.moveTo(on(V.go(at, V.dir(rand(360)), 0.4), 0.02), 0.25);
       w.remove(30);
     }
   },
   onTouch(game, { player: p, thing }) {
     if (p.stunned) return false;
+    if (thing.tag === 'axe') {
+      const axe = thing.data;
+      this.unprize(game);
+      this.arm(game, p, axe);
+      p.tip(axe.name + ': ' + axe.says);
+      p.sound('powerup');
+      game.fx('ring', p, { color: axe.color });
+      return;
+    }
     thing.remove();
     p.gain(1);
     p.sound('coin', { volume: 0.6 });
   },
 
   // --- The axe ---
+  arm(game, p, axe) {
+    Object.assign(p.data, { axe, until: axe === PLAIN ? Infinity : game.time + LASTS });
+    p.give({ kind: 'melee', model: axe.model, damage: 0, range: 2.3, cooldown: 0.6, push: 0, stun: 0 });
+  },
+  /** A better axe sticks in a stump, one at a time. */
+  prize(game) {
+    const s = game.state;
+    if (s.prize && game.time > s.prize.until) this.unprize(game);
+    if (s.prize || game.time < s.nextPrize) return;
+    const t = pick(s.trees.filter((t) => t.state === 'gone' && t.stump && !t.old));
+    if (!t) return;
+    const axe = pick(AXES);
+    const to = rand(360);
+    const thing = game.spawn({
+      model: axe.model,
+      // Its edge is in the middle of the stump, and the handle sticks out.
+      pos: on(V.go(t.p, to, 0.55), CUT * t.k + 0.8),
+      turn: to + 90,
+      tilt: [0, 0, 145],
+      size: [0.7, 1.1, 0.17],
+      touch: true,
+      tag: 'axe',
+      data: axe,
+      label: axe.name,
+      light: { color: axe.color, power: 5, range: 5 },
+    });
+    s.prize = { t, thing, until: game.time + 25 };
+    game.fx('ring', thing, { color: axe.color });
+    game.sound('ding', thing);
+  },
+  unprize(game) {
+    const s = game.state;
+    s.prize.thing.remove();
+    Object.assign(s, { prize: null, nextPrize: game.time + rand(9, 16) });
+  },
   /** What one would hit now. */
   target(game, p) {
     const { trees, logs } = game.state;
@@ -486,30 +547,42 @@ defineGame({
   onThrowHit: () => false,
   /** Every swing, also at a log that still rolls and is not solid yet. */
   onAction(game, { player: p, action }) {
-    if (action !== 'primary' || p.stunned || game.state.over || !p.ready('axe', 0.43)) return;
+    if (action !== 'primary' || p.stunned || game.state.over || !p.ready('axe', 0.58)) return;
+    if (p.data.puff > game.time) return this.target(game, p) && p.tip('Out of breath');
+    game.after(SWING, () => this.hit(game, p));
+  },
+  hit(game, p) {
     const d = p.data;
     const it = this.target(game, p);
-    if (!it) return;
-    if (d.puff > game.time) return p.tip('Out of breath');
-    const power = d.breath > 0.97 ? 2 : 1;
-    d.breath -= 0.34;
+    if (!it || p.stunned) return;
+    const strong = d.breath > 0.97;
+    const power = d.axe.hit + (strong ? 1 : 0);
+    d.breath -= d.axe.tires;
     if (d.breath < 0) Object.assign(d, { breath: 0, puff: game.time + 1.6 });
-    game.fx('paint', on(V.lerp(it.at, p.pos, 0.25), 0.6), { color: PALE, size: 0.4 * power });
+    const at = on(V.lerp(it.at, p.pos, 0.25), 0.6);
+    game.fx('paint', at, { color: PALE, size: 0.4 * power });
+    if (strong) p.shake(0.12);
     if (it.log) return this.split(game, it.log, p);
     const { tree } = it;
-    const d2 = way(p.pos, tree.p);
-    this.notch(game, tree, power, d2, p);
-    if (tree.dmg >= tree.need) this.fell(game, tree, this.aim(tree, d2, 18), { by: p, n: 0, open: 0, from: [] });
+    const to = this.drift(game, way(p.pos, tree.p));
+    this.notch(game, tree, power, to, p);
+    if (tree.dmg >= tree.need) this.fell(game, tree, this.aim(tree, to, 18), { by: p, n: 0, open: 0, from: [], worth: d.axe.worth });
   },
 
   tick(game, dt) {
     const s = game.state;
     for (const p of game.players) {
       const d = p.data;
+      if (game.time > d.until) {
+        this.arm(game, p, PLAIN);
+        p.sound('pop');
+      }
       if (d.puff > game.time || d.breath === 1) continue;
       d.breath = Math.min(1, d.breath + dt * 0.4);
       if (d.breath === 1) p.sound('tick', { volume: 0.5 });
     }
+    if (game.time > s.gust) this.blow(game);
+    this.prize(game);
     // Who falls may push others, and those come to the list.
     const falls = s.falls;
     s.falls = [];
@@ -520,7 +593,17 @@ defineGame({
       if (game.time > o.old) this.split(game, o);
     }
     for (const t of s.trees) {
-      if (t.state === 'gone' && game.time > t.back && !s.logs.some((o) => near(o, t.p)[0] < 1.2)) this.grow(game, t);
+      // A new one grows somewhere else.
+      if (t.state === 'gone' && game.time > t.back && s.prize?.t !== t) {
+        const p = this.place(game);
+        t.back = game.time + 3;
+        if (p) {
+          t.p = p;
+          t.k = rand(0.86, 1.14);
+          this.link(game);
+          this.grow(game, t);
+        }
+      }
       if (t.state !== 'young' || (t.size > 0.85 && game.players.some((p) => V.flat(p, t.p) < 0.8))) continue;
       t.size = Math.min(1, t.size + dt / 6);
       this.swell(game, t);
@@ -533,46 +616,40 @@ defineGame({
       game.banner('The old giant is cracking', { sub: 'It takes every tree in its way along. Who makes the last hit?', color: '#ff9b42', secs: 3.5 });
     }
     if (s.over && !s.falls.length) game.end({ reason: s.best ? 'The longest row: ' + s.best.n + ' trees, by ' + s.best.name : '' });
-    for (const p of game.players) if (p.ready('show', 0.1)) this.show(game, p);
+    for (const p of game.players) if (!p.isBot && p.ready('hud', 0.1)) p.hud(this.hud(game, p));
   },
   /** What falls now still counts. */
   onTimeUp(game) {
     game.state.over = true;
   },
-  /** Only for oneself: where the tree in front would fall, and what would go down with it. */
-  show(game, p) {
-    const { show } = p.data;
-    const tree = !p.isBot && !p.stunned && this.target(game, p)?.tree;
-    const row = tree ? this.row(tree, this.aim(tree, way(p.pos, tree.p), 18)).slice(0, 8) : [];
-    row.forEach(({ t, d }, i) => {
-      show[i] ??= game.spawn({ model: 'shadow', only: p, color: '#ffe14d', mat: 'ghost' });
-      Object.assign(show[i], this.shade(t, d), { hidden: false });
-    });
-    for (const t of show.slice(row.length)) t.hidden = true;
-    p.data.row = row.length;
-    // Smoother than five times a second.
-    if (!p.isBot) p.hud(this.hud(game, p));
-  },
   hud(game, p) {
     const d = p.data;
     const puff = d.puff > game.time;
-    const n = d.row ?? 0;
     const bar = (w, color) => ({ kind: 'box', x: (w - 18) / 2, y: 76, w, h: 1.2, color });
     return {
       crosshair: false,
-      objective:
-        n > 1
-          ? n + ' trees will fall'
-          : n
-            ? 'It falls away from you. Cut notches into the trees behind it'
-            : 'Cut notches into a row of trees, then bring down the first one',
+      objective: 'Cut notches into a row of trees, then bring down the first one. Mind the wind',
       lines: d.best > 1 ? ['Your longest row: ' + d.best] : [],
+      bars: d.axe === PLAIN ? [] : [{ label: d.axe.name, value: Math.ceil(d.until - game.time), max: LASTS, color: d.axe.color }],
       draw: [
+        ...this.arrow(game, p),
         bar(18, '#2b2620'),
         bar(Math.max(0.1, 18 * d.breath), puff ? '#ff5d5d' : d.breath > 0.97 ? '#ffd23f' : '#f3ead8'),
         { kind: 'text', x: 0, y: 77.5, size: 1.9, text: puff ? 'Out of breath' : d.breath > 0.97 ? 'Strong hit' : '', color: '#fff6e0' },
       ],
     };
+  },
+
+  /** Where the wind blows, as seen from here: the longer the arrow, the stronger. */
+  arrow(game, p) {
+    const { wind } = game.state;
+    const a = between(V.dir(p.turn), wind) / DEG;
+    const [x, y] = [-Math.sin(a), -Math.cos(a)];
+    const long = 2 + 6 * V.len(wind);
+    const bead = (f, s) => ({ kind: 'circle', x: x * f - y * s, y: 88 + y * f + x * s, w: 0.6, h: 0.6, color: '#dff3ff' });
+    const shaft = Array.from({ length: 13 }, (_, i) => bead((i / 6 - 1) * long, 0));
+    const head = [1, 2, 3, 4].flatMap((i) => [-1, 1].map((k) => bead(long - i * 0.42, i * 0.42 * k)));
+    return [...shaft, ...head, { kind: 'text', x: 0, y: 95.5, size: 1.7, text: 'Wind', color: '#dff3ff' }];
   },
 
   // --- Bots ---
@@ -581,9 +658,9 @@ defineGame({
     const d = bot.data;
     for (const f of s.falls) {
       const v = V.sub(bot.pos, f.t.p);
-      const [far, off] = [dot(v, f.d), dot(v, right(f.d))];
+      const [far, off] = [V.dot(v, f.d), V.dot(v, right(f.d))];
       if (far > 0.2 && far < 7.5 * f.t.k && Math.abs(off) < 1.6 * f.t.k && chance(0.5))
-        return bot.goTo(on(go(bot.pos, right(f.d), (Math.sign(off) || 1) * 2.5 * f.t.k)), { run: true, near: 0.3 });
+        return bot.goTo(on(V.go(bot.pos, right(f.d), (Math.sign(off) || 1) * 2.5 * f.t.k)), { run: true, near: 0.3 });
     }
     let { plan } = d;
     if (!plan || game.time > plan.until || (plan.log ? !s.logs.includes(plan.log) : plan.row.some((t) => t.state !== 'up'))) {
@@ -592,6 +669,7 @@ defineGame({
     }
     const w = bot.nearest(game.find('wood'));
     if (w && bot.distance(w) < 3) return bot.goTo(w, { run: true, near: 0.2 });
+    if (s.prize && bot.distance(s.prize.thing) < 9) return bot.goTo(on(s.prize.t.p), { run: true, near: 0.2 });
     if (!plan) return bot.wander({ radius: 9 });
     if (plan.log) return this.strike(game, bot, near(plan.log, bot.pos)[1], 1.2);
     const bare = bot.nearest(
@@ -602,7 +680,7 @@ defineGame({
     );
     if (bare) return this.strike(game, bot, bare, 1.4);
     const [t] = plan.row;
-    const stand = go(t.p, plan.d, -1 - 0.35 * t.k);
+    const stand = V.go(t.p, this.against(game, plan.d), -1 - 0.35 * t.k);
     if (V.flat(bot, stand) > 0.55) return bot.goTo(on(stand), { run: V.flat(bot, stand) > 2, near: 0.35 });
     this.strike(game, bot, t.p, 2.4);
   },
@@ -629,7 +707,7 @@ defineGame({
       for (const first of t.near) {
         const row = [t];
         let secs = V.flat(bot, t.p) / 5.5 + (t.need - t.dmg) * 0.5;
-        if (t.k > 1) {
+        if (t.old) {
           // Nobody wants to do the work for the last hit of somebody else.
           if (t.need - t.dmg < 12) take(25, secs, { row, d: first.d });
           break;
@@ -638,7 +716,7 @@ defineGame({
         for (let n = first; n && row.length < bot.data.nerve;) {
           row.push(n.o);
           secs += n.o.dmg ? 0.1 : 2;
-          if (n.o.state !== 'up' || n.o.k > 1) break;
+          if (n.o.state !== 'up' || n.o.old) break;
           take((row.length * (row.length + 1)) / 2, secs, { row: [...row], d: first.d });
           const open = n.next.filter((o) => o.o.state === 'up' && !row.includes(o.o));
           n = open.find((o) => o.o.dmg) ?? open[0];

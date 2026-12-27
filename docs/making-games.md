@@ -473,7 +473,7 @@ children don't see it.
 | [Moving Day](../games/moving-day.js) | carrying big things together |
 | [Nobody Move](../games/nobody-move.js) | time that runs as fast as people walk, and music that follows it |
 | [Snail Derby](../games/snail-derby.js) | a secret for each player, and guessing it |
-| [Timber!](../games/timber.js) | things that fall over and knock down others, breath |
+| [Timber!](../games/timber.js) | things that fall over and knock down others, wind, breath, better tools for a while |
 | [Big Feet](../games/big-feet.js) | several players in one body, and things that only some can see |
 | [Hands Off the Cake](../games/hands-off-the-cake.js) | waves of enemies, towers that one carries |
 | [Wrong Floor](../games/wrong-floor.js) | a list of small rules in one game |
