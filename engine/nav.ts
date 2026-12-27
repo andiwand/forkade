@@ -4,6 +4,8 @@ import { overlaps, RADIUS, STEP_UP, type SolidWorld, type Vec3 } from '../shared
 const CELL = 0.5;
 const LIMIT = 5000;
 const DROP = 1.3;
+/** So far around a target in something solid it looks for its edge. */
+const RINGS = 16;
 
 export class Nav {
   private world: SolidWorld;
@@ -37,6 +39,21 @@ export class Nav {
       }
     this.cache.set(k, out);
     return out;
+  }
+
+  /** How near to a target one can stand, in cells: 0 when it is free or far inside of something. */
+  private edge(tx: number, tz: number, y: number, h: (x: number, z: number) => number): number {
+    const [cx, cz] = [Math.round(tx), Math.round(tz)];
+    let best = Infinity;
+    // Ring after ring around it, until the next one is farther away than what was found.
+    for (let r = 0; r <= RINGS && r - 0.5 <= best; r++)
+      for (let dx = -r; dx <= r; dx++)
+        for (let dz = -r; dz <= r; dz += Math.abs(dx) === r ? 1 : 2 * r) {
+          const d = h(cx + dx, cz + dz);
+          if (d < best && this.stand(cx + dx, cz + dz, y) !== null) best = d;
+          if (!r) break;
+        }
+    return best < Infinity ? best : 0;
   }
 
   /** The corners of a way, or null when there is none. It ends as near to the target as it can. */
@@ -87,13 +104,15 @@ export class Nav {
     push(start);
     let best = start;
     let count = 0;
+    // The middle of something solid is never reached: its edge is the end, or all the field would be looked at.
+    const enough = Math.max(near / CELL, 0.8, this.edge(tx, tz, to[1], h) + 1e-6);
     while (heap.length && count++ < LIMIT) {
       const n = pop();
       if (n.done) continue;
       n.done = true;
       const left = h(n.x, n.z);
       if (left < h(best.x, best.z)) best = n;
-      if (left * CELL <= Math.max(near, CELL * 0.8)) {
+      if (left <= enough) {
         best = n;
         break;
       }

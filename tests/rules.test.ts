@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import { Room } from '../engine/room.ts';
 import { DEFAULT_ANIMALS, type Animals } from '../shared/animals.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
+import { TUNES as TUNE_NAMES } from '../shared/models.ts';
 import { BTN, type ClientMsg } from '../shared/protocol.ts';
+import { chord, notes, TUNES } from '../web/src/game/tunes.ts';
 
 const play = async (body: string, people = ['p'], bots = 0) => {
   const errors: string[] = [];
@@ -589,4 +591,143 @@ test('the clock of a zone starts with the game, not with the countdown', async (
   tick(200);
   expect(errors).toEqual([]);
   expect(inside.players[0].score).toBe(7);
+});
+
+test('what can be carried is in the way when it is solid, but only while it lies still', async () => {
+  const { errors, tick, inside, actors } = await play(`
+    setup(g) {
+      g.spawnPoints = [[0, 0, 0, 0]];
+      g.box = g.spawn({ model: 'crate', pos: [0, 0, -3], carry: true, solid: true });
+    },
+    start(g) { g.after(5, () => g.players[0].pickUp(g.box)); g.after(7, () => g.players[0].drop()); }`);
+  tick(60, { p: { mz: -1 } });
+  expect(actors[0].c.z).toBeLessThan(-1);
+  expect(actors[0].c.z).toBeGreaterThan(-2.3);
+  const box = [...inside.ents.values()][0];
+  expect(box.v.solid).toBe(true);
+  tick(100);
+  expect(box.holder).toBe(actors[0]);
+  expect(inside.world.solids.has(box.id)).toBe(false);
+  tick(90, { p: { mz: 1 } });
+  expect(box.v.solid).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('a big thing slides along the walls and never ends up in one', async () => {
+  const { errors, tick, things } = await play(`
+    setup(g) {
+      g.block([0, 0, -3], [10, 2, 0.3], '#ffffff');
+      g.sofa = g.spawn({ pos: [0, 0, 0], size: [2, 1, 1], solid: true });
+    },
+    tick(g, dt) {
+      const t = g.time;
+      const [to, turn] = t < 1 ? [[0, 0, 0], 0] : t < 6 ? [[3, 0, -9], 40] : [[-3, 0, 4], 90];
+      g.sofa.moveTo(g.sofa.slide(to, turn), dt, turn);
+      if (t > 8 && !g.said) {
+        g.said = true;
+        const c = [[-3, 0, 4.9], [-2.2, 0, 4]].map((p) => g.sofa.covers(p));
+        if (c.join() !== 'true,false' || !g.sofa.covers([-2.2, 0, 4], 0.4)) throw new Error('covers ' + c);
+      }
+    }`);
+  const sofa = things[1];
+  tick(90);
+  // It wants to go through the wall, and stops where its corner touches it.
+  expect(sofa.pos[2]).toBeGreaterThan(-2);
+  expect(sofa.pos[2]).toBeLessThan(-1);
+  expect(sofa.pos[0]).toBeCloseTo(3, 1);
+  tick(200);
+  expect([sofa.pos[0], sofa.pos[2]]).toEqual([-3, 4]);
+  expect(errors).toEqual([]);
+});
+
+test('whoever stands on a crate goes along when the floor under it moves', async () => {
+  const { errors, tick, things, actors } = await play(`
+    setup(g) {
+      g.spawnPoints = [[0, 1.6, 0]];
+      g.floor = g.spawn({ pos: [0, 0, 0], size: [6, 0.3, 6], solid: true });
+      g.box = g.spawn({ pos: [0, 0.4, 0], size: [1.4, 0.8, 1.4], loose: true, solid: true });
+      g.card = g.spawn({ pos: [2, 0.4, 0], size: [0.4, 0.04, 0.4], loose: true, solid: true });
+    },
+    start(g) { g.after(1, () => g.floor.moveTo([8, 0, 0], 4)); g.after(6, () => g.floor.remove()); }`);
+  tick(150);
+  const [me, box] = [actors[0].c, things[1]];
+  expect(box.pos[0]).toBeCloseTo(8, 0);
+  expect(Math.abs(me.x - box.pos[0])).toBeLessThan(0.3);
+  expect(me.y).toBeGreaterThan(1);
+  tick(90);
+  // Nothing hangs in the air, not even what is as thin as a card.
+  expect(things.slice(1).map((t) => Math.round(t.pos[1] * 10))).toEqual([0, 0]);
+  expect(errors).toEqual([]);
+});
+
+test('a small thing does not slip through a thin wall on a long way', async () => {
+  const { errors, inside } = await play(`
+    setup(g) { g.block([0, 0, -3], [10, 2, 0.1], '#ffffff'); g.a = g.spawn({ pos: [0, 0, 0], size: [0.06, 0.5, 0.06] }); g.b = g.spawn({ pos: [2, 0, 0], size: [1, 1, 1] }); },
+    start(g) { for (const [t, x, far] of [[g.a, 0, -5], [g.b, 2, -80]]) g.players[0].score += t.slide([x, 0, far])[2] > -3 ? 1 : 0; }`);
+  expect(inside.players[0].score).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test('nobody gets two roles in a round', async () => {
+  const { errors, inside, tick } = await play(
+    `use: [rounds({ count: 6, seconds: 1, pause: 1, roles: { king: 1, thief: 2 } })],
+      onRound(g) { if (g.players.filter((p) => p.role !== 'player').length !== 3) throw new Error('roles ' + g.players.map((p) => p.role)); g.players[0].score = g.round; }`,
+    ['p'],
+    5,
+  );
+  tick(1200);
+  expect(errors).toEqual([]);
+  expect(inside.players[0].score).toBe(6);
+});
+
+test('the tunes of the jukebox have full bars, and a chord for each', () => {
+  expect(Object.keys(TUNES)).toEqual(TUNE_NAMES.filter((n) => n !== 'none'));
+  for (const [name, t] of Object.entries(TUNES)) {
+    const long = t.bars.map((b) => b.split(' ').reduce((n, x) => n + Number(x.split('/')[1]), 0));
+    expect([name, ...new Set(long)]).toEqual([name, t.style === 'waltz' ? 12 : 16]);
+    expect([name, t.chords.split(' ').length]).toEqual([name, t.bars.length]);
+    expect(notes(t).size).toBeGreaterThan(25);
+    for (const c of t.chords.split(/[ ,]/)) expect(chord(c).length).toBeGreaterThan(2);
+  }
+});
+
+test('what is a part of a big thing is not in its way', async () => {
+  const { errors, inside } = await play(`
+    setup(g) {
+      g.sofa = g.spawn({ pos: [0, 0, 0], size: [2, 1, 1], solid: true });
+      const back = g.spawn({ on: g.sofa, pos: [0, 0.2, 0.45], size: [2, 1.2, 0.2], solid: true });
+      g.spawn({ on: back, pos: [0, 0.2, 0.6], size: [0.4, 1.4, 0.2], solid: true });
+    },
+    start(g) { g.players[0].score = Math.round(g.sofa.slide([0, 0, 4])[2] * 10); }`);
+  expect(inside.players[0].score).toBe(40);
+  expect(errors).toEqual([]);
+});
+
+test('a bot that goes to something solid stops at its edge, without looking at the whole field', async () => {
+  const { errors, inside, tick, things, actors } = await play(
+    `
+    setup(g) {
+      g.spawnPoints = [[15, 0, 15]];
+      g.scatter('crate', 30, { radius: 24, gap: 3, avoid: g.spawnPoints });
+      g.snail = g.spawn({ pos: [0, 0, 0], size: [2, 1.4, 3], solid: true });
+    },
+    tick(g, dt) { g.snail.moveTo([Math.sin(g.time * 0.15) * 10, 0, Math.cos(g.time * 0.15) * 10], dt); },
+    bot(g, b) { b.goTo(g.snail); }`,
+    [],
+    1,
+  );
+  let looked = 0;
+  for (let i = 0; i < 900; i++) {
+    tick(1);
+    looked += inside.nav.spent;
+  }
+  expect(looked / 900).toBeLessThan(60);
+  const snail = things.find((e) => e.size[2] === 3);
+  expect(Math.hypot(actors[0].c.x - snail.pos[0], actors[0].c.z - snail.pos[2])).toBeLessThan(3.5);
+  expect(errors).toEqual([]);
+});
+
+test('a model with too many parts says so', async () => {
+  const { errors } = await play(`setup(g) { g.model('m', { parts: Array.from({ length: 41 }, () => ({ at: [1, 0, 0], size: [1, 1, 1], both: true })) }); }`);
+  expect(errors.join()).toContain('at most 80 parts');
 });

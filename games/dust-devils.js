@@ -68,9 +68,7 @@ defineGame({
     });
     game.model('arrow', {
       size: [4, 0.1, 3],
-      parts: [0, 1].flatMap((i) =>
-        [-1, 1].map((k) => ({ at: [k * 0.75, 0.05, i * 1.3 - 0.6], size: [2, 0.08, 0.5], turn: [0, k * -38, 0], color: 'A', mat: 'glow' })),
-      ),
+      parts: [-0.6, 0.7].map((z) => ({ at: [0.75, 0.05, z], size: [2, 0.08, 0.5], turn: [0, -38, 0], color: 'A', mat: 'glow', both: true })),
     });
     for (let i = 0; i < 26; i++) {
       const w = rand(18, 34);
@@ -183,8 +181,7 @@ defineGame({
   boost(game, p, secs) {
     p.effect('boost', secs);
     p.push(V.scale(V.dir(p.turn), 5));
-    game.sound('whoosh', p);
-    game.fx('smoke', V.sub(p.pos, V.scale(V.dir(p.turn), 1.2)), { size: 0.8 });
+    game.fx('smoke', V.sub(p.pos, V.scale(V.dir(p.turn), 1.2)), { size: 0.8, sound: 'whoosh' });
   },
   spin(game, p, by) {
     if (p.race.end || !p.ready('hurt', 2.7)) return;
@@ -192,8 +189,7 @@ defineGame({
     p.effect('boost', 0);
     p.data.kart.during(1.2, { shake: 0.8 });
     p.push(V.scale([p.vel[0], 0, p.vel[2]], -0.6));
-    game.fx('sparks', V.add(p.pos, [0, 1.6, 0]));
-    game.sound('punch', p);
+    game.fx('sparks', V.add(p.pos, [0, 1.6, 0]), { sound: 'punch' });
     if (by && by !== p) game.feed(by.name + ' got ' + p.name);
   },
 
@@ -206,8 +202,7 @@ defineGame({
     }
     if (t.tag !== 'box' || t.hidden) return;
     t.during(4, { hidden: true });
-    game.fx('sparks', t, { color: '#ffd23f' });
-    game.sound('coin', p);
+    game.fx('sparks', t, { color: '#ffd23f', sound: 'coin' });
     if (p.data.item) return;
     // In front there is more to throw behind, and at the end more to catch up with.
     const rank = (p.race.place - 1) / Math.max(1, game.players.length - 1);

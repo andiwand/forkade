@@ -12,6 +12,7 @@ import {
   makeSolid,
   newCharState,
   overlaps,
+  slide,
   rayCylinder,
   raySolid,
   stepChar,
@@ -25,6 +26,7 @@ import {
   type CharParams,
   type CharState,
   type PropState,
+  type Solid,
   type Vec3,
   STEP,
   STEER,
@@ -239,7 +241,7 @@ interface Ent {
   pos: Vec3;
   yaw: number;
   only: Set<number> | null;
-  /** What the script says about solid. What only some can see has no body at all. */
+  /** What the script says about solid. What only some can see has no body at all, and what is loose only while it lies. */
   firm: boolean | 'top';
   reach: number;
   touch: boolean;
@@ -323,6 +325,8 @@ export class Room {
   private ents = new Map<number, Ent>();
   private viewers = new Map<string, Viewer>();
   private events: unknown[][] = [];
+  private rnd = dice(1);
+  private gauss = () => (this.rnd() + this.rnd() + this.rnd() - 1.5) * 1.2;
   private bumps = new Map<string, number>();
   private view: WorldView = {};
   private ownModels = new Map<string, ModelDef>();
@@ -373,10 +377,12 @@ export class Room {
       ).forEach((t, i) => (this.players[i]!.team = t));
     const atOnce = this.o.lobby || this.manifest.counts;
     if (atOnce) this.phase = 'play';
+    const seed = this.o.seed ?? Math.floor(Math.random() * 2 ** 31);
+    this.rnd = dice(seed + 1);
     const out = this.box.call(
       '__setup',
       JSON.stringify({
-        seed: this.o.seed ?? Math.floor(Math.random() * 2 ** 31),
+        seed,
         settings: this.settings,
         teams: this.manifest.teams,
         duration: this.timeLeft,
@@ -854,7 +860,7 @@ export class Room {
           if ((!a.path || a.pathT <= (a.stale ? 0.5 : g.p ? -Infinity : 0)) && this.nav.spent < 5000) {
             a.stale = false;
             a.path = this.nav.path([a.c.x, a.c.y, a.c.z], t, g.near) ?? [t];
-            a.pathT = 0.6 + Math.random() * 0.4;
+            a.pathT = 0.6 + this.rnd() * 0.4;
             a.lastD = Infinity;
             a.stuckT = 0;
           }
@@ -885,7 +891,7 @@ export class Room {
               a.stuckT = 0;
             } else if (a.stuckT > 0.8) {
               jump = true;
-              a.side = Math.random() < 0.5 ? 1 : -1;
+              a.side = this.rnd() < 0.5 ? 1 : -1;
               if (a.stuckT > 1.6) {
                 a.path = null;
                 a.pathT = 0;
@@ -916,7 +922,7 @@ export class Room {
         const flat = Math.hypot(to[0] - eye[0], to[2] - eye[2]);
         const sees = flat < w.range + 0.5 && this.clear(eye, to);
         a.attack.seen = sees ? a.attack.seen + dt : 0;
-        if (Math.random() < dt * 2.5) a.attack.off = ((Math.random() - 0.5) * 2 * a.attack.error) / 57.3;
+        if (this.rnd() < dt * 2.5) a.attack.off = ((this.rnd() - 0.5) * 2 * a.attack.error) / 57.3;
         if (sees || flat < 8) {
           a.yaw = turnTo(a.yaw, Math.atan2(eye[0] - to[0], eye[2] - to[2]) + a.attack.off, dt * 10);
           a.pitch = Math.atan2(to[1] - eye[1], flat) + a.attack.off * 0.4;
@@ -1149,7 +1155,7 @@ export class Room {
     a.hold = e;
     e.holder = a;
     e.glide = null;
-    if (e.v.solid) this.world.remove(e.id);
+    this.body(e);
     this.patch(e, 'by', a.pub);
     if (tell) this.events.push(['pickup', a.id, e.id]);
     this.at('pop', [a.c.x, a.c.y, a.c.z], 0.5);
@@ -1257,7 +1263,7 @@ export class Room {
     this.at(w.damage > 60 ? 'bigshot' : 'shot', muzzle, 1);
     for (let n = 0; n < w.pellets; n++) {
       const s = w.spread / 57.3;
-      const d = lookDir(a.yaw + gauss() * s, pitch + gauss() * s);
+      const d = lookDir(a.yaw + this.gauss() * s, pitch + this.gauss() * s);
       const h = this.trace(ray.o, d, w.range, a, spot);
       const end: Vec3 = [ray.o[0] + d[0] * h.t, ray.o[1] + d[1] * h.t, ray.o[2] + d[2] * h.t];
       const pos = end.map(r2);
@@ -1359,31 +1365,39 @@ export class Room {
         this.patch(e, 'r', r4(e.yaw));
       }
       this.place(e, p);
-      e.glided = this.ticks;
-      const now = this.world.solids.get(e.id);
-      if (was && now) {
-        moving(was, now, dt);
-        for (const a of this.actors.values()) {
-          const d = carry(a.c, was, now);
-          // People turn in their own browser, and send where they look.
-          if (!a.pid) a.yaw += d;
-        }
-        for (const t of this.ents.values()) {
-          const l = t.loose;
-          if (l?.on !== e.id || t.holder) continue;
-          const c = { ...newCharState(l.x, l.y, l.z), vx: l.vx, vz: l.vz, ground: true, on: e.id };
-          const d = carry(c, was, now);
-          t.pos = [c.x, c.y, c.z];
-          Object.assign(l, { x: c.x, y: c.y, z: c.z, vx: c.vx, vz: c.vz });
-          t.moved = true;
-          this.patch(t, 'p', t.pos.map(r2));
-          if (d) {
-            t.yaw += d;
-            this.patch(t, 'r', r4(t.yaw));
-          }
-        }
-      }
+      this.along(e, was, dt);
       if (k >= 1) e.glide = null;
+    }
+  }
+
+  /** A solid thing has moved, and takes along who and what is on it, and what is on that. */
+  private along(e: Ent, was: Solid | undefined, dt: number, deep = 0) {
+    e.glided = this.ticks;
+    const now = this.world.solids.get(e.id);
+    if (!was || !now) return;
+    moving(was, now, dt);
+    for (const a of this.actors.values()) {
+      const d = carry(a.c, was, now);
+      // People turn in their own browser, and send where they look.
+      if (!a.pid) a.yaw += d;
+    }
+    for (const t of this.ents.values()) {
+      const l = t.loose;
+      if (l?.on !== e.id || t.holder) continue;
+      const c = { ...newCharState(l.x, l.y, l.z), vx: l.vx, vz: l.vz, ground: true, on: e.id };
+      const d = carry(c, was, now);
+      t.pos = [c.x, c.y, c.z];
+      Object.assign(l, { x: c.x, y: c.y, z: c.z, vx: c.vx, vz: c.vz });
+      t.moved = true;
+      this.patch(t, 'p', t.pos.map(r2));
+      if (d) {
+        t.yaw += d;
+        this.patch(t, 'r', r4(t.yaw));
+      }
+      if (!t.v.solid || deep > 5) continue;
+      const before = this.world.solids.get(t.id);
+      this.body(t);
+      this.along(t, before, dt, deep + 1);
     }
   }
 
@@ -1407,9 +1421,20 @@ export class Room {
     this.world.remove(e.id);
     this.fences.remove(e.id);
     // What only some can see stops nobody: the others would run into nothing.
-    if (!(e.v.solid || e.fence) || e.holder || e.stuck || e.loose || e.v.hidden || e.only) return;
+    const there = !e.holder && !e.stuck && !e.v.hidden && !e.only && (!e.loose || e.loose.rest);
+    this.patch(e, 'solid', !e.only && (there || !e.loose) && e.firm);
+    if (!there || !(e.firm || e.fence)) return;
     const s = makeSolid(e.id, this.kind(e), e.pos, e.size, e.yaw, e.v.solid === 'top');
     (e.fence ? this.fences : this.world).set(s);
+  }
+
+  /** A loose thing that is solid gets its body when it lies still and nobody stands in it, and loses it when it moves. */
+  private lies(e: Ent) {
+    if (!e.firm || !e.loose || !e.loose.rest === !e.v.solid) return;
+    const s = makeSolid(e.id, this.kind(e), e.pos, e.size, e.yaw);
+    for (const a of e.loose.rest ? this.actors.values() : [])
+      if (!a.ghost && !a.dead && a.c.y < s.y + s.h - 0.05 && a.c.y + HEIGHT > s.y && overlaps(s, a.c.x, a.c.z, RADIUS)) return;
+    this.body(e);
   }
 
   private patch(e: Ent, k: string, v: unknown) {
@@ -1436,7 +1461,8 @@ export class Room {
       }
       // Walking into a loose thing pushes it.
       for (const a of this.actors.values()) {
-        if (a.dead || a.ghost) continue;
+        // What lies in the way as something solid is not kicked around.
+        if (a.dead || a.ghost || e.v.solid) continue;
         const dx = l.x - a.c.x;
         const dz = l.z - a.c.z;
         const min = l.r + RADIUS;
@@ -1475,11 +1501,13 @@ export class Room {
         if (l.y < this.killY - 10) continue;
         // The floor below may have gone.
         if ((this.ticks + e.id) % 6 === 0) {
-          const f = this.world.floorAt(l.x, l.z, l.y + 0.05, l.r * 0.6);
+          const f = this.world.floorAt(l.x, l.z, l.y + 0.05, l.r * 0.6, e.id);
           if (f === null || f < l.y - 0.02) l.rest = false;
         }
-        continue;
+        this.lies(e);
+        if (l.rest) continue;
       }
+      this.lies(e);
       const hit = stepProp(l, this.world, this.move.gravity, dt, this.fences);
       if (hit > 4) this.events.push(['propLand', e.id, r2(hit)]);
       e.pos = [l.x, l.y, l.z];
@@ -1605,6 +1633,14 @@ export class Room {
       }
       case 'floor':
         return this.world.floorAt(finite(args[0]), finite(args[1]), 100);
+      case 'slide': {
+        const e = this.ents.get(count(args[0]));
+        if (!e) return null;
+        const b = makeSolid(e.id, 'box', e.pos, e.size, e.yaw);
+        const parts = new Set(Array.isArray(args[3]) ? args[3] : []);
+        // What is loose goes out of the way.
+        return slide(b, this.world, vec(args[1]), finite(args[2], e.yaw), (id) => parts.has(id) || !!this.ents.get(id)?.loose).map(r3);
+      }
       case 'line': {
         const a = vec(args[0]);
         const b = vec(args[1]);
@@ -2162,7 +2198,9 @@ export class Room {
     if (!name || name.length > 40 || Object.hasOwn(MODELS, name)) return this.error('model', 'the name "' + name.slice(0, 40) + '" is taken or too long');
     if (this.ownModels.size >= 60) return this.error('model', 'at most 60 models');
     const abs = (v: unknown) => vec(v).map((x) => Math.max(0.01, Math.min(60, Math.abs(x)))) as Vec3;
-    const parts = (o.parts as Record<string, unknown>[]).slice(0, 80).map((p): OwnModel['parts'][number] => ({
+    const all = o.parts as Record<string, unknown>[];
+    if (all.length > 80) this.error('model', 'at most 80 parts, and "' + name + '" has ' + all.length);
+    const parts = all.slice(0, 80).map((p): OwnModel['parts'][number] => ({
       shape: this.part(p.shape),
       ...(isColor(p.color) || p.color === 'A' || p.color === 'B' ? { color: p.color as string } : {}),
       at: vec(p.at).map(r3) as Vec3,
@@ -2389,7 +2427,13 @@ function turnTo(from: number, to: number, max: number): number {
   return from + Math.max(-max, Math.min(max, d));
 }
 
-const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) * 1.2;
+/** The same numbers for the same seed, like in the script. */
+const dice = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
 
 function cleanWeapon(v: unknown): Weapon | null {
   if (!v || typeof v !== 'object') return null;

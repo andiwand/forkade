@@ -133,11 +133,11 @@ export class SolidWorld {
   }
 
   /** Height of the highest top under a point that is not above maxY, or null. */
-  floorAt(x: number, z: number, maxY: number, r = 0): number | null {
+  floorAt(x: number, z: number, maxY: number, r = 0, not = 0): number | null {
     let best = this.ground !== null && this.ground <= maxY ? this.ground : null;
     for (const s of this.near(x, z, r)) {
       const top = s.y + s.h;
-      if (top <= maxY && (best === null || top > best) && overlaps(s, x, z, r)) best = top;
+      if (s.id !== not && top <= maxY && (best === null || top > best) && overlaps(s, x, z, r)) best = top;
     }
     return best;
   }
@@ -177,6 +177,71 @@ export function overlaps(s: Solid, x: number, z: number, r: number): boolean {
   const ox = Math.max(0, lx - s.hx);
   const oz = Math.max(0, lz - s.hz);
   return r === 0 ? ox === 0 && oz === 0 : ox * ox + oz * oz < r * r;
+}
+
+/** How deep a box is inside a solid, and the shortest way out: [x, z, depth]. Seen from above. */
+function inside(b: Solid, s: Solid): [number, number, number] | null {
+  const dx = b.x - s.x;
+  const dz = b.z - s.z;
+  // Along the sides of a box: x to its right, z behind it.
+  const sides = (o: Solid): [number, number][] => [
+    [o.cos, -o.sin],
+    [o.sin, o.cos],
+  ];
+  const [bx, bz] = sides(b) as [[number, number], [number, number]];
+  const axes = [bx, bz];
+  if (s.kind === 'box') axes.push(...sides(s));
+  else {
+    // From the nearest point of the box to the middle of the cylinder.
+    const lx = -(dx * bx[0] + dz * bx[1]);
+    const lz = -(dx * bz[0] + dz * bz[1]);
+    const ex = lx - Math.max(-b.hx, Math.min(b.hx, lx));
+    const ez = lz - Math.max(-b.hz, Math.min(b.hz, lz));
+    const l = Math.hypot(ex, ez);
+    if (l > 1e-6) axes.push([(bx[0] * ex + bz[0] * ez) / l, (bx[1] * ex + bz[1] * ez) / l]);
+  }
+  const wide = (o: Solid, x: number, z: number) => (o.kind === 'cyl' ? o.hx : o.hx * Math.abs(x * o.cos - z * o.sin) + o.hz * Math.abs(x * o.sin + z * o.cos));
+  let best: [number, number, number] | null = null;
+  for (const [x, z] of axes) {
+    const d = dx * x + dz * z;
+    const depth = wide(b, x, z) + wide(s, x, z) - Math.abs(d);
+    if (depth <= 1e-4) return null;
+    if (!best || depth < best[2]) best = d < 0 ? [-x, -z, depth] : [x, z, depth];
+  }
+  return best;
+}
+
+/** Where a box comes to on its way from `b` to a place and a turn, when it slides along everything solid. `skip`: what
+ *  is not in its way. What is lower than a step doesn't stop it either. */
+export function slide(b: Solid, world: SolidWorld, to: Vec3, yaw: number, skip: (id: number) => boolean): Vec3 {
+  const by = Math.atan2(Math.sin(yaw - Math.atan2(b.sin, b.cos)), Math.cos(yaw - Math.atan2(b.sin, b.cos)));
+  const way: Vec3 = [to[0] - b.x, to[1] - b.y, to[2] - b.z];
+  const wide = Math.hypot(b.hx, b.hz);
+  // Small steps, so that it never gets to the other side of a wall. A very long way ends early.
+  const wish = Math.max(1, Math.ceil(Math.max(Math.hypot(way[0], way[2]), Math.abs(by) * wide) / Math.max(0.02, Math.min(0.12, b.hx, b.hz))));
+  const n = Math.min(80, wish);
+  for (const i of [0, 1, 2]) way[i]! *= n / wish;
+  const start = yaw - by;
+  const o = { ...b };
+  for (let i = 1; i <= n; i++) {
+    o.x += way[0] / n;
+    o.y += way[1] / n;
+    o.z += way[2] / n;
+    o.cos = Math.cos(start + (by * i) / n);
+    o.sin = Math.sin(start + (by * i) / n);
+    for (let round = 0; round < 4; round++) {
+      let deep: [number, number, number] | null = null;
+      for (const s of world.near(o.x, o.z, wide)) {
+        if (s.id === b.id || s.top || s.y >= o.y + o.h || s.y + s.h <= o.y + STEP_UP || skip(s.id)) continue;
+        const d = inside(o, s);
+        if (d && (!deep || d[2] > deep[2])) deep = d;
+      }
+      if (!deep) break;
+      o.x += deep[0] * deep[2];
+      o.z += deep[1] * deep[2];
+    }
+  }
+  return [o.x, o.y, o.z];
 }
 
 export function raySolid(s: Solid, o: Vec3, d: Vec3): number | null {

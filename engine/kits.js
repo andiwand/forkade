@@ -87,7 +87,13 @@
           for (const [role, n] of Object.entries(o.roles ?? {})) {
             const count = many(game, n);
             // Everybody gets a turn: the next round goes on where this one stopped.
-            for (let i = 0; i < count; i++) game.players[((game.round - 1) * count + at + i) % game.players.length].role = role;
+            for (let i = 0; i < count; i++) {
+              const turn = (k) => game.players[((game.round - 1) * count + at + i + k) % game.players.length];
+              // Whoever has a role already keeps it, and the next one gets this one.
+              let k = 0;
+              while (k < game.players.length && turn(k).role !== 'player') k++;
+              if (k < game.players.length) turn(k).role = role;
+            }
             at += count;
           }
           for (const p of game.players) if (game.round > 1 || !p.alive || o.roles) p.revive();
@@ -698,8 +704,7 @@
         if (better) p.save({ best: { ...p.saved.best, [record(game)]: Math.round(secs * 100) / 100 } });
         p.score += gain;
         p.frozen = true;
-        game.fx('confetti', p);
-        game.sound('fanfare', p);
+        game.fx('confetti', p, { sound: 'fanfare' });
         game.feed(p.name + ' is number ' + place + ', ' + secs.toFixed(1) + ' s');
         p.banner(place === 1 ? 'You win the race!' : 'Number ' + place, {
           sub: '+' + gain + (better ? (old ? ', and ' + (old - secs).toFixed(1) + ' s faster than ever' : ', ' + secs.toFixed(1) + ' s to beat') : ''),

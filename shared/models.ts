@@ -45,6 +45,8 @@ export const MODELS: Record<string, ModelDef> = {
   mushroom: m('outdoor', 0.5, 0.55, 0.5),
   flower: m('outdoor', 0.3, 0.5, 0.3),
   duck: m('outdoor', 0.8, 0.85, 1),
+  squirrel: m('outdoor', 0.2, 0.42, 0.55),
+  bird: m('outdoor', 0.17, 0.26, 0.4),
   cactus: m('outdoor', 0.9, 1.7, 0.5, 'cyl'),
   fence: m('outdoor', 2, 0.9, 0.15, 'box'),
   stall: m('outdoor', 2.4, 2.5, 1.5, 'box'),
@@ -162,9 +164,12 @@ export const SOUNDS = [
   'neigh',
   'bark',
   'meow',
+  'chirp',
   'click',
 ] as const;
 export const MUSIC = ['cosy', 'waltz', 'sunny', 'quirky', 'dark', 'synthwave', 'bouncy', 'shanty', 'tense', 'boss'] as const;
+/** Tunes that are written down in web/src/game/tunes.ts. none: what the style makes up. */
+export const TUNES = ['none', 'ode', 'entertainer', 'cancan', 'hall', 'danube', 'bells', 'sailor', 'saints'] as const;
 export const FX = ['explosion', 'sparks', 'smoke', 'splash', 'confetti', 'dust', 'paint', 'tracer', 'ring', 'hearts', 'lightning'] as const;
 export const EMOTES = [
   'wave',

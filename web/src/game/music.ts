@@ -2,6 +2,7 @@
 // style is a page of these rules. A melody is made up once for a scene and comes back, so it sounds
 // like a tune and not like dice.
 import type { MusicWish } from '../../../shared/protocol.ts';
+import { chord, notes, TUNES, type Tune } from './tunes.ts';
 
 interface Style {
   bpm: number;
@@ -139,6 +140,56 @@ const STYLES: Record<string, Style> = {
     on: { bass: [0, 3, 6, 8, 11, 14], chord: [0], kick: [0, 8], snare: [], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
     busy: 0.16,
   },
+  // These four are only for the tunes of the jukebox.
+  rag: {
+    bpm: 72,
+    steps: 16,
+    root: 48,
+    scale: MAJOR,
+    chords: [0],
+    lead: ['triangle', 0.13, 0.22],
+    pad: ['triangle', 0.05],
+    bass: 'triangle',
+    on: { bass: [0, 4, 8, 12], chord: [2, 6, 10, 14], kick: [], snare: [], hat: [] },
+    busy: 0,
+  },
+  tiptoe: {
+    bpm: 92,
+    steps: 16,
+    root: 45,
+    scale: MINOR,
+    chords: [0],
+    lead: ['triangle', 0.13, 0.16],
+    pad: ['triangle', 0.03],
+    bass: 'triangle',
+    on: { bass: [0, 4, 8, 12], chord: [2, 6, 10, 14], kick: [0, 8], snare: [4, 12], hat: [2, 6, 10, 14] },
+    busy: 0,
+  },
+  deck: {
+    bpm: 116,
+    steps: 16,
+    root: 50,
+    scale: DORIAN,
+    chords: [0],
+    lead: ['sawtooth', 0.04, 0.2],
+    pad: ['sawtooth', 0.012],
+    bass: 'triangle',
+    on: { bass: [0, 8], chord: [4, 12], kick: [0, 8], snare: [4, 12], hat: [] },
+    busy: 0,
+  },
+  swing: {
+    bpm: 126,
+    steps: 16,
+    root: 48,
+    scale: MAJOR,
+    chords: [0],
+    lead: ['sawtooth', 0.045, 0.3],
+    pad: ['triangle', 0.045],
+    bass: 'triangle',
+    on: { bass: [0, 4, 8, 12], chord: [4, 12], kick: [0, 8], snare: [4, 12], hat: [0, 4, 6, 8, 12, 14] },
+    busy: 0,
+    swing: 0.5,
+  },
   boss: {
     bpm: 144,
     steps: 16,
@@ -163,6 +214,8 @@ export class Music {
   private wish: MusicWish = {};
   private key = '';
   private tune: (number | null)[] = [];
+  /** A real one, with its notes and one list of chords for each bar. */
+  private known: { tune: Tune; notes: ReturnType<typeof notes>; chords: number[][][] } | null = null;
   private step = 0;
   private next = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
@@ -188,7 +241,8 @@ export class Music {
 
   /** Goes over to another style; only tempo, energy and key change while it plays. */
   play(w: MusicWish | null, tuneSeed = 7) {
-    const name = w ? (w.style ?? 'cosy') : '';
+    const known = w?.tune && Object.hasOwn(TUNES, w.tune) ? TUNES[w.tune]! : null;
+    const name = known ? 'tune ' + w!.tune : w ? (w.style ?? 'cosy') : '';
     this.wish = w ?? {};
     if (name === this.key) return;
     this.key = name || '';
@@ -200,7 +254,8 @@ export class Music {
       setTimeout(() => old.disconnect(), 3000);
       this.song = null;
     }
-    this.style = name ? (STYLES[name] ?? STYLES.cosy!) : null;
+    this.style = name ? (STYLES[known?.style ?? name] ?? STYLES.cosy!) : null;
+    this.known = known && { tune: known, notes: notes(known), chords: known.chords.split(' ').map((b) => b.split(',').map(chord)) };
     if (!this.style) return;
     this.song = this.ctx.createGain();
     this.song.gain.setValueAtTime(0, now);
@@ -247,7 +302,10 @@ export class Music {
     if (!c || !s || c.state !== 'running') return;
     if (this.next < c.currentTime - 0.3) this.next = c.currentTime + 0.05;
     while (this.next < c.currentTime + 0.22) {
-      const len = 60 / Math.max(40, Math.min(220, this.wish.tempo ?? s.bpm)) / 4;
+      const { tune, chords } = this.known ?? {};
+      const round = tune ? Math.floor(this.step / (chords!.length * s.steps)) : 0;
+      const bpm = tune ? tune.bpm * (tune.faster ? 1 + Math.min(4, round) * 0.22 : 1) : (this.wish.tempo ?? s.bpm);
+      const len = 60 / Math.max(40, Math.min(220, bpm)) / 4;
       this.beat(s, this.step, this.next + (this.step % 2 ? len * (s.swing ?? 0) : 0), len);
       this.step++;
       this.next += len;
@@ -258,27 +316,34 @@ export class Music {
     const energy = this.wish.energy ?? 0.6;
     const i = step % s.steps;
     const bar = Math.floor(step / s.steps);
-    const chord = s.chords[bar % s.chords.length]!;
+    const k = this.known;
+    const degree = s.chords[bar % s.chords.length]!;
+    const now = k?.chords[bar % k.chords.length];
+    const tones = now?.[Math.floor((i / s.steps) * now.length)];
+    /** A note of the chord: 0, 2 and 4 are its three, 7 is the first one again and higher. */
+    const pitch = (d: number) => (tones ? tones[Math.floor((d % 7) / 2)]! + 12 * Math.floor(d / 7) : this.note(s, degree + d));
     const has = (l: number[]) => l.includes(i);
     if (has(s.on.bass))
       this.tone(
-        this.note(s, chord + (i === 0 || s.on.bass.length < 3 ? 0 : [0, 4, 0, 2][i % 4]!)) - 12,
+        pitch(i === 0 || s.on.bass.length < 3 ? 0 : k ? (i % 8 ? 4 : 0) : [0, 4, 0, 2][i % 4]!) - 12,
         t,
         len * 2.2,
         s.bass === 'sawtooth' ? 0.055 : 0.15,
         s.bass,
         420,
       );
-    if (s.arp && energy > 0.35 && i % 2 === 0) this.tone(this.note(s, chord + [0, 2, 4, 7][(i / 2) % 4]!) + 12, t, len * 1.6, 0.022, 'square', 1800);
+    if (s.arp && energy > 0.35 && i % 2 === 0) this.tone(pitch([0, 2, 4, 7][(i / 2) % 4]!) + 12, t, len * 1.6, 0.022, 'square', 1800);
     if (has(s.on.chord)) {
       const long = s.on.chord.length === 1 ? s.steps * len : len * 2.4;
-      for (const d of [0, 2, 4])
-        this.tone(this.note(s, chord + d), t, long, s.pad[1], s.pad[0], s.pad[0] === 'sawtooth' ? 900 : 4000, s.on.chord.length === 1 ? 0.25 : 0.01);
+      for (const d of [0, 2, 4]) this.tone(pitch(d), t, long, s.pad[1], s.pad[0], s.pad[0] === 'sawtooth' ? 900 : 4000, s.on.chord.length === 1 ? 0.25 : 0.01);
     }
+    const tune = k?.notes.get(step % (k.chords.length * s.steps));
+    // Two of them, a bit apart, sound fuller.
+    if (tune) for (const by of [0, 12]) this.tone(tune[0] + by, t, Math.max(len * 1.4, tune[1] * len * 0.95), s.lead[1] * (by ? 0.35 : 1), s.lead[0], 3200);
     // The melody rests every third time around.
-    const lead = this.tune[step % this.tune.length];
+    const lead = k ? null : this.tune[step % this.tune.length];
     if (lead !== null && lead !== undefined && energy > 0.25 && Math.floor(bar / 8) % 3 !== 2)
-      this.tone(this.note(s, chord + lead) + 12, t, Math.max(len * 1.5, s.lead[2]), s.lead[1], s.lead[0], 2600);
+      this.tone(this.note(s, degree + lead) + 12, t, Math.max(len * 1.5, s.lead[2]), s.lead[1], s.lead[0], 2600);
     if (energy > 0.4) {
       if (has(s.on.kick)) this.kick(t);
       if (has(s.on.snare)) this.hit(t, 1900, 0.12, 0.09);

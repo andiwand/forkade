@@ -24,6 +24,11 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Counting Sheep | a meadow | You are a sheepdog. Get behind the flock, drive it into the pen of your team, and chase the wolf away. |
 | Night Shift | a dark museum | A ghost that nobody sees carries the treasures away. The others have torches. |
 | Moving Day | a house from above | Everything into the truck, together. Two carry a sofa fast, one only drags it, and the vases stand in the way. |
+| Nobody Move | a canteen full of flying pies | Pies fly only while somebody walks. Carry five orders across together, and know when to stand still. |
+| Big Feet | a toy town on a play mat | A whole team steers one robot: two feet, a fist and the eyes. Step in time, or it sits down. |
+| Snail Derby | a garden race track | Back a snail in secret, help it along, and guess who backs which one before they guess you. |
+| Grumpy Woods | a wood in the evening | Knight, shield, archer and mage carry a flame home. What one friend stops, another one breaks. |
+| Timber! | an autumn wood on a hill | Cut notches into a row of trees, then fell them all with one hit, before somebody else does. |
 | Copycat | a stage over the water | Walls with figures cut into them come nearer. Take the pose in time, or go for a swim. |
 | Hands Off the Cake | a garden from above | Geese, tomatoes, snails and gnomes want the cake. The towers shoot by themselves, but you carry, turn and feed them. |
 | Wrong Floor | a lift | Behind the doors is always another tiny rule: stand on red, two by two, don't move. Follow it before they shut. |
@@ -44,7 +49,8 @@ the big pixels of the Toy Factory, a guest in a painted Manor.
 
 The lobby is a game too, so you can [build your own](docs/making-games.md#make-a-lobby). The one that comes
 with Forkade has things to do: an archery range, a hot-air balloon and a
-helicopter to ride, a cable car up to a lookout, a parachute for whoever jumps, a jumping castle, a football pitch, a
+helicopter to ride, a cable car up to a lookout, a parachute for whoever jumps, a Ferris wheel, a football pitch, a forest
+where the dogs run after the squirrels and the cats creep up on the birds, a
 trampoline that sends you higher when you jump at the right moment, a carousel, a dance floor, a table where you
 plan a game night, and arcade machines that show the best score. Who comes back from a game stands where they left.
 

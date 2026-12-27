@@ -254,8 +254,7 @@ defineGame({
     d.load.pop();
     this.seats(p);
     p.score++;
-    game.sound('ding', p);
-    game.fx('hearts', V.sub(p.pos, [0, 1, 0]));
+    game.fx('hearts', V.sub(p.pos, [0, 1, 0]), { sound: 'ding' });
     if (d.load.length) return;
     if (d.full) {
       p.score++;
@@ -288,8 +287,7 @@ defineGame({
 
   onBump(game, { player, other, force }) {
     if (player.isNpc || other.isNpc || force < 5 || !player.ready('ram', 1.5)) return;
-    game.sound('punch', other);
-    game.fx('sparks', V.add(V.lerp(player.pos, other.pos, 0.5), [0, 1.2, 0]));
+    game.fx('sparks', V.add(V.lerp(player.pos, other.pos, 0.5), [0, 1.2, 0]), { sound: 'punch' });
     game.shake(0.2);
     // The one who was rammed loses somebody.
     const d = other.data;

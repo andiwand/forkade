@@ -3,18 +3,20 @@
 const W = 26;
 const D = 16;
 const WALL = 0.3;
-const TRUCK = [0, 0, 15.5];
-const BED = [4.4, 6.6];
+/** The middle of the bed of the truck, how high it is, and the foot of the ramp: there a thing counts as loaded. */
+const TRUCK = [0, 0, 16.1];
+const HIGH = 0.8;
+const RAMP = [0, 0, 10.7];
 /** What is in the house: model, place, turn, what it is worth, and how long it is between its two ends. */
 const BIG = [
-  ['sofa', -9.5, -5, 0, 5, 2],
-  ['piano', 9, -6, 0, 8, 1.7],
-  ['bed', 9.5, 1.6, 90, 6, 2.1],
-  ['wardrobe', -11.6, 1.8, 90, 6, 1.5],
+  ['sofa', -9.5, -7.2, 0, 5, 2],
+  ['piano', 9, -7.3, 0, 8, 1.7],
+  ['bed', 11.7, 1.6, -90, 6, 2.1],
+  ['wardrobe', -12.4, 1.8, 90, 6, 1.5],
   ['table', -2, -5, 0, 5, 2.2],
-  ['bookshelf', 3.2, -7.2, 0, 5, 1.7],
-  ['fridge', -7, 6.6, 180, 5, 1.1],
-  ['sofa', 5.5, 5.6, 180, 5, 2],
+  ['bookshelf', 3.2, -7.5, 0, 5, 1.7],
+  ['fridge', -7, 7.3, 180, 5, 1.1],
+  ['sofa', 3.9, 7.2, 180, 5, 2],
 ];
 const SMALL = [
   ['lamp', -12, -7],
@@ -22,7 +24,7 @@ const SMALL = [
   ['chair', -3.4, -3.4],
   ['chair', -0.6, -3.4],
   ['stool', 11.8, -3.4],
-  ['clock', 12, 4.6],
+  ['clock', 12.4, 4.6],
   ['crate', -9.4, 4.4],
   ['crate', 7.6, 6.8],
 ];
@@ -34,13 +36,47 @@ const VASES = [
   [-7.6, 0.4],
   [7.2, -1.6],
 ];
+const wheel = (x, z) => [
+  { shape: 'cyl', at: [x, 0.38, z], size: [0.76, 0.36, 0.76], turn: [0, 0, 90], color: '#2b2d36', both: true },
+  { shape: 'cyl', at: [x + 0.03, 0.38, z], size: [0.38, 0.36, 0.38], turn: [0, 0, 90], color: '#c9ced8', mat: 'metal', both: true },
+];
+/** An old truck with wooden sides. It looks to +z, and its bed is in the middle. */
+const TRUCK_MODEL = {
+  size: [4.4, 2.8, 14],
+  solid: null,
+  parts: [
+    { at: [0, 0.5, 1.9], size: [1.5, 0.24, 10.6], color: '#3a3d49' },
+    { at: [0, HIGH - 0.06, 0], size: [4.3, 0.12, 6.6], color: '#c08a55' },
+    ...[0, 1, 2].map((i) => ({ at: [2.15, 1.02 + i * 0.3, 0], size: [0.08, 0.22, 6.6], color: i === 1 ? 'B' : 'A', both: true })),
+    ...[-3.2, -1.1, 1.1, 3.2].map((z) => ({ at: [2.08, 1.2, z], size: [0.12, 1, 0.14], color: '#8a5a34', both: true })),
+    { at: [0, 1.4, 3.26], size: [4.2, 1.2, 0.1], color: 'A' },
+    { at: [1.9, 0.62, -3.32], size: [0.3, 0.16, 0.08], color: '#ff4d4d', mat: 'glow', both: true },
+    ...wheel(1.85, -1.5),
+    ...wheel(1.6, 6.7),
+    // The cab, with a lighter roof.
+    { at: [0, 1.1, 4.9], size: [3.4, 1.1, 2.7], color: 'A' },
+    { at: [0, 2.1, 4.75], size: [3.1, 0.95, 2.2], color: 'A' },
+    { at: [0, 2.64, 4.75], size: [3.3, 0.16, 2.5], color: 'B' },
+    { at: [0, 2.1, 5.86], size: [2.7, 0.72, 0.06], color: '#a9dcf0', mat: 'glass' },
+    { at: [1.56, 2.1, 4.8], size: [0.05, 0.68, 1.4], color: '#a9dcf0', mat: 'glass', both: true },
+    { at: [1.72, 1.35, 4.2], size: [0.06, 0.07, 0.34], color: '#e4e8ef', mat: 'metal', both: true },
+    { at: [1.95, 1.95, 5.9], size: [0.34, 0.42, 0.08], color: '#3a3d49', both: true },
+    // The bonnet, round above, and what is in front.
+    { at: [0, 0.95, 7], size: [2.3, 0.7, 1.7], color: 'A' },
+    { shape: 'cyl', at: [0, 1.28, 7], size: [2.3, 1.7, 0.7], turn: [90, 0, 0], color: 'A' },
+    { shape: 'cyl', at: [1.3, 0.56, 6.7], size: [1.16, 0.5, 1.16], turn: [0, 0, 90], color: 'B', both: true },
+    { at: [0, 1, 7.87], size: [1.3, 0.6, 0.06], color: '#c9ced8', mat: 'metal' },
+    ...[0, 1, 2].map((i) => ({ at: [0, 0.82 + i * 0.18, 7.9], size: [1.2, 0.07, 0.05], color: '#3a3d49' })),
+    { shape: 'sphere', at: [0.95, 1.05, 7.85], size: [0.36, 0.36, 0.2], color: '#fff2b0', mat: 'glow', both: true },
+    { at: [0, 0.5, 8], size: [3.5, 0.2, 0.2], color: '#c9ced8', mat: 'metal' },
+  ],
+};
 const COLORS = ['#c9705a', '#5a8fc9', '#d9a441', '#7a9e6a', '#a77bb5'];
 const CALL = 25;
 
 defineGame({
   name: 'Moving Day',
-  about:
-    'Three families move today, and every house has to be empty. Take a big piece at one end and wait for somebody at the other: together you are fast, alone you only drag it. Mind the doors, and mind the vases. When the family calls for a piece, it is worth double.',
+  about: 'Carry everything out of the house and into the truck. A big piece needs two of you, one at each end. Mind the doors, and mind the vases!',
   realm: 'toyfactory',
   rating: 'everyone',
   music: 'quirky',
@@ -67,9 +103,12 @@ defineGame({
         { shape: 'cyl', at: [0, 0.9, 0], size: [0.32, 0.08, 0.32], color: 'B' },
       ],
     });
+    game.model('truck', TRUCK_MODEL);
     const wall = (x, z, w, d) => game.block([x, 0, z], [w, 1.5, d], '#f2dfc4');
     game.spawn({ pos: [0, 0, 0], size: [W, 0.04, D], color: '#c99a6b', pattern: 'planks' });
-    game.spawn({ pos: [0, 0, D / 2 + 4], size: [5, 0.04, 8], color: '#d9cbb8', pattern: 'tiles' });
+    game.spawn({ pos: [0, 0, D / 2 + 2], size: [5, 0.04, 4], color: '#d9cbb8', pattern: 'tiles' });
+    game.spawn({ pos: [0, 0, D / 2 + 34], size: [7, 0.03, 60], color: '#8d8f9a' });
+    for (const x of [-9, 9]) game.scatter(['tree', 'bush', 'flower'], 7, { at: [x * 1.4, 0, 17], radius: 7, gap: 2 });
     for (const [x, z, color] of [
       [-8.6, -4.4, '#7fb3c9'],
       [8.8, -4.4, '#d98f8f'],
@@ -86,10 +125,9 @@ defineGame({
       wall(k * 5.6, D / 4 + 1.7, WALL, D / 2 - 3.4);
       wall(k * (W / 4 + 2.8), 0, W / 2 - 5.6, WALL);
     }
-    this.truck(game);
-    game.state = { big: [], done: 0, all: 0, call: null, broken: 0 };
+    game.state = { truck: this.truck(game), away: false, cargo: 0, boxes: 0, big: [], done: 0, all: 0, call: null, broken: 0 };
     this.family(game);
-    game.spawnPoints = Array.from({ length: 8 }, (_, i) => [((i % 4) - 1.5) * 1.5, 0.1, 9.4 + Math.floor(i / 4) * 1.5, 0]);
+    game.spawnPoints = Array.from({ length: 8 }, (_, i) => [(i - 3.5) * 1.2, 0.1, 9.4, 0]);
   },
   /** The next house: other colours, sometimes the other way around, and a little more in it each time. */
   family(game) {
@@ -97,7 +135,7 @@ defineGame({
     // Few people have less to carry.
     const n = game.players.length + s.done;
     const k = pick([-1, 1]);
-    const small = (o) => game.spawn({ ...o, carry: true, stay: 30, reach: 1.6, tag: 'small' });
+    const small = (o) => game.spawn({ ...o, carry: true, solid: true, stay: 30, reach: 1.6, tag: 'small' });
     s.big = shuffle(BIG)
       .slice(0, clamp(n + 2, 3, BIG.length))
       .map(([model, x, z, turn, worth, long]) => ({
@@ -116,20 +154,19 @@ defineGame({
   },
   left: (game) => game.find('big').length + game.find('small').length,
   truck(game) {
-    const [x, , z] = TRUCK;
-    const [w, d] = BED;
-    game.spawn({ pos: [x, 0, z], size: [w, 0.1, d], color: '#ffd23f', pattern: 'stripes' });
-    for (const k of [-1, 1]) game.block([x + k * (w / 2 + 0.1), 0, z + 0.6], [0.2, 0.9, d - 1.2], '#e8604c');
-    game.block([x, 0, z + d / 2 + 0.1], [w + 0.4, 1.1, 0.2], '#e8604c');
-    game.block([x, 0, z + d / 2 + 1.5], [w, 2, 2.2], '#fff3e0');
-    game.spawn({ pos: [x, 1.2, z + d / 2 + 2.62], size: [w - 0.6, 0.7, 0.06], color: '#5db7de', mat: 'glass' });
-    for (const k of [-1, 1])
-      for (const at of [-1.6, 2.2, 5])
-        game.spawn({ shape: 'cyl', pos: [x + k * (w / 2 + 0.35), 0.45, z + at], size: [0.9, 0.35, 0.9], tilt: [0, 0, 90], color: '#30343f' });
+    const truck = game.spawn({ model: 'truck', pos: TRUCK, color: '#e8604c', color2: '#fff3e0' });
+    const part = (o) => game.spawn({ shape: 'none', solid: true, on: truck, ...o, pos: V.add(TRUCK, o.pos) });
+    part({ pos: [0, 0, 0], size: [4.3, HIGH, 6.6] });
+    for (const k of [-1, 1]) part({ pos: [k * 2.15, 0, 0], size: [0.12, 1.7, 6.6] });
+    part({ pos: [0, 0, 4.9], size: [3.5, 2.7, 3.2] });
+    part({ pos: [0, 0, 7.1], size: [3.3, 1.5, 1.4] });
+    for (let i = 0; i < 3; i++) part({ pos: [0, 0, i * 0.55 - 4.68], size: [3, (i + 1) * 0.2, 0.55] });
+    part({ shape: 'box', solid: false, pos: [0, 0.4, -4.4], size: [3, 0.08, 2.4], tilt: [-20, 0, 0], color: '#ffd23f', pattern: 'stripes' });
+    return truck;
   },
   start(game) {
     // Many hands are fast.
-    game.setTimer((clamp(250 - game.players.length * 15, 130, 235) * game.settings.families) / 3);
+    game.setTimer((clamp(255 - game.players.length * 15, 135, 240) * game.settings.families) / 3);
     game.after(12, () => {
       this.call(game);
       game.every(CALL, () => this.call(game));
@@ -148,17 +185,22 @@ defineGame({
     game.banner('The ' + s.call.t.model + ' first, please!', { sub: 'It is worth double now', color: '#ffd23f', secs: 2.5 });
   },
 
-  inTruck: (pos) => Math.abs(pos[0] - TRUCK[0]) < BED[0] / 2 && Math.abs(pos[2] - TRUCK[2]) < BED[1] / 2,
+  inTruck: (game, pos) => !game.state.away && Math.abs(pos[0]) < 1.9 && pos[2] > RAMP[2] && pos[2] < TRUCK[2] + 3.3,
   load(game, t, worth, people) {
+    const s = game.state;
     for (const p of people) p.gain(worth);
-    game.fx('confetti', t);
-    game.sound('coin', t);
-    t.remove();
-    // One sees how the truck fills up.
-    const n = game.find('box').length;
-    const row = Math.floor(n / 4);
-    if (row < 5)
-      game.spawn({ model: 'crate', pos: [TRUCK[0] + ((n % 4) - 1.5) * 1.02, 0.1, TRUCK[2] + 2.7 - row], size: [0.95, 0.8, 0.95], solid: false, tag: 'box' });
+    game.fx('confetti', t, { sound: 'coin' });
+    // Big pieces stand in rows of two, and small things go into boxes behind the cab.
+    const big = t.tag === 'big';
+    const n = big ? s.cargo++ : s.boxes++;
+    const at = big ? [(n % 2) * 2.04 - 1.02, 0, Math.floor(n / 2) * -1.45 + 1.85] : [((n % 6) - 2.5) * 0.66, Math.floor(n / 6) * 0.62, 2.92];
+    const box = big ? t : game.spawn({ model: 'crate', pos: t.pos, size: [0.62, 0.62, 0.62], color: '#d9a878' });
+    if (!big) t.remove();
+    Object.assign(box, { tag: 'cargo', use: null, label: null, solid: false });
+    const turn = t.model === 'bed' ? 90 : 0;
+    box.moveTo([TRUCK[0], HIGH + 0.3, TRUCK[2] - 2.5], 0.3, turn);
+    game.after(0.3, () => box.exists && box.moveTo(V.add(TRUCK, V.add(at, [0, HIGH, 0])), 0.35, turn));
+    game.after(0.7, () => box.exists && Object.assign(box, { solid: true, on: s.truck }));
     this.look(game);
   },
   /** Is the house empty? */
@@ -167,13 +209,31 @@ defineGame({
     if (this.left(game) || !game.playing) return;
     s.done++;
     const more = game.settings.families - s.done;
-    if (!more) {
-      return game.end({ winners: game.players, reason: 'Everybody has moved, with ' + Math.ceil(game.timeLeft) + ' seconds left' });
-    }
+    if (!more) return game.end({ winners: game.players, reason: 'Everybody has moved, with ' + Math.ceil(game.timeLeft) + ' seconds left' });
     game.sound('fanfare');
     game.banner(more > 1 ? 'The next family!' : 'The last family!', { sub: 'The house is full again', color: '#ffd23f', secs: 3 });
-    game.clear('box');
     this.family(game);
+    this.drive(game);
+  },
+  /** Off with everything, and back with an empty bed. */
+  drive(game) {
+    const s = game.state;
+    const far = V.add(TRUCK, [0, 0, 26]);
+    s.away = true;
+    game.after(0.8, () => {
+      for (const p of game.players) if (p.pos[2] > RAMP[2] - 1 && Math.abs(p.pos[0]) < 3) p.teleport([p.pos[0], 0.1, 9.6]);
+      game.synth(
+        [0, 0.25].map((at) => ({ from: 330, secs: 0.16, at, type: 'square', volume: 0.4 })),
+        s.truck,
+      );
+      s.truck.moveTo(far, 2.6);
+    });
+    game.after(3.6, () => {
+      game.clear('cargo');
+      s.cargo = s.boxes = 0;
+      s.truck.moveTo(TRUCK, 2.4);
+    });
+    game.after(6, () => (s.away = false));
   },
   onTimeUp(game) {
     const { done } = game.state;
@@ -195,6 +255,7 @@ defineGame({
     if (b.hands[0] && b.hands[1]) return p.tip('There is already somebody at each end');
     if (p.holding) p.drop();
     b.hands[b.hands[0] ? 1 : 0] = p;
+    for (const who of b.hands) who?.effect('awake', 12);
     p.sound('click');
     game.sound('step', thing);
     if (!b.hands[0] || !b.hands[1]) p.tip('Somebody at the other end makes it easy');
@@ -202,11 +263,17 @@ defineGame({
   onPickup(game, { player: p }) {
     // Both hands are full. The button that takes something is also the one that lets go.
     const b = this.piece(game, p);
-    if (!b) return;
+    if (!b) return p.effect('awake', 12);
     p.drop();
     this.letGo(p, b);
   },
+  /** Somebody who stands still with something for so long lets go, or the house would never be empty. */
+  asleep(p) {
+    if (p.isBot || p.moving) p.effect('awake', 12);
+    return !p.wait('awake');
+  },
   carry(game, b, dt) {
+    const s = game.state;
     const [p, q] = b.hands;
     const one = p ?? q;
     if (!one) return;
@@ -214,27 +281,20 @@ defineGame({
     const { t } = b;
     let [to, turn] = [null, 0];
     if (p && q) {
+      const lazy = b.hands.find((who) => this.asleep(who));
+      if (lazy) return this.letGo(lazy, b);
       const far = V.flat(p, q);
       const line = V.norm(V.sub(q.pos, p.pos));
       // They pull each other along, and what is between them keeps its length.
-      if (far > reach)
-        for (const [who, k] of [
-          [p, 1],
-          [q, -1],
-        ])
-          who.push(V.scale(line, k * Math.min(2.4, (far - reach) * 3.2) * dt * 12));
-      p.speed = q.speed = 0.86;
-      // Around a corner, or through a wall? Then it slips.
-      const wall = game.raycast(V.add(p.pos, [0, 0.7, 0]), line, far, { solid: true });
-      b.bad = far > reach + 1.6 || (wall && wall.dist < far - 0.5) ? b.bad + dt : 0;
-      if (b.bad > 0.7) {
-        for (const who of [p, q]) {
-          this.letGo(who, b);
-          who.tip('It has slipped');
-        }
-        game.sound('punch', t);
-        return game.fx('dust', t);
+      const pull = clamp((far - reach) * 3.2, 0, 2.4) * dt * 12;
+      if (pull) {
+        p.push(V.scale(line, pull));
+        q.push(V.scale(line, -pull));
       }
+      p.speed = q.speed = 0.86;
+      // Around a corner? Then it slips.
+      b.bad = far > reach + 1.6 || b.stuck ? b.bad + dt : 0;
+      if (b.bad > 0.7) return this.slip(game, b);
       to = V.lerp(p.pos, q.pos, 0.5);
       turn = V.turn(p, q) + 90;
     } else {
@@ -243,31 +303,44 @@ defineGame({
       const line = V.sub(t.pos, one.pos);
       const far = Math.hypot(line[0], line[2]) || 1;
       const keep = b.long / 2 + 0.5;
+      b.bad = b.stuck ? b.bad + dt : 0;
+      if (b.bad > 0.7) return this.slip(game, b);
       to = far > keep ? V.add(one.pos, V.scale([line[0], 0, line[2]], keep / far)) : t.pos;
       turn = V.turn(one.pos, to) + 90;
     }
-    if (t.solid) t.solid = false;
+    t.solid = false;
     // The shorter way around.
     const by = ((((turn - t.turn) % 180) + 270) % 180) - 90;
-    t.moveTo([to[0], p && q ? 0.35 : 0.06, to[2]], dt * 2, t.turn + by * Math.min(1, dt * 14));
+    turn = t.turn + by * Math.min(1, dt * 14);
+    // On its way it is on the floor, so that it doesn't float over a bed.
+    const at = t.slide([to[0], 0.06, to[2]], turn);
+    if (p && q) at[1] = 0.35;
+    b.stuck = V.flat(at, to) > 0.9;
+    t.moveTo(at, dt * 2, turn);
     this.bump(game, b);
-    if (!this.inTruck(t.pos)) return;
+    if (!this.inTruck(game, t.pos)) return;
     const people = b.hands.filter(Boolean);
     for (const who of people) this.letGo(who, b);
-    this.load(game, t, b.worth * (game.state.call === b ? 2 : 1), people);
-    if (game.state.call === b) game.state.call = null;
+    this.load(game, t, b.worth * (s.call === b ? 2 : 1), people);
+    if (s.call === b) s.call = null;
+    s.big = s.big.filter((o) => o !== b);
   },
-  /** A vase in the way of something big. */
-  bump(game, b) {
-    const { t } = b;
-    const side = V.dir(t.turn - 90);
-    const ahead = V.dir(t.turn);
-    for (const v of game.find('small')) {
-      if (!v.data.thin || v.holder) continue;
-      const d = V.sub(v.pos, t.pos);
-      if (Math.abs(d[0] * side[0] + d[2] * side[2]) < t.size[0] / 2 + 0.2 && Math.abs(d[0] * ahead[0] + d[2] * ahead[2]) < t.size[2] / 2 + 0.2)
-        this.smash(game, v);
+  slip(game, b) {
+    for (const who of b.hands.filter(Boolean)) {
+      this.letGo(who, b);
+      who.tip('It has slipped');
     }
+    b.stuck = false;
+    game.fx('dust', b.t, { sound: 'punch' });
+  },
+  /** Who and what is in the way of something big. */
+  bump(game, { t, hands }) {
+    for (const v of game.find('small')) {
+      if (v.holder || !t.covers(v, 0.2)) continue;
+      if (v.data.thin) this.smash(game, v);
+      else v.push(V.scale(V.norm(V.sub(v.pos, t.pos)), 1.5));
+    }
+    for (const p of game.players) if (!hands.includes(p) && t.covers(p, 0.25)) p.push(V.scale(V.norm(V.sub(p.pos, t.pos)), 1.2));
   },
   smash(game, v) {
     if (!v.exists) return;
@@ -276,14 +349,13 @@ defineGame({
     s.gone++;
     // Nobody saves time with it.
     game.setTimer(Math.max(1, game.timeLeft - 6));
-    game.sound('break', v);
-    game.fx('sparks', v, { color: v.color, size: 1.4 });
+    game.fx('sparks', v, { color: v.color, size: 1.4, sound: 'break' });
     game.feed(pick(['That one was from grandma', 'They will want to talk about it', 'It was old', 'We tell them it was the wind']) + ' (6 seconds less)');
     v.remove();
     this.look(game);
   },
   onThingLand(game, { thing, speed }) {
-    if (thing.data?.thin && speed > 4.5 && !this.inTruck(thing.pos)) this.smash(game, thing);
+    if (thing.data?.thin && speed > 4.5 && !this.inTruck(game, thing.pos)) this.smash(game, thing);
   },
 
   tick(game, dt) {
@@ -291,7 +363,8 @@ defineGame({
     for (const b of game.state.big) if (b.t.exists && !b.t.solid && !b.hands[0] && !b.hands[1]) this.settle(game, b);
     for (const t of game.find('small')) {
       if (t.holder) t.data.last = t.holder;
-      if (this.inTruck(t.pos)) this.load(game, t, t.data.worth, t.data.last ? [t.data.last] : []);
+      if (t.holder && this.asleep(t.holder)) t.holder.drop();
+      if (this.inTruck(game, t.pos)) this.load(game, t, t.data.worth, t.data.last ? [t.data.last] : []);
     }
   },
   /** On the floor again, and solid as soon as nobody stands in it. */
@@ -324,29 +397,31 @@ defineGame({
       // A person leads. Of two bots the first one does.
       if (other && (!other.isBot || other.id < bot.id)) return bot.goTo(other, { near: mine.long + 0.9 });
       const slow = other && V.flat(bot, other) > mine.long + 1.5;
-      return slow ? bot.stop() : bot.goTo(this.road(bot.pos), { near: 0.5 });
+      return slow ? bot.stop() : bot.goTo(this.road(game, bot.pos), { near: 0.5 });
     }
-    if (bot.holding) return bot.goTo(TRUCK, { near: 0.5 });
+    if (bot.holding) return bot.goTo(this.up(game, bot.pos), { near: 0.5 });
     // Somebody waits at a piece: that comes first.
     const open = s.big.filter((b) => b.t.exists && !(b.hands[0] && b.hands[1]));
     const waits = open.filter((b) => (b.hands[0] ?? b.hands[1]) && !game.bots.some((o) => o !== bot && o.data.goal === b.t));
     const help = bot.nearest(waits.map((b) => b.t));
     if (help) d.goal = help;
-    else if (!d.goal?.exists || d.goal.holder || (d.goal.tag === 'big' && !open.some((b) => b.t === d.goal))) {
+    else if (!d.goal?.exists || d.goal.tag === 'cargo' || d.goal.holder || (d.goal.tag === 'big' && !open.some((b) => b.t === d.goal))) {
       const free = game.find('small').filter((t) => !t.holder && !game.bots.some((o) => o !== bot && o.data.goal === t));
       const alone = game.players.length < 2;
       const big = open.filter((b) => !b.hands[0] && !b.hands[1]).map((b) => b.t);
       d.goal = bot.nearest(chance(alone ? 0.3 : 0.6) && big.length ? big : free.length ? free : big);
     }
     if (d.goal) bot.useThing(d.goal);
-    else bot.wander({ around: TRUCK, radius: 6 });
+    else bot.wander({ around: [0, 0, 4], radius: 5 });
   },
   /** The way out for something long: through the door of the room, down the hall, and straight into the truck. */
-  road([x, , z]) {
+  road(game, [x, , z]) {
     const k = Math.sign(x);
     if (Math.abs(x) > 6.6 && z < D / 2) return [k * 6, 0, Math.sign(z) * 1.6];
     if (Math.abs(x) > 3.2 && z < D / 2) return [k * 2.6, 0, Math.max(1.6, Math.min(z + 1, 3))];
     if (z < D / 2 + 2 && Math.abs(x) > 0.8) return [0, 0, clamp(z + 1.5, 1, 5.5)];
-    return TRUCK;
+    return this.up(game, [x, 0, z]);
   },
+  /** Onto the ramp, and not against the side of the truck. */
+  up: (game, [x, , z]) => (!game.state.away && Math.abs(x) < 1 && z > RAMP[2] - 1.5 ? TRUCK : V.add(RAMP, [0, 0, -0.9])),
 });

@@ -168,8 +168,7 @@ defineGame({
   leak(game, at) {
     if (game.find('leak').length >= 9) return null;
     const pos = at ?? [rand(-1.9, 1.9), 0, rand(FRONT + 1, BACK - 1.5)];
-    game.sound('crack', pos);
-    game.fx('splash', pos, { size: 0.8 });
+    game.fx('splash', pos, { size: 0.8, sound: 'crack' });
     return game.spawn({
       model: 'leak',
       pos: this.onDeck(pos),
@@ -243,8 +242,7 @@ defineGame({
       data: { hp: 4, k, slam: game.time + 5, z },
     });
     t.moveTo([k * 3.5, -1.4, z], 1.2);
-    game.sound('roar', t);
-    game.fx('splash', [k * 3.6, -0.8, z], { size: 2.5 });
+    game.fx('splash', [k * 3.6, -0.8, z], { size: 2.5, sound: 'roar' });
     game.banner('Something is alongside!', { sub: 'Chop it', color: '#c77dff', secs: 2 });
   },
 
@@ -374,12 +372,10 @@ defineGame({
       game.sound('splash', player, { volume: 0.4 });
     } else if (job === 'bail') {
       s.water = Math.max(0, s.water - 7);
-      game.sound('splash', player);
-      game.fx('splash', [Math.sign(player.pos[0]) * 3.6, 0.3, player.pos[2]], { size: 0.8 });
+      game.fx('splash', [Math.sign(player.pos[0]) * 3.6, 0.3, player.pos[2]], { size: 0.8, sound: 'splash' });
     } else if (job === 'mend' || job === 'stamp') {
       thing.remove();
-      game.sound(job === 'mend' ? 'hammer' : 'pop', player);
-      game.fx(job === 'mend' ? 'dust' : 'smoke', thing.pos);
+      game.fx(job === 'mend' ? 'dust' : 'smoke', thing.pos, { sound: job === 'mend' ? 'hammer' : 'pop' });
       player.score += 1;
     } else if (job === 'steer') {
       if (s.berg && !s.steered) {
@@ -409,8 +405,7 @@ defineGame({
     const t = game.find('tentacle').find((x) => V.flat(x, p) < 3 && Math.abs(x.data.z - p.pos[2]) < 1.8);
     if (!t) return;
     t.data.hp--;
-    game.sound('squish', p);
-    game.fx('paint', [t.data.k * 2.9, 1, t.data.z], { color: '#6d3b6e' });
+    game.fx('paint', [t.data.k * 2.9, 1, t.data.z], { color: '#6d3b6e', sound: 'squish' });
     t.during(0.3, { shake: 0.5 });
     if (t.data.hp > 0) return;
     p.score += 4;
@@ -426,8 +421,7 @@ defineGame({
   onHit: () => false,
 
   onFall(game, { player }) {
-    game.fx('splash', player, { size: 1.5 });
-    game.sound('splash', player);
+    game.fx('splash', player, { size: 1.5, sound: 'splash' });
     player.revive([rand(-1, 1), 0.1, 6]);
     player.stun(1.6);
     player.say('Brrr!');

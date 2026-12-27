@@ -252,6 +252,18 @@
       lead(this, to, this.turn + by);
       return this;
     }
+    slide(pos, turn = this.turn) {
+      // What was made in this very moment is not in the world yet.
+      if (!this.exists) return vec(pos);
+      // Its own parts are not in its way.
+      const all = [this];
+      for (const t of all) all.push(...t._parts);
+      return ask('slide', [this.id, vec(pos), num(turn) / DEG, all.map((t) => t.id)]) || vec(pos);
+    }
+    covers(at, gap = 0) {
+      const d = spin(V.sub(vec(at.pos ?? at), this.pos), -this.turn);
+      return Math.abs(d[0]) < this.size[0] / 2 + gap && Math.abs(d[2]) < this.size[2] / 2 + gap;
+    }
     push(v) {
       this._patch = null;
       if (this.exists) cmd('push', this.id, vec(v));
@@ -604,7 +616,8 @@
     attack(target, o = {}) {
       cmd('A!', this.id, 'attack', target ? { a: target.id, error: num(o.error, 4), delay: num(o.delay, 0.35) } : null);
     }
-    press(button) {
+    press(button, at) {
+      if (at) this.lookAt(at);
       cmd('A!', this.id, 'press', button);
     }
     canSee(o, range = 60) {
@@ -845,7 +858,11 @@
     has,
     /** A model of your own, out of simple parts. Use its name like the others. */
     model(name, o) {
-      const parts = (o.parts ?? []).map((p) => ({ ...p, at: vec(p.at ?? [0, 0, 0]), size: vec(p.size ?? [1, 1, 1]), turn: p.turn ? vec(p.turn) : undefined }));
+      const parts = (o.parts ?? []).flatMap(({ both, ...p }) => {
+        const [[x, y, z], [a, b, c], size] = [vec(p.at ?? [0, 0, 0]), vec(p.turn ?? [0, 0, 0]), vec(p.size ?? [1, 1, 1])];
+        const part = (k) => ({ ...p, at: [x * k, y, z], size, turn: p.turn && [a, b * k, c * k] });
+        return both ? [part(1), part(-1)] : [part(1)];
+      });
       if (!parts.length) throw new TypeError('model: "' + name + '" has no parts');
       const size = o.size
         ? vec(o.size)
@@ -864,7 +881,10 @@
     banner: (text, o = {}) => cmd('tell', null, { e: 'banner', text: String(text), ...o }),
     feed: (text) => cmd('tell', null, { e: 'feed', text: String(text) }),
     sound: (n, at, o = {}) => cmd('tell', null, { e: 'sound', n, p: at ? vec(at) : undefined, v: o.volume }),
-    fx: (n, at, o = {}) => cmd('tell', null, { e: 'fx', n, p: vec(at), color: o.color, size: o.size, to: o.to ? vec(o.to) : undefined }),
+    fx(n, at, o = {}) {
+      cmd('tell', null, { e: 'fx', n, p: vec(at), color: o.color, size: o.size, to: o.to ? vec(o.to) : undefined });
+      if (o.sound) game.sound(o.sound, at, o);
+    },
     shake: (v = 0.4) => cmd('tell', null, { e: 'shake', v }),
     hud: (h) => cmd('hud', null, h),
     after(secs, f) {
@@ -885,8 +905,7 @@
     explode(at, o = {}) {
       const p = vec(at);
       const r = num(o.radius, 4);
-      game.fx('explosion', p, { size: r, color: o.color });
-      game.sound('explosion', p);
+      game.fx('explosion', p, { size: r, color: o.color, sound: 'explosion' });
       for (const a of game.everyone) {
         const d = V.dist(a.pos, p);
         if (d > r || !a.alive || a.ghost) continue;

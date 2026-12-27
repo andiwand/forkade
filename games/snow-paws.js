@@ -81,7 +81,7 @@ defineGame({
         { shape: 'sphere', at: [0, 1.2, 0], size: [0.85, 0.8, 0.85], color: '#ffffff' },
         { shape: 'sphere', at: [0, 1.75, 0], size: [0.6, 0.58, 0.6], color: '#ffffff' },
         { shape: 'cone', at: [0, 1.74, -0.4], size: [0.12, 0.4, 0.12], turn: [-90, 0, 0], color: '#ff8c2e' },
-        ...[-0.12, 0.12].map((x) => ({ shape: 'sphere', at: [x, 1.86, -0.26], size: [0.08, 0.08, 0.08], color: '#2b2430' })),
+        { shape: 'sphere', at: [0.12, 1.86, -0.26], size: [0.08, 0.08, 0.08], color: '#2b2430', both: true },
         { shape: 'cyl', at: [0, 1.44, 0], size: [0.62, 0.14, 0.62], color: 'A' },
       ],
     });
@@ -186,8 +186,7 @@ defineGame({
     d.dogs.pop().remove();
     this.harness(game, p);
     this.stray(game, V.add(p.pos, V.scale(V.dir(p.turn + pick([-90, 90])), 3)), rand(360));
-    game.sound('bark', p);
-    game.fx('dust', p, { size: 1.6 });
+    game.fx('dust', p, { size: 1.6, sound: 'bark' });
     p.tip('One of your dogs has run off');
   },
 
@@ -223,8 +222,7 @@ defineGame({
     if (p.data.dogs.length >= PACK || game.time < t.data.from) return false;
     t.remove();
     this.join(game, p);
-    game.sound('bark', p);
-    game.fx('hearts', p);
+    game.fx('hearts', p, { sound: 'bark' });
     p.tip(p.data.dogs.length + ' dogs pull your sled');
     // Another one finds its way to the road.
     const at = t.pos;

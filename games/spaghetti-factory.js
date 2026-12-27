@@ -174,8 +174,7 @@ defineGame({
         const crate = { type: 'crate', team, x, z, thing };
         s.fixed.set(key(x, z), crate);
         s.crates.push(crate);
-        game.sound('break', thing);
-        game.fx('dust', thing);
+        game.fx('dust', thing, { sound: 'break' });
         for (const p of game.players) if (V.flat(p, thing) < 1.1) p.hit({ dir: V.sub(p.pos, thing.pos), push: 7, up: 3, stun: 0.6 });
       });
     });
@@ -186,8 +185,7 @@ defineGame({
     if (!c) return;
     s.crates = s.crates.filter((o) => o !== c);
     s.fixed.delete(key(c.x, c.z));
-    game.fx('dust', thing);
-    game.sound('break', thing);
+    game.fx('dust', thing, { sound: 'break' });
     thing.remove();
     if (c.team === player.team) player.tip('Now mend the belt');
   },
@@ -361,10 +359,7 @@ defineGame({
       } else if (fixed && fixed.type === 'window') {
         this.drop(game, item);
         if (item.kind === 'spaghetti') this.plate(game, fixed.team, b, item.worth);
-        else {
-          game.sound('error', at(nx, nz));
-          game.fx('smoke', at(nx, nz, 1), { size: 0.6 });
-        }
+        else game.fx('smoke', at(nx, nz, 1), { size: 0.6, sound: 'error' });
       }
     }
     for (const p of game.players) {
@@ -389,8 +384,7 @@ defineGame({
 
   spoil(game, pot, kind) {
     if (pot.spoiled < game.time) {
-      game.sound('error', pot.thing);
-      game.fx('smoke', V.add(pot.thing.pos, [0, 1.8, 0]), { size: 1.4, color: '#7c9a4b' });
+      game.fx('smoke', V.add(pot.thing.pos, [0, 1.8, 0]), { size: 1.4, color: '#7c9a4b', sound: 'error' });
       for (const p of game.team(pot.team)) p.tip('Yuck, ' + kind + '! Turn that belt around.');
     }
     pot.spoiled = game.time + RINSE;
@@ -404,8 +398,7 @@ defineGame({
       if (pot.cooking <= 0) {
         pot.ready.push(pot.worth);
         pot.thing.shake = 0;
-        game.sound('ding', pot.thing);
-        game.fx('smoke', V.add(pot.thing.pos, [0, 1.8, 0]), { size: 1, color: '#ffffff' });
+        game.fx('smoke', V.add(pot.thing.pos, [0, 1.8, 0]), { size: 1, color: '#ffffff', sound: 'ding' });
       }
     } else if (pot.ready.length < 3 && game.time > pot.spoiled && of.every((k) => pot.has[k] > 0)) {
       for (const k of of) pot.has[k]--;
@@ -450,8 +443,7 @@ defineGame({
     // Everybody who has built something has a part in it.
     const who = pick([...s.belts.values()].filter((b) => b.by.team === team)).by;
     who.score += worth;
-    game.sound('coin', belt.thing);
-    game.fx('hearts', V.add(belt.thing.pos, [0, 1.5, 0]));
+    game.fx('hearts', V.add(belt.thing.pos, [0, 1.5, 0]), { sound: 'coin' });
     if (s.plates[team] >= game.settings.plates) game.end({ team, reason: s.plates.join(' : ') + ' plates' });
   },
 

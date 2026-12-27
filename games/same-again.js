@@ -268,8 +268,7 @@ defineGame({
     if (!c || !p.ready('bump', 2)) return;
     p.stun(0.8);
     p.shake(0.5);
-    game.sound('punch', p);
-    game.fx('ring', p, { color: c.owner.data.color });
+    game.fx('ring', p, { color: c.owner.data.color, sound: 'punch' });
     const d = p.data.carry;
     if (d) {
       d.by = null;

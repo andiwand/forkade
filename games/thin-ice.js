@@ -57,11 +57,9 @@ defineGame({
         { shape: 'sphere', color: '#26324d', at: [0, 0.95, 0], size: [0.44, 0.42, 0.42] },
         { shape: 'sphere', color: '#ffffff', at: [0, 0.93, -0.08], size: [0.32, 0.28, 0.3] },
         { shape: 'cone', color: '#ff9f43', at: [0, 0.92, -0.27], size: [0.12, 0.2, 0.12], turn: [-90, 0, 0] },
-        { shape: 'sphere', color: '#10131c', at: [-0.09, 0.98, -0.21], size: [0.06, 0.07, 0.04] },
-        { shape: 'sphere', color: '#10131c', at: [0.09, 0.98, -0.21], size: [0.06, 0.07, 0.04] },
+        { shape: 'sphere', color: '#10131c', at: [0.09, 0.98, -0.21], size: [0.06, 0.07, 0.04], both: true },
         { color: 'A', at: [0, 0.75, 0], size: [0.46, 0.1, 0.44] },
-        { shape: 'sphere', color: '#ff9f43', at: [-0.13, 0.04, -0.12], size: [0.2, 0.08, 0.28] },
-        { shape: 'sphere', color: '#ff9f43', at: [0.13, 0.04, -0.12], size: [0.2, 0.08, 0.28] },
+        { shape: 'sphere', color: '#ff9f43', at: [0.13, 0.04, -0.12], size: [0.2, 0.08, 0.28], both: true },
       ],
       size: [0.6, 1.15, 0.6],
     });
@@ -158,8 +156,7 @@ defineGame({
   },
 
   burst(game, b) {
-    game.fx('dust', b.thing, { color: '#ffffff', size: 0.6 + b.r * 1.6 });
-    game.sound(b.r > 0.7 ? 'break' : 'squish', b.thing);
+    game.fx('dust', b.thing, { color: '#ffffff', size: 0.6 + b.r * 1.6, sound: b.r > 0.7 ? 'break' : 'squish' });
     if (b.r > 0.72) {
       const at = b.thing.pos;
       this.crack(game, game.floor.at(at), 2);
@@ -180,8 +177,7 @@ defineGame({
     if (action === 'primary' && player.alive) this.letGo(game, player);
   },
   onDeath(game, { player }) {
-    game.fx('splash', player, { size: 1.6 });
-    game.sound('splash', player);
+    game.fx('splash', player, { size: 1.6, sound: 'splash' });
     // And comes up again near the shore, as a penguin on a floe.
     const at = V.circle(20, player.data.place, game.players.length, -2.6);
     const floe = game.spawn({ shape: 'cyl', pos: at, size: [2.2, 0.35, 2.2], color: SNOW, solid: false, tag: 'out' });

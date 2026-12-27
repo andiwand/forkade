@@ -59,9 +59,9 @@ defineGame({
         { shape: 'sphere', at: [0, 1.25, 0], size: [0.82, 0.9, 0.78], color: 'A' },
         { shape: 'cone', at: [0, 0.72, 0.06], size: [1.05, 1.3, 0.95], color: 'A' },
         ...[-0.32, 0, 0.32].map((x) => ({ shape: 'sphere', at: [x, 0.16, 0.08], size: [0.34, 0.3, 0.5], color: 'A' })),
-        ...[-0.16, 0.16].map((x) => ({ shape: 'sphere', at: [x, 1.35, -0.34], size: [0.15, 0.22, 0.1], color: 'B' })),
+        { shape: 'sphere', at: [0.16, 1.35, -0.34], size: [0.15, 0.22, 0.1], color: 'B', both: true },
         { shape: 'sphere', at: [0, 1.08, -0.36], size: [0.14, 0.16, 0.08], color: 'B' },
-        ...[-1, 1].map((k) => ({ shape: 'sphere', at: [k * 0.5, 0.95, -0.2], size: [0.2, 0.2, 0.42], color: 'A' })),
+        { shape: 'sphere', at: [0.5, 0.95, -0.2], size: [0.2, 0.2, 0.42], color: 'A', both: true },
       ],
     });
     const wall = (x, z, w, d, color = '#4e4a78') => game.block([x, 0, z], [w, H, d], color);
@@ -108,7 +108,7 @@ defineGame({
       // Only the ghost can take it.
       game.spawn({ shape: 'none', pos: [x, 0.86, z], size: [0.7, 0.7, 0.7], only: ghost, use: 'Steal', hold: 1.4, reach: 1.6, tag: 'grab', data: { loot } });
     });
-    s.got = 0;
+    s.got = s.shown = 0;
     s.beams = {};
     this.wake(game);
     for (const p of game.players) {
@@ -191,8 +191,7 @@ defineGame({
   caught(game) {
     const s = game.state;
     const best = game.players.filter((p) => p !== s.ghost && p.data.lit > 0.4);
-    game.fx('smoke', s.ghost, { size: 2 });
-    game.sound('explosion', s.ghost, { volume: 0.4 });
+    game.fx('smoke', s.ghost, { size: 2, sound: 'explosion', volume: 0.4 });
     s.spook.hidden = true;
     for (const p of best) p.score += 1;
     this.close(

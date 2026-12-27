@@ -72,6 +72,15 @@
   );
   /** What the game is about: before it starts, or while its first round counts down. */
   const intro = $derived(inMatch && (app.top.phase === 'countdown' || app.top.phase === 'intro'));
+  const asks = $derived(!app.panel && (locked || pad || touch || !needsLock) ? prompt : null);
+  let tipHigh = $state(0);
+  /** A tip stands at the same height, but above what one can use when the two would lie over each other. */
+  const tipUp = $derived.by(() => {
+    if (!asks) return null;
+    const { x, y } = asks.at ?? { x: innerWidth / 2, y: innerHeight * 0.66 };
+    const low = innerHeight * 0.69;
+    return Math.abs(x - innerWidth / 2) < 400 && y + 24 > low - tipHigh && y - 24 < low ? innerHeight - y + 28 : null;
+  });
   const toClick = $derived(needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && app.connected);
   /** The keys of the game stay in the corner, but not twice. A touch screen has them on its buttons. */
   const corner = $derived(
@@ -321,13 +330,13 @@
         <p>{app.banner.text}</p>
         {#if app.banner.sub}<span>{app.banner.sub}</span>{/if}
       </div>{/key}{/if}
-  {#if app.tip}<div class="tip">{app.tip.text}</div>{/if}
+  {#if app.tip}<div class="tip" bind:clientHeight={tipHigh} style:bottom={tipUp === null ? null : tipUp + 'px'}>{app.tip.text}</div>{/if}
   {#if inMatch ? needsLock && app.hud.crosshair !== false : app.hud.crosshair}<div class="cross"></div>{/if}
 
-  {#if prompt && !app.panel && (locked || pad || touch || !needsLock)}
-    <div class="prompt" class:free={!prompt.at} style:left={prompt.at ? prompt.at.x + 'px' : null} style:top={prompt.at ? prompt.at.y + 'px' : null}>
+  {#if asks}
+    <div class="prompt" class:free={!asks.at} style:left={asks.at ? asks.at.x + 'px' : null} style:top={asks.at ? asks.at.y + 'px' : null}>
       {#if !touch}<kbd>{pad ? 'X' : 'E'}</kbd>{/if}
-      {prompt.text}{#if prompt.using > 0}<i style:width={prompt.using * 100 + '%'}></i>{/if}
+      {asks.text}{#if asks.using > 0}<i style:width={asks.using * 100 + '%'}></i>{/if}
     </div>
   {/if}
 

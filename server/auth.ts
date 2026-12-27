@@ -25,6 +25,8 @@ const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 
 /** In front of a password that is kept with HARD. */
 const MARK = '2:';
+/** What is missing from BEFORE to HARD. */
+const REST: ScryptOptions = { N: 2 ** 14, r: 8, p: 5 };
 async function lock(password: string): Promise<string> {
   const salt = randomBytes(16);
   return MARK + salt.toString('hex') + ':' + (await derive(password, salt)).toString('hex');
@@ -32,23 +34,44 @@ async function lock(password: string): Promise<string> {
 async function fits(password: string, stored: string): Promise<boolean> {
   const hard = stored.startsWith(MARK);
   const [salt, want] = (hard ? stored.slice(MARK.length) : stored).split(':');
-  return timingSafeEqual(await derive(password, Buffer.from(salt!, 'hex'), hard ? HARD : BEFORE), Buffer.from(want!, 'hex'));
+  const good = timingSafeEqual(await derive(password, Buffer.from(salt!, 'hex'), hard ? HARD : BEFORE), Buffer.from(want!, 'hex'));
+  // The same work for all, so the time says nothing about whose password is an old one.
+  if (!good && !hard) await derive(password, Buffer.from(salt!, 'hex'), REST);
+  return good;
 }
 /** What everybody tries first, also with digits and signs around it. */
 const COMMON = new Set(
   (
     'password passwort passwrd psswrd psswort qwerty qwertz qwertyuiop qwertzuiop asdfghjkl asdfasdf yxcvbnm zxcvbnm iloveyou ichliebedich ' +
-    'letmein welcome willkommen hallo hello hallohallo schatz geheim secret test testtest admin administrator master changeme default dragon ' +
+    'qwer qazwsx letmein welcome willkommen hallo hello hallohallo schatz geheim secret test testtest admin administrator master changeme default dragon ' +
     'monkey princess prinzessin sunshine shadow superman batman football fussball baseball starwars pokemon minecraft fortnite computer ' +
     'internet sommer summer winter abc abcd abcdefgh forkade'
   ).split(' '),
 );
+const ROWS = ['abcdefghijklmnopqrstuvwxyz', '01234567890', 'qwertyuiop', 'qwertzuiop', 'asdfghjkl', 'yxcvbnm', 'zxcvbnm'];
+/** How many of its signs are not just the next one on the keyboard, in the alphabet, or the same again. */
+const fresh = (s: string) =>
+  [...s].filter((c, i) => {
+    const before = s[i - 1] ?? ' ';
+    return c !== before && !ROWS.some((r) => r.includes(before + c) || r.includes(c + before));
+  }).length;
 function strong(password: string, name: string) {
   if (password.length < 8 || password.length > 200) throw new HttpError(400, 'The password needs at least 8 characters');
   const all = password.toLowerCase();
   const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}]/gu, '');
+  // Twice the same word is no better than once.
   const word = letters(password);
-  if (new Set(all).size < 4 || (/^\d+$/.test(all) && all.length < 12) || COMMON.has(word) || (word && word === letters(name)) || all === name.toLowerCase())
+  const words = [word, word.replace(/^(.+?)\1+$/u, '$1')];
+  // 1q2w3e4r: every second sign.
+  const zigzag = [0, 1].every((k) => fresh([...all].filter((_, i) => i % 2 === k).join('')) < 2);
+  if (
+    fresh(all) < 4 ||
+    zigzag ||
+    new Set(all).size < 4 ||
+    (/^\d+$/.test(all) && all.length < 12) ||
+    words.some((w) => COMMON.has(w) || (w && w === letters(name))) ||
+    all === name.toLowerCase()
+  )
     throw new HttpError(400, 'This password is easy to guess. Take a longer one, such as a few words.');
 }
 
@@ -178,8 +201,12 @@ export class Auth {
     this.homes.add(who + ' ' + ip);
     // Now it is known, so it can be kept in the better way.
     const kept = u.password.startsWith(MARK) ? u.password : await lock(password);
-    // Not when somebody has set another password in the meantime: that has ended all sessions, also this one.
-    if (!this.db.run('UPDATE users SET password = ? WHERE id = ? AND password = ?', kept, u.id, u.password)) throw new HttpError(403, 'Wrong name or password');
+    if (!this.db.run('UPDATE users SET password = ? WHERE id = ? AND password = ?', kept, u.id, u.password)) {
+      // Somebody has set another password in the meantime, which has ended all sessions, also this one. Or it is the same
+      // one, from a second sign-in at the same time.
+      const now = this.user(u.id)?.password;
+      if (!now || !(await fits(password, now)) || this.user(u.id)?.password !== now) throw new HttpError(403, 'Wrong name or password');
+    }
     return this.open(u.id);
   }
 

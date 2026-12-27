@@ -26,7 +26,7 @@ defineGame({
       parts: [
         { shape: 'sphere', at: [0, 0.3, 0], size: [1.5, 0.4, 1.5], color: 'A', mat: 'glow' },
         { shape: 'sphere', at: [0, 0.48, 0], size: [0.8, 0.62, 0.8], color: '#d9fbff' },
-        ...[-0.13, 0.13].map((x) => ({ shape: 'sphere', at: [x, 0.62, 0.36], size: [0.13, 0.17, 0.1], color: '#1a1030' })),
+        { shape: 'sphere', at: [0.13, 0.62, 0.36], size: [0.13, 0.17, 0.1], color: '#1a1030', both: true },
       ],
     });
     Object.assign(game.state, { fleet: [], shots: [], slime: [], big: null, bigNext: 14 });

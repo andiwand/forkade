@@ -201,8 +201,7 @@ defineGame({
     game.sound('crack', t);
     game.after(1.3, () => {
       if (!t.exists || t.falling) return;
-      game.fx('lightning', V.add(t.pos, [0, 0.5, 0]));
-      game.sound('thunder', t);
+      game.fx('lightning', V.add(t.pos, [0, 0.5, 0]), { sound: 'thunder' });
       for (const p of game.alive)
         if (Math.abs(p.pos[0] - t.pos[0]) < t.data.w / 2 + 0.3 && Math.abs(p.pos[1] - t.data.y) < 1)
           p.hit({ dir: [p.pos[0] - t.pos[0], 0, 0], push: 6, up: 9, stun: 0.5 });
@@ -242,8 +241,7 @@ defineGame({
         if (t?.data.kind === 'loose') t.collapse({ after: 0.9, secs: 1.4 });
         if (t?.data.kind === 'spring' && Math.abs(x - t.pos[0]) < 0.8) {
           p.push([0, 19, 0]);
-          game.sound('jump', p);
-          game.fx('ring', p, { color: '#ff5d8f' });
+          game.fx('ring', p, { color: '#ff5d8f', sound: 'jump' });
         }
       }
       if (fall < -1 && !p.wait('head')) {
@@ -273,8 +271,7 @@ defineGame({
   },
 
   onDeath(game, { player }) {
-    game.fx('splash', [player.pos[0], game.state.level, 0], { size: 1.8 });
-    game.sound('splash', player);
+    game.fx('splash', [player.pos[0], game.state.level, 0], { size: 1.8, sound: 'splash' });
   },
 
   bot(game, bot, dt) {
@@ -282,10 +279,7 @@ defineGame({
     const d = bot.data;
     const [x, y] = bot.pos;
     const near = game.alive.find((o) => o !== bot && Math.abs(o.pos[1] - y) < 0.8 && Math.abs(o.pos[0] - x) < 1.5);
-    if (near && chance(0.12)) {
-      bot.lookAt(near);
-      bot.press('primary');
-    }
+    if (near && chance(0.12)) bot.press('primary', near);
     if (!bot.onGround && d.goal?.exists) return this.steer(bot, d.goal);
     d.idle = (d.idle ?? 0) - dt;
     if (d.idle > 0) return;

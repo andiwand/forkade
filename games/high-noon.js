@@ -83,8 +83,8 @@ defineGame({
       parts: [
         part('sphere', [0, 3, 0], [4, 4, 2], '#ffc933', { mat: 'glow' }),
         ...V.ring(2.55, 12).map(([x, , z], i) => part('cone', [x, 3 + z, 0.2], [0.8, 1, 0.4], '#ff9f2e', { mat: 'glow', turn: [0, 0, i * -30 + 180] })),
-        ...[-0.7, 0.7].map((x) => part('sphere', [x, 3.4, -0.92], [0.4, 0.62, 0.2], '#4a2b1a')),
-        ...[-1.15, 1.15].map((x) => part('sphere', [x, 2.7, -0.82], [0.6, 0.4, 0.2], '#ff8a5c', { mat: 'glow' })),
+        part('sphere', [0.7, 3.4, -0.92], [0.4, 0.62, 0.2], '#4a2b1a', { both: true }),
+        part('sphere', [1.15, 2.7, -0.82], [0.6, 0.4, 0.2], '#ff8a5c', { mat: 'glow', both: true }),
         ...[-0.6, -0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45, 0.6].map((x) => part('sphere', [x, 2.2 + x * x * 0.9, -0.95], [0.24, 0.15, 0.16], '#4a2b1a')),
       ],
     });
@@ -93,13 +93,11 @@ defineGame({
       solid: null,
       parts: [
         part('sphere', [0, 0.4, 0], [0.6, 0.6, 0.55], '#4a3b66'),
-        ...[-1, 1].flatMap((k) => [
-          part('cone', [k * 0.18, 0.74, 0], [0.2, 0.3, 0.12], '#4a3b66'),
-          part('sphere', [k * 0.13, 0.46, -0.25], [0.14, 0.17, 0.08], '#ffffff'),
-          part('sphere', [k * 0.13, 0.45, -0.29], [0.06, 0.08, 0.04], '#1f1a2e'),
-          part('sphere', [k * 0.52, 0.48, 0.03], [0.66, 0.4, 0.07], '#6b5796', { turn: [0, 0, k * 18] }),
-          part('sphere', [k * 0.8, 0.42, 0.03], [0.4, 0.26, 0.06], '#6b5796', { turn: [0, 0, k * -24] }),
-        ]),
+        part('cone', [0.18, 0.74, 0], [0.2, 0.3, 0.12], '#4a3b66', { both: true }),
+        part('sphere', [0.13, 0.46, -0.25], [0.14, 0.17, 0.08], '#ffffff', { both: true }),
+        part('sphere', [0.13, 0.45, -0.29], [0.06, 0.08, 0.04], '#1f1a2e', { both: true }),
+        part('sphere', [0.52, 0.48, 0.03], [0.66, 0.4, 0.07], '#6b5796', { turn: [0, 0, 18], both: true }),
+        part('sphere', [0.8, 0.42, 0.03], [0.4, 0.26, 0.06], '#6b5796', { turn: [0, 0, -24], both: true }),
       ],
     });
     game.model('parasol', {
@@ -135,10 +133,8 @@ defineGame({
         part('sphere', [0, 4.45, 0.1], [0.3, 0.3, 0.3], 'A', { mat: 'glow' }),
         part('box', [0, 0.95, -1.22], [1.3, 1.4, 0.1], '#2a2340'),
         part('cyl', [0, 1.65, -1.22], [1.3, 0.1, 1.3], '#2a2340', { turn: [90, 0, 0] }),
-        ...[-1, 1].flatMap((k) => [
-          part('cyl', [k * 1.6, 1.5, -1.25], [0.36, 2.6, 0.36], '#a89cc8'),
-          part('sphere', [k * 1.15, 1.8, -1.2], [0.36, 0.6, 0.12], 'A', { mat: 'glow' }),
-        ]),
+        part('cyl', [1.6, 1.5, -1.25], [0.36, 2.6, 0.36], '#a89cc8', { both: true }),
+        part('sphere', [1.15, 1.8, -1.2], [0.36, 0.6, 0.12], 'A', { mat: 'glow', both: true }),
       ],
     });
   },
@@ -280,25 +276,20 @@ defineGame({
     d.heat = clamp(d.heat + (lit ? BURN : -COOL) * dt, 0, 100);
     const glow = d.heat > 65 ? '#ff5d3d' : d.heat > 30 ? '#ffb454' : null;
     if (p.glow !== glow) p.glow = glow;
-    if (lit && d.heat > 35 && p.ready('sizzle', 0.6)) {
-      game.fx('smoke', V.add(p.pos, [0, 1.3, 0]), { size: 0.35 });
-      game.sound('tick', p, { volume: 0.5 });
-    }
+    if (lit && d.heat > 35 && p.ready('sizzle', 0.6)) game.fx('smoke', V.add(p.pos, [0, 1.3, 0]), { size: 0.35, sound: 'tick', volume: 0.5 });
     if (d.shade && game.time > d.shade.until) this.fold(game, p);
     if (d.heat >= 100) return this.burn(game, p);
     if (p.pos[0] * d.to < HALF + 0.6) return;
     d.to = -d.to;
     p.gain(game.state.noon ? 5 : 2, 'for crossing');
-    game.sound('ding', p);
-    game.fx('confetti', p, { size: 0.6 });
+    game.fx('confetti', p, { size: 0.6, sound: 'ding' });
   },
   /** Poof: a bat flies home. */
   burn(game, p) {
     const { sun, ash } = game.state;
     this.fold(game, p);
     this.away(p, true);
-    game.fx('smoke', V.add(p.pos, [0, 0.8, 0]), { size: 1.3 });
-    game.sound('pop', p);
+    game.fx('smoke', V.add(p.pos, [0, 0.8, 0]), { size: 1.3, sound: 'pop' });
     game.synth([{ from: 900, to: 300, secs: 0.35, type: 'triangle' }], p);
     p.banner('Poof!', { sub: 'Fly back to your crypt', color: '#c9b8ff', secs: 1.5 });
     if (sun) {
@@ -313,8 +304,7 @@ defineGame({
   land(game, p) {
     if (game.time > p.data.until) this.home(p);
     else this.away(p, false);
-    game.fx('smoke', p, { size: 0.8 });
-    game.sound('pop', p);
+    game.fx('smoke', p, { size: 0.8, sound: 'pop' });
   },
   /** A bat can't shove. */
   onHit: (game, { by }) => !by.hidden,

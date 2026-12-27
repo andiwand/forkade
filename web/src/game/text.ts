@@ -1,6 +1,7 @@
 // Text in the world: names, labels and speech, on small pictures that always face the camera.
 import * as THREE from 'three';
 import { canvas } from './materials.ts';
+import { MINE } from './mirror.ts';
 
 export type TextStyle = 'name' | 'label' | 'say';
 
@@ -19,6 +20,9 @@ export class TextSprite {
       blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     }),
   );
+  constructor() {
+    this.sprite.layers.set(MINE);
+  }
   /** Not shown, because a nearer one is in front of it. */
   away = false;
   /** How far it has moved up from its place, in its own heights, so that it covers no other one. */

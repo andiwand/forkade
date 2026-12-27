@@ -3,7 +3,7 @@
 ## Done
 
 - Lobby with doors, a computer, a wardrobe; accounts, invites, roles, accounts for children
-- Ten realms, each with its own costume and drawing style, 27 games, bots, 2 to 8 players, teams and coop
+- Ten realms, each with its own costume and drawing style, 32 games, bots, 2 to 8 players, teams and coop
 - Kits, own models, sounds, cameras, screen drawing and raw input for games
 - Editor in the browser, forks, versions as git tags, playtests before every save
 - Claude as a game maker: new games, changes, mixes of up to three
@@ -19,20 +19,25 @@
 - Arcade machines in the lobby with small 2D games and their best scores
 - Pets and horses of one's own
 - Players connect their own Claude over MCP
+- Things that one carries are solid while they lie there, furniture that slides along walls, mirrors, tunes for the jukebox
+- A Ferris wheel and a forest with squirrels and birds in the lobby
 - Votes for the next game, and game nights with one score over several games
 
 ## Next
 
-1. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
+1. A link for spectators of a game night: they watch without an account, for one lobby and one evening, and see nothing that is
+   a secret in the game
+2. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
    wants them
-2. More realms, and characters that differ more than by their clothes (an animal, a ghost)
-3. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
+3. More realms, and characters that differ more than by their clothes (an animal, a ghost)
+4. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
    store for things too
-4. Three ideas that were tried as prototypes and need a better rule first: thieves around a sleeping giant (how much
+5. Three ideas that were tried as prototypes and need a better rule first: thieves around a sleeping giant (how much
    to carry has to matter), a tower that one shows and another builds (builders stand still too long), and
    magnets that push each other off a platform (good timing has to pay)
-5. Show the difference between two versions in the editor, and go back to an old one with one click
-6. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
+6. Slow motion for everybody in a room: the engine needs a speed of time that changes softly
+7. Show the difference between two versions in the editor, and go back to an old one with one click
+8. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
 
 ## Decisions
 

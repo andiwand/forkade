@@ -79,8 +79,7 @@ defineGame({
       t.remove();
       p.gain(4);
       game.zone.radius = Math.min(game.settings.radius, game.zone.radius + 2.5);
-      game.fx('sparks', lamp, { color: '#ff9b42' });
-      game.sound('powerup', lamp, { volume: 0.5 });
+      game.fx('sparks', lamp, { color: '#ff9b42', sound: 'powerup', volume: 0.5 });
       game.after(3, () => this.wood(game));
     }
   },
@@ -112,8 +111,7 @@ defineGame({
     for (const o of game.alive) if (o !== p && game.inZone(o)) o.score += 2;
     game.zone.radius = game.settings.radius;
     game.fx('sparks', f.logs, { size: 2, color: '#ff9b42' });
-    game.fx('ring', f.logs, { size: 3, color: '#ffb454' });
-    game.sound('powerup', f.logs);
+    game.fx('ring', f.logs, { size: 3, color: '#ffb454', sound: 'powerup' });
     game.banner(p.name + ' lights the fire', { sub: 'Everybody in the light scores', color: '#ffb454', secs: 2.5 });
     game.after(14, () => {
       this.call(game);

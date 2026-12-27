@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BEASTS, standing } from './beast.ts';
+import { CRITTERS, resting } from './critter.ts';
 import { breaker, hoop, plank, railing, sail, skin, strake } from './loft.ts';
 import { MODELS, type ModelDef } from '../../../shared/models.ts';
 import type { OwnModel } from '../../../shared/protocol.ts';
@@ -36,6 +37,13 @@ const legs = (w: number, d: number, h: number, t: number, color: string): Part[]
     [-1, 1],
     [1, 1],
   ].map(([x, z]) => ['b', color, [(x! * (w - t)) / 2, h / 2, (z! * (d - t)) / 2], [t, h, t]] as Part);
+
+/** A tube that goes up on the left, over in a half circle and down on the right, as on a jukebox. */
+function arch(r: number, w: number): THREE.BufferGeometry {
+  const over = new THREE.TorusGeometry(r, w / 2, 8, 28, Math.PI).translate(0, 1.12, 0);
+  const sides = [-1, 1].map((k) => new THREE.CylinderGeometry(w / 2, w / 2, 0.94, 8).translate(k * r, 0.65, 0));
+  return mergeGeometries([over, ...sides].map((g) => (g.index ? g.toNonIndexed() : g)))!;
+}
 
 /** Each model at its normal size: x and z around 0, y from 0 up. Default colours for A and B come last. */
 const SHAPES: Record<string, [Part[], string, string]> = {
@@ -323,16 +331,41 @@ const SHAPES: Record<string, [Part[], string, string]> = {
   ],
   jukebox: [
     [
-      ['b', 'A', [0, 0.6, 0], [1, 1.2, 0.56]],
-      ['c', 'A', [0, 1.12, 0], [1, 0.56, 0.96], [90, 0, 0]],
-      ['t', 'B', [0, 1.1, -0.28], [0.84, 0.06, 0.84], [90, 0, 0], 'glow'],
-      ['b', 'B', [-0.4, 0.62, -0.29], [0.06, 0.9, 0.04], undefined, 'glow'],
-      ['b', 'B', [0.4, 0.62, -0.29], [0.06, 0.9, 0.04], undefined, 'glow'],
-      ['b', '#2b2233', [0, 0.5, -0.29], [0.6, 0.6, 0.03]],
-      ...row(4, (i) => ['b', GOLD, [0, 0.32 + i * 0.12, -0.31], [0.52, 0.03, 0.02], undefined, 'metal'] as Part),
+      // Dark wood with a round top, and the feet.
+      ['b', WOOD, [0, 0.62, 0.04], [0.92, 1.1, 0.48]],
+      [() => new THREE.CylinderGeometry(0.46, 0.46, 0.48, 40).rotateX(Math.PI / 2), WOOD, [0, 1.12, 0.04], [1, 1, 1]],
+      ['b', DARK, [0, 0.05, 0], [1, 0.1, 0.6]],
+      ['b', GOLD, [0, 0.12, -0.01], [0.98, 0.03, 0.58], undefined, 'metal'],
+      // Three tubes of light, one inside the other, each in a frame of gold.
+      ...(
+        [
+          [0.44, 0.05, 'A'],
+          [0.375, 0.04, 'B'],
+          [0.32, 0.035, '#5fe0c0'],
+        ] as const
+      ).flatMap(([r, w, c]): Part[] => [
+        [() => arch(r, w), c, [0, 0, -0.2], [1, 1, 1], undefined, 'glow'],
+        [() => arch(r - w * 0.75, 0.014), GOLD, [0, 0, -0.225], [1, 1, 1], undefined, 'metal'],
+      ]),
+      [() => arch(0.482, 0.018), GOLD, [0, 0, -0.21], [1, 1, 1], undefined, 'metal'],
+      // Behind the window lies the record, with the arm on it.
+      [() => new THREE.CylinderGeometry(0.29, 0.29, 0.02, 32).rotateX(Math.PI / 2), '#ffe9c4', [0, 1.12, -0.205], [1, 1, 1], undefined, 'glow'],
+      [() => new THREE.CylinderGeometry(0.22, 0.22, 0.02, 32).rotateX(Math.PI / 2), '#1b1b24', [0, 1.13, -0.225], [1, 1, 1]],
+      ['t', '#3a3a48', [0, 1.13, -0.237], [0.32, 0.008, 0.32], [90, 0, 0]],
+      [() => new THREE.CylinderGeometry(0.075, 0.075, 0.02, 24).rotateX(Math.PI / 2), 'A', [0, 1.13, -0.235], [1, 1, 1]],
+      ['b', '#e8edf5', [0.17, 1.2, -0.25], [0.02, 0.2, 0.02], [0, 0, 35], 'metal'],
+      // The desk with the titles and the keys.
+      ['b', GOLD, [0, 0.79, -0.27], [0.6, 0.03, 0.2], [-24, 0, 0], 'metal'],
+      ['b', '#fff6e6', [0, 0.815, -0.262], [0.52, 0.02, 0.13], [-24, 0, 0]],
+      ...row(8, (i) => ['b', i % 2 ? 'B' : 'A', [-0.21 + i * 0.06, 0.765, -0.365], [0.04, 0.035, 0.035], [-24, 0, 0], 'glow'] as Part),
+      // The cloth of the speaker, behind a fan of gold.
+      ['b', '#6d2b3a', [0, 0.45, -0.205], [0.56, 0.52, 0.03]],
+      ...row(5, (i) => ['b', GOLD, [(i - 2) * 0.1, 0.45, -0.228], [0.018, 0.52, 0.018], [0, 0, (2 - i) * 7], 'metal'] as Part),
+      ['c', GOLD, [0, 0.24, -0.23], [0.2, 0.03, 0.2], [90, 0, 0], 'metal'],
+      ['c', 'A', [0, 0.24, -0.245], [0.13, 0.03, 0.13], [90, 0, 0], 'glow'],
     ],
-    '#ff7a59',
-    '#ffd23f',
+    '#ff5d5d',
+    '#ffb52e',
   ],
   mirror: [
     [
@@ -1395,9 +1428,11 @@ export const COATS: Record<string, [string, string, string?]> = {
   cat: ['#e8893c', '#fff3e0', '#3f8cff'],
   sheep: ['#f7f2e8', '#4a3f4a'],
   sled: ['#a9673c', '#e4572e'],
+  squirrel: ['#b5602f', '#fbe9cf'],
+  bird: ['#6b5848', '#e8763a'],
 };
 const shapeOf = (name: string): [Part[], string, string] => {
-  if (BEASTS.has(name)) return [standing(name), COATS[name]![0], COATS[name]![1]];
+  if (BEASTS.has(name) || CRITTERS.has(name)) return [(CRITTERS.has(name) ? resting : standing)(name), COATS[name]![0], COATS[name]![1]];
   const o = mine(own, name);
   return (
     mine(SHAPES, name) ??
@@ -1488,7 +1523,8 @@ export type Built = { kind: string; geometry: THREE.BufferGeometry }[];
 export function build(parts: Part[], a: string, b: string, third = b): Built {
   const by = new Map<string, THREE.BufferGeometry[]>();
   for (const [shape, c, at, size, turn, mat] of parts) {
-    const g = typeof shape === 'function' ? shape() : basic(shape, size);
+    const made = typeof shape === 'function' ? shape() : basic(shape, size);
+    const g = made.index ? made.toNonIndexed() : made;
     paint(g, c === 'A' ? a : c === 'B' ? b : c === 'C' ? third : c === 'dark' ? shade(a, 0.62) : c);
     g.deleteAttribute('uv');
     quat.setFromEuler(euler.set(((turn?.[0] ?? 0) * Math.PI) / 180, ((turn?.[1] ?? 0) * Math.PI) / 180, ((turn?.[2] ?? 0) * Math.PI) / 180));

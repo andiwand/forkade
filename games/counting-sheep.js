@@ -202,8 +202,7 @@ defineGame({
       const worth = s.worth + (chance(game.team(1 - team).length / size - 1) ? 1 : 0);
       p.score += worth;
       s.t.label = '+' + worth;
-      game.fx('confetti', s.t);
-      game.sound('coin', s.t);
+      game.fx('confetti', s.t, { sound: 'coin' });
     }
     this.baa(game, s);
     // It goes into the barn, and another one comes to the meadow.
@@ -258,8 +257,7 @@ defineGame({
     if (action !== 'primary' || !p.ready('bark', 1.3)) return;
     const dir = V.dir(p.turn);
     const at = (s) => [s.x, 0, s.z];
-    game.sound('bark', p);
-    game.fx('ring', V.add(p.pos, V.scale(dir, 1.2)), { size: 1.6, color: game.teams[p.team].color });
+    game.fx('ring', V.add(p.pos, V.scale(dir, 1.2)), { size: 1.6, color: game.teams[p.team].color, sound: 'bark' });
     const heard = (pos) => {
       const far = V.flat(p, pos);
       return far < BARK && (far < 2 || p.facing(pos) > 0.55) ? 1 - far / BARK / 2 : 0;
@@ -306,10 +304,7 @@ defineGame({
     const w = game.state.wolf;
     if (w && !w.off && d.brave && bot.distance(w.t) < 22) {
       bot.goTo(w.t, { run: true, near: 3 });
-      if (bot.distance(w.t) < 7) {
-        bot.lookAt(w.t);
-        bot.press('primary');
-      }
+      if (bot.distance(w.t) < 7) bot.press('primary', w.t);
       return;
     }
     if (!w) d.brave = chance(0.4);
@@ -330,10 +325,7 @@ defineGame({
     const line = -(bx * dx + bz * dz);
     if (line > 0.86 && far < 7) {
       bot.goTo(at, { near: 1.5 });
-      if (line > 0.95 && far < 6 && chance(0.12)) {
-        bot.lookAt(at);
-        bot.press('primary');
-      }
+      if (line > 0.95 && far < 6 && chance(0.12)) bot.press('primary', at);
     } else if (line < 0 && far < 6) {
       // Around it, so that it doesn't run the wrong way.
       const side = Math.sign(bx * dz - bz * dx) || 1;

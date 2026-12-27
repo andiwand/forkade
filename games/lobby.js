@@ -49,9 +49,23 @@ const AHEAD = V.norm([LIFT[1][0] - LIFT[0][0], 0, LIFT[1][2] - LIFT[0][2]]);
 const LEFT = [AHEAD[2], 0, -AHEAD[0]];
 // In the north-west one flies, in the west are the horses, in the east one plays ball, and south-east is the fair.
 const PAD = [-34, 0.1, -17];
-const CASTLE = [25.6, 0, 25.5];
+/** The Ferris wheel: how high its middle is, how far out the cabins hang, and how deep below. One gets in from the west. */
+const WHEEL = { pos: [25.6, 0, 25.5], hub: 9.5, r: 6.6, hang: 2.55 };
+const CABINS = ['#e8604c', '#ffd23f', '#2fb8a6', '#ff8ad1', '#5fb8ff', '#9be37a'];
+/** Between the stable and the archery range. */
+const FOREST = [-32, 0, 28];
 const FIELD = [24, 0, 0];
 const JUMP = [18.4, 0, 15.2];
+const SONGS = [
+  ['entertainer', 'The Entertainer'],
+  ['cancan', 'Can-can'],
+  ['saints', 'When the Saints'],
+  ['hall', 'In the Hall of the Mountain King'],
+  ['sailor', 'Drunken Sailor'],
+  ['danube', 'The Blue Danube'],
+  ['bells', 'Jingle Bells'],
+  ['ode', 'Ode to Joy'],
+];
 const DANCE = [5.4, 0.14, 7];
 /** Where one plans a game night. */
 const TABLE = [6.4, 0.14, 11];
@@ -106,11 +120,8 @@ defineGame({
   realm: 'arcade',
   players: { min: 1, max: 32, fill: 0 },
   duration: 0,
-  // A parachute for everybody who falls from high above, but not on the trampoline or in the castle.
-  use: [
-    parachutes({ from: 3, when: (p, game) => p.pos[1] > 3.6 && game.time - (p.data.jumped ?? -9) >= 4 && !p.data.soft }),
-    archery({ hits: ['target', 'toy'] }),
-  ],
+  // A parachute for everybody who falls from high above, but not on the trampoline.
+  use: [parachutes({ from: 3, when: (p, game) => p.pos[1] > 3.6 && game.time - (p.data.jumped ?? -9) >= 4 }), archery({ hits: ['target', 'toy'] })],
   controls: [
     { key: 'E', label: 'Doors, computer, wardrobe' },
     { key: 'Click', label: 'Kick, throw, shoot the bow' },
@@ -153,7 +164,7 @@ defineGame({
     game.spawn({
       model: 'mirror',
       ...place(-74, 12),
-      size: [1.4, 2.4, 0.35],
+      size: [2, 2.6, 0.35],
       use: 'Change your look',
       reach: 2.4,
       tag: 'wardrobe',
@@ -163,11 +174,9 @@ defineGame({
     game.spawn({
       model: 'jukebox',
       ...place(62, 12, DANCE),
-      use: 'Dance!',
+      use: 'Play a tune',
       tag: 'jukebox',
-      color: '#ff7a59',
-      color2: '#ffd23f',
-      light: { color: '#ff7a59', power: 4, range: 6 },
+      light: { color: '#ff7a59', power: 2, range: 6 },
     });
 
     // Here one plans a game night. On the table are the cards of the games, and what one can win.
@@ -211,7 +220,7 @@ defineGame({
     this.balloon(game);
     this.carousel(game);
     this.cable(game);
-    this.castle(game);
+    this.bigWheel(game);
     this.helicopter(game);
     this.animals(game);
     // For the pets.
@@ -223,13 +232,15 @@ defineGame({
     // Nothing grows where one plays.
     const keep = [JUMP, DOCK];
     this.paths(game, keep);
+    this.forest(game, keep);
     for (let k = -0.2; k <= 1.2; k += 0.08) keep.push(V.lerp(...LIFT, k));
     for (const [at, radius] of [
       [V.add(LIFT[0], V.scale(LEFT, 4.7)), 4.5],
       [V.add(LIFT[0], V.scale(AHEAD, -5)), 3.5],
       [PAD, 5.5],
       [STABLE, 7],
-      [CASTLE, 7],
+      [WHEEL.pos, 9.5],
+      [FOREST, 12],
       [ROUND, 6],
       [DOCK, 5],
       ...[1, 9, 17, 25].map((z) => [V.add(RANGE, [0, 0, z]), 7.5]),
@@ -255,10 +266,12 @@ defineGame({
     const from = (to) => V.scale(V.norm([to[0], 0, to[2]]), WALK - 1);
     for (const to of [DOCK, ROUND, JUMP, V.add(FIELD, [-4.6, 0, 0])]) this.path(game, keep, from(to), to);
     this.path(game, keep, DOCK, PAD);
-    this.path(game, keep, ROUND, CASTLE);
+    // Up to the steps of the wheel.
+    this.path(game, keep, ROUND, V.add(WHEEL.pos, [-5, 0, 0]));
     this.path(game, keep, [RANGE[0], 0, 11], V.add(RANGE, [0, 0, -1.4]));
     // Along the front of the stable.
     this.path(game, keep, [-14, 0, 7.4], [-20.5, 0, STABLE[2] + 3.4], V.add(STABLE, [-3.7, 0, 3.4]));
+    this.path(game, keep, [-20.5, 0, STABLE[2] + 3.4], [-22.5, 0, 17], FOREST);
     // Straight at the open side of the platform.
     const car = V.add(LIFT[0], V.scale(LEFT, 4.43));
     this.path(game, keep, V.add(car, V.scale(AHEAD, -14.5)), V.add(car, V.scale(AHEAD, -3)));
@@ -376,7 +389,7 @@ defineGame({
         { shape: 'sphere', at: [0, 3.2, 0], size: [2.66, 1, 2.66], color: 'B' },
         { shape: 'cone', at: [0, 1.75, 0], size: [1.1, 0.9, 1.1], color: 'A', turn: [180, 0, 0] },
         { at: [0, 0.35, 0], size: [0.8, 0.6, 0.8], color: '#8a5a3c' },
-        ...[-0.35, 0.35].map((x) => ({ at: [x, 1.1, 0], size: [0.04, 1, 0.04], color: '#5a3825' })),
+        { at: [0.35, 1.1, 0], size: [0.04, 1, 0.04], color: '#5a3825', both: true },
       ],
     });
     for (const [x, y, z, color, color2] of [
@@ -476,8 +489,7 @@ defineGame({
       if (best) {
         s.best = b.sum;
         s.stand.label = 'Archery. Best: ' + b.sum + ', ' + p.name;
-        game.fx('confetti', p);
-        game.sound('fanfare', p);
+        game.fx('confetti', p, { sound: 'fanfare' });
       }
       p.banner(b.sum + ' points', { sub: best ? 'The best so far!' : 'The best so far: ' + s.best, secs: 3 });
       if (p.data.bow !== b) return;
@@ -546,10 +558,8 @@ defineGame({
         { at: [0, 1.16, -0.3], size: [0.07, 0.5, 0.18], turn: [25, 0, 0], color: '#8a5a3c' },
         { at: [0, 0.98, 0.08], size: [0.44, 0.08, 0.4], color: '#e8604c' },
         { at: [0, 0.75, 0.55], size: [0.09, 0.4, 0.09], turn: [-25, 0, 0], color: '#8a5a3c' },
-        ...[-0.12, 0.12].flatMap((x) => [
-          { at: [x, 0.42, -0.28], size: [0.1, 0.5, 0.1], turn: [35, 0, 0], color: 'A' },
-          { at: [x, 0.42, 0.36], size: [0.1, 0.5, 0.1], turn: [-35, 0, 0], color: 'A' },
-        ]),
+        { at: [0.12, 0.42, -0.28], size: [0.1, 0.5, 0.1], turn: [35, 0, 0], color: 'A', both: true },
+        { at: [0.12, 0.42, 0.36], size: [0.1, 0.5, 0.1], turn: [-35, 0, 0], color: 'A', both: true },
       ],
     });
     const s = game.state;
@@ -588,7 +598,7 @@ defineGame({
 
   balloon(game) {
     // From a corner of the basket up to the ring under the balloon.
-    const rope = (x, z) => ({ at: [x * 1.04, 2.1, z * 1.04], size: [0.06, 2.4, 0.06], turn: [-13 * z, 0, 13 * x], color: '#5a3825' });
+    const rope = (z) => ({ at: [1.04, 2.1, z * 1.04], size: [0.06, 2.4, 0.06], turn: [-13 * z, 0, 13], color: '#5a3825', both: true });
     game.model('bigballoon', {
       size: [7, 11, 7],
       parts: [
@@ -598,13 +608,12 @@ defineGame({
         { shape: 'cyl', at: [0, 3.6, 0], size: [2.2, 0.8, 2.2], color: 'A' },
         { shape: 'cyl', at: [0, 3.22, 0], size: [2.4, 0.14, 2.4], color: '#6b4630' },
         { at: [0, 0.08, 0], size: [2.8, 0.16, 2.8], color: '#8a5a3c' },
-        ...[-1.35, 1.35].flatMap((k) => [
-          { at: [k, 0.55, 0], size: [0.12, 0.9, 2.8], color: '#b98352' },
-          { at: [k, 1, 0], size: [0.2, 0.12, 2.9], color: '#6b4630' },
-        ]),
+        { at: [1.35, 0.55, 0], size: [0.12, 0.9, 2.8], color: '#b98352', both: true },
+        { at: [1.35, 1, 0], size: [0.2, 0.12, 2.9], color: '#6b4630', both: true },
         { at: [0, 0.55, -1.35], size: [2.8, 0.9, 0.12], color: '#b98352' },
         { at: [0, 1, -1.35], size: [2.9, 0.12, 0.2], color: '#6b4630' },
-        ...[-1, 1].flatMap((x) => [rope(x, -1), rope(x, 1)]),
+        rope(-1),
+        rope(1),
         // The burner hangs between the ropes.
         ...[-45, 45].map((t) => ({ at: [0, 2.45, 0], size: [2.7, 0.07, 0.07], turn: [0, t, 0], color: '#4b5160', mat: 'metal' })),
         { shape: 'cyl', at: [0, 2.55, 0], size: [0.5, 0.3, 0.5], color: '#4b5160', mat: 'metal' },
@@ -693,7 +702,7 @@ defineGame({
       size: [2.7, 4.3, 2.7],
       parts: [
         { at: [0, 0.08, 0], size: [2.7, 0.16, 2.7], color: '#8a5a3c' },
-        ...[-1, 1].flatMap((x) => [-1, 1].map((z) => ({ at: [x * 1.27, 1.25, z * 1.27], size: [0.12, 2.3, 0.12], color: 'B' }))),
+        ...[-1.27, 1.27].map((z) => ({ at: [1.27, 1.25, z], size: [0.12, 2.3, 0.12], color: 'B', both: true })),
         ...[-1, 1].flatMap((z) => [
           { at: [0, 0.6, z * 1.28], size: [2.6, 0.9, 0.12], color: 'A' },
           { at: [0, 1.08, z * 1.28], size: [2.7, 0.1, 0.18], color: 'B' },
@@ -726,8 +735,8 @@ defineGame({
     game.spawn({ ...planks, pos: here(4.43, -0.1, 0), size: [6, 0.16, 6.4] });
     game.model('shelter', {
       parts: [
-        ...[-2.7, 2.7].flatMap((x) => [-2.8, 2.8].map((z) => ({ at: [x, 1.6, z], size: [0.2, 3.2, 0.2], color: '#6b4630' }))),
-        ...[-1, 1].map((k) => ({ at: [k * 1.5, 3.55, 0], size: [3.3, 0.16, 6.8], turn: [0, 0, k * -16], color: 'A' })),
+        ...[-2.8, 2.8].map((z) => ({ at: [2.7, 1.6, z], size: [0.2, 3.2, 0.2], color: '#6b4630', both: true })),
+        { at: [1.5, 3.55, 0], size: [3.3, 0.16, 6.8], turn: [0, 0, -16], color: 'A', both: true },
         ...[-2.8, 2.8].map((z) => ({ at: [0, 3.15, z], size: [5.6, 0.18, 0.18], color: '#6b4630' })),
       ],
     });
@@ -809,7 +818,7 @@ defineGame({
         ...(k > 0 ? [...door(0, HOUSE + 3, 1), { at: [0, 0, HOUSE + 3.4], size: [1.4, 0.2, 0.5], color: '#a9a2bd' }] : wing),
         // Where the rope goes in, around the wheel.
         { at: [0, rope, front], size: [1.5, 1.9, 0.08], color: '#30343f' },
-        ...[-1, 1].map((x) => ({ at: [x * 0.8, rope, front - k * 0.1], size: [0.16, 2.1, 0.3], color: wood })),
+        { at: [0.8, rope, front - k * 0.1], size: [0.16, 2.1, 0.3], color: wood, both: true },
         { shape: 'cyl', at: [0, rope, front], size: [1.5, 0.2, 1.5], turn: [0, 0, 90], color: '#ffd23f' },
         { shape: 'cyl', at: [0, rope, front], size: [0.5, 0.5, 0.5], turn: [0, 0, 90], color: '#30343f' },
       ],
@@ -865,68 +874,309 @@ defineGame({
     game.sound('ding', car);
   },
 
-  // --- The jumping castle ---
+  // --- The Ferris wheel ---
 
-  castle(game) {
-    const [pink, yellow, blue] = ['#ff8ad1', '#ffd23f', '#5fb8ff'];
-    const at = (x, y, z) => V.add(CASTLE, [x, y, z]);
-    game.model('castle', {
-      size: [9, 6, 9],
+  /** Its middle is so high that the lowest cabin stands at the platform. */
+  bigWheel(game) {
+    const at = (x, y, z) => V.add(WHEEL.pos, [x, y, z]);
+    const { hub, r } = WHEEL;
+    const [cream, red, wood] = ['#e6d3b4', '#e8604c', '#6b4630'];
+    game.model('wheel', {
       parts: [
-        ...Array.from({ length: 8 }, (_, i) => ({
-          shape: 'cyl',
-          at: [0, 0.18, i - 3.5],
-          size: [1.04, 8, 0.5],
-          turn: [0, 0, 90],
-          color: i % 2 ? pink : yellow,
-        })),
-        { at: [0, 0.12, 0], size: [8.4, 0.24, 8.4], color: blue },
-        // Fat tubes on three sides.
-        ...[0.75, 1.45, 2.1].flatMap((y, i) => [
-          ...[-1, 1].map((k) => ({ shape: 'cyl', at: [0, y, k * 4], size: [0.8, 7.4, 0.8], turn: [0, 0, 90], color: [blue, pink, yellow][i] })),
-          { shape: 'cyl', at: [4, y, 0], size: [0.8, 7.4, 0.8], turn: [90, 0, 0], color: [blue, pink, yellow][i] },
+        ...[-1.2, 1.2].flatMap((x) => [
+          { shape: 'ring', at: [x, 0, 0], size: [2 * r + 0.3, 0.2, 2 * r + 0.3], turn: [0, 0, 90], color: cream },
+          { shape: 'ring', at: [x, 0, 0], size: [r, 0.14, r], turn: [0, 0, 90], color: red },
+          ...CABINS.slice(0, 3).map((_, i) => ({ at: [x, 0, 0], size: [0.12, 2 * r, 0.16], turn: [i * 60, 0, 0], color: cream })),
         ]),
-        ...[-1, 1].flatMap((x) =>
-          [-1, 1].flatMap((z) => [
-            { shape: 'cyl', at: [x * 4, 1.8, z * 4], size: [1.5, 3.6, 1.5], color: x * z > 0 ? blue : pink },
-            { shape: 'cyl', at: [x * 4, 3.5, z * 4], size: [1.7, 0.4, 1.7], color: yellow },
-            { shape: 'cone', at: [x * 4, 4.5, z * 4], size: [1.7, 1.7, 1.7], color: '#e8604c' },
-            { shape: 'sphere', at: [x * 4, 5.4, z * 4], size: [0.34, 0.34, 0.34], color: yellow },
-          ]),
-        ),
-        // An arch over the way in.
-        ...Array.from({ length: 9 }, (_, i) => {
-          const a = ((i - 4) * 20) / 57.3;
-          return { shape: 'sphere', at: [-4, 2.6 + Math.cos(a) * 1.3, Math.sin(a) * 3.3], size: [0.9, 0.9, 1.25], color: i % 2 ? pink : yellow };
-        }),
+        ...CABINS.map((_, i) => ({ shape: 'cyl', at: [0, ...this.onRim(i * 60)], size: [0.14, 2.5, 0.14], turn: [0, 0, 90], color: '#4b5160' })),
+        ...Array.from({ length: 24 }, (_, i) => ({
+          shape: 'sphere',
+          at: [-1.33, ...this.onRim(i * 15)],
+          size: [0.2, 0.2, 0.2],
+          color: LIGHTS[i % 5],
+          mat: 'glow',
+        })),
+        { shape: 'cyl', at: [0, 0, 0], size: [1.3, 2.9, 1.3], turn: [0, 0, 90], color: '#ffd23f' },
       ],
     });
-    game.spawn({ model: 'castle', pos: CASTLE, solid: false });
-    game.spawn({ shape: 'none', pos: at(-4, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Jumping castle' });
-    game.spawn({ shape: 'none', pos: CASTLE, size: [8.6, 0.42, 8.6], solid: true });
-    // Nobody flies over the walls.
-    for (const k of [-1, 1]) game.spawn({ shape: 'none', pos: at(0, 0, k * 4.1), size: [8.8, 6, 0.8], solid: true });
-    game.spawn({ shape: 'none', pos: at(4.1, 0, 0), size: [0.8, 6, 8.8], solid: true });
-    for (const k of [-1, 1]) game.spawn({ shape: 'none', pos: at(-4, 0, k * 4), size: [1.4, 6, 1.4], solid: true });
-    game.spawn({ shape: 'none', pos: at(-4.1, 0, 0), size: [0.4, 7, 7], solid: 'things' });
-    for (const [i, color] of ['#e8604c', '#5fe0ff', '#9be37a'].entries())
-      game.spawn({ model: 'ball', pos: at(i - 1, 1.5, i * 1.6 - 1.6), size: [0.9, 0.9, 0.9], loose: true, stay: 6, bounce: 0.9, color, color2: '#fff6e6' });
-  },
-  /** The floor throws everybody up again, a little less each time. */
-  bouncy(game) {
-    for (const p of game.players) {
-      const d = p.data;
-      const inside = Math.abs(p.pos[0] - CASTLE[0]) < 4 && Math.abs(p.pos[2] - CASTLE[2]) < 4 && p.pos[1] < 7;
-      if (inside !== !!d.soft) {
-        d.soft = inside;
-        p.jump = inside ? 1.3 : 1;
-      }
-      if (inside && p.onGround && d.fell < -3.5) {
-        p.push([0, Math.min(8.5, -d.fell * 0.74), 0]);
-        game.sound('jump', p, { volume: 0.5 });
-      }
-      d.fell = p.onGround ? 0 : p.vel[1];
+    // Two legs on each side, and the axle on top of them.
+    const lean = Math.atan2(4.2, hub);
+    game.model('stand', {
+      parts: [
+        ...[-1.8, 1.8].flatMap((x) => [
+          ...[-1, 1].map((k) => ({ at: [x, hub / 2, k * 2.1], size: [0.3, hub / Math.cos(lean), 0.34], turn: [-k * lean * 57.3, 0, 0], color: red })),
+          { at: [x, 0.1, 0], size: [0.6, 0.2, 9.2], color: wood },
+          { at: [x, hub * 0.62, 0], size: [0.2, 0.2, 3.2], color: red },
+        ]),
+        { shape: 'cyl', at: [0, hub, 0], size: [0.5, 4.1, 0.5], turn: [0, 0, 90], color: '#4b5160' },
+      ],
+    });
+    game.model('gondola', {
+      size: [2, 2.7, 2],
+      parts: [
+        { at: [0, 0.08, 0], size: [2, 0.16, 2], color: wood },
+        ...[-0.95, 0.95].map((z) => ({ at: [0, 0.55, z], size: [1.96, 0.85, 0.1], color: 'A' })),
+        { at: [0.95, 0.55, 0], size: [0.1, 0.85, 1.96], color: 'A' },
+        ...[-0.95, 0.95].map((z) => ({ at: [0, 1, z], size: [2.04, 0.1, 0.18], color: cream })),
+        { at: [0.95, 1, 0], size: [0.18, 0.1, 2.04], color: cream },
+        ...[-1, 1].flatMap((x) => [-1, 1].map((z) => ({ at: [x * 0.92, 1.2, z * 0.92], size: [0.08, 2.2, 0.08], color: cream }))),
+        { shape: 'cone', at: [0, 2.48, 0], size: [2.7, 0.5, 2.7], color: 'A' },
+        { shape: 'cyl', at: [0, 2.22, 0], size: [2.7, 0.08, 2.7], color: cream },
+      ],
+    });
+    game.spawn({ model: 'stand', pos: WHEEL.pos, solid: false });
+    for (const x of [-1.8, 1.8]) for (const z of [-4.1, 4.1]) game.spawn({ shape: 'none', pos: at(x, 0, z), size: [0.4, 2.2, 0.7], solid: true });
+    // Up two steps to the cabins. A fence keeps everybody else away from below.
+    game.block(at(-3, 0, 0), [3.6, 0.34, 4], '#cf9d6c', { pattern: 'planks' });
+    game.block(at(-5.1, 0, 0), [0.7, 0.17, 2.6], '#b98352');
+    for (const k of [-1, 1]) {
+      this.fence(game, at(-2.4, 0, k * 2.1), at(-2.4, 0, k * 8));
+      this.fence(game, at(-2.4, 0, k * 8), at(2.4, 0, k * 8));
+      this.fence(game, at(-1.3, 0.34, k * 1.9), at(-4.7, 0.34, k * 1.9));
     }
+    this.fence(game, at(2.4, 0, -8), at(2.4, 0, 8));
+    const wheel = game.spawn({ model: 'wheel', pos: at(0, hub, 0), solid: false, light: { color: '#ffd98a', power: 4, range: 9 } });
+    game.spawn({ shape: 'none', pos: at(-2.2, 3.2, 0), size: [0.1, 0.1, 0.1], label: 'Ferris wheel' });
+    const cabins = CABINS.map((color, i) => {
+      const pos = this.hangs(i * 60);
+      const cabin = game.spawn({ model: 'gondola', pos, color, solid: false });
+      const wall = (p, size) => game.spawn({ shape: 'none', on: cabin, pos: V.add(pos, p), size, solid: true });
+      wall([0, 0, 0], [2, 0.16, 2]);
+      for (const k of [-1, 1]) wall([0, 0.16, k * 0.95], [2, 0.9, 0.12]);
+      wall([0.95, 0.16, 0], [0.12, 0.9, 2]);
+      const door = game.spawn({ on: cabin, pos: V.add(pos, [-0.95, 0.6, 0]), size: [0.08, 0.4, 1.8], color: cream, solid: i > 0, hidden: !i });
+      return { cabin, door, since: 0 };
+    });
+    game.state.wheel = { wheel, cabins, angle: 0, goal: 0, pace: 0, wait: 0 };
+  },
+  /** A place on the wheel, from its middle: up and along. 0 is at the bottom. */
+  onRim: (deg) => [-Math.cos(deg / 57.2958) * WHEEL.r, -Math.sin(deg / 57.2958) * WHEEL.r],
+  /** The floor of the cabin that hangs there. */
+  hangs(deg) {
+    const [y, z] = this.onRim(deg);
+    return V.add(WHEEL.pos, [0, WHEEL.hub + y - WHEEL.hang, z]);
+  },
+  /** It turns while somebody is in, once around for each. It stops for those who wait. */
+  turnWheel(game, dt) {
+    const w = game.state.wheel;
+    const people = game.players.filter((p) => Math.abs(p.pos[0] - WHEEL.pos[0]) < 5 && Math.abs(p.pos[2] - WHEEL.pos[2]) < 9);
+    const inside = ({ cabin: { pos } }) =>
+      people.filter((p) => V.flat(p, pos) < 1.4 && Math.abs(p.pos[0] - pos[0]) < 1 && Math.abs(p.pos[1] - pos[1] - 0.2) < 1.2);
+    const riders = w.cabins.some((c) => inside(c).length);
+    const low = w.cabins[((-Math.round(w.goal / 60) % 6) + 6) % 6];
+    if (!w.pace) {
+      w.wait = riders ? w.wait + dt : 0;
+      if (w.wait < 4) return;
+      Object.assign(w, { wait: 0, pace: 0.5, goal: w.goal + 60 });
+      Object.assign(low.door, { solid: true, hidden: false });
+      low.since = w.angle;
+      game.sound('bell', low.cabin);
+      for (const p of inside(low)) p.tip('Enjoy the view');
+      return;
+    }
+    // Shortly before a cabin is at the bottom: does it have to stop there?
+    const left = w.goal - w.angle;
+    const waits = people.some((p) => p.pos[0] < WHEEL.pos[0] - 1.1 && p.pos[1] > 0.2 && p.pos[1] < 1.6 && Math.abs(p.pos[2] - WHEEL.pos[2]) < 2);
+    const full = inside(low).length;
+    const stop = !riders || (full ? w.goal - low.since >= 359 : waits);
+    if (!stop && left < 7) w.goal += 60;
+    w.pace = Math.min(10, w.pace + 5 * dt, stop ? 0.6 + left * 1.2 : 10);
+    w.angle = Math.min(w.goal, w.angle + w.pace * dt);
+    w.wheel.tilt = [w.angle % 360, 0, 0];
+    w.cabins.forEach(({ cabin }, i) => cabin.moveTo(this.hangs(w.angle + i * 60), dt));
+    if (w.angle < w.goal) return;
+    w.pace = 0;
+    Object.assign(low.door, { solid: false, hidden: true });
+    game.sound('ding', low.cabin);
+  },
+
+  // --- The forest, with squirrels and birds ---
+
+  forest(game, keep) {
+    const at = (x, z) => V.add(FOREST, [x, 0, z]);
+    game.spawn({ shape: 'cyl', pos: FOREST, size: [23, 0.012, 23], color: '#5b9159' });
+    const avoid = [...keep, { at: FOREST, radius: 3.4 }];
+    const grow = (model, count, size, color) => game.scatter(model, count, { at: FOREST, radius: 11, gap: 2.3, avoid, size, color });
+    game.state.trees = [
+      ...grow('tree', 6, [3.2, 5.4, 3.2], '#5a9d62'),
+      ...grow('tree', 8, [2.6, 4.3, 2.6], '#79ad5c'),
+      ...grow('tree', 3, [2.4, 3.9, 2.4], '#e0a050'),
+    ];
+    grow('pine', 8, [2.4, 5.6, 2.4], '#3f7a5a');
+    game.scatter(['mushroom', 'flower', 'bush', 'stump', 'mushroom'], 22, {
+      at: FOREST,
+      radius: 11,
+      inner: 3,
+      gap: 1.2,
+      avoid: [...keep, ...game.state.trees],
+    });
+    game.spawn({ model: 'log', pos: at(1.2, 2.2), turn: 160, use: 'Sit', reach: 1.6, tag: 'seat' });
+    game.spawn({ model: 'log', pos: at(-2.3, 0.6), turn: 75, use: 'Sit', reach: 1.6, tag: 'seat' });
+    game.spawn({ model: 'sign', pos: V.add(FOREST, [12.2, 0, -10.6]), turn: 10, label: 'Forest' });
+    const coats = ['#b5602f', '#8a4a2b', '#6d6470', '#c4743a'];
+    const feathers = [
+      ['#6b5848', '#e8763a'],
+      ['#4f86c6', '#ffe08a'],
+      ['#6b5848', '#e8763a'],
+      ['#4f86c6', '#ffe08a'],
+      ['#3f3a4a', '#6a6478'],
+      ['#7a9a5a', '#f4e6a0'],
+    ];
+    const wild = (o) => ({ t: game.spawn({ ...o, pos: this.spot(game) ?? FOREST, turn: rand(360), solid: false }), way: [], until: rand(4), up: false });
+    game.state.squirrels = coats.map((color) => wild({ model: 'squirrel', color }));
+    game.state.birds = feathers.map(([color, color2]) => wild({ model: 'bird', color, color2 }));
+  },
+  /** Somewhere on the ground of the forest, in reach of a place, with no tree on the way there. */
+  spot(game, from = null, far = 9) {
+    for (let i = 0; i < 12; i++) {
+      const a = V.add(from ?? FOREST, V.scale(V.dir(rand(360)), rand(from ? 0.8 : 0, far)));
+      const to = [a[0], 0, a[2]];
+      if (V.flat(to, FOREST) < 10 && this.free(game, from ?? to, to)) return to;
+    }
+    return null;
+  },
+  /** Whether no trunk is on the straight way, but for the one of its own tree. */
+  free(game, a, b, own = null) {
+    const long = V.flat(a, b) || 1;
+    return !game.state.trees.some((t) => {
+      if (t === own) return false;
+      const k = clamp(((t.pos[0] - a[0]) * (b[0] - a[0]) + (t.pos[2] - a[2]) * (b[2] - a[2])) / (long * long), 0, 1);
+      return V.flat(t, V.lerp(a, b, k)) < 0.55;
+    });
+  },
+  /** The nearest that frightens it. A cat that creeps gets close. */
+  scare(game, at, far) {
+    const all = [
+      ...game.state.dogs.map(({ n, dog }) => [V.flat(n, at), dog.data.creeps ? 1.4 : far, n]),
+      ...game.players.map((p) => [V.flat(p, at) + (p.pos[1] > 3 ? 99 : 0), far * 0.5, p]),
+    ].filter(([d, reach]) => d < reach);
+    return all.sort((a, b) => a[0] - b[0])[0]?.[2] ?? null;
+  },
+  /** The same for one on the ground, which looks around a few times a second. */
+  startled(game, o, far) {
+    if (o.up || game.time < (o.look ?? 0)) return null;
+    o.look = game.time + 0.2;
+    return this.scare(game, o.t, far);
+  },
+  /** Along its way, one piece after the other: [place, seconds, tilt]. */
+  along(game, o) {
+    if (game.time < o.until) return true;
+    const next = o.way.shift();
+    if (!next) return false;
+    const [to, secs, tilt = 0] = next;
+    if (V.flat(o.t, to) > 0.05) o.t.turn = V.turn(o.t.pos, to);
+    o.t.tilt = [tilt, 0, 0];
+    o.t.moveTo(to, secs);
+    o.until = game.time + secs;
+    return true;
+  },
+  wildlife(game) {
+    if (!game.players.length) return;
+    for (const o of game.state.squirrels) this.squirrel(game, o);
+    for (const o of game.state.birds) this.bird(game, o);
+  },
+  squirrel(game, o) {
+    const { t } = o;
+    const from = this.startled(game, o, 5);
+    if (from) {
+      // Up the nearest tree that is not behind who comes. On a trunk already, it turns around.
+      const here = [t.pos[0], 0, t.pos[2]];
+      const climbs = t.pos[1] > 0.05;
+      const trees = climbs ? [o.tree] : game.state.trees.filter((x) => this.free(game, here, x.pos, x));
+      const tree = trees.sort((a, b) => V.flat(a, t) - V.flat(a, from) * 0.6 - V.flat(b, t) + V.flat(b, from) * 0.6)[0];
+      if (tree) {
+        const foot = climbs ? here : V.add(tree.pos, V.scale(V.norm(V.sub(here, tree.pos)), 0.2 * (tree.size[0] / 2.6)));
+        const top = tree.size[1] * 0.36;
+        const up = [V.add(foot, [0, top, 0]), Math.max(0.1, (top - t.pos[1]) / 3.2), 90];
+        Object.assign(o, { up: true, tree, until: 0, way: climbs ? [up] : [[foot, V.flat(here, foot) / 7.5 + 0.05], up] });
+      }
+    }
+    if (this.along(game, o)) return;
+    if (o.up) {
+      // It looks down until they have gone.
+      if (this.scare(game, t, 6)) return void (o.until = game.time + rand(1.5, 3));
+      o.up = false;
+      const foot = [t.pos[0], 0, t.pos[2]];
+      const out = V.add(foot, V.scale(V.norm(V.sub(foot, o.tree.pos)), 0.7));
+      o.way = [
+        [foot, 0.8, 90],
+        [out, 0.3],
+      ];
+      return;
+    }
+    const to = chance(0.6) && this.spot(game, t.pos, 3.5);
+    if (to) o.way = [[to, V.flat(t, to) / 2.6]];
+    else o.until = game.time + rand(1, 4);
+  },
+  bird(game, o) {
+    const { t, up } = o;
+    const from = this.startled(game, o, 3.6);
+    if (from) {
+      // When one flies off, those next to it go too.
+      for (const b of game.state.birds) if (!b.up && V.flat(b.t, t) < 4) this.flyOff(game, b);
+      game.sound('chirp', t);
+    }
+    if (this.along(game, o)) return;
+    if (chance(0.15)) game.sound('chirp', t, { volume: 0.4 });
+    if (up) {
+      const to = this.spot(game, null, 7);
+      if (!to || this.scare(game, to, 6)) return void (o.until = game.time + rand(2, 5));
+      o.way = this.arc(t.pos, to);
+      o.up = false;
+      return;
+    }
+    const to = chance(0.5) && this.spot(game, t.pos, 1.2);
+    if (to) o.way = [[to, V.flat(t, to) / 1.1]];
+    else o.until = game.time + rand(1, 3.5);
+  },
+  /** To the top of a tree, where no other sits. */
+  flyOff(game, o) {
+    const taken = game.state.birds.map((b) => b.up && b.tree);
+    const tree = pick(game.state.trees.filter((x) => !taken.includes(x)));
+    const top = V.add(tree.pos, [0, tree.size[1] * 0.965, 0]);
+    Object.assign(o, { up: true, tree, until: 0, way: [...this.arc(o.t.pos, top), [top, rand(6, 16)]] });
+  },
+  /** An arc through the air, in short pieces. */
+  arc(from, to) {
+    const n = 6;
+    const high = Math.max(from[1], to[1]) + 1.4;
+    const point = (k) => {
+      const p = V.lerp(from, to, k);
+      return [p[0], p[1] + (high - Math.max(from[1], to[1])) * 4 * k * (1 - k), p[2]];
+    };
+    return Array.from({ length: n }, (_, i) => [point((i + 1) / n), Math.max(0.12, V.dist(point(i / n), point((i + 1) / n)) / 5.5)]);
+  },
+  /** true while a dog is after a squirrel, or a cat after a bird. */
+  hunt(game, n, dog) {
+    const d = dog.data;
+    const h = d.hunt;
+    if (!h) return false;
+    const cat = dog.model === 'cat';
+    const gone = h.o.up;
+    d.creeps = false;
+    if (gone && !h.lost) Object.assign(h, { lost: true, until: game.time + (cat ? 3 : 5) });
+    if (game.time > h.until) {
+      d.hunt = null;
+      return false;
+    }
+    if (!gone) {
+      const far = V.flat(n, h.o.t);
+      d.creeps = cat && far > 1.8;
+      n.goTo(h.o.t, { run: !d.creeps, near: 0.3 });
+    } else if (cat || V.flat(n, h.o.tree) < 1.9) {
+      n.stop();
+      n.lookAt(h.o.t);
+      if (n.ready('call', cat ? 3 : 1.1)) game.sound(cat ? 'meow' : 'bark', dog, { volume: 0.6 });
+      if (!cat && chance(0.3)) n.press('jump');
+    } else n.goTo(h.o.tree, { run: true, near: 1.4 });
+    return true;
+  },
+  /** What a dog or a cat could go after. */
+  prey: (game, n, dog, far) => n.nearest(game.state[dog.model === 'cat' ? 'birds' : 'squirrels'].filter((o) => !o.up && V.flat(o.t, n) < far).map((o) => o.t)),
+  chase(game, n, dog, far) {
+    const t = this.prey(game, n, dog, far);
+    if (t) dog.data.hunt = { o: [...game.state.squirrels, ...game.state.birds].find((o) => o.t === t), until: game.time + 15 };
+    return !!t;
   },
 
   // --- The helicopter ---
@@ -1075,6 +1325,8 @@ defineGame({
     const near = player.nearest(dogs.filter(({ dog }) => dog.data.friend === player || !dog.data.friend).map((o) => o.n));
     const o = dogs.find(({ dog }) => dog.data.owner === player) ?? dogs.find(({ n }) => n === near);
     if (!o || player.distance(o.n) > 25) return;
+    // Only one goes for it: another would take it out of the mouth of this one, or out of a hand.
+    for (const { dog } of dogs) if (dog.data.fetch?.ball === thing) dog.data.fetch = null;
     o.dog.data.fetch = { ball: thing, to: player, end: game.time + 25 };
     game.sound(o.dog.model === 'cat' ? 'meow' : 'bark', o.dog);
   },
@@ -1125,7 +1377,7 @@ defineGame({
       if (!n.ready('think', 0.5)) continue;
       const d = dog.data;
       if (d.friend && (game.time > d.until || !game.players.includes(d.friend))) d.friend = null;
-      if (this.fetch(game, n, dog)) continue;
+      if (this.fetch(game, n, dog) || this.hunt(game, n, dog)) continue;
       const close = n.nearest(game.players);
       const far = d.friend ? V.flat(n, d.friend) : 0;
       // Nobody's pet is left behind.
@@ -1138,9 +1390,15 @@ defineGame({
         const away = V.flat(n, close) > 0.1 ? V.norm(V.sub(n.pos, close.pos)) : V.dir(rand(360));
         n.goTo(V.add(close.pos, V.scale([away[0], 0, away[2]], 1.8)), { near: 0.3 });
       } else if (d.friend) {
+        if (far < 7 && n.ready('chase', 6) && this.chase(game, n, dog, 8)) continue;
         if (far > 2.6) n.goTo(d.friend, { near: 1.7, run: far > 4 });
         else if (!n.moving) n.lookAt(d.friend);
-      } else if (n.ready('walk', 11)) n.wander({ around: [0, 0, 0], radius: 24, run: chance(0.4) });
+      } else if (n.ready('walk', 11)) {
+        // Now and then into the forest, where there is something to run after.
+        if (this.chase(game, n, dog, 14)) continue;
+        if (chance(0.35)) n.goTo(this.spot(game) ?? FOREST, { near: 1 });
+        else n.wander({ around: [0, 0, 0], radius: 24, run: chance(0.4) });
+      }
       if (chance(0.008)) game.sound(dog.model === 'cat' ? 'meow' : 'bark', dog, { volume: 0.5 });
     }
   },
@@ -1279,8 +1537,7 @@ defineGame({
       if (!thing.data.owner) Object.assign(thing.data, { friend: player, until: game.time + 60 });
       player.emote('wave', 1);
       this.trick(game, game.state.dogs.find((o) => o.dog === thing).n, thing);
-      game.sound(thing.model === 'cat' ? 'meow' : 'bark', thing);
-      game.fx('hearts', thing);
+      game.fx('hearts', thing, { sound: thing.model === 'cat' ? 'meow' : 'bark' });
     }
     if (thing.tag === 'door') player.open(thing.data.id ? 'game' : 'games', thing.data.id);
     if (thing.tag === 'bow') this.takeBow(game, player);
@@ -1293,7 +1550,7 @@ defineGame({
     if (thing.tag === 'groom') player.open('horse');
     if (thing.tag === 'table') player.open('night');
     if (thing.tag === 'jukebox') {
-      game.sound('fanfare', thing);
+      this.playTune(game, thing);
       for (const p of game.players) if (p.distance(thing) < 9) p.emote('dance', 6);
     }
     if (thing.tag === 'horse') {
@@ -1328,9 +1585,28 @@ defineGame({
     d.jumps += steps;
     d.hit = true;
     player.push([0, steps * 1.8, 0]);
-    game.sound('coin', player);
-    game.fx('ring', JUMP, { color: LIGHTS[d.jumps % 5], size: 1 + d.jumps * 0.25 });
+    game.fx('ring', JUMP, { color: LIGHTS[d.jumps % 5], size: 1 + d.jumps * 0.25, sound: 'coin' });
     if (d.jumps === 8) game.fx('confetti', player);
+  },
+
+  /** The next tune. After a while the lobby has its own music again. */
+  playTune(game, box) {
+    const s = game.state;
+    const i = s.tune ?? -1;
+    s.tune = i + 1 < SONGS.length ? i + 1 : null;
+    s.stopTune?.();
+    const [tune, title] = s.tune === null ? ['none', null] : SONGS[s.tune];
+    game.sound('click', box);
+    game.music({ tune });
+    box.label = title;
+    box.use = s.tune === null ? 'Play a tune' : 'The next tune';
+    s.stopTune =
+      title &&
+      game.after(100, () => {
+        s.tune = null;
+        game.music({ tune: 'none' });
+        Object.assign(box, { label: null, use: 'Play a tune' });
+      });
   },
 
   /** When jump goes down. A moment too late is still good. */
@@ -1354,8 +1630,7 @@ defineGame({
     const b = game.state.ball;
     if (action !== 'primary' || player.data.bow || V.flat(player, b) > 1.9 || Math.abs(player.pos[1] - b.pos[1]) > 1.6) return;
     b.push(V.add(V.scale(V.dir(player.turn), 11), [0, 4.5, 0]));
-    game.sound('punch', b);
-    game.fx('dust', b);
+    game.fx('dust', b, { sound: 'punch' });
   },
 
   /** Who jumps the highest today? */
@@ -1379,7 +1654,8 @@ defineGame({
     this.timing(game);
     this.jumpers(game);
     this.ropeway(game, dt);
-    this.bouncy(game);
+    this.turnWheel(game, dt);
+    this.wildlife(game);
     this.flight(game, dt);
     this.dogs(game);
     for (const p of game.players) {
@@ -1400,8 +1676,7 @@ defineGame({
     const text = 'Red ' + s.goals[0] + ' : ' + s.goals[1] + ' Blue';
     s.board.label = text;
     game.feed('Goal! ' + text);
-    game.fx('confetti', b);
-    game.sound('fanfare', b);
+    game.fx('confetti', b, { sound: 'fanfare' });
     // The ball stays in the net for a moment, then the next kick-off.
     game.after(1.5, () => {
       b.pos = V.add(FIELD, [0, 1.5, 0]);

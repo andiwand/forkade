@@ -253,6 +253,9 @@ export class Sound {
         tone(880, 480, 0.3, 0.13, 'triangle', 0.12);
         tone(1760, 960, 0.28, 0.03, 'sawtooth', 0.12);
         break;
+      case 'chirp':
+        for (const at of [0, 0.11, 0.24]) tone(2500 + at * 2600, 3500 - at * 1500, 0.07, 0.07, 'sine', at);
+        break;
       case 'bark':
         for (const at of [0, 0.19]) {
           tone(520, 210, 0.11, 0.24, 'sawtooth', at);

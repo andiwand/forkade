@@ -360,8 +360,7 @@ defineGame({
       return false;
     }
     by.score += 8;
-    game.fx('confetti', player);
-    game.sound('fanfare', player, { volume: 0.4 });
+    game.fx('confetti', player, { sound: 'fanfare', volume: 0.4 });
     game.feed(by.name + ' found ' + player.name + ' (+8)');
     this.makeSeeker(game, player, false);
     player.banner('Found!', { sub: 'Now you are a critic', color: '#ff2e88' });

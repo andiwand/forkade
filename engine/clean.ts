@@ -2,7 +2,7 @@
 // right types and in a sensible size. Nothing else of a script's objects gets out of the room.
 import { isColor } from '../shared/look.ts';
 import type { GameEvent, Tone, WorldView } from '../shared/protocol.ts';
-import { MUSIC, PATTERNS } from '../shared/models.ts';
+import { MUSIC, PATTERNS, TUNES } from '../shared/models.ts';
 import { STYLES } from '../shared/realms.ts';
 import type { CameraMode, Vec3 } from '../shared/physics.ts';
 
@@ -90,7 +90,7 @@ const WORLD: Record<string, Check | Record<string, Check>> = {
   ambient: { sky: isColor, ground: isColor, intensity: num },
   ground: { color: isColor, pattern: oneOf(PATTERNS), on: bool },
   water: { on: bool, color: isColor, level: num, waves: num, flow: num },
-  music: { style: oneOf(MUSIC), tempo: num, energy: num, key: num },
+  music: { style: oneOf(MUSIC), tune: oneOf(TUNES), tempo: num, energy: num, key: num },
   air: oneOf(['none', 'dust', 'fireflies', 'rain', 'snow', 'leaves']),
   style: oneOf(STYLES),
   camera: isMode,

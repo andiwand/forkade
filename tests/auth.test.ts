@@ -53,8 +53,24 @@ test('strangers cannot lock somebody out from home', { timeout: 60_000 }, async 
 
 test('a password that everybody tries first is not taken', async () => {
   const code = auth.invite(db.get<User>('SELECT * FROM users')!, 'user', false, 9, 1);
-  for (const p of ['short', 'Passwort123!', '12345678', '24121990', 'aaaaaaaaaa', 'Berta2024', 'qwertz!!'])
+  for (const p of [
+    'short',
+    'Passwort123!',
+    '12345678',
+    '24121990',
+    'aaaaaaaaaa',
+    'Berta2024',
+    'qwertz!!',
+    '12345678a',
+    '1q2w3e4r',
+    'qwer1234',
+    'passwordpassword',
+    'abcdefg1',
+    'Asdfasdf1!',
+  ])
     expect([p, await status(auth.register(code, 'Berta', p, 'inn'))]).toEqual([p, 400]);
+  // A name that is the same word twice.
+  expect(await status(auth.register(code, 'Jojo', 'jojo2024!!', 'inn'))).toBe(400);
   expect(await status(auth.register(code, 'Berta', 'green tea at nine', 'inn'))).toBe(200);
 });
 
@@ -68,6 +84,12 @@ test('an old password still fits, and is kept in the better way afterwards', asy
   expect(kept()).toMatch(/^2:/);
   expect(await status(auth.login('Berta', 'older than that', 'inn'))).toBe(200);
   expect(await status(auth.login('Berta', 'not this one', 'inn'))).toBe(403);
+});
+
+test('two sign-ins at once with an old password both work', async () => {
+  const salt = Buffer.alloc(16, 9);
+  db.run('UPDATE users SET password = ? WHERE name = ?', salt.toString('hex') + ':' + scryptSync('older than that', salt, 64).toString('hex'), 'Berta');
+  expect(await Promise.all([1, 2].map(() => status(auth.login('Berta', 'older than that', 'inn'))))).toEqual([200, 200]);
 });
 
 test('a new password also ends a sign-in that has just begun with the old one', async () => {

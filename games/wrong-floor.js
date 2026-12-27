@@ -97,8 +97,7 @@ const FLOORS = {
     tick(game, k, p) {
       if (k.done.has(p) || V.flat(p, k.duck) > 1.15) return;
       k.done.add(p);
-      game.sound('squish', k.duck);
-      game.fx('sparks', k.duck, { color: '#ffd23f' });
+      game.fx('sparks', k.duck, { color: '#ffd23f', sound: 'squish' });
       if (k.done.size === 1) p.gain(1, 'You were the first');
       k.duck.pos = inside([-p.pos[0], 0, -p.pos[2]]);
     },
@@ -413,8 +412,7 @@ defineGame({
         k.out.add(p);
         p.glow = WRONG;
         p.push([0, 6, 0]);
-        game.sound('error', p);
-        game.fx('smoke', p);
+        game.fx('smoke', p, { sound: 'error' });
       } else p.glow = !k.f.ok || k.f.ok(game, k, p) ? RIGHT : null; // Nobody has to guess.
     }
     const left = k.end - game.time;

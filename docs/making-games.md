@@ -100,8 +100,7 @@ defineGame({
     const { holder, bang } = game.state;
     if (!game.live || !holder || game.time < bang) return;
     game.state.holder = null;
-    game.fx('explosion', holder);
-    game.sound('explosion', holder);
+    game.fx('explosion', holder, { sound: 'explosion' });
     game.feed(holder.name + ' kept the potato');
     holder.kill();
     game.inRound.after(1.5, () => {
@@ -201,6 +200,9 @@ Things that nearly every game needs, so you don't write them again:
 | `if (game.live)` in a timer | `game.inRound.after(5, ...)`, which ends with the round |
 | a loop that removes things with a tag | `game.clear('crate')` |
 | bots that all run to the same thing | `bot.claim(list)` |
+| a sound right after an effect at the same place | `game.fx('dust', thing, { sound: 'punch' })` |
+| a bot that looks at somebody and then presses | `bot.press('primary', foe)` |
+| each eye and wheel of a model twice | `both: true` in a part of `game.model` puts it at x and at -x |
 | a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 
 ### Ships, trains and carousels
@@ -375,7 +377,7 @@ The card also has pictures. Play a match, open the menu and choose "Picture for 
 
 ## What you can rely on
 
-Forkade is young (0.10). There is no promise yet that a name never changes. What we can say is how well
+Forkade is young (0.11). There is no promise yet that a name never changes. What we can say is how well
 each part is proven.
 
 **Solid.** Several of the built-in games are made of these, and bots play all of them in the tests:
@@ -398,7 +400,8 @@ each part is proven.
 **Works, but little used.** One game or only a test uses these, so look closely when you do:
 
 - `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
-- things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`
+- things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`; with `solid: true` they are also in the way while they lie still
+- big things that people move: `thing.slide(place, turn)` keeps them out of the walls, and `thing.covers(player)` says who is in the way
 - `stay`, `reload` and `onWork`
 - `ride`, `player.slip` and the kit `race`, with four games and the lobby. A track can be written flat: `way: [x, z, x, z, ...]`
 - `counts`, for a game that counts down by itself instead of the engine
@@ -409,7 +412,7 @@ each part is proven.
   round button. From above, a tap is a click on that place. See [Phones, tablets and gamepads](#phones-tablets-and-gamepads)
 - `player.pet`, `player.horse` and `onDress`, with Giddy Up, Snow Paws, Counting Sheep and the lobby
 - a `hidden` player with a thing that shows them, with Counting Sheep and Night Shift
-- `game.model`, `game.synth`, `game.music`, `game.explode`, `hud.draw`, `player.camera` (also one that flies behind a thing, with `follow`), the camera `first`
+- `game.model` (`mirror` is a real mirror), `game.synth`, `game.music` (also old tunes that everybody knows, with `tune`), `game.explode`, `hud.draw`, `player.camera` (also one that flies behind a thing, with `follow`), the camera `first`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 
 **Not there yet:**
@@ -465,6 +468,10 @@ children don't see it.
 | [Night Shift](../games/night-shift.js), [Counting Sheep](../games/counting-sheep.js) | one role against the others, players that are `hidden` |
 | [Copycat](../games/copycat.js) | `pose`, walls that come closer |
 | [Moving Day](../games/moving-day.js) | carrying big things together |
+| [Nobody Move](../games/nobody-move.js) | time that runs as fast as people walk, and music that follows it |
+| [Snail Derby](../games/snail-derby.js) | a secret for each player, and guessing it |
+| [Timber!](../games/timber.js) | things that fall over and knock down others, breath |
+| [Big Feet](../games/big-feet.js) | several players in one body, and things that only some can see |
 | [Hands Off the Cake](../games/hands-off-the-cake.js) | waves of enemies, towers that one carries |
 | [Wrong Floor](../games/wrong-floor.js) | a list of small rules in one game |
 | [The House Wins](../games/the-house-wins.js) | one player with powers of its own, seen from above |

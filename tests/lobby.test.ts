@@ -191,3 +191,113 @@ test('who comes back stands where they were, but not on what moves or in what is
   expect(at(come())).toEqual([0, 0, 0]);
   expect(errors).toEqual([]);
 });
+
+/** A lobby with people in it, who walk where `go` says. */
+const visit = async (seed: number, people: string[]) => {
+  const errors: string[] = [];
+  const room = await Room.open({
+    code: readFileSync('games/lobby.js', 'utf8'),
+    match: null,
+    settings: {},
+    seed,
+    seats: [],
+    lobby: true,
+    send() {},
+    onLog: (kind, text) => kind === 'error' && errors.push(text),
+  });
+  for (const p of people) room.connect(p, p, DEFAULT_LOOK, {}, false, DEFAULT_ANIMALS);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const inside = room as any;
+  let s = 0;
+  const run = (n: number, go: Record<string, [number, number]> = {}) => {
+    for (let i = 0; i < n; i++) {
+      for (const a of inside.players) {
+        const [mx, mz] = go[a.pid] ?? [0, 0];
+        room.message(a.pid, { t: 'in', y: a.pub, k: 0, i: [1, 2].map((k) => ({ s: s + k, mx, mz, b: 0, r: a.yaw, p: 0 })) });
+      }
+      s += 2;
+      room.tick();
+    }
+  };
+  const me = (p: string) => inside.players.find((a: { pid: string }) => a.pid === p);
+  const put = (p: string, x: number, y: number, z: number) => Object.assign(me(p).c, { x, y, z, vx: 0, vy: 0, vz: 0, on: 0, ground: false });
+  const model = (name: string) => [...inside.ents.values()].filter((e) => e.v.model === name);
+  return { errors, inside, run, me, put, model };
+};
+
+test('the Ferris wheel takes somebody all the way around, and stands still only at the platform', async () => {
+  const { errors, run, me, put, model } = await visit(3, ['a']);
+  run(5);
+  put('a', 25.6, 0.6, 25.5);
+  const [cabin] = model('gondola');
+  let [high, stops, still] = [0, 0, 0];
+  for (let i = 0; i < 30 * 60; i++) {
+    const { pos } = cabin;
+    run(1);
+    const c = me('a').c;
+    expect(Math.hypot(c.x - cabin.pos[0], c.y - cabin.pos[1] - 0.16, c.z - cabin.pos[2])).toBeLessThan(0.2);
+    high = Math.max(high, c.y);
+    const moved = Math.hypot(cabin.pos[1] - pos[1], cabin.pos[2] - pos[2]) > 1e-4;
+    if (moved && still && still < 30) stops++;
+    still = moved ? 0 : still + 1;
+  }
+  expect(high).toBeGreaterThan(13);
+  expect(stops).toBe(0);
+  expect(errors).toEqual([]);
+}, 60_000);
+
+test('a squirrel that is frightened on its way down climbs up again', async () => {
+  const { errors, run, put, model } = await visit(2, ['a', 'b']);
+  run(5);
+  const squirrels = model('squirrel');
+  let fast = 0;
+  let up = 0;
+  for (let t = 0; t < 4000; t++) {
+    if (t % 3000 === 900) put('a', -32, 0.1, 30);
+    if (t % 3000 === 0) put('a', 0, 0.3, 5);
+    const before = squirrels.map((e) => e.pos);
+    run(1, t % 3000 < 900 ? {} : { a: [Math.sin(t / 200), Math.cos(t / 150)] });
+    squirrels.forEach((e, i) => {
+      fast = Math.max(fast, Math.hypot(...[0, 1, 2].map((k) => e.pos[k] - before[i][k])) * 30);
+      up = Math.max(up, e.pos[1]);
+    });
+  }
+  expect(up).toBeGreaterThan(1);
+  expect(fast).toBeLessThan(9);
+  expect(errors).toEqual([]);
+}, 60_000);
+
+test('only one animal goes for the ball, and none takes it from another or out of a hand', async () => {
+  const { errors, inside, run, me, put } = await visit(4, ['a', 'b']);
+  put('a', 0, 0.3, 5);
+  put('b', 3, 0.3, 5);
+  run(60);
+  const ball = [...inside.ents.values()].find((e) => e.v.model === 'ball' && e.size[0] < 0.4);
+  let [taken, carried] = [0, 0];
+  for (let r = 0; r < 12; r++) {
+    for (const p of ['a', 'b']) {
+      if (ball.stuck || ball.holder) continue;
+      inside.take(me(p), ball, true);
+      run(2);
+      me(p).yaw = r;
+      inside.letGo(me(p), [Math.sin(r) * 7, 4, Math.cos(r) * 7]);
+      run(10);
+    }
+    let had = null;
+    for (let i = 0; i < 30 * 14; i++) {
+      run(1);
+      const by = ball.stuck?.a ?? null;
+      if (by) carried++;
+      if (had && by && by !== had) taken++;
+      had = by;
+      if (by || ball.holder || i % 90 !== 45 || !ball.v.carry) continue;
+      inside.take(me('a'), ball, true);
+      run(68);
+      if (ball.holder === me('a')) inside.letGo(me('a'), [0, 3, -6]);
+      else taken++;
+    }
+  }
+  expect(carried).toBeGreaterThan(100);
+  expect(taken).toBe(0);
+  expect(errors).toEqual([]);
+}, 60_000);

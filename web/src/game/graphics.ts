@@ -9,6 +9,8 @@ export interface Graphics {
   smooth: 'off' | 'on';
   style: 'off' | 'on';
   shake: 'off' | 'on';
+  /** Mirrors show the world in them, for which it is drawn once more. */
+  mirrors: 'off' | 'on';
 }
 type Choice = { [K in keyof Graphics]: { key: K; label: string; options: [Graphics[K], string][] } }[keyof Graphics];
 
@@ -57,13 +59,14 @@ export const CHOICES: Choice[] = [
   },
   { key: 'smooth', label: 'Smooth edges', options: ON_OFF },
   { key: 'style', label: 'Drawing styles of the realms', options: ON_OFF },
+  { key: 'mirrors', label: 'Real mirrors', options: ON_OFF },
   { key: 'shake', label: 'Camera shake', options: ON_OFF },
 ];
 const coarse = (globalThis as { matchMedia?: (q: string) => { matches: boolean } }).matchMedia?.('(pointer: coarse)').matches;
 const DEFAULTS: Graphics = {
-  ...{ glow: 'soft', shadows: 'fine', sharp: 'auto', rate: 'off', smooth: 'on', style: 'on', shake: 'on' },
+  ...{ glow: 'soft', shadows: 'fine', sharp: 'auto', rate: 'off', smooth: 'on', style: 'on', shake: 'on', mirrors: 'on' },
   // Phones and tablets: easy on the battery, and still pretty.
-  ...(coarse ? { glow: 'off', shadows: 'simple', rate: '60' } : {}),
+  ...(coarse ? { glow: 'off', shadows: 'simple', rate: '60', mirrors: 'off' } : {}),
 } as Graphics;
 const KEY = 'forkade.graphics';
 

@@ -173,8 +173,7 @@ defineGame({
     const s = game.state;
     this.takeKey(p);
     s.locks[s.open].color = GREEN;
-    game.fx('sparks', s.locks[s.open++], { color: GREEN });
-    game.sound('bell', p);
+    game.fx('sparks', s.locks[s.open++], { color: GREEN, sound: 'bell' });
     p.gain(1, 'for a lock');
     if (s.open < s.locks.length) return this.newKey(game);
     Object.assign(s.front, { pos: [-DOOR / 2, 0, 8.4], turn: 90, solid: false });
@@ -286,8 +285,7 @@ defineGame({
     Object.assign(b.t, { shake: 0, tilt: [90, b.x * -120, 0] });
     // Shut doors and holes stop it.
     if (b.x * b.side < 0.6 - W / 2 || traps.some((t) => t.until && V.flat(t.pos, at) < 0.9)) {
-      game.fx('dust', at);
-      game.sound('break', at);
+      game.fx('dust', at, { sound: 'break' });
       return b.t.remove();
     }
     for (const p of runners) {

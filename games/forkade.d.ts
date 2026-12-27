@@ -127,6 +127,8 @@ type ModelName =
   | 'husky' // a dog with pointed ears, a curled tail and a harness
   | 'cat'
   | 'sheep'
+  | 'squirrel' // hops, sits up, and climbs with tilt: [90, 0, 0]
+  | 'bird' // pecks on the ground, and flies when it is fast or goes up or down
   | 'ship'
   | 'mast'
   | 'oar'
@@ -197,8 +199,20 @@ type SoundName =
   | 'neigh'
   | 'bark'
   | 'meow'
+  | 'chirp'
   | 'click';
 type MusicStyle = 'cosy' | 'waltz' | 'sunny' | 'quirky' | 'dark' | 'synthwave' | 'bouncy' | 'shanty' | 'tense' | 'boss';
+/** Old tunes that everybody knows: Ode to Joy, The Entertainer, the Can-can, In the Hall of the Mountain King, The Blue
+ *  Danube, Jingle Bells, Drunken Sailor and When the Saints. none goes back to the music of the style. */
+type TuneName = 'none' | 'ode' | 'entertainer' | 'cancan' | 'hall' | 'danube' | 'bells' | 'sailor' | 'saints';
+interface Music {
+  style?: MusicStyle;
+  /** Is played instead of the style, in its own tempo. */
+  tune?: TuneName;
+  tempo?: number;
+  energy?: number;
+  key?: number;
+}
 type FxName = 'explosion' | 'sparks' | 'smoke' | 'splash' | 'confetti' | 'dust' | 'paint' | 'tracer' | 'ring' | 'hearts' | 'lightning';
 type EmoteName =
   'wave' | 'bow' | 'dance' | 'laugh' | 'cry' | 'point' | 'clap' | 'angry' | 'sit' | 'sweep' | 'water' | 'read' | 'hammer' | 'row' | 'bail' | 'browse' | 'pray'; // players can do the first eight with keys
@@ -241,7 +255,8 @@ interface ThingOptions {
   stay?: number | null;
   /** Characters bump into it and stand on it. Furniture-like models are solid by default, shapes are not.
    *  'top': one can jump up through it and stand on it, like a platform in a game seen from the side.
-   *  'things': stops only loose things, such as a ball that has to stay in the field. */
+   *  'things': stops only loose things, such as a ball that has to stay in the field.
+   *  What is loose or can be carried is in the way only with solid: true, and only while it lies still. */
   solid?: boolean | 'top' | 'things';
   /** Lean, in degrees around x, y, z, about the middle of its bottom. For the eyes only. */
   tilt?: Pos | null;
@@ -296,6 +311,11 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
    *  The turn may go on over 360. Call it in every tick with dt for a way of your own; `pos` and `turn`
    *  jump at once and leave everybody behind. */
   moveTo(pos: Pos, seconds?: number, turn?: number): Thing;
+  /** Where it comes to on its way to a place and a turn, when it slides along walls and everything else that is solid
+   *  and not loose: t.moveTo(t.slide(to, turn), dt * 2, turn). So furniture that people carry stays out of the walls. */
+  slide(pos: Pos, turn?: number): Pos;
+  /** Whether a place is inside of it, seen from above, or not farther away from its sides than gap. */
+  covers(at: Pos | Thing | Player, gap?: number): boolean;
   /** Adds speed to a loose thing. */
   push(speed: Pos): Thing;
   /** Fixes it to a player, who then always looks where they aim. `at` counts from the feet: x to the right,
@@ -514,8 +534,8 @@ interface Player {
   attack(target: Player | null, o?: { error?: number; delay?: number }): void;
   /** Goes for a foe (the nearest one) with the weapon in hand, or throws what it holds, and moves sensibly. */
   fight(foe?: Player, o?: { error?: number; delay?: number }): void;
-  /** Anything else comes as onAction, such as 'ability' or '1'. */
-  press(button: 'jump' | 'primary' | 'secondary' | 'crouch' | 'use' | (string & {})): void;
+  /** Anything else comes as onAction, such as 'ability' or '1'. at: looks there first. */
+  press(button: 'jump' | 'primary' | 'secondary' | 'crouch' | 'use' | (string & {}), at?: Pos | Thing | Player): void;
   stop(): void;
 
   canSee(what: Player | Thing | Pos, range?: number): boolean;
@@ -620,6 +640,8 @@ interface Game {
         size: Pos;
         turn?: Pos;
         mat?: 'glow' | 'metal' | 'glass';
+        /** On both sides, also at -x: two eyes, two wheels. */
+        both?: boolean;
       }[];
       size?: Pos;
       solid?: 'box' | 'cyl' | null;
@@ -663,8 +685,9 @@ interface Game {
   ): void;
   /** Changes the music: a style, or its tempo (beats per minute), energy (0-1) and key (semitones). null is
    *  silence. Every realm has its own style, so do this only for a moment that needs it. */
-  music(o: MusicStyle | { style?: MusicStyle; tempo?: number; energy?: number; key?: number } | null): void;
-  fx(name: FxName, at: Pos | Thing | Player, o?: { color?: Color; size?: number; to?: Pos }): void;
+  music(o: MusicStyle | Music | null): void;
+  /** sound: heard at the same place, as loud as volume says. */
+  fx(name: FxName, at: Pos | Thing | Player, o?: { color?: Color; size?: number; to?: Pos; sound?: SoundName; volume?: number }): void;
   shake(strength?: number): void;
   explode(at: Pos | Thing | Player, o?: { radius?: number; push?: number; damage?: number; by?: Player; color?: Color }): void;
 
@@ -775,7 +798,7 @@ interface GameDefinition {
   rating?: 'everyone' | '12';
   /** Ready-made rules: use: [rounds({ count: 3, last: true })]. */
   use?: Kit[];
-  music?: MusicStyle | { style?: MusicStyle; tempo?: number; energy?: number; key?: number };
+  music?: MusicStyle | Music;
   /** 'side' is flat: everybody stays at z = 0, x goes right, and W jumps too. Bots walk straight to where
    *  they shall go, and jump over gaps and up to what is higher. */
   camera?: 'third' | 'first' | 'top' | 'side';

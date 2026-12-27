@@ -139,14 +139,12 @@ defineGame({
         d.row = 0;
         p.push([rand(-2, 2), 6, 13]);
         p.stun(1.2);
-        game.sound('punch', p);
-        game.fx('dust', p);
+        game.fx('dust', p, { sound: 'punch' });
       }
     }
   },
   onFall(game, { player: p }) {
-    game.fx('splash', [p.pos[0], -1, p.pos[2]], { size: 1.6 });
-    game.sound('splash', p);
+    game.fx('splash', [p.pos[0], -1, p.pos[2]], { size: 1.6, sound: 'splash' });
     p.data.row = 0;
     p.revive([laneX(randInt(0, LANES - 1)), 0.1, 2]);
     this.strike(p, p.data.pose);

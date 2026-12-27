@@ -46,6 +46,7 @@ import {
   type WorldView,
 } from '../../../shared/protocol.ts';
 import { Beast, BEASTS, forgetBeasts } from './beast.ts';
+import { Critter, CRITTERS, forgetCritters } from './critter.ts';
 import { Archer } from './bow.ts';
 import { Character, forgetCharacters, heldAt, pointed } from './character.ts';
 import { Environment } from './environment.ts';
@@ -54,6 +55,7 @@ import type { Input } from './input.ts';
 import { material } from './materials.ts';
 import { box, COATS, forgetModels, model, modelDef, normalSize, ownModels, round } from './models.ts';
 import { Sound } from './sound.ts';
+import { dropMirror, MINE, mirror, mirrors, nextMirror } from './mirror.ts';
 import { TextSprite } from './text.ts';
 
 /** How far behind the server the others are shown, in ticks. Two messages are then always there. */
@@ -136,13 +138,15 @@ interface Ent {
   body: THREE.Group;
   meshes: THREE.Mesh[];
   /** An animal that walks by itself. */
-  beast: Beast | null;
+  beast: Beast | Critter | null;
+  /** How far its picture is tilted now. */
+  tilt: Vec3;
   /** How fast its picture moves over the ground, and up. */
   speed: number;
   vy: number;
   turn: number;
   /** Geometry that belongs to this thing alone. */
-  own: THREE.BufferGeometry[];
+  own: { dispose(): void }[];
   size: Vec3;
   tag: TextSprite | null;
   p: Vec3;
@@ -263,6 +267,7 @@ export class View {
     this.composer.addPass(this.style);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.camera.layers.enable(MINE);
     this.setGraphics(this.graphics);
     this.frame = requestAnimationFrame(this.loop);
   }
@@ -285,6 +290,7 @@ export class View {
     forgetModels();
     forgetCharacters();
     forgetBeasts();
+    forgetCritters();
     this.info = s;
     this.wv = {};
     this.setMode(s.camera);
@@ -391,6 +397,7 @@ export class View {
           g,
           body,
           meshes: [],
+          tilt: [...(v.tilt ?? ([0, 0, 0] as Vec3))],
           beast: null,
           speed: 0,
           vy: 0,
@@ -458,7 +465,7 @@ export class View {
 
   private solid(e: Ent) {
     const v = e.v;
-    if (!v.solid || v.loose || v.hidden || (v.by ?? null) !== null || v.to) {
+    if (!v.solid || v.hidden || (v.by ?? null) !== null || v.to) {
       this.world.remove(e.id);
       return;
     }
@@ -497,10 +504,11 @@ export class View {
     e.own = [];
     e.meshes = [];
     e.size = [...size];
-    if (v.model && BEASTS.has(v.model)) {
+    if (v.model && (BEASTS.has(v.model) || CRITTERS.has(v.model))) {
       const n = normalSize(v.model);
       const coat = COATS[v.model]!;
-      e.beast = new Beast(v.model, v.color === '#cccccc' || !v.color ? coat[0] : v.color, v.color2 ?? coat[1], v.color3 ?? coat[2], v.style);
+      const [a, b] = [v.color === '#cccccc' || !v.color ? coat[0] : v.color, v.color2 ?? coat[1]];
+      e.beast = CRITTERS.has(v.model) ? new Critter(v.model, a, b) : new Beast(v.model, a, b, v.color3 ?? coat[2], v.style);
       e.beast.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
       e.beast.onStep = () => this.sound.play(v.model === 'horse' ? 'hoof' : 'step', e.p, v.model === 'horse' ? 0.8 : 0.35);
       e.body.add(e.beast.root);
@@ -514,6 +522,14 @@ export class View {
         m.castShadow = !['glow', 'glass', 'clear', 'beam'].includes(p.kind);
         m.receiveShadow = p.kind !== 'glow';
         e.meshes.push(m);
+      }
+      if (v.model === 'mirror') {
+        const glass = mirror(0.86, 1.78);
+        if (glass) {
+          glass.position.set(0, 1.1, -0.09);
+          e.meshes[0]!.add(glass);
+          e.own.push({ dispose: () => dropMirror(glass) });
+        }
       }
     } else if (v.shape !== 'none') {
       const mat = v.mat ?? 'matte';
@@ -605,12 +621,14 @@ export class View {
       this.hands.position.set(0, 0, 0);
       this.hands.rotation.set(0, 0, 0);
       this.hands.add(this.archer.root);
+      this.hands.traverse((o) => o.layers.set(MINE));
       return;
     }
     for (const p of model(weapon)) this.hands.add(new THREE.Mesh(p.geometry, material(p.kind)));
     const h = normalSize(weapon)[1];
     this.hands.position.set(0.3, pointed(weapon) ? -h - 0.14 : -h * 0.6, -0.62);
     this.hands.rotation.set(pointed(weapon) ? 0 : -0.5, 0.05, 0);
+    this.hands.traverse((o) => o.layers.set(MINE));
   }
 
   private step(i: InputStep) {
@@ -666,13 +684,16 @@ export class View {
     this.prompt();
     if (this.paused) return;
     this.renderer.info.reset();
+    nextMirror(this.camera);
     this.composer.render(dt);
   };
 
   /** What one sees right now, without the texts of the page, as a data URL. */
   picture(type = 'image/jpeg', width = 960): string {
-    // The picture is gone after the frame, so it is drawn again right before.
+    // The picture is gone after the frame, so it is drawn again right before. Without names: they are too small to read there.
+    this.camera.layers.disable(MINE);
     this.composer.render(0);
+    this.camera.layers.enable(MINE);
     const from = this.renderer.domElement;
     const c = document.createElement('canvas');
     c.width = width;
@@ -833,6 +854,8 @@ export class View {
       e.g.visible = !v.hidden;
       if (v.hidden) {
         if (e.tag) e.tag.sprite.visible = false;
+        // Nobody sees it turn, so it comes back as it is then.
+        if (v.tilt) e.tilt = [...v.tilt];
         continue;
       }
       const size = v.size ?? e.size;
@@ -895,7 +918,14 @@ export class View {
         }
       } else {
         const s = v.shake ? Math.sin(now * 55 + e.phase) * 0.06 * v.shake : 0;
-        const [tx, ty, tz] = v.tilt ?? [0, 0, 0];
+        // A tilt comes in steps, so what one sees goes after it. Not when it is set to something quite different.
+        const to = v.tilt ?? [0, 0, 0];
+        const ease = 1 - Math.exp(-dt * 12);
+        for (const i of [0, 1, 2]) {
+          const d = angle(to[i]! - e.tilt[i]!);
+          e.tilt[i] = Math.abs(d) > 1.7 ? to[i]! : e.tilt[i]! + d * ease;
+        }
+        const [tx, ty, tz] = e.tilt;
         const t: Vec3 = [tx + lean, ty, tz + side];
         e.body.rotation.set(t[0] + s, (v.spin ? (now * v.spin * 6.283) % 6.283 : 0) + t[1], t[2] + s * 0.7);
       }
@@ -1155,6 +1185,7 @@ export class View {
   setGraphics(g: Graphics) {
     this.graphics = { ...g };
     saveGraphics(this.graphics);
+    mirrors(g.mirrors === 'on');
     this.scale = 1;
     this.slow = 0;
     this.env.shadows(g.shadows);

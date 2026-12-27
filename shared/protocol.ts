@@ -148,6 +148,8 @@ export interface OwnModel {
 }
 export interface MusicWish {
   style?: string;
+  /** Instead of the style: a tune that is written down. */
+  tune?: string;
   /** Beats per minute. */
   tempo?: number;
   /** 0 is only a hint of it, 1 is everything. */

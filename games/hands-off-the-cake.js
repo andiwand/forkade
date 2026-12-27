@@ -68,11 +68,10 @@ defineGame({
 
   setup(game) {
     for (const [name, text] of Object.entries(MODELS)) {
-      const parts = text.split(/;\s+/).flatMap((line) => {
+      const parts = text.split(/;\s+/).map((line) => {
         const [shape, color, ...n] = line.split(' ');
         const [x, y, z, w, h, d, a = 0, b = 0, c = 0] = n.map(Number);
-        const part = (k) => ({ shape: SHAPES[shape.toLowerCase()], color, at: [x * k, y, z], size: [w, h, d], turn: [a, b * k, c * k] });
-        return SHAPES[shape] ? [part(1)] : [part(1), part(-1)];
+        return { shape: SHAPES[shape.toLowerCase()], color, at: [x, y, z], size: [w, h, d], turn: [a, b, c], both: !SHAPES[shape] };
       });
       game.model(name, { size: FOES[name]?.size ?? SIZES[name] ?? [0.9, 1.3, 1], solid: null, parts });
     }
@@ -281,8 +280,7 @@ defineGame({
   },
   /** What one hears and sees when something happens. */
   pop(game, at, sound, fx, o) {
-    game.sound(sound, at, { volume: 0.6 });
-    game.fx(fx, V.add(at.pos ?? at, [0, 0.8, 0]), o);
+    game.fx(fx, V.add(at.pos ?? at, [0, 0.8, 0]), { ...o, sound, volume: 0.6 });
   },
   hungry: (t) => !t.data.hand && t.data.ammo <= t.data.full * 0.8,
   onUse(game, { player: p, thing: t }) {

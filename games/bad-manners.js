@@ -162,14 +162,12 @@ defineGame({
       by.gain(1, 'for a good throw');
     }
     if (thing.model === 'cake') {
-      game.fx('paint', player, { color: '#ffb3c7' });
-      game.sound('squish', player);
+      game.fx('paint', player, { color: '#ffb3c7', sound: 'squish' });
       player.paint = { head: '#ffb3c7', top: '#ffd9e4' };
       game.after(8, () => (player.paint = null));
     }
     if (thing.model === 'bottle') {
-      game.sound('break', thing);
-      game.fx('sparks', thing, { color: '#9be3b4' });
+      game.fx('sparks', thing, { color: '#9be3b4', sound: 'break' });
       thing.remove();
     }
   },
