@@ -11,7 +11,7 @@ export class Nav {
   private world: SolidWorld;
   /** Places looked at since the room has set it to 0: it stops asking when a tick has had enough. */
   spent = 0;
-  private cache = new Map<string, number | null>();
+  private cache = new Map<number, number | null>();
   constructor(world: SolidWorld) {
     this.world = world;
   }
@@ -23,7 +23,8 @@ export class Nav {
 
   /** Height of the floor at a cell for somebody who comes from height y; null when one can't stand there. */
   private stand(cx: number, cz: number, y: number): number | null {
-    const k = cx + ',' + cz + ',' + Math.round(y * 4);
+    // A number, because this is asked thousands of times for one way.
+    const k = ((cx + 4096) * 8192 + (cz + 4096)) * 8192 + Math.round(y * 4) + 4096;
     const known = this.cache.get(k);
     if (known !== undefined) return known;
     const x = cx * CELL;
@@ -70,6 +71,8 @@ export class Nav {
       const dz = Math.abs(z - tz);
       return Math.max(dx, dz) + 0.414 * Math.min(dx, dz);
     };
+    // Of ways that are as long, the one that is farther along goes first. Over an open field all of them are.
+    const guess = (x: number, z: number) => h(x, z) * 1.01;
     const heap: N[] = [];
     const push = (n: N) => {
       heap.push(n);
@@ -129,7 +132,7 @@ export class Nav {
           const k = id(x, z);
           const old = nodes.get(k);
           if (old && old.g <= g) continue;
-          const made: N = { x, z, y, g, f: g + h(x, z), up: n, done: false };
+          const made: N = { x, z, y, g, f: g + guess(x, z), up: n, done: false };
           nodes.set(k, made);
           push(made);
         }
