@@ -10,7 +10,7 @@ import { manifestOf, playtestOf } from './rooms.ts';
 const ROOT = join(import.meta.dirname, '..');
 export const read = (f: string) => readFileSync(join(ROOT, 'games', f), 'utf8');
 
-export const GUIDE = `You make minigames for Forkade, a browser party game for 2 to 8 friends. A game is one JavaScript file that calls defineGame({ ... }) once. The engine does movement, physics, networking, drawing, sound, scores and results; the script holds the rules. The API below is all there is: use only names that are in it.
+export const GUIDE = `You make minigames for Forkade, a browser party game for 2 to 8 friends. A game is one TypeScript file that calls defineGame({ ... }) once. The types are only for the people who read it: they are taken out before it runs, nothing checks them, and enum, namespace and <Type>value do not work. Give parameters of your own methods a type (game: Game, player: Player) and leave out the rest. The engine does movement, physics, networking, drawing, sound, scores and results; the script holds the rules. The API below is all there is: use only names that are in it.
 
 What makes a good game here:
 - One clear aim that fits in a sentence, and one twist that makes people laugh, bluff or betray each other. Simple rules, short rounds (1 to 4 minutes a match, or a few quick rounds).
@@ -62,7 +62,7 @@ export const TOOLS = [
     name: 'write_game',
     description: 'Replaces the draft with a complete script and checks that it loads.',
     schema: z.object({ code: z.string().min(20) }),
-    input_schema: { type: 'object' as const, properties: { code: { type: 'string', description: 'The whole JavaScript file' } }, required: ['code'] },
+    input_schema: { type: 'object' as const, properties: { code: { type: 'string', description: 'The whole file' } }, required: ['code'] },
   },
   {
     name: 'edit_game',

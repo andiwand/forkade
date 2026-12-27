@@ -26,12 +26,11 @@
 - Links for spectators without an account, and players who only watch for a while
 - Games without an end say so on their card, and their score can be the time
 - What the server has to do, for the admin: processor, memory, disk and what each game uses, and limits for the games
+- Games in TypeScript, checked against the API; plain JavaScript still works
 
 ## Next
 
-- **Types in games** (next): `npm run check` reads the games in `games/` with `forkade.d.ts` too (today 363 complaints, nearly all
-  because `[x, y, z]` counts as any list of numbers). Then `prelude.js` and `kits.js` in TypeScript, and games
-  that may be written in TypeScript: the server removes the types before the sandbox. JavaScript stays fine.
+- **`prelude.js` and `kits.js` in TypeScript**, like the games.
 - **Faster scripts**, when the numbers in the admin panel ask for it. Measured: compiled by V8 instead of read by QuickJS, the scripts
   of six games ran 1.8 to 8 times faster, and a whole step 1.4 to 7 times. V8 alone is no safe sandbox, so the process around it
   would have to be the wall. Games in another language would need a compiler on the server, and nobody could change them

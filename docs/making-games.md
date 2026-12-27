@@ -1,6 +1,6 @@
 # Make a game
 
-A Forkade game is one JavaScript file that calls `defineGame({ ... })` once. Your file holds the rules.
+A Forkade game is one TypeScript file that calls `defineGame({ ... })` once. Your file holds the rules.
 The engine does the rest: movement, physics, collisions, the camera, networking, drawing, sounds, bots,
 names, scores, the countdown and the results.
 
@@ -26,6 +26,19 @@ defineGame({
 It has a world, bots, points, a timer and a winner. `collect` and `bounds` are *kits*: rules that many
 games share.
 
+## TypeScript, or not
+
+The types are there for you and your editor. The server takes them out before a script runs, so nothing on it checks
+them, and a game in plain JavaScript works just as well. Types from the API, such as `Game`, `Player`, `Thing`,
+`Pos` (three numbers that you get) and `Point` (any list of numbers that you give), are known everywhere:
+
+```ts
+  crown(game: Game, player: Player) { … },
+```
+
+The hooks of `defineGame` know their types without a word from you. What only TypeScript can do when it runs does not
+work: `enum`, `namespace` and `<Type>value` (write `value as Type`). `npm run check` checks the games in `games/`.
+
 ## Where to write it
 
 **In the browser.** Open a game, press *Code*, change it and save, or fork it. The editor knows the
@@ -35,8 +48,8 @@ Or tell the computer what you want and let Claude write it; that needs a Claude 
 **In a file.** Put it in `games/` and let bots play it:
 
 ```sh
-npm run playtest -- games/my-game.js            # a whole match, in a few seconds
-npm run playtest -- games/my-game.js 4 60 7     # 4 bots, 60 seconds, random seed 7
+npm run playtest -- games/my-game.ts            # a whole match, in a few seconds
+npm run playtest -- games/my-game.ts 4 60 7     # 4 bots, 60 seconds, random seed 7
 ```
 
 The report says whether the match ended, who scored, what happened how often, which bots hardly moved,
@@ -291,8 +304,8 @@ setup(game) {
   hose, or with `mat: 'glass'` a stream of water. `flow` lets something run through it. How it lies is up to your script.
 - Name what jump and crouch do in `controls`: `{ key: 'Space', label: 'Up' }` is then the word on the button.
 
-[`dust-devils.js`](../games/dust-devils.js), [`giddy-up.js`](../games/giddy-up.js),
-[`snow-paws.js`](../games/snow-paws.js) [`whirlybirds.js`](../games/whirlybirds.js) and [`loose-ends.js`](../games/loose-ends.js) show them.
+[`dust-devils.ts`](../games/dust-devils.ts), [`giddy-up.ts`](../games/giddy-up.ts),
+[`snow-paws.ts`](../games/snow-paws.ts) [`whirlybirds.ts`](../games/whirlybirds.ts) and [`loose-ends.ts`](../games/loose-ends.ts) show them.
 
 ### Races
 
@@ -312,7 +325,7 @@ const TRACKS = [{ name: 'The Loop', way: [[-40, 30], [-50, 0], [-40, -30], [0, -
 
 ## Make a lobby
 
-The lobby is a game too: [`games/lobby.js`](../games/lobby.js), which you find as *Forkade* under *All games*.
+The lobby is a game too: [`games/lobby.ts`](../games/lobby.ts), which you find as *Forkade* under *All games*.
 Fork it, or write one from nothing:
 
 ```js
@@ -355,7 +368,7 @@ defineGame({
 });
 ```
 
-[`games/kids-lobby.js`](../games/kids-lobby.js), the *Playground*, is a smaller one for children: everything begins by itself when one
+[`games/kids-lobby.ts`](../games/kids-lobby.ts), the *Playground*, is a smaller one for children: everything begins by itself when one
 walks up to it, so nobody has to read or press anything. The kits `football`, `horses` and `pets`, `game.path` and `game.fence` are in both.
 
 - `lobby: true` makes it a place without a countdown, bots or an end. People come and go: `game.players` changes.
@@ -379,7 +392,7 @@ walks up to it, so nobody has to read or press anything. The kits `football`, `h
 ## Make a game for the arcade machines
 
 With `scores: 'time'` the score is seconds, and all lists show it as 12:34. With `arcade: true` a game is a small one for the best score, and its card says so. In a lobby of your own, `game.games`
-says which ones are `arcade` and what the best score there is, so you can put them on machines. Look at [`games/long-worm.js`](../games/long-worm.js):
+says which ones are `arcade` and what the best score there is, so you can put them on machines. Look at [`games/long-worm.ts`](../games/long-worm.ts):
 
 - The kit `arcade({ size: [w, h], view: 'side' })` builds the screen. `view: 'top'` looks down on it.
 - `game.lose(player)` takes a life. It answers true when that was the last one. `game.nextLevel({ points: 100 })`
@@ -490,43 +503,43 @@ children don't see it.
 
 | Game | Look here for |
 | --- | --- |
-| [Last Circle](../games/last-circle.js) | a whole game out of kits |
-| [Bad Manners](../games/bad-manners.js) | shoving, throwing, the `floor` kit |
-| [Odd One Out](../games/odd-one-out.js) | `anonymous`, NPCs, roles |
-| [Wet Paint](../games/wet-paint.js) | paint, poses, `aim` |
-| [One Bullet](../games/one-bullet.js) | teams and guns |
-| [Last Light](../games/last-light.js) | lights, a monster, a `zone` that moves |
-| [Spaghetti Factory](../games/spaghetti-factory.js) | building with the mouse, seen from above |
-| [High Tide](../games/high-tide.js) | `camera: 'side'`, ledges with `solid: 'top'`, bots that climb |
-| [Thin Ice](../games/thin-ice.js) | things that grow and roll, breaking the `floor` kit yourself |
-| [Snowed Under](../games/snowed-under.js) | throwing in a curve with a drawn weapon, walls that players build, `teams` and `alone` in one game |
-| [Tee Party](../games/tee-party.js) | balls that roll by rules of its own, bots that try a putt in their heads first, the poses `putt` and `puttleft`, a camera that follows a ball |
-| [Longship](../games/longship.js) | playing together, jobs with `hold` |
-| [Dust Devils](../games/dust-devils.js) | `ride: 'drive'` and the kit `race` |
-| [Giddy Up](../games/giddy-up.js) | `ride: 'gallop'`, jumping at the right moment |
-| [Neigh More Grey](../games/neigh-more-grey.js) | `game.grey`, everybody together, help for who forgets to jump, big moments with a name |
-| [Snow Paws](../games/snow-paws.js) | `ride: 'sled'`, many things that follow one player |
-| [Quiver River](../games/quiver-river.js) | the `archery` kit, the camera `first`, a raft that carries everybody |
-| [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |
-| [Loose Ends](../games/loose-ends.js) | `ride: 'plane'`, a `ribbon`, finding out who crosses the way of whom |
-| [Sheep Thrills](../games/sheep-thrills.js) | `player.soar` and the model `dragon`, things that fly away under a parachute |
-| [Growl Up](../games/growl-up.js) | `player.scale` that changes, the dinosaurs, `world({ follow })` for one thumb, a start in an egg with `counts` |
-| [Night Shift](../games/night-shift.js), [Counting Sheep](../games/counting-sheep.js) | one role against the others, players that are `hidden` |
-| [Copycat](../games/copycat.js) | `pose`, walls that come closer |
-| [Moving Day](../games/moving-day.js) | carrying big things together |
-| [Where's the Fire?](../games/wheres-the-fire.js) | a vehicle with room for everybody on it, a hose with `rope`, jobs that bots leave to people |
-| [Nobody Move](../games/nobody-move.js) | time that runs as fast as people walk, and music that follows it |
-| [Snail Derby](../games/snail-derby.js) | a secret for each player, and guessing it |
-| [Timber!](../games/timber.js) | things that fall over and knock down others, wind, breath, better tools for a while |
-| [One More Night](../games/one-more-night.js) | building on a grid with a ghost of the piece, day and night with `fade`, no fixed end, a score that is a time |
-| [Big Feet](../games/big-feet.js) | several players in one body, and things that only some can see |
-| [Hands Off the Cake](../games/hands-off-the-cake.js) | waves of enemies, towers that one carries |
-| [Bun Fight](../games/bun-fight.js) | two teams with roles, cards to choose, crowds that walk by themselves (`V.around`), a small map with `hud.draw` |
-| [Wrong Floor](../games/wrong-floor.js) | a list of small rules in one game |
-| [The House Wins](../games/the-house-wins.js) | one player with powers of its own, seen from above |
-| [High Noon](../games/high-noon.js) | a role that goes round, shadows as safe places |
-| [Same Again](../games/same-again.js) | recording what players do, and playing it again |
-| [Long Worm](../games/long-worm.js), [Brick Brunch](../games/brick-brunch.js), [Saucer Season](../games/saucer-season.js) | the `arcade` kit |
+| [Last Circle](../games/last-circle.ts) | a whole game out of kits |
+| [Bad Manners](../games/bad-manners.ts) | shoving, throwing, the `floor` kit |
+| [Odd One Out](../games/odd-one-out.ts) | `anonymous`, NPCs, roles |
+| [Wet Paint](../games/wet-paint.ts) | paint, poses, `aim` |
+| [One Bullet](../games/one-bullet.ts) | teams and guns |
+| [Last Light](../games/last-light.ts) | lights, a monster, a `zone` that moves |
+| [Spaghetti Factory](../games/spaghetti-factory.ts) | building with the mouse, seen from above |
+| [High Tide](../games/high-tide.ts) | `camera: 'side'`, ledges with `solid: 'top'`, bots that climb |
+| [Thin Ice](../games/thin-ice.ts) | things that grow and roll, breaking the `floor` kit yourself |
+| [Snowed Under](../games/snowed-under.ts) | throwing in a curve with a drawn weapon, walls that players build, `teams` and `alone` in one game |
+| [Tee Party](../games/tee-party.ts) | balls that roll by rules of its own, bots that try a putt in their heads first, the poses `putt` and `puttleft`, a camera that follows a ball |
+| [Longship](../games/longship.ts) | playing together, jobs with `hold` |
+| [Dust Devils](../games/dust-devils.ts) | `ride: 'drive'` and the kit `race` |
+| [Giddy Up](../games/giddy-up.ts) | `ride: 'gallop'`, jumping at the right moment |
+| [Neigh More Grey](../games/neigh-more-grey.ts) | `game.grey`, everybody together, help for who forgets to jump, big moments with a name |
+| [Snow Paws](../games/snow-paws.ts) | `ride: 'sled'`, many things that follow one player |
+| [Quiver River](../games/quiver-river.ts) | the `archery` kit, the camera `first`, a raft that carries everybody |
+| [Whirlybirds](../games/whirlybirds.ts) | `ride: 'fly'`, NPCs to pick up, water that rises |
+| [Loose Ends](../games/loose-ends.ts) | `ride: 'plane'`, a `ribbon`, finding out who crosses the way of whom |
+| [Sheep Thrills](../games/sheep-thrills.ts) | `player.soar` and the model `dragon`, things that fly away under a parachute |
+| [Growl Up](../games/growl-up.ts) | `player.scale` that changes, the dinosaurs, `world({ follow })` for one thumb, a start in an egg with `counts` |
+| [Night Shift](../games/night-shift.ts), [Counting Sheep](../games/counting-sheep.ts) | one role against the others, players that are `hidden` |
+| [Copycat](../games/copycat.ts) | `pose`, walls that come closer |
+| [Moving Day](../games/moving-day.ts) | carrying big things together |
+| [Where's the Fire?](../games/wheres-the-fire.ts) | a vehicle with room for everybody on it, a hose with `rope`, jobs that bots leave to people |
+| [Nobody Move](../games/nobody-move.ts) | time that runs as fast as people walk, and music that follows it |
+| [Snail Derby](../games/snail-derby.ts) | a secret for each player, and guessing it |
+| [Timber!](../games/timber.ts) | things that fall over and knock down others, wind, breath, better tools for a while |
+| [One More Night](../games/one-more-night.ts) | building on a grid with a ghost of the piece, day and night with `fade`, no fixed end, a score that is a time |
+| [Big Feet](../games/big-feet.ts) | several players in one body, and things that only some can see |
+| [Hands Off the Cake](../games/hands-off-the-cake.ts) | waves of enemies, towers that one carries |
+| [Bun Fight](../games/bun-fight.ts) | two teams with roles, cards to choose, crowds that walk by themselves (`V.around`), a small map with `hud.draw` |
+| [Wrong Floor](../games/wrong-floor.ts) | a list of small rules in one game |
+| [The House Wins](../games/the-house-wins.ts) | one player with powers of its own, seen from above |
+| [High Noon](../games/high-noon.ts) | a role that goes round, shadows as safe places |
+| [Same Again](../games/same-again.ts) | recording what players do, and playing it again |
+| [Long Worm](../games/long-worm.ts), [Brick Brunch](../games/brick-brunch.ts), [Saucer Season](../games/saucer-season.ts) | the `arcade` kit |
 
 ## Versions, forks, and the standard games
 
@@ -540,6 +553,6 @@ on a server, that server keeps its own version from then on.
 To make a game from your server a standard game, copy it here and open a pull request:
 
 ```sh
-cp data/games/my-game/game.js games/my-game.js
-npm run playtest -- games/my-game.js
+cp data/games/my-game/game.ts games/my-game.ts
+npm run playtest -- games/my-game.ts
 ```

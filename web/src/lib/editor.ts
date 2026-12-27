@@ -6,17 +6,19 @@ import types from '../../../games/forkade.d.ts?raw';
 
 self.MonacoEnvironment = { getWorker: (_, label) => (label === 'javascript' || label === 'typescript' ? new TsWorker() : new EditorWorker()) };
 
-const js = monaco.typescript.javascriptDefaults;
-js.setCompilerOptions({
-  target: monaco.typescript.ScriptTarget.ES2020,
+const ts = monaco.typescript.typescriptDefaults;
+ts.setCompilerOptions({
+  target: monaco.typescript.ScriptTarget.ESNext,
   allowNonTsExtensions: true,
-  checkJs: true,
-  strict: false,
+  // Like games/tsconfig.json.
+  strict: true,
   noImplicitAny: false,
+  strictNullChecks: false,
+  erasableSyntaxOnly: true,
   lib: ['es2023'],
 });
-js.setDiagnosticsOptions({ noSemanticValidation: false, noSyntaxValidation: false });
-js.addExtraLib(types, 'file:///forkade.d.ts');
+ts.setDiagnosticsOptions({ noSemanticValidation: false, noSyntaxValidation: false });
+ts.addExtraLib(types, 'file:///forkade.d.ts');
 monaco.editor.defineTheme('forkade', {
   base: 'vs-dark',
   inherit: true,
@@ -27,7 +29,7 @@ monaco.editor.defineTheme('forkade', {
 export function open(el: HTMLElement, code: string, onChange: () => void, onSave: () => void) {
   const editor = monaco.editor.create(el, {
     value: code,
-    language: 'javascript',
+    language: 'typescript',
     theme: 'forkade',
     automaticLayout: true,
     fontSize: 13.5,

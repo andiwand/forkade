@@ -1,13 +1,13 @@
 # Forkade: notes for agents
 
-A browser party game. Minigames are single JavaScript files that run in a sandbox on the server. See
+A browser party game. Minigames are single TypeScript files that run in a sandbox on the server. See
 README.md for what it is, PLAN.md for what comes next.
 
 ## Layout
 
 - `games/` the built-in games, the lobby, and `forkade.d.ts`: the API of a game. That file is the
   contract. People, the editor and Claude read it, so a change of the API starts there.
-- `engine/` runs a game: `sandbox.ts` (QuickJS), `prelude.js` (the objects a script sees),
+- `engine/` runs a game: `sandbox.ts` (QuickJS), `types.ts` (takes the types out of a script), `prelude.js` (the objects a script sees),
   `kits.js` (rules that games share), `room.ts` (physics, players, snapshots),
   `clean.ts` (checks what a script says about the world), `playtest.ts` (bots at
   full speed), `room-process.ts` (the child process of a match).
@@ -22,7 +22,7 @@ README.md for what it is, PLAN.md for what comes next.
 
 ## Commands
 
-`npm run check` (types), `npm test`, `npm run build`, `npm run playtest -- games/<name>.js`,
+`npm run check` (types, also of the games), `npm test`, `npm run build`, `npm run playtest -- games/<name>.ts`,
 `npm run format`. Run check and test before you call something done; playtest a game you changed.
 
 ## Rules

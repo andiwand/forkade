@@ -1,7 +1,7 @@
 # Forkade
 
 A party game in the browser for 2 to 8 friends. You walk around a lobby as your own character, step
-through a door, and play a minigame. Every minigame is one small JavaScript file: open it, change it,
+through a door, and play a minigame. Every minigame is one small TypeScript file: open it, change it,
 fork it, or tell the computer in the lobby what you want and Claude writes it while you play.
 
 ## The games
