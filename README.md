@@ -25,6 +25,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Loose Ends | a bay full of rocks | Small planes with long paper streamers. Cut off what the others pull behind them, and it is yours. |
 | Sheep Thrills | a green valley with a volcano | Everybody rides a dragon. Swoop down on the sheep, carry them home, and let a breath of fire make the others drop theirs. |
 | Tee Party | a park | Minigolf, all at once. Balls bump, so knock the others off the line, and the last hole has giant balls. |
+| Growl Up | a jungle with a friendly volcano | You hatch as a tiny dinosaur, eat, and grow as big as a house. A roar shakes the food out of the others. |
 | Counting Sheep | a meadow | You are a sheepdog. Get behind the flock, drive it into the pen of your team, and chase the wolf away. |
 | Night Shift | a dark museum | A ghost that nobody sees carries the treasures away. The others have torches. |
 | Moving Day | a house from above | Everything into the truck, together. Two carry a sofa fast, one only drags it, and the vases stand in the way. |
