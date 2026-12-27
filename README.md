@@ -45,8 +45,8 @@ the big pixels of the Toy Factory, a guest in a painted Manor.
 The lobby is a game too, so you can [build your own](docs/making-games.md#make-a-lobby). The one that comes
 with Forkade has things to do: an archery range, a hot-air balloon and a
 helicopter to ride, a cable car up to a lookout, a parachute for whoever jumps, a jumping castle, a football pitch, a
-trampoline that sends you higher when you jump at the right moment, a carousel, a dance floor, and arcade machines
-that show the best score.
+trampoline that sends you higher when you jump at the right moment, a carousel, a dance floor, a table where you
+plan a game night, and arcade machines that show the best score. Who comes back from a game stands where they left.
 
 There can be several lobbies. An admin says who may go where, so children can have one of their own.
 

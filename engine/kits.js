@@ -29,6 +29,7 @@
         if (o.seconds) game.setTimer(game.settings.seconds ?? o.seconds);
       };
       const kit = {
+        duration: 0,
         // The first time one also reads what the game is about.
         counts: o.ready ? Math.max(6, o.ready) : 0,
         settings: { [setting]: { type: 'number', label: o.wins ? 'Rounds to win' : 'Rounds', default: o.wins ?? o.count ?? 3, min: 1, max: 12, step: 1 } },
@@ -277,13 +278,17 @@
         },
         onRound(game) {
           game.zone.radius = from;
-          game.zone.began = game.time;
+          // Not before the countdown is over.
+          game.zone.began = Infinity;
           out.clear();
+        },
+        onGo(game) {
+          game.zone.began = game.time;
         },
         tick(game, dt) {
           if (game.live === false) return;
           if (o.seconds !== null) {
-            const k = Math.min(1, (game.time - (game.zone.began ?? 0)) / (o.seconds ?? 90));
+            const k = clamp((game.time - (game.zone.began ?? 0)) / (o.seconds ?? 90), 0, 1);
             game.zone.radius = from + ((o.to ?? 4) - from) * k;
           }
           draw(game);
@@ -410,6 +415,9 @@
         },
         onRound(game, { round }) {
           if (round > 1) lay(game);
+          next = Infinity;
+        },
+        onGo(game) {
           wind(game);
         },
         tick(game) {
@@ -432,6 +440,7 @@
       /** A place on the screen: x from the middle, y from below. */
       const at = (x, y, z = 0) => (top ? [x, z, h / 2 - y] : [x, y, z]);
       return {
+        duration: 0,
         setup(game) {
           game.state = { level: 1 };
           game.world({
@@ -811,14 +820,14 @@
     },
 
     /** A bot for games that don't bring one: it fights, collects, uses and wanders. */
-    brain(o = {}) {
+    brain() {
       return {
         bot(game, p) {
           if (game.live === false) return;
           if (game.inZone && !game.inZone(p)) return p.goTo(game.zone.at, { run: true, near: game.zone.radius * 0.6 });
           const foe = p.foes()[0];
           if (p.holding) return void (foe && p.fight(foe));
-          if (p.weapon && p.ammo !== 0 && foe && (p.weapon.kind === 'gun' || p.distance(foe) < (o.temper ?? 9))) return p.fight(foe);
+          if (p.weapon && p.ammo !== 0 && foe && (p.weapon.kind !== 'melee' || p.distance(foe) < 9)) return p.fight(foe);
           const goal = p.nearest(game.things.filter((t) => t.touch && !t.solid && !t.hidden && !t.holder && p.distance(t) > Math.max(0.5, t.size[0] / 2)));
           if (goal) return p.goTo(goal, { run: p.distance(goal) > 5, near: 0.2 });
           const job = p.arrived ? p.nearest(game.things.filter((t) => (t.use || t.carry) && !t.holder && !t.hidden)) : null;
@@ -969,6 +978,7 @@
         const y = game.floorAt(player.pos[0], player.pos[2]);
         if (y === null) return;
         lay(game, w.kind === 'gun' ? { ...w, ammo: player.ammo } : w, [player.pos[0], y + 0.4, player.pos[2]], true);
+        player.give(null);
       },
       onTouch(game, { player, thing }) {
         if (thing.tag !== tag || !player.alive || player.isNpc) return;

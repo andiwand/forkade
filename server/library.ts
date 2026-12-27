@@ -15,6 +15,9 @@ import { HttpError } from './http.ts';
 
 const exec = promisify(execFile);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/;
+/** Letters in a script. The longest one that comes with Forkade has a third of it. */
+export const MAX_CODE = 200_000;
+export const TOO_LONG = 'A game has at most ' + MAX_CODE / 1000 + ',000 letters';
 export const isSlug = (v: unknown): v is string => typeof v === 'string' && SLUG.test(v);
 
 export interface Version {
@@ -178,6 +181,7 @@ export class Library {
 
   private async write(id: string, code: string, o: Parameters<Library['save']>[2]): Promise<number> {
     if (!isSlug(id)) throw new Error('Not a name for a game: ' + id);
+    if (code.length > MAX_CODE) throw new HttpError(400, TOO_LONG);
     const last = this.latest(id);
     if (o.base !== undefined && o.base !== last) throw new Conflict(last);
     if (last && (await this.code(id, last)) === code) return last;
@@ -248,8 +252,7 @@ export class Library {
   }
 
   /** Copies the games that come with Forkade. A newer one replaces the old, unless somebody has changed it here. */
-  async seed(from: string): Promise<string[]> {
-    const added: string[] = [];
+  async seed(from: string) {
     for (const f of readdirSync(from).filter((f) => f.endsWith('.js'))) {
       const id = f.slice(0, -3);
       const code = readFileSync(join(from, f), 'utf8');
@@ -259,8 +262,6 @@ export class Library {
         note: this.latest(id) ? 'Update from Forkade' : 'Comes with Forkade',
         builtin: this.hash(code),
       });
-      added.push(id);
     }
-    return added;
   }
 }

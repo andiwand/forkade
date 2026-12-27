@@ -35,7 +35,7 @@ const PLACES = [
 defineGame({
   name: 'High Noon',
   about:
-    'You are a vampire, and the square is sunny. Run from shadow to shadow, from one crypt to the other. But the shadows move: one of you is the sun. Who burns turns into a bat, and may be the next sun.',
+    'You are a vampire: run from shadow to shadow, from one crypt to the other. But the shadows move, because one of you is the sun, and who burns may be the next one.',
   realm: 'plaza',
   camera: 'top',
   rating: 'everyone',
@@ -67,10 +67,13 @@ defineGame({
     for (let i = 0; i < Math.max(1, Math.round(game.players.length / 3)); i++) this.parasol(game);
     game.spawnPoints = game.players.map((_, i) => [(i % 2 ? 1 : -1) * (HALF + 1.8), 0.1, ((i >> 1) - 1.5) * 4]);
     game.players.forEach((p, i) => {
-      p.look = { ...p.look, back: 'cape' };
+      this.onDress(game, { player: p });
       Object.assign(p.data, { heat: 0, to: i % 2 ? -1 : 1, nerve: rand(60, 95), sun: 0 });
     });
     this.draw(game);
+  },
+  onDress(game, { player }) {
+    player.look = { ...player.look, back: 'cape' };
   },
   models(game) {
     const part = (shape, at, size, color, more) => ({ shape, at, size, color, ...more });
@@ -153,9 +156,9 @@ defineGame({
     [-16, -8, 0, 8, 16].forEach((x, i) => game.spawn({ model: 'house', pos: [x, 0, -DEEP - 7.5], turn: 180, color: paint[i] }));
     game.scatter(['tree', 'tree', 'pine', 'bush'], 16, { radius: 46, inner: 28, gap: 5 });
     for (const k of [-1, 1])
-      for (let x = -14; x <= 14; x += 4) {
-        const z = k * (DEEP + 2.4);
-        if (x % 8 === 2 || x % 8 === -6) game.spawn({ model: 'bench', pos: [x, 0, z], turn: k > 0 ? 0 : 180, solid: false });
+      for (let i = 0; i < 8; i++) {
+        const [x, z] = [i * 4 - 14, k * (DEEP + 2.4)];
+        if (i % 2 === 0) game.spawn({ model: 'bench', pos: [x, 0, z], turn: k > 0 ? 0 : 180, solid: false });
         else game.spawn({ model: 'bush', pos: [x, 0, z], solid: false });
         game.spawn({ model: 'flower', pos: [x + 2, 0, z], color: pick(['#ff5d8f', '#ffd23f', '#ffffff']) });
       }
@@ -327,7 +330,7 @@ defineGame({
     game.spawn({ model: 'parasol', pos, color: '#ff5d8f', color2: '#ffffff', touch: true, tag: 'parasol', data: cast });
   },
   onTouch(game, { player: p, thing }) {
-    if (thing.tag !== 'parasol' || p.data.shade || p.hidden) return false;
+    if (thing.tag !== 'parasol' || !thing.touch || p.data.shade || p.hidden) return false;
     thing.touch = false;
     thing.attach(p, [0.3, 0.3, 0]);
     p.data.shade = { top: thing, cast: thing.data, until: game.time + 7 };
@@ -356,12 +359,11 @@ defineGame({
       return {
         objective: 'Turn the light, and burn the vampires',
         bars: [{ label: 'You are the sun', value: Math.ceil(REIGN - game.time + s.since), max: REIGN, color: '#ffd23f' }],
-        crosshair: false,
       };
     const to = d.bat ? -d.to : d.to;
     const side = SIDES[to > 0 ? 1 : 0];
     const draw = [{ kind: 'text', text: to > 0 ? '▶' : '◀', x: to * 74, y: 46, size: 9, color: side.color, align: 'center' }];
-    if (d.bat) return { objective: 'Fly back to the ' + side.name + ' crypts', crosshair: false, draw };
+    if (d.bat) return { objective: 'Fly back to the ' + side.name + ' crypts', draw };
     return {
       objective: 'Run to the ' + side.name + ' crypts',
       draw,
@@ -369,7 +371,6 @@ defineGame({
         { label: 'Heat', value: Math.round(d.heat), max: 100, color: '#ff7a3d' },
         ...(d.shade ? [{ label: 'Parasol', value: Math.ceil(d.shade.until - game.time), max: 7, color: '#ff5d8f' }] : []),
       ],
-      crosshair: false,
     };
   },
 

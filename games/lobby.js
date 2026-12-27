@@ -53,6 +53,8 @@ const CASTLE = [25.6, 0, 25.5];
 const FIELD = [24, 0, 0];
 const JUMP = [18.4, 0, 15.2];
 const DANCE = [5.4, 0.14, 7];
+/** Where one plans a game night. */
+const TABLE = [6.4, 0.14, 11];
 /** The archery range: one stands here and shoots to +z. */
 const RANGE = [-12, 0, 19];
 const ARROWS = 10;
@@ -167,6 +169,16 @@ defineGame({
       color2: '#ffd23f',
       light: { color: '#ff7a59', power: 4, range: 6 },
     });
+
+    // Here one plans a game night. On the table are the cards of the games, and what one can win.
+    const [tx, ty, tz] = TABLE;
+    game.spawn({ model: 'roundtable', pos: TABLE, solid: true, use: 'Plan a game night', reach: 2.4, tag: 'table', label: 'Game night' });
+    game.spawn({ model: 'trophy', pos: [tx, ty + 0.85, tz], size: [0.4, 0.56, 0.3], turn: 30, color: '#ffd23f' });
+    for (let i = 0; i < 5; i++) {
+      const [x, , z] = V.circle(0.56, i, 5);
+      game.spawn({ pos: [tx + x, ty + 0.85, tz + z], size: [0.24, 0.02, 0.34], turn: i * 72 + 20, color: LIGHTS[i] });
+    }
+    for (let i = 0; i < 4; i++) game.spawn({ model: 'stool', pos: V.add(TABLE, V.circle(1.3, i, 4)), color: '#e8604c' });
 
     // A fire to sit at.
     game.spawn({ model: 'campfire', pos: [0, 0.14, 10], light: { color: '#ff9b42', power: 8, range: 9 } });
@@ -1279,6 +1291,7 @@ defineGame({
     if (thing.tag === 'computer') player.open('computer');
     if (thing.tag === 'wardrobe') player.open('wardrobe');
     if (thing.tag === 'groom') player.open('horse');
+    if (thing.tag === 'table') player.open('night');
     if (thing.tag === 'jukebox') {
       game.sound('fanfare', thing);
       for (const p of game.players) if (p.distance(thing) < 9) p.emote('dance', 6);

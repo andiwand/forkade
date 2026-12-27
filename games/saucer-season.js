@@ -11,7 +11,6 @@ defineGame({
   arcade: true,
   camera: 'side',
   players: { min: 1, max: 2, fill: 1 },
-  duration: 0,
   use: [arcade({ size: [W, H], color: '#c77dff' })],
   controls: [
     { key: 'A D', label: 'Run' },

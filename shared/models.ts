@@ -44,6 +44,7 @@ export const MODELS: Record<string, ModelDef> = {
   log: m('outdoor', 2, 0.5, 0.5, 'box'),
   mushroom: m('outdoor', 0.5, 0.55, 0.5),
   flower: m('outdoor', 0.3, 0.5, 0.3),
+  duck: m('outdoor', 0.8, 0.85, 1),
   cactus: m('outdoor', 0.9, 1.7, 0.5, 'cyl'),
   fence: m('outdoor', 2, 0.9, 0.15, 'box'),
   stall: m('outdoor', 2.4, 2.5, 1.5, 'box'),
@@ -184,5 +185,7 @@ export const EMOTES = [
   'browse',
   'pray',
 ] as const;
-export const POSES = ['stand', 'crouch', 'tpose', 'curl', 'flat', 'lean', 'star', 'statue', 'sit'] as const;
+/** The body of a thing. The server and the browser have to agree on it. */
+export const bodyKind = (model: ModelDef | null, shape: string | undefined): 'box' | 'cyl' =>
+  model ? (model.solid ?? 'box') : !shape || shape === 'box' || shape === 'none' ? 'box' : 'cyl';
 export const PATTERNS = ['none', 'checker', 'tiles', 'planks', 'bricks', 'grass', 'grid', 'stripes', 'dots', 'carpet'] as const;

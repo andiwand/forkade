@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { AccessKey } from '../../../shared/protocol.ts';
-  import { api, app, rank, say } from '../lib/store.svelte.ts';
+  import { NO_FILL, api, app, rank, say } from '../lib/store.svelte.ts';
   let list = $state.raw<AccessKey[]>([]);
   let name = $state('');
   let key = $state('');
@@ -60,16 +60,7 @@
       </div>
     {:else}
       <form class="row" onsubmit={make}>
-        <input
-          class="grow"
-          data-bwignore
-          data-1p-ignore
-          data-lpignore="true"
-          bind:value={name}
-          maxlength="30"
-          placeholder="Which computer is it for?"
-          aria-label="A name for the key"
-        />
+        <input class="grow" {...NO_FILL} bind:value={name} maxlength="30" placeholder="Which computer is it for?" aria-label="A name for the key" />
         <button class="soft" disabled={busy}>Make a key</button>
       </form>
     {/if}

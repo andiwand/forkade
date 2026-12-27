@@ -52,7 +52,6 @@ defineGame({
   music: { style: 'sunny' },
   costume: 'winter',
   players: { min: 1, max: 8, fill: 6 },
-  duration: 0,
   use: [
     race({
       tracks: TRACKS,
@@ -71,7 +70,6 @@ defineGame({
     { key: 'Space', label: 'Brake: turns tighter' },
     { key: 'Click', label: 'Mush! All dogs sprint' },
   ],
-  devices: { phone: 'good', tablet: 'good', laptop: 'good', gamepad: 'good' },
   tags: ['racing', 'dogs', 'snow'],
 
   setup(game) {

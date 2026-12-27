@@ -1,7 +1,6 @@
 // A room runs one match (or the lobby): characters, physics, weapons, bots' legs and what each
 // player may see. The rules come from the game's script in the sandbox. The room knows nothing
 // about sockets or processes: messages go out through `send`, and somebody calls `tick`.
-import type { CameraShot, OwnModel } from '../shared/protocol.ts';
 import {
   EYE,
   HEIGHT,
@@ -12,6 +11,7 @@ import {
   lookDir,
   makeSolid,
   newCharState,
+  overlaps,
   rayCylinder,
   raySolid,
   stepChar,
@@ -38,11 +38,13 @@ import {
 import {
   BTN,
   type ActorView,
+  type CameraShot,
   type ClientMsg,
   type EntView,
   type GameEvent,
   type Hud,
   type InputStep,
+  type OwnModel,
   type Manifest,
   type MatchResult,
   type SceneInfo,
@@ -53,13 +55,13 @@ import {
 } from '../shared/protocol.ts';
 import { STYLE, type Animals } from '../shared/animals.ts';
 import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/look.ts';
-import { FX, MODELS, PATTERNS, SOUNDS, type ModelDef } from '../shared/models.ts';
+import { EMOTES, FX, MODELS, PATTERNS, SOUNDS, bodyKind, type ModelDef } from '../shared/models.ts';
 import { fillTeams } from '../shared/teams.ts';
 import { REALMS, type Realm } from '../shared/realms.ts';
 import { cleanEvent, cleanWorld, count, finite, vec, words } from './clean.ts';
 import { aboutModel, cleanManifest, cleanSettings } from './manifest.ts';
 import { Nav } from './nav.ts';
-import { Sandbox, ScriptError, place } from './sandbox.ts';
+import { MAX_ERROR, Sandbox, ScriptError, place } from './sandbox.ts';
 
 const MAX_THINGS = 2000;
 
@@ -84,13 +86,18 @@ const REWIND = 12;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 const r3 = (v: number) => Math.round(v * 1000) / 1000;
 const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
-/** Turns a place around the upright axis. */
 /** Where a thing looks, also when it is fixed to somebody who turns. */
 const yawOf = (e: Ent) => e.yaw + (e.stuck?.a.yaw ?? 0);
+/** Turns a place around the upright axis. */
 const rot = (p: Vec3, by: number): Vec3 => [p[0] * Math.cos(by) + p[2] * Math.sin(by), p[1], p[2] * Math.cos(by) - p[0] * Math.sin(by)];
 /** Gestures that go together with walking. */
 const ON_THE_WAY = new Set(['wave', 'laugh', 'point', 'clap', 'cry']);
 const LOTS = 3e6;
+
+/** A place, and the turn there in degrees. */
+type Place = [x: number, y: number, z: number, turn: number];
+/** For so many steps a lobby knows where somebody was: three hours. */
+const STAYS = 3 * 3600 * 30;
 
 export interface Seat {
   pid: string | null;
@@ -191,6 +198,8 @@ interface Actor {
   headed: number;
   /** Pose and place for which there is room. */
   posed: string;
+  /** Where it has last stood on something that stays where it is, and how it looked. For coming back into a lobby. */
+  stood: Place | null;
   cursor: [number, number] | null;
   hidden: boolean;
   ghost: boolean;
@@ -229,7 +238,6 @@ interface Ent {
   size: Vec3;
   pos: Vec3;
   yaw: number;
-  solidKind: 'box' | 'cyl' | null;
   only: Set<number> | null;
   /** What the script says about solid. What only some can see has no body at all. */
   firm: boolean | 'top';
@@ -310,6 +318,8 @@ export class Room {
   private navT = 0;
   private actors = new Map<number, Actor>();
   private players: Actor[] = [];
+  /** Where people were when they left this lobby. */
+  private spots = new Map<string, { at: Place; tick: number }>();
   private ents = new Map<number, Ent>();
   private viewers = new Map<string, Viewer>();
   private events: unknown[][] = [];
@@ -447,6 +457,7 @@ export class Room {
       wish: [0, 0],
       headed: 0,
       posed: '',
+      stood: null,
       cursor: null,
       hidden: false,
       ghost: false,
@@ -481,7 +492,7 @@ export class Room {
     if (!a && this.o.lobby) {
       a = this.makeActor(this.nextSeat++, { pid, name, look });
       this.players.push(a);
-      this.events.push(['join', this.row(a, saved, animals)]);
+      this.events.push(['join', { ...this.row(a, saved, animals), at: this.spot(pid) }]);
     } else if (!a && !watch && this.phase !== 'over') {
       // Who comes back gets the own character again.
       const free = this.players.filter((p) => !p.pid);
@@ -516,6 +527,7 @@ export class Room {
       if (a.hold) this.letGo(a);
       for (const e of this.ents.values()) if (e.inside.delete(a.id)) this.events.push(['leave', a.id, e.id]);
       this.events.push(['part', a.id]);
+      if (a.stood) this.spots.set(pid, { at: a.stood, tick: this.ticks });
       this.gone(a);
       this.players = this.players.filter((p) => p !== a);
       this.actors.delete(a.id);
@@ -527,6 +539,18 @@ export class Room {
       a.inputs = [];
       this.events.push(['swap', a.id, a.name, true, null, null, null]);
     }
+  }
+
+  /** Who comes back into a lobby, from a game or over a new connection, stands where they were, if there is still room. */
+  private spot(pid: string): Place | null {
+    for (const [id, s] of this.spots) if (this.ticks - s.tick > STAYS) this.spots.delete(id);
+    const at = this.spots.get(pid)?.at;
+    this.spots.delete(pid);
+    if (!at) return null;
+    const [x, y, z] = at;
+    const floor = this.world.floorAt(x, z, y + 0.3, RADIUS * 0.6);
+    const free = !this.world.near(x, z, RADIUS).some((s) => s.y < y + HEIGHT && s.y + s.h > y + 0.3 && overlaps(s, x, z, RADIUS * 0.9));
+    return floor !== null && y - floor < 0.5 && free ? at : null;
   }
 
   setLook(pid: string, look: Look, name: string, animals: Animals | null = null) {
@@ -594,8 +618,8 @@ export class Room {
       // The two buttons come with the steps, where the weapon and the hands are asked first.
       if (typeof m.n === 'string' && m.n !== 'primary' && m.n !== 'secondary' && this.live(a)) this.events.push(['action', a.id, m.n.slice(0, 20)]);
     } else if (m.t === 'emote') {
-      if (typeof m.n !== 'string' || a.dead || a.stun > 0) return;
-      a.emote = m.n.slice(0, 16);
+      if (!(EMOTES as readonly unknown[]).includes(m.n) || a.dead || a.stun > 0) return;
+      a.emote = m.n;
       a.emoteT = 2.2;
       a.seated = false;
       this.count('emote');
@@ -733,6 +757,8 @@ export class Room {
     }
     if (p.frozen) a.buttons &= ~(BTN.use | BTN.primary | BTN.secondary);
     this.roomFor(a);
+    if (this.o.lobby && a.pid && a.c.ground && !a.ride && !a.dead && (this.ents.get(a.c.on)?.glided ?? -1) < 0)
+      a.stood = [a.c.x, a.c.y, a.c.z, (a.yaw * 180) / Math.PI];
   }
 
   /** Who bends or stretches in a pose needs more room than somebody who stands, so walls push them away. */
@@ -895,7 +921,8 @@ export class Room {
           a.yaw = turnTo(a.yaw, Math.atan2(eye[0] - to[0], eye[2] - to[2]) + a.attack.off, dt * 10);
           a.pitch = Math.atan2(to[1] - eye[1], flat) + a.attack.off * 0.4;
         }
-        if (a.attack.seen > a.attack.delay && a.cool <= 0 && a.ammo !== 0) a.buttons |= BTN.primary;
+        // A bow shoots when one lets go.
+        if (a.attack.seen > a.attack.delay && a.cool <= 0 && a.ammo !== 0 && a.draw < 1) a.buttons |= BTN.primary;
         if (flat > (w.kind === 'melee' ? w.range : w.pellets > 1 ? 60 / Math.max(1, w.spread) : Infinity)) a.buttons &= ~BTN.primary;
       }
     } else if (a.lookTo) {
@@ -1131,7 +1158,7 @@ export class Room {
   /** Fixes a thing to a character, or sets it free where it is. */
   private stick(e: Ent, a: Actor | null, at: Vec3 = [0, 0, 0], lean: number[] = []) {
     if (!a && !e.stuck) return;
-    if (a && e.holder) this.letGo(e.holder);
+    if (a && e.holder) this.letGo(e.holder, undefined, false);
     e.glide = null;
     e.stuck = a && { a, at };
     this.patch(e, 'to', a && ([a.pub, ...at.map(r3), ...lean.map(r3)] as EntView['to']));
@@ -1208,8 +1235,7 @@ export class Room {
         this.events.push(['hit', t.id, a.id, w, d ? [dx / d, 0, dz / d] : f, r2(d)]);
       }
       for (const e of this.ents.values()) {
-        if (!e.v.solid && !e.loose) continue;
-        if (e.holder) continue;
+        if ((!e.v.solid && !e.loose) || e.holder || e.v.hidden) continue;
         const dx = e.pos[0] - a.c.x;
         const dz = e.pos[2] - a.c.z;
         const d = Math.hypot(dx, dz);
@@ -1279,9 +1305,9 @@ export class Room {
     // Things without a body can still be aimed at, but not what one rides or wears.
     for (const x of this.ents.values()) {
       if (self && x.stuck?.a === self) continue;
-      if (x.v.solid || x.holder || x.v.hidden || x.v.shape === 'none' || (x.only && self && !x.only.has(self.id))) continue;
+      if (this.world.solids.has(x.id) || x.holder || x.v.hidden || x.v.shape === 'none' || (x.only && self && !x.only.has(self.id))) continue;
       if (x.touch && !x.v.model && x.v.mat === 'ghost') continue;
-      const h = raySolid(makeSolid(x.id, x.v.shape === 'box' || x.v.model ? 'box' : 'cyl', x.pos, x.size, yawOf(x)), o, d);
+      const h = raySolid(makeSolid(x.id, this.kind(x), x.pos, x.size, yawOf(x)), o, d);
       if (h !== null && h < t) {
         t = h;
         a = null;
@@ -1291,11 +1317,12 @@ export class Room {
     return { t, a, e, miss: miss && !a && !e };
   }
 
-  private clear(a: Vec3, b: Vec3): boolean {
+  /** Nothing solid in between. through: things that don't count, such as the one that is looked at. */
+  private clear(a: Vec3, b: Vec3, through: number[] = []): boolean {
     const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const l = Math.hypot(...d);
     if (l < 0.01) return true;
-    return !this.world.raycast(a, [d[0] / l, d[1] / l, d[2] / l], l - 0.02);
+    return !this.world.raycast(a, [d[0] / l, d[1] / l, d[2] / l], l - 0.02, (id) => through.includes(id));
   }
 
   // --- Things ---
@@ -1381,7 +1408,7 @@ export class Room {
     this.fences.remove(e.id);
     // What only some can see stops nobody: the others would run into nothing.
     if (!(e.v.solid || e.fence) || e.holder || e.stuck || e.loose || e.v.hidden || e.only) return;
-    const s = makeSolid(e.id, e.solidKind ?? 'box', e.pos, e.size, e.yaw, e.v.solid === 'top');
+    const s = makeSolid(e.id, this.kind(e), e.pos, e.size, e.yaw, e.v.solid === 'top');
     (e.fence ? this.fences : this.world).set(s);
   }
 
@@ -1473,7 +1500,7 @@ export class Room {
         let inside = !a.dead && !e.v.hidden && !e.holder && !(e.only && !e.only.has(a.id)) && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT > e.pos[1];
         if (inside)
           inside =
-            e.solidKind === 'cyl' || e.v.shape === 'cyl' || e.v.shape === 'sphere' || e.v.shape === 'ring'
+            this.kind(e) === 'cyl'
               ? Math.hypot(dx, dz) < e.size[0] / 2 + RADIUS
               : Math.abs(dx * cos - dz * sin) < e.size[0] / 2 + RADIUS && Math.abs(dx * sin + dz * cos) < e.size[2] / 2 + RADIUS;
         if (inside !== e.inside.has(a.id)) {
@@ -1581,15 +1608,15 @@ export class Room {
       case 'line': {
         const a = vec(args[0]);
         const b = vec(args[1]);
-        return this.clear([a[0], a[1] + 1, a[2]], [b[0], b[1] + 1, b[2]]);
+        return this.clear([a[0], a[1] + 1, a[2]], [b[0], b[1] + 1, b[2]], [count(args[2]), count(args[3])]);
       }
       case 'see': {
         const a = this.actors.get(count(args[0]));
-        const o = (args[1] ?? {}) as { a?: number; p?: unknown };
+        const o = (args[1] ?? {}) as { a?: number; p?: unknown; e?: unknown };
         const t = o.a !== undefined ? this.where(count(o.a)) : vec(o.p);
         if (!a || !t || (o.a !== undefined && this.actors.get(o.a)?.hidden)) return false;
         if (Math.hypot(t[0] - a.c.x, t[2] - a.c.z) > finite(args[2], 60)) return false;
-        return this.clear([a.c.x, a.c.y + EYE, a.c.z], [t[0], t[1] + 1, t[2]]);
+        return this.clear([a.c.x, a.c.y + EYE, a.c.z], [t[0], t[1] + 1, t[2]], [count(o.e)]);
       }
       case 'ray':
       case 'aim': {
@@ -1601,7 +1628,12 @@ export class Room {
           self = this.actors.get(finite(args[0])) ?? null;
           if (!self) return { pos: [0, 0, 0], dist: 0, color: '#ffffff' };
           ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first', self.ride));
-        } else [o, d] = [vec(args[0]), vec(args[1])];
+        } else {
+          [o, d] = [vec(args[0]), vec(args[1])];
+          // Not left to the script: a long one would take a very long time.
+          const l = Math.hypot(...d) || 1;
+          d = [d[0] / l, d[1] / l, d[2] / l];
+        }
         if (what === 'ray' && args[3]) {
           const s = this.world.raycast(o, d, range);
           return s && { pos: [0, 1, 2].map((i) => r3(o[i]! + d[i]! * s.t)), dist: r3(s.t), e: s.id || null, a: null };
@@ -1617,6 +1649,7 @@ export class Room {
   }
 
   private error(hook: string, text: string, stack = '') {
+    text = text.slice(0, MAX_ERROR);
     // A few now and then do no harm in a lobby that runs for weeks.
     if (this.time - this.errorsFrom > 300) {
       this.errorsFrom = this.time;
@@ -1830,7 +1863,6 @@ export class Room {
       size: def ? [...def.size] : [1, 1, 1],
       pos: [0, 0, 0],
       yaw: 0,
-      solidKind: def ? (def.solid ?? null) : 'box',
       only: null,
       firm: false,
       reach: 2,
@@ -1878,12 +1910,12 @@ export class Room {
           const s = ['box', 'cyl', 'sphere', 'cone', 'ring', 'none'].includes(v as string) ? (v as string) : 'box';
           if (s !== v) this.error('spawn', 'unknown shape "' + words(v, 30) + '"');
           this.patch(e, 'shape', s);
-          e.solidKind = s === 'box' || s === 'none' ? 'box' : 'cyl';
           body = true;
           break;
         }
         case 'model':
           this.patch(e, 'model', typeof v === 'string' && this.model(v) ? v : null);
+          body = true;
           break;
         case 'color':
         case 'color2':
@@ -1929,6 +1961,8 @@ export class Room {
           break;
         case 'touch':
           e.touch = !!v;
+          // On again, it asks anew who is there.
+          if (!v) e.inside.clear();
           break;
         case 'only':
           e.only = Array.isArray(v) ? new Set(v.map(count)) : null;
@@ -2007,7 +2041,7 @@ export class Room {
         a.c = newCharState(...p);
         a.history = [];
         a.path = null;
-        if (typeof y === 'number') {
+        if (typeof y === 'number' && Number.isFinite(y)) {
           a.yaw = y;
           for (const v of this.viewers.values()) if (v.actor === a) v.events.push({ e: 'turn', r: r3(y) });
         }
@@ -2040,6 +2074,10 @@ export class Room {
         break;
       case 'weapon':
         a.weapon = cleanWeapon(x);
+        if (a.weapon?.model && !this.model(a.weapon.model as string)) {
+          this.error('give', 'unknown model "' + String(a.weapon.model) + '"');
+          a.weapon.model = null;
+        }
         a.ammo = a.weapon ? finite((x as Record<string, unknown>).ammo, -1) : 0;
         a.cool = 0.2;
         a.draw = 0;
@@ -2105,11 +2143,16 @@ export class Room {
         break;
       }
       case 'press':
-        a.press |= BTN[x as keyof typeof BTN] ?? 0;
+        if (Object.hasOwn(BTN, words(x, 20))) a.press |= BTN[x as keyof typeof BTN];
+        // What is no button of the body is an action, as when a person presses it.
+        else if (this.live(a)) this.events.push(['action', a.id, words(x, 20)]);
         break;
     }
   }
 
+  private kind(e: Ent): 'box' | 'cyl' {
+    return bodyKind(this.model(e.v.model), e.v.shape);
+  }
   private model(name: string | null | undefined): ModelDef | null {
     return name ? (Object.hasOwn(MODELS, name) ? MODELS[name]! : (this.ownModels.get(name) ?? null)) : null;
   }

@@ -152,25 +152,23 @@ nav .links a:hover {
   color: var(--plum);
   font-weight: 800;
   text-decoration: none;
-  box-shadow: 0 5px 0 #c9971c;
+  --edge: #c9971c;
+  box-shadow: 0 5px 0 var(--edge);
   transition:
     transform 0.12s,
     box-shadow 0.12s;
 }
 .button.quiet {
   background: var(--cream);
-  box-shadow: 0 5px 0 #b9a9c9;
+  --edge: #b9a9c9;
 }
 .button:hover {
   transform: translateY(-2px);
-  box-shadow: 0 7px 0 #c9971c;
-}
-.button.quiet:hover {
-  box-shadow: 0 7px 0 #b9a9c9;
+  box-shadow: 0 7px 0 var(--edge);
 }
 .button:active {
   transform: translateY(4px);
-  box-shadow: 0 1px 0 #c9971c;
+  box-shadow: 0 1px 0 var(--edge);
 }
 
 /* Six doors like those in the lobby */
@@ -373,7 +371,7 @@ pre b {
   max-width: 640px;
 }
 .run .button {
-  box-shadow: 0 5px 0 #a83f25;
+  --edge: #a83f25;
 }
 .small {
   font-size: 16px;

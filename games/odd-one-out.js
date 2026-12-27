@@ -18,7 +18,6 @@ defineGame({
     'Everybody in town looks like an NPC. Do your three secret errands without looking like a player, because a hunter with only a few bullets is watching. When the hunter says hello, wave back like everybody else. When you hunt: who does not belong here?',
   realm: 'plaza',
   players: { min: 1, max: 8, fill: 5 },
-  duration: 0,
   use: [
     bounds({ radius: 18 }),
     rounds({ count: 3, seconds: 110, pause: 5.5, roles: { hunter: (n) => (n >= 6 ? 2 : 1) }, turns: true, banner: false, reason: 'The town goes to sleep' }),
@@ -162,7 +161,7 @@ defineGame({
   },
 
   hud(game, p) {
-    if (p.data.hunts) return { objective: 'Find who does not belong here', crosshair: true };
+    if (p.data.hunts) return { objective: 'Find who does not belong here' };
     return {
       objective: p.data.left ? 'Errands left: ' + p.data.left : 'Done! Just keep walking.',
       lines: (p.data.jobs ?? []).filter((t) => t.exists).map((t) => '• ' + t.data.job.name),

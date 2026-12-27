@@ -40,7 +40,6 @@ defineGame({
   rating: 'everyone',
   camera: 'first',
   players: { min: 1, max: 8, fill: 5 },
-  duration: 0,
   music: { style: 'sunny' },
   use: [
     rounds({ count: 3, ready: 3, seconds: 55, banner: false, reason: 'The river ends here' }),
@@ -66,16 +65,6 @@ defineGame({
           color: i % 2 ? '#9a6b45' : '#8a5d3b',
         })),
         ...[0, 1, 2, 3, 4, 5, 6].map((i) => leaf((i / 7) * 360, i % 2 ? '#3f9a5f' : '#54b06d')),
-      ],
-    });
-    game.model('duck', {
-      size: [0.6, 1, 1],
-      parts: [
-        { shape: 'sphere', at: [0, 0.32, 0.05], size: [0.55, 0.5, 0.95], color: 'A' },
-        { shape: 'sphere', at: [0, 0.74, -0.28], size: [0.4, 0.4, 0.4], color: 'A' },
-        { shape: 'cone', at: [0, 0.72, -0.54], size: [0.18, 0.24, 0.12], turn: [-90, 0, 0], color: '#ff8c2e' },
-        ...[-0.13, 0.13].map((x) => ({ shape: 'sphere', at: [x, 0.82, -0.42], size: [0.07, 0.08, 0.06], color: '#22222c' })),
-        { shape: 'cone', at: [0, 0.5, 0.52], size: [0.3, 0.35, 0.2], turn: [50, 0, 0], color: 'A' },
       ],
     });
     this.banks(game);
@@ -291,7 +280,6 @@ defineGame({
   hud: (game, p) => ({
     objective: (p.data.sum ?? 0) + ' points on this part of the river',
     lines: [p.data.row > 2 ? p.data.row + ' hits in a row: points ×' + Math.min(3, 1 + Math.floor(p.data.row / 3)) : 'Three hits in a row count double'],
-    crosshair: true,
   }),
 
   bot(game, p) {

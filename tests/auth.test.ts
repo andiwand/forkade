@@ -1,4 +1,5 @@
 // Who gets in, who is kept out for a while, and whom nobody can lock out.
+import { scryptSync } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -48,4 +49,42 @@ test('strangers cannot lock somebody out from home', { timeout: 60_000 }, async 
   expect(tries.filter((s) => s === 429).length).toBe(10);
   expect(await status(auth.login('Ada', right, 'elsewhere'))).toBe(429);
   expect(await status(auth.login('Ada', right, 'home'))).toBe(200);
+});
+
+test('a password that everybody tries first is not taken', async () => {
+  const code = auth.invite(db.get<User>('SELECT * FROM users')!, 'user', false, 9, 1);
+  for (const p of ['short', 'Passwort123!', '12345678', '24121990', 'aaaaaaaaaa', 'Berta2024', 'qwertz!!'])
+    expect([p, await status(auth.register(code, 'Berta', p, 'inn'))]).toEqual([p, 400]);
+  expect(await status(auth.register(code, 'Berta', 'green tea at nine', 'inn'))).toBe(200);
+});
+
+test('an old password still fits, and is kept in the better way afterwards', async () => {
+  const salt = Buffer.alloc(16, 7);
+  db.run('UPDATE users SET password = ? WHERE name = ?', salt.toString('hex') + ':' + scryptSync('older than that', salt, 64).toString('hex'), 'Berta');
+  const kept = () => db.get<User>('SELECT * FROM users WHERE name = ?', 'Berta')!.password;
+  expect(await status(auth.login('Berta', 'not this one', 'inn'))).toBe(403);
+  expect(kept()).toMatch(/^07/);
+  expect(await status(auth.login('Berta', 'older than that', 'inn'))).toBe(200);
+  expect(kept()).toMatch(/^2:/);
+  expect(await status(auth.login('Berta', 'older than that', 'inn'))).toBe(200);
+  expect(await status(auth.login('Berta', 'not this one', 'inn'))).toBe(403);
+});
+
+test('a new password also ends a sign-in that has just begun with the old one', async () => {
+  const { id } = db.get<User>('SELECT * FROM users WHERE name = ?', 'Berta')!;
+  const link = auth.resetCode(id);
+  const [a, b] = await Promise.all([status(auth.reset(link, 'green tea at six', 'inn')), status(auth.login('Berta', 'older than that', 'inn'))]);
+  expect([a, b]).toEqual([200, 403]);
+});
+
+test('who is no admin any more has no way back', async () => {
+  const [ada, berta] = ['Ada', 'Berta'].map((n) => db.get<User>('SELECT * FROM users WHERE name = ?', n)!);
+  auth.setRole(berta!.id, 'admin', false);
+  const back = auth.invite(berta!, 'admin', false, 1, 1);
+  const good = auth.invite(ada!, 'user', false, 1, 1);
+  const link = auth.resetCode(ada!.id);
+  auth.setRole(berta!.id, 'user', false);
+  expect(await status(auth.register(back, 'Carl', 'green tea at ten', 'inn'))).toBe(403);
+  expect(await status(auth.reset(link, 'green tea at ten', 'inn'))).toBe(403);
+  expect(await status(auth.register(good, 'Carl', 'green tea at ten', 'inn'))).toBe(200);
 });

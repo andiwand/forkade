@@ -13,7 +13,6 @@ defineGame({
   arcade: true,
   camera: 'side',
   players: { min: 1, max: 2, fill: 1 },
-  duration: 0,
   use: [arcade({ size: [W, H], color: '#ff9f43' })],
   controls: [{ key: 'A D', label: 'Run under the egg' }],
   tags: ['arcade', '2D', 'for one'],

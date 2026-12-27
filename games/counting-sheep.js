@@ -38,7 +38,6 @@ defineGame({
     { key: 'C', label: 'Sneak: they stay calm' },
     { key: 'Shift', label: 'Run' },
   ],
-  devices: { phone: 'good', tablet: 'good', laptop: 'good', gamepad: 'good' },
   tags: ['dogs', 'teams', 'herding'],
 
   setup(game) {

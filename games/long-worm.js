@@ -10,7 +10,6 @@ defineGame({
   arcade: true,
   camera: 'top',
   players: { min: 1, max: 2, fill: 1 },
-  duration: 0,
   use: [arcade({ size: [W, H], view: 'top', color: '#7dff6a' })],
   controls: [{ key: 'W A S D', label: 'Turn' }],
   tags: ['arcade', '2D', 'for one'],

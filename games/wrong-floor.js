@@ -30,7 +30,7 @@ const FLOORS = {
         const [color, pattern] = COLORS[data];
         return put(game, { pos: [((i % 4) - 1.5) * 2.95, 0.03, (Math.floor(i / 4) - 1.5) * 2.95], size: [2.8, 0.05, 2.8], color, pattern, data })[0];
       });
-      put(game, { pos: [0, 0.1, HALL], size: [2.7, 2.7, 0.3], color: COLORS[k.want][0], mat: 'glow' });
+      put(game, { pos: [0, 0.1, HALL], size: [2.7, 2.7, 0.3], color: COLORS[k.want][0], pattern: COLORS[k.want][1], mat: 'glow' });
       if (k.not) put(game, { model: 'cross', pos: [0, 0, HALL + 0.3], size: [2.9, 2.9, 0.2] });
     },
     good: (k, t) => (t.data === k.want) !== k.not,
@@ -42,7 +42,7 @@ const FLOORS = {
     },
   },
   still: {
-    ...{ name: 'Museum', secs: 6, quick: true, wall: '#7a3b52', rug: ['#8f2f4a', 'carpet'], props: ['painting', 'plant'] },
+    ...{ name: 'Museum', secs: 6, wall: '#7a3b52', rug: ['#8f2f4a', 'carpet'], props: ['painting', 'plant'] },
     say: () => "Don't move",
     sign: [{ model: 'stop', pos: [0, 0, HALL], size: [2.7, 2.7, 0.4] }],
     tick: (game, k, p) => game.time > k.at + k.grace && p.pace > 0.9,
@@ -148,6 +148,9 @@ const FLOORS = {
       const age = game.time - k.at;
       k.pace = age < 1.4 ? 0 : (50 + age * 11) * (0.85 + k.late * 0.4);
       k.bar.moveTo(k.bar.pos, dt, (k.turn += k.pace * dt));
+      // From wall to wall, also into the corners.
+      const [x, , z] = V.dir(k.turn);
+      k.bar.size = [0.34, 0.34, (S * 2 - 0.4) / Math.max(Math.abs(x), Math.abs(z))];
     },
     tick(game, k, p) {
       const d = V.dir(k.turn);
@@ -218,7 +221,7 @@ function push(game, b) {
 defineGame({
   name: 'Wrong Floor',
   about:
-    'The lift stops at one wrong floor after the other. Each has a tiny rule: stand on red, touch the duck, do not move! Follow it until the doors are shut, and you get a point. A little shove is allowed. Down in the basement everything is faster and counts double.',
+    'The lift stops at one wrong floor after the other, each with a tiny rule: stand on red, touch the duck, do not move! Follow it until the doors are shut, and shove the others a little.',
   realm: 'manor',
   camera: 'top',
   costume: 'own',
@@ -295,15 +298,6 @@ defineGame({
       game.model(name, { size, solid: null, parts: parts.map(([shape, at, size, color, turn = [0, 0, 0]]) => ({ shape, at, size, color, turn })) });
     const both = (f) => [-1, 1].map(f);
     const [yellow, white, flat] = ['#ffd23f', '#fffbe8', [90, 0, 0]];
-    model('duck', [
-      [0.8, 0.85, 0.9],
-      ['sphere', [0, 0.27, 0.05], [0.68, 0.54, 0.8], yellow],
-      ['cone', [0, 0.42, 0.42], [0.3, 0.34, 0.2], yellow, [35, 0, 0]],
-      ['sphere', [0, 0.63, -0.2], [0.44, 0.44, 0.44], yellow],
-      ['sphere', [0, 0.58, -0.42], [0.24, 0.1, 0.24], '#ff7a2d'],
-      ...both((x) => ['sphere', [x * 0.13, 0.7, -0.37], [0.09, 0.11, 0.07], '#241c3d']),
-      ...both((x) => ['sphere', [x * 0.32, 0.3, 0.08], [0.14, 0.32, 0.5], '#f5b92e']),
-    ]);
     model('person', [
       [0.9, 1.6, 0.5],
       ['sphere', [0, 1.3, 0], [0.58, 0.58, 0.5], white],
@@ -451,7 +445,6 @@ defineGame({
     const text = !k ? note : out ? 'Out! You can still shove' : k.f.say(k, p);
     return {
       lines: [deep ? 'The basement' : i ? 'Floor ' + i + ' of ' + game.settings.floors + ': ' + FLOORS[last].name : 'Going down'],
-      crosshair: false,
       // On the wall over the doors.
       draw: [{ kind: 'text', x: 0, y: 17, size: out || !k ? 5 : 7, text, color: out || !k ? '#ffb3a8' : '#ffe07a' }],
     };

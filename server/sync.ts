@@ -8,12 +8,11 @@ import { promisify } from 'node:util';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
 import { HttpError } from './http.ts';
-import { isSlug } from './library.ts';
+import { MAX_CODE, isSlug } from './library.ts';
 import { playtestOf } from './rooms.ts';
 
 const exec = promisify(execFile);
 const EVERY = 5 * 60_000;
-const MAX_SIZE = 200_000;
 const MAX_GAMES = 200;
 
 export interface SyncState {
@@ -118,7 +117,7 @@ export class Sync {
       const m = /^100\d{3} blob [0-9a-f]+ +(\d+)\tgames\/([^/]+)\.js$/.exec(line);
       if (!m || !isSlug(m[2])) continue;
       const id = m[2];
-      if (Number(m[1]) > MAX_SIZE) {
+      if (Number(m[1]) > MAX_CODE) {
         notes.push(id + ': too long');
         continue;
       }

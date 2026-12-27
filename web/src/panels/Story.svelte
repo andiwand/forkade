@@ -15,7 +15,7 @@
   $effect(() => {
     void version;
     api<{ chapters: Chapter[] }>('games/' + id + '/story').then(
-      (r) => (chapters = r.chapters),
+      (r) => ((chapters = r.chapters), (error = '')),
       (e: Error) => (error = e.message),
     );
   });

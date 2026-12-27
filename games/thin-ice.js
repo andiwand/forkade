@@ -12,7 +12,6 @@ defineGame({
   costume: 'winter',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 8 },
-  duration: 0,
   use: [
     rounds({ count: 3, last: true, points: 5, sub: ['Snow makes it grow', 'Big ones break the ice', 'Mind the edge'] }),
     floor({

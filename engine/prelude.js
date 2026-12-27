@@ -210,6 +210,10 @@
     }
     _set(k, v) {
       if (!this.exists) return;
+      // Who holds it lets go: it can't be in two places.
+      if (k === 'pos') this.holder?.drop();
+      // What one can carry falls and flies when it is let go.
+      if (k === 'carry' && v) this.loose = true;
       if (k === 'pos') this._lead(vec(v), this.turn, (t, p) => (t.pos = p));
       if (k === 'turn') this._lead(this.pos, num(v), (t, p, turn) => ((t.pos = p), (t.turn = turn)));
       if (k === 'pos') this._free();
@@ -233,6 +237,7 @@
       if (!this.exists) return this;
       const to = vec(pos);
       const time = Math.max(0.03, num(secs, 1));
+      this.holder?.drop();
       this._free();
       this._patch = null;
       const by = turn === undefined ? 0 : num(turn, this.turn) - this.turn;
@@ -257,7 +262,8 @@
       const place = vec(at);
       const lean = o.lean ? o.lean.map((v) => num(v) / DEG) : undefined;
       this._goal = this._goalTurn = null;
-      if (!player) this._free();
+      if (player) this.holder?.drop();
+      else this._free();
       this._stuck = player;
       this._patch = null;
       if (this.exists) cmd('stick', this.id, player ? player.id : -1, place, lean);
@@ -504,7 +510,10 @@
       if (!this.isNpc) hook('onRevive', { player: this });
     }
     give(weapon) {
-      if (typeof weapon === 'string') weapon = { ...WEAPONS[weapon] };
+      if (typeof weapon === 'string') {
+        if (!Object.hasOwn(WEAPONS, weapon)) throw new TypeError('give: there is no weapon "' + weapon + '"; there are: ' + Object.keys(WEAPONS).join(', '));
+        weapon = WEAPONS[weapon];
+      }
       this.weapon = weapon ? { ...weapon } : null;
       this.ammo = weapon ? num(weapon.ammo, -1) : 0;
       cmd('A!', this.id, 'weapon', this.weapon);
@@ -524,6 +533,8 @@
     drop() {
       if (!this._hold) return;
       this._hold.holder = null;
+      // What is said about it from here on comes after this.
+      this._hold._patch = null;
       this._hold = null;
       cmd('A!', this.id, 'hold', null);
     }
@@ -597,7 +608,7 @@
       cmd('A!', this.id, 'press', button);
     }
     canSee(o, range = 60) {
-      return ask('see', [this.id, o instanceof Actor ? { a: o.id } : { p: vec(o) }, range]);
+      return ask('see', [this.id, o instanceof Actor ? { a: o.id } : { p: vec(o), e: o instanceof Thing ? o.id : 0 }, range]);
     }
     /** What the crosshair is on. */
     aim(range = 40) {
@@ -657,7 +668,7 @@
         this.lookAt(foe);
         return this.distance(foe) < 7 && chance(0.3) ? this.press('primary') : this.goTo(foe, { near: 4 });
       }
-      const gun = this.weapon?.kind === 'gun';
+      const gun = this.weapon?.kind === 'gun' || this.weapon?.kind === 'bow';
       // A weapon that scatters is for close by.
       const range = !gun ? 1.2 : this.weapon.pellets > 1 ? Math.min(this.weapon.range * 0.6, 45 / this.weapon.spread) : Math.min(this.weapon.range * 0.6, 17);
       this.attack(foe, { error: gun ? 5 : 10, delay: gun ? 0.6 : 0.3, ...o });
@@ -711,7 +722,7 @@
     pistol: { kind: 'gun', model: 'pistol', damage: 32, range: 60, cooldown: 0.36, spread: 0.6, ammo: 12, push: 2 },
     rifle: { kind: 'gun', model: 'rifle', damage: 14, range: 80, cooldown: 0.11, spread: 2, ammo: 30, push: 1, auto: true },
     shotgun: { kind: 'gun', model: 'shotgun', damage: 13, range: 22, cooldown: 0.9, spread: 5, pellets: 8, ammo: 8, push: 5 },
-    bow: { kind: 'bow', model: 'bow', damage: 40, cooldown: 0.75, push: 3 },
+    bow: { kind: 'bow', model: 'bow', damage: 40, range: 40, cooldown: 0.75, push: 3 },
     paintgun: { kind: 'gun', model: 'paintgun', damage: 100, range: 45, cooldown: 0.9, spread: 0.2, push: 0 },
   };
 
@@ -868,7 +879,7 @@
       return () => void (timers = timers.filter((x) => x !== t));
     },
     setTimer: (secs) => {
-      game.timeLeft = secs;
+      game.timeLeft = num(secs, null);
     },
     /** Throws everything within the radius away from a point. */
     explode(at, o = {}) {
@@ -878,7 +889,7 @@
       game.sound('explosion', p);
       for (const a of game.everyone) {
         const d = V.dist(a.pos, p);
-        if (d > r || !a.alive) continue;
+        if (d > r || !a.alive || a.ghost) continue;
         const k = 1 - d / r / 1.6;
         const v = V.norm([a.pos[0] - p[0], 0, a.pos[2] - p[2]]);
         a.push([v[0] * num(o.push, 12) * k, 6 * k, v[2] * num(o.push, 12) * k]);
@@ -890,7 +901,7 @@
           t.push([v[0] * 9, 6, v[2] * 9]);
         }
     },
-    canSee: (a, b) => ask('line', [vec(a), vec(b)]),
+    canSee: (a, b) => ask('line', [vec(a), vec(b), ...[a, b].map((x) => (x instanceof Thing ? x.id : 0))]),
     raycast: (from, dir, range = 50, o = {}) => {
       const r = ask('ray', [vec(from), V.norm(vec(dir)), range, !!o.solid]);
       return r && { pos: r.pos, dist: r.dist, thing: r.e ? (things.get(r.e) ?? null) : null, player: r.a ? (actors.get(r.a) ?? null) : null };
@@ -1034,7 +1045,7 @@
       const w = p?.weapon;
       if (w?.reload && p.ammo === 0)
         game.after(w.reload, () => {
-          if (p.weapon !== w || !p.alive || p.ammo > 0) return;
+          if (p.weapon !== w || p.ammo > 0) return;
           p.setAmmo(w.ammo);
           p.sound('reload');
         });
@@ -1050,9 +1061,7 @@
     },
     loose(p, pull) {
       const a = A(p);
-      if (!a) return;
-      if (a.ammo > 0) a.ammo--;
-      hook('onLoose', { player: a, pull });
+      if (a) hook('onLoose', { player: a, pull });
     },
     land(p, speed) {
       if (A(p)) hook('onLand', { player: A(p), speed });
@@ -1076,8 +1085,9 @@
     drop(p, t, thrown) {
       const a = A(p);
       const e = T(t);
-      if (a) a._hold = null;
-      if (e) e.holder = null;
+      // The game may have put something else into these hands by now.
+      if (a && a._hold === e) a._hold = null;
+      if (e && e.holder === a) e.holder = null;
       if (a && e) hook('onDrop', { player: a, thing: e, thrown });
     },
     propHit(t, a, by, speed, dir) {
@@ -1128,7 +1138,7 @@
     join(row) {
       const a = new Actor(row);
       game.players.push(a);
-      toSpawn(a);
+      toSpawn(a, row.at ?? undefined);
       hook('onJoin', { player: a });
     },
     part(p) {
@@ -1175,7 +1185,7 @@
 
   globalThis.__manifest = () => {
     if (!def) throw new Error('the script never called defineGame({ ... })');
-    const { name, about, realm, camera, costume, players, duration, teams, controls, devices, tags, rating, lobby, arcade } = def;
+    const { name, about, realm, camera, costume, players, teams, controls, devices, tags, rating, lobby, arcade } = def;
     const settings = Object.assign({}, ...kits.map((k) => k.settings ?? {}), def.settings);
     const hooks = Object.keys(def).filter((k) => typeof def[k] === 'function');
     return JSON.stringify({
@@ -1185,7 +1195,8 @@
       camera,
       costume,
       players,
-      duration,
+      // Some kits end the match themselves.
+      duration: def.duration ?? kits.find((k) => k.duration !== undefined)?.duration,
       teams,
       settings,
       controls,
@@ -1271,14 +1282,15 @@
           else timers = timers.filter((x) => x !== t);
           guard('timer', t.f);
         }
-      for (const t of things.values()) if (t.stay && t.loose && !t.holder) comeBack(t, f.dt);
+      for (const t of things.values()) if (t.stay && t.loose && !t.holder && !t._stuck) comeBack(t, f.dt);
       if (!game.ended) {
         hook('tick', f.dt);
         sightClock += f.dt;
         if (sightClock > 0.2) {
           sightClock = 0;
           for (const p of game.players) sight(p);
-          for (const [k, e] of [...later]) if (!e.thing.exists || !e.player.alive || hook('onTouch', e) !== false) later.delete(k);
+          for (const [k, e] of [...later])
+            if (!e.thing.exists || !e.thing.touch || !e.player.alive || !actors.has(e.player.id) || hook('onTouch', e) !== false) later.delete(k);
         }
         botClock += f.dt;
         if (botClock > 0.2) {

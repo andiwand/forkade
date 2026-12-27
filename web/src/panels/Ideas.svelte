@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Idea } from '../../../shared/protocol.ts';
-  import { api, app, rank, say } from '../lib/store.svelte.ts';
+  import { NO_FILL, api, app, rank, say } from '../lib/store.svelte.ts';
   /** With a job or a game: only its ideas, and a line to add one. */
   let { job = null, game = null }: { job?: string | null; game?: string | null } = $props();
   let text = $state('');
@@ -65,15 +65,7 @@
       void run('ideas', { text, job, game });
     }}
   >
-    <input
-      data-bwignore
-      data-1p-ignore
-      data-lpignore="true"
-      bind:value={text}
-      maxlength="500"
-      placeholder={one ? 'What would make it better?' : 'A new game where …'}
-      aria-label="Your idea"
-    />
+    <input {...NO_FILL} bind:value={text} maxlength="500" placeholder={one ? 'What would make it better?' : 'A new game where …'} aria-label="Your idea" />
     <button class="soft" disabled={busy || text.trim().length < 3}>Suggest</button>
   </form>
 </div>

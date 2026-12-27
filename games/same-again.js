@@ -1,4 +1,4 @@
-// Same Again: the same twenty seconds, over and over, and each time there is one more of everybody.
+// Same Again: the same few seconds, over and over, and each time there is one more of everybody.
 const W = 30;
 const D = 24;
 const SECS = 20;
@@ -25,26 +25,25 @@ const at = (tape, i) => tape[clamp(Math.round(i), 0, tape.length - 1)];
 defineGame({
   name: 'Same Again',
   about:
-    'Bring the rubber ducks home to their pond, one at a time. After twenty seconds time runs back, and a copy of you does it all again, while you do something else. Your copies go on scoring for you: one holds a door open, the next one goes through. Just never run into a copy.',
+    'Bring the rubber ducks home before time runs back. Then a copy of you does it all again, while you hold a door open for it or fetch the next duck: just never run into a copy.',
   realm: 'gallery',
   costume: 'own',
   rating: 'everyone',
   camera: 'top',
   music: 'quirky',
   players: { min: 2, max: 8, fill: 5 },
-  duration: 0,
-  use: [rounds({ count: 5, seconds: SECS, ready: 4, pause: 2.2, banner: false, reason: 'All the ducks are home' })],
+  use: [bounds({ size: [W, D] }), rounds({ count: 5, seconds: SECS, ready: 4, pause: 2.2, banner: false, reason: 'All the ducks are home' })],
   controls: [{ key: 'Walk', label: 'Over a duck to take it, or onto a plate' }],
   devices: { phone: 'ok', gamepad: 'good' },
   tags: ['time loop', 'party'],
 
   setup(game) {
-    const s = (game.state = { i: 0, copies: [], ducks: [], rooms: [], back: null });
+    const s = (game.state = { luck: randInt(0, 13), i: 0, copies: [], ducks: [], rooms: [], back: null });
     // Nobody jumps over the walls.
     game.world({ ground: { color: '#a9d18a', pattern: 'grass' }, move: { jump: 0.01 } });
     this.build(game);
     // More than two dozen copies are too many to look at.
-    if (game.players.length > 5) game.rounds = Math.min(game.rounds, 4);
+    game.rounds = Math.min(game.rounds, 1 + Math.floor(24 / game.players.length));
     // A few ducks swim about in the hall, and the royal ones are behind the doors.
     const n = game.players.length;
     const near = 3 + n;
@@ -55,46 +54,34 @@ defineGame({
       const royal = k >= near;
       game.spawn({ shape: 'cyl', pos: [pos[0], 0, pos[2]], size: [1.2, 0.1, 1.2], color: royal ? '#ffd76a' : '#ffffff' });
       const thing = game.spawn({
-        model: royal ? 'royal-duck' : 'duck',
+        model: 'duck',
         pos,
         color: royal ? '#b48cff' : '#ffd21f',
         color2: royal ? '#8a5cf0' : '#ffb300',
         turn: rand(150, 210),
-        bob: 0.05,
+        bob: royal ? 0 : 0.05,
       });
+      if (royal) game.spawn({ model: 'crown', pos: V.add(V.add(pos, V.scale(V.dir(thing.turn), 0.18)), [0, 0.86, 0]), turn: thing.turn, on: thing });
       s.ducks.push({ home: pos, worth: royal ? 3 : 1, thing, turn: thing.turn });
     }
     game.players.forEach((p, i) => {
       p.data.color = COLORS[i];
       p.glow = COLORS[i];
-      this.view(p);
+      // From above, and still: one has to see what all of them do.
+      p.camera({ at: [0, 25.5, 16.5], to: [0, 0, -0.6], fov: 46 });
       // Only oneself sees the arrow.
       game.spawn({ shape: 'cone', size: [0.75, 1, 0.75], tilt: [180, 0, 0], color: COLORS[i], mat: 'glow', bob: 0.1, only: p }).attach(p, [0, 3.1, 0]);
     });
   },
-  // From above, and still: one has to see what all of them do.
-  view: (p) => p.camera({ at: [0, 25.5, 16.5], to: [0, 0, -0.6], fov: 46 }),
   /** The museum. */
   build(game) {
     const gold = { color: '#ffc400', mat: 'metal' };
-    const duck = (crown) => ({
-      size: [0.8, 0.85, 1],
+    const spikes = V.ring(0.14, 5, 0.12).map((p) => ({ shape: 'cone', at: p, size: [0.09, 0.16, 0.09], ...gold }));
+    game.model('crown', {
+      size: [0.4, 0.3, 0.4],
       solid: null,
-      parts: [
-        { shape: 'sphere', at: [0, 0.3, 0.05], size: [0.72, 0.56, 0.9], color: 'A' },
-        { shape: 'sphere', at: [0, 0.36, 0.42], size: [0.32, 0.3, 0.36], color: 'A', turn: [35, 0, 0] },
-        { shape: 'sphere', at: [0, 0.66, -0.2], size: [0.46, 0.44, 0.46], color: 'A' },
-        { shape: 'sphere', at: [0, 0.61, -0.5], size: [0.32, 0.12, 0.36], color: '#ff7a1a' },
-        ...[-1, 1].flatMap((k) => [
-          { shape: 'sphere', at: [k * 0.13, 0.74, -0.38], size: [0.08, 0.1, 0.07], color: '#2b2230' },
-          { shape: 'sphere', at: [k * 0.35, 0.34, 0.08], size: [0.14, 0.3, 0.5], color: 'B' },
-        ]),
-        ...crown,
-      ],
+      parts: [{ shape: 'ring', at: [0, 0.06, 0], size: [0.34, 0.34, 0.16], turn: [90, 0, 0], ...gold }, ...spikes],
     });
-    game.model('duck', duck([]));
-    const spikes = V.ring(0.14, 5, 0.98).map((p) => ({ shape: 'cone', at: V.add(p, [0, 0, -0.18]), size: [0.09, 0.16, 0.09], ...gold }));
-    game.model('royal-duck', duck([{ shape: 'ring', at: [0, 0.9, -0.18], size: [0.34, 0.34, 0.16], turn: [90, 0, 0], ...gold }, ...spikes]));
     const wall = (x, z, w, d) => {
       game.block([x, 0, z], [w, 1.15, d], '#6d5a9c');
       game.spawn({ pos: [x, 1.15, z], size: [w + 0.14, 0.12, d + 0.14], color: '#f6e7c9' });
@@ -139,8 +126,8 @@ defineGame({
     game.spawnPoints = Array.from({ length: 14 }, (_, i) => V.add(POND, V.scale(V.dir(100 - i * 15.4), i % 2 ? 5.9 : 4.4)));
   },
 
-  /** Each time from another place, so nobody starts inside a copy. */
-  spawnPoint: (game, p) => [...game.spawnPoints[(game.players.indexOf(p) * 3 + game.round * 5) % 14], 0],
+  /** Each time from another place, so nobody starts inside a copy, and in every match somebody else has the best ones. */
+  spawnPoint: (game, p) => [...game.spawnPoints[(game.players.indexOf(p) * 3 + game.round * 5 + game.state.luck) % 14], 0],
 
   /** Everything is as it was, and there is one more of everybody. */
   onRound(game, { round }) {
@@ -151,7 +138,6 @@ defineGame({
     for (const d of s.ducks) {
       // When it was taken in the loop before: that will happen again.
       Object.assign(d, { last: d.first, lastBy: d.taker, first: null, taker: null, by: null, done: false });
-      d.thing.attach(null);
       Object.assign(d.thing, { pos: d.home, turn: d.turn });
     }
     for (const p of game.players) {
@@ -228,7 +214,9 @@ defineGame({
       r.holder = all.find((a) => V.flat(a.pos, r.plate) < 1.15);
       if (!!r.holder === r.open) continue;
       r.open = !r.open;
-      r.door.moveTo([r.x, r.open ? -1.28 : 0, DOOR], 0.15);
+      // It shuts at once: who stands in it is pushed aside, and not lifted onto the walls.
+      if (r.open) r.door.moveTo([r.x, -1.32, DOOR], 0.15);
+      else r.door.pos = [r.x, 0, DOOR];
       r.plate.mat = r.open ? 'glow' : 'matte';
       game.sound(r.open ? 'whoosh' : 'click', r.door);
     }
@@ -236,6 +224,7 @@ defineGame({
       if (a.box.carry) this.home(game, a);
       else if (!a.body.stunned) this.take(game, a, i);
     for (const p of game.players) this.bump(game, p, i);
+    if (s.ducks.every((d) => d.done)) this.onTimeUp(game);
   },
   take(game, { body, owner, pos, box, live }, i) {
     const d = game.state.ducks.find((d) => !d.by && !d.done && V.flat(d.thing.pos, pos) < 0.95);
@@ -262,7 +251,6 @@ defineGame({
     const k = s.ducks.filter((d) => d.done).length;
     box.carry = null;
     Object.assign(d, { by: null, done: true });
-    d.thing.attach(null);
     d.thing.pos = V.add(POND, k < 14 ? V.circle(2.4, k, 14, 0.1) : V.circle(1.3, k, 8, 0.1));
     game.fx('splash', d.thing, { size: 0.7 });
     const points = d.worth * (game.round === game.rounds ? 2 : 1);
@@ -287,7 +275,6 @@ defineGame({
       d.by = null;
       p.data.carry = null;
       p.speed = 1;
-      d.thing.attach(null);
       d.thing.pos = [p.pos[0], 0.12, p.pos[2]];
     }
     if (c.owner === p) return p.tip('That was you!');
@@ -301,7 +288,6 @@ defineGame({
 
   hud: (game, p) => ({
     objective: p.data.carry ? 'Carry the duck to the pond' : game.round < 2 ? 'Get a duck' : 'Get a duck, or hold a door open',
-    crosshair: false,
     lines: ['Loop ' + game.round + ' of ' + game.rounds, ...(game.round > 1 ? ['Copies of you: ' + (game.round - 1)] : [])],
   }),
 
@@ -339,7 +325,7 @@ defineGame({
       const out = ((V.flat(bot, d.home) * way) / 6.6) * HZ;
       const back = ((V.flat(d.home, POND) * way) / 4.2) * HZ;
       // There must be time, a copy must not have been there before, and the door has to be open.
-      if (s.i + out + back > SECS * HZ || (d.last && d.last < s.i + out + 6)) continue;
+      if (s.i + out + back > game.settings.seconds * HZ || (d.last && d.last < s.i + out + 6)) continue;
       if (room && !(held(room, s.i + out - 25) && held(room, s.i + out + 25))) continue;
       offer(d, ((d.lastBy === bot ? 0.2 : 1) * d.worth) / (out + back));
     }

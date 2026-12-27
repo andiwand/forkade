@@ -12,7 +12,10 @@ services:
     pids_limit: 300
     mem_limit: 3g
     ports:
+      # Behind a proxy (see FORKADE_TRUST_PROXY) write '127.0.0.1:8080:8080': who comes past it could pretend to be anybody's address.
       - '8080:8080'
+    logging:
+      options: { max-size: 10m, max-file: '3' }
     volumes:
       # Accounts (forkade.db) and the games (games/, a git repository). On Linux the folder has to
       # belong to user 1000: mkdir data && sudo chown 1000:1000 data

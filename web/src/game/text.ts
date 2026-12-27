@@ -38,7 +38,16 @@ export class TextSprite {
     // Longer speech goes over several lines.
     const lines: string[] = [];
     let line = '';
-    for (const word of text.split(' ')) {
+    // A word that is too long for a line goes on in the next one, such as an address.
+    const words = text.split(' ').flatMap((word) => {
+      const parts = [''];
+      for (const c of word) {
+        if (g.measureText(parts.at(-1) + c).width > 420) parts.push('');
+        parts[parts.length - 1] += c;
+      }
+      return parts;
+    });
+    for (const word of words) {
       if (line && g.measureText(line + ' ' + word).width > 420) {
         lines.push(line);
         line = word;

@@ -161,6 +161,11 @@ export class Ai {
     return [...some('done', 10), ...some('passed', 40), ...some('open', 60)];
   }
 
+  /** Whose idea it is, also when it is too old for the list. */
+  ideaBy(id: number): string | undefined {
+    return this.db.get<{ user: string }>('SELECT user FROM ideas WHERE id = ?', id)?.user;
+  }
+
   /** Anybody but a child may suggest something: for the work of now, for a game, or a new game. */
   suggest(u: User, text: string, job: string | null, game: string | null) {
     if (u.kid) throw new HttpError(403, 'Ask a grown-up for this');
@@ -316,6 +321,7 @@ export class Ai {
     const u = this.db.get<User>('SELECT * FROM users WHERE id = ?', job.user);
     if (!u) throw new Error('Stopped');
     this.mayUse(u);
+    if (job.target && !this.games.edits(u, this.games.need(u, job.target))) throw new Error('You can’t change this game any more');
     return u;
   }
 
@@ -558,7 +564,7 @@ export class Ai {
       const results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
       for (const b of m.content) {
         if (b.type !== 'tool_use') continue;
-        const r = await this.tool(job, b.name, b.input);
+        const r = await useTool(this.games, job, b.name, b.input, this.games.doors(), (what) => this.say(job, 'do', what));
         results.push({ type: 'tool_result', tool_use_id: b.id, content: r.text, ...(r.error ? { is_error: true } : {}) });
       }
       const more = this.listen(job);
@@ -584,10 +590,6 @@ export class Ai {
     job.costUsd += usd;
     this.db.run('INSERT INTO ai_usage VALUES (?, ?, ?)', Date.now(), job.user, usd);
     this.onChange();
-  }
-
-  private tool(job: Job, name: string, input: unknown) {
-    return useTool(this.games, job, name, input, this.games.doors(), (what) => this.say(job, 'do', what));
   }
 }
 

@@ -36,13 +36,11 @@ export interface EntView {
   carry?: boolean;
   /** The character that holds it. */
   by?: number | null;
-  /** The character that it is fixed to, and where. */
-  /** lean: how far it leans for every metre per second, in radians, forward and to the side. */
+  /** The character that it is fixed to, and where. lean: how far it leans for every metre per second, in radians, forward and to the side. */
   to?: [who: number, x: number, y: number, z: number, lean?: number, side?: number] | null;
   loose?: boolean;
   shake?: number;
   hidden?: boolean;
-  v?: Vec3;
 }
 
 export interface ActorView {

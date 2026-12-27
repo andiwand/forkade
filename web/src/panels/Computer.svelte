@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { TalkLine } from '../../../shared/protocol.ts';
-  import { api, app, rank, say, about, STATUS } from '../lib/store.svelte.ts';
+  import { NO_FILL, api, app, rank, say } from '../lib/store.svelte.ts';
   import Games from './Games.svelte';
   import Ideas from './Ideas.svelte';
   import Panel from './Panel.svelte';
@@ -56,6 +56,7 @@
   const pick = (id: string) => (picked = picked.includes(id) ? picked.filter((x) => x !== id) : [...picked.slice(-2), id]);
 
   async function ask() {
+    if (busy || wish.trim().length < 3) return;
     busy = true;
     try {
       if (going && going.state !== 'working') await api('ai/' + going.id, { prompt: wish });
@@ -123,7 +124,7 @@
         {#if app.jobs.length}
           <h3>Watch</h3>
           <div class="col watch">
-            {#each [...app.jobs].reverse() as j (j.id)}<button class:soft={going?.id !== j.id} onclick={() => ((chosen = j.id), (fresh = false))}>
+            {#each newest as j (j.id)}<button class:soft={going?.id !== j.id} onclick={() => ((chosen = j.id), (fresh = false))}>
                 <span>{j.state === 'working' ? '● ' : ''}{j.userName}: {j.prompt}</span>
               </button>{/each}
           </div>
@@ -159,14 +160,12 @@
           }}
         >
           <textarea
-            data-bwignore
-            data-1p-ignore
-            data-lpignore="true"
+            {...NO_FILL}
             rows="2"
             bind:value={wish}
             placeholder={going ? 'What should be different?' : 'A game where …'}
             onkeydown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
+              if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
                 e.preventDefault();
                 void ask();
               }

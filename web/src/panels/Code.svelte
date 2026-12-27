@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { editor as M } from 'monaco-editor';
-  import { api, app, drafts } from '../lib/store.svelte.ts';
+  import { NO_FILL, api, app, drafts, say } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
 
   let { id }: { id: string | null } = $props();
@@ -44,10 +44,11 @@ defineGame({
   let report = $state.raw<Report | null>(null);
   let error = $state('');
   let last: Loaded | null = null;
+  /** The panel is closed, but what was sent off comes back. */
+  let gone = false;
   const title = $derived(app.games.find((g) => g.id === id)?.title ?? 'A new game');
 
   onMount(() => {
-    let gone = false;
     void (async () => {
       const [lib, c] = await Promise.all([import('../lib/editor.ts'), id ? api<Loaded>('games/' + id + '/code') : null]);
       if (gone) return;
@@ -81,6 +82,7 @@ defineGame({
       removeEventListener('pagehide', keep);
       if (keep()) app.note('Your changes are kept for when you open the code again');
       ed?.dispose();
+      ed = null;
     };
   });
 
@@ -110,10 +112,12 @@ defineGame({
     try {
       await f();
     } catch (e) {
-      error = (e as Error).message;
+      if (gone) say(e);
+      else error = (e as Error).message;
     }
     busy = '';
   }
+  const failed = () => gone && say('Not saved: the bots found a mistake. Your changes are still there.');
   const test = () =>
     run('Bots are playing …', async () => {
       report = await api<Report>('playtest', { code: ed!.getValue() });
@@ -121,13 +125,20 @@ defineGame({
   const save = () =>
     id && info?.edit
       ? run('Saving, then bots play it …', async () => {
-          const r = await api<{ version: number; report: Report | null }>('games/' + id + '/code', { code: ed!.getValue(), base: info!.version, note });
+          const code = ed!.getValue();
+          const r = await api<{ version: number; report: Report | null }>('games/' + id + '/code', { code, base: info!.version, note });
           report = r.report;
-          if (!r.version) return;
+          if (!r.version) return void failed();
+          if (gone) {
+            const d = drafts.get(id);
+            drafts.set(id, d && d.code !== code ? { ...d, base: r.version } : null);
+            return say('Saved as version ' + r.version);
+          }
           const c = await api<Loaded>('games/' + id + '/code');
+          if (!ed) return drafts.set(id, null);
           info = last = c;
           shown = c.version;
-          changed = ed!.getValue() !== c.code;
+          changed = ed.getValue() !== c.code;
           note = '';
         })
       : fork();
@@ -136,11 +147,13 @@ defineGame({
       const code = ed!.getValue();
       const r = await api<{ id: string; report: Report | null }>(id ? 'games/' + id + '/fork' : 'new', { code, note, version: shown });
       report = r.report;
-      if (!r.id) return;
+      if (!r.id) return void failed();
       // What was typed in the meantime goes along.
-      if (ed && ed.getValue() !== code) drafts.set(r.id, { code: ed.getValue(), note: '', base: 1 });
+      const now = gone ? drafts.get(id)?.code : ed?.getValue();
+      if (now && now !== code) drafts.set(r.id, { code: now, note: '', base: 1 });
       changed = false;
-      app.note('Saved as your own game');
+      say('Saved as your own game');
+      if (gone) return drafts.set(id, null);
       app.panel = { kind: 'code', id: r.id };
     });
 </script>
@@ -157,8 +170,8 @@ defineGame({
     <div class="ed" bind:this={el}></div>
     {#if error}<pre class="card out error">{error}</pre>{/if}
     {#if report}<pre class="card out" class:error={!report.ok}>{report.text}</pre>{/if}
-    <div class="row">
-      <input data-bwignore data-1p-ignore data-lpignore="true" bind:value={note} placeholder="What did you change?" maxlength="200" />
+    <div class="row wrap">
+      <input {...NO_FILL} bind:value={note} placeholder="What did you change?" maxlength="200" />
       <button class="soft" disabled={!!busy} onclick={test}>Test with bots</button>
       {#if id && info?.edit}<button disabled={!!busy || !changed} onclick={save}>Save v{info.version + 1}</button>{/if}
       <button class:soft={id && info?.edit} disabled={!!busy || (!!id && !changed)} onclick={fork}>{id ? 'Save as my fork' : 'Create'}</button>
@@ -186,6 +199,9 @@ defineGame({
   .out {
     max-height: 190px;
     overflow: auto;
+  }
+  .row > input {
+    flex: 1 1 200px;
   }
   .row > button {
     white-space: nowrap;

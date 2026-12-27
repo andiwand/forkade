@@ -7,11 +7,11 @@ import { BEASTS, standing } from './beast.ts';
 import { breaker, hoop, plank, railing, sail, skin, strake } from './loft.ts';
 import { MODELS, type ModelDef } from '../../../shared/models.ts';
 import type { OwnModel } from '../../../shared/protocol.ts';
+import { Shelf } from './shelf.ts';
 
-/** b box, c cylinder, h six-sided cylinder, s ball, i rough stone, k cone, t ring, p thin plane,
- *  r very round box, o slice of a round box, to go around one like a belt. From loft.ts, with numbers
+/** b box, c cylinder, s ball, i rough stone, k cone, t ring, r very round box, o slice of a round box, to go around one like a belt. From loft.ts, with numbers
  *  instead of a size: w plank of a hull, e its rail, d plank of its deck, v stripe of a sail, q wave */
-type Shape = 'b' | 'c' | 'h' | 's' | 'i' | 'k' | 't' | 'p' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
+type Shape = 'b' | 'c' | 's' | 'i' | 'k' | 't' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
 export type Mat = 'glow' | 'metal' | 'glass' | 'clear' | 'beam';
 /** A shape of loft.ts, which has its size already. */
 type Own = () => THREE.BufferGeometry;
@@ -428,6 +428,20 @@ const SHAPES: Record<string, [Part[], string, string]> = {
     ],
     '#e63946',
     'A',
+  ],
+  duck: [
+    [
+      ['s', 'A', [0, 0.3, 0.05], [0.72, 0.56, 0.9]],
+      ['s', 'A', [0, 0.36, 0.42], [0.32, 0.3, 0.36], [35, 0, 0]],
+      ['s', 'A', [0, 0.66, -0.2], [0.46, 0.44, 0.46]],
+      ['s', '#ff7a1a', [0, 0.61, -0.5], [0.32, 0.12, 0.36]],
+      ...[-1, 1].flatMap((k) => [
+        ['s', '#2b2230', [k * 0.13, 0.74, -0.38], [0.08, 0.1, 0.07]] as Part,
+        ['s', 'B', [k * 0.35, 0.34, 0.08], [0.14, 0.3, 0.5]] as Part,
+      ]),
+    ],
+    '#ffd21f',
+    '#ffb300',
   ],
   flower: [
     [
@@ -1367,8 +1381,12 @@ const OWN_SHAPE = { box: 'b', cyl: 'c', sphere: 's', cone: 'k', ring: 't', rock:
 export function ownModels(list: Record<string, OwnModel>) {
   own = list;
 }
-export const modelDef = (name: string): ModelDef | null =>
-  MODELS[name] ?? (own[name] ? { size: own[name].size, group: 'own', ...(own[name].solid ? { solid: own[name].solid } : {}) } : null);
+/** Not what every object has: a script may call its model "constructor". */
+const mine = <T>(list: Record<string, T>, name: string): T | undefined => (Object.hasOwn(list, name) ? list[name] : undefined);
+export const modelDef = (name: string): ModelDef | null => {
+  const o = mine(own, name);
+  return mine(MODELS, name) ?? (o ? { size: o.size, group: 'own', ...(o.solid ? { solid: o.solid } : {}) } : null);
+};
 /** The colours of beasts, and the third one: the blanket, the collar or the harness. */
 export const COATS: Record<string, [string, string, string?]> = {
   horse: ['#a9673c', '#f3e2c0'],
@@ -1378,10 +1396,14 @@ export const COATS: Record<string, [string, string, string?]> = {
   sheep: ['#f7f2e8', '#4a3f4a'],
   sled: ['#a9673c', '#e4572e'],
 };
-const shapeOf = (name: string): [Part[], string, string] =>
-  (BEASTS.has(name) ? [standing(name), COATS[name]![0], COATS[name]![1]] : null) ??
-  SHAPES[name] ??
-  (own[name] ? [own[name].parts.map((p): Part => [OWN_SHAPE[p.shape], p.color ?? 'A', p.at, p.size, p.turn, p.mat]), '#cccccc', '#ffd23f'] : SHAPES.crate!);
+const shapeOf = (name: string): [Part[], string, string] => {
+  if (BEASTS.has(name)) return [standing(name), COATS[name]![0], COATS[name]![1]];
+  const o = mine(own, name);
+  return (
+    mine(SHAPES, name) ??
+    (o ? [o.parts.map((p): Part => [OWN_SHAPE[p.shape], p.color ?? 'A', p.at, p.size, p.turn, p.mat]), '#cccccc', '#ffd23f'] : SHAPES.crate!)
+  );
+};
 
 const color = new THREE.Color();
 /** How round a round box is: this part of its shortest side. */
@@ -1419,7 +1441,6 @@ function basic(shape: Shape, size: [number, number, number]): THREE.BufferGeomet
     return g.index ? g.toNonIndexed() : g;
   }
   if (shape === 'c') g = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
-  else if (shape === 'h') g = new THREE.CylinderGeometry(0.5, 0.5, 1, 6);
   else if (shape === 's') g = new THREE.SphereGeometry(0.5, 16, 11);
   else if (shape === 'i') g = new THREE.IcosahedronGeometry(0.5, 1);
   else if (shape === 'k') g = new THREE.ConeGeometry(0.5, 1, 9);
@@ -1482,7 +1503,7 @@ export function build(parts: Part[], a: string, b: string, third = b): Built {
   });
 }
 
-const cache = new Map<string, Built>();
+const shelf = new Shelf(400);
 
 /** A model in its colours, at its normal size. Shared: don't change or dispose it. */
 export function model(name: string, a?: string, b?: string): Built {
@@ -1491,16 +1512,12 @@ export function model(name: string, a?: string, b?: string): Built {
   let cb = b ?? def[2];
   if (cb === 'A') cb = ca;
   if (cb === 'dark') cb = shade(ca, 0.62);
-  const key = name + ca + cb;
-  let m = cache.get(key);
-  if (!m) cache.set(key, (m = build(def[0], ca, cb, COATS[name]?.[2])));
-  return m;
+  return shelf.get(name + ca + cb, () => build(def[0], ca, cb, COATS[name]?.[2]));
 }
 
 /** Gives back the memory of models that a scene doesn't need any more. */
 export function forgetModels() {
-  for (const m of cache.values()) for (const p of m) p.geometry.dispose();
-  cache.clear();
+  shelf.clear();
   own = {};
 }
 

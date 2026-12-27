@@ -179,7 +179,8 @@ defineGame({
       // It takes a moment to see where to go, and now and then it remembers the wrong pose.
       const lanes = Object.keys(wall.open).map(Number);
       const cost = (i) => Math.abs(laneX(i) - bot.pos[0]) + 3 * game.bots.filter((b) => b.data.wall === wall && b.data.lane === i).length + rand(2);
-      const lane = lanes.sort((a, b) => cost(a) - cost(b))[0];
+      const costs = new Map(lanes.map((i) => [i, cost(i)]));
+      const lane = lanes.sort((a, b) => costs.get(a) - costs.get(b))[0];
       const wrong = chance(0.08 + (wall.blind ? 0.12 : 0) + wall.speed * 0.008);
       Object.assign(d, { wall, lane, want: wrong ? randInt(0, POSES.length - 1) : wall.open[lane], at: game.time + rand(0.4, 1.6) });
     }

@@ -476,6 +476,8 @@ export class Character {
       this.hand.clear();
       this.bow?.root.removeFromParent();
       this.bow = null;
+      // Only the bow turns them like this.
+      for (const arm of this.arms) arm.rotation.y = 0;
       if (weapon === 'bow') this.torso.add((this.bow = new Bow()).root);
       else if (weapon) {
         const g = new THREE.Group();
@@ -818,8 +820,7 @@ export class Character {
     this.hips.rotation.z = this.lean;
     this.hips.position.y += (y - this.hips.position.y) * k;
     this.body.scale.z += ((flat ? flat : 1) - this.body.scale.z) * k;
-    const high = this.body.scale.x;
-    this.hips.scale.set(high * (1 + this.squash * 0.5), tall - this.squash, high * (1 + this.squash * 0.5));
+    this.hips.scale.set(1 + this.squash * 0.5, tall - this.squash, 1 + this.squash * 0.5);
     // Lying on the back.
     this.fall += ((down ? 1 : 0) - this.fall) * (1 - Math.exp(-dt * 9));
     this.body.rotation.x = this.fall * 1.45;

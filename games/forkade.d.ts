@@ -10,8 +10,8 @@
 // A character is 1.6 m tall and 0.7 m wide, walks 4.6 m/s, runs 7 m/s, jumps about 1.5 m high and
 // walks up steps of 0.45 m. Models and characters look to -z at turn 0.
 //
-// Keep a game small: first see whether a kit already does it (rounds, credit, collect, loot, zone,
-// bounds; see KITS below). Everything a kit does, a game can also do itself with this API.
+// Keep a game small: first see whether a kit already does it (rounds, credit, shove, floor, collect, loot,
+// zone, bounds, archery, parachutes, arcade, race; see KITS below). Everything a kit does, a game can also do itself with this API.
 
 type Pos = [number, number, number];
 type Color = string; // "#rrggbb" and nothing else
@@ -19,6 +19,7 @@ type RealmName = 'arcade' | 'manor' | 'plaza' | 'gallery' | 'nightwood' | 'neon'
 // arcade: cosy dusk, grass. manor: posh, NO ground (build floors; falling is deadly). plaza: sunny
 // town, slower walk. gallery: bright studio. nightwood: dark forest, needs lights. neon: rooftop at
 // night, glow looks great. toyfactory: seen from above. north: ship at sea, NO ground, water at y=-1.1.
+// canyon: desert at noon, for races. lagoon: islands in warm water, NO ground.
 
 type ModelName =
   | (string & {}) // or one of your own, from game.model()
@@ -58,6 +59,7 @@ type ModelName =
   | 'log'
   | 'mushroom'
   | 'flower'
+  | 'duck' // of rubber
   | 'cactus'
   | 'fence'
   | 'stall'
@@ -279,8 +281,8 @@ interface ThingOptions {
 /** Everything in the world that is not a character. Change its properties at any time. */
 interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   readonly id: number;
-  /** Set it to jump there; read it for where it is now. Don't change its numbers in place. */
-  /** A loose thing that is put somewhere stands still there, until something moves it again. */
+  /** Set it to jump there, out of the hands of whoever holds it; read it for where it is now. Don't change its
+   *  numbers in place. A loose thing that is put somewhere stands still there, until something moves it again. */
   pos: Pos;
   size: Pos;
   readonly exists: boolean;
@@ -313,6 +315,7 @@ interface Weapon {
   kind: 'melee' | 'gun' | 'bow';
   model?: ModelName | null;
   damage?: number;
+  /** Metres. Without it 2, also for a gun. */
   range?: number;
   /** Seconds between two. For a bow: until it is fully drawn. */
   cooldown?: number;
@@ -339,6 +342,7 @@ interface Hud {
   bars?: { label: string; value: number; max: number; color?: Color }[];
   /** Choices for the keys 1-9: they come as onAction with "1" to "9". */
   slots?: { key: string; label: string; color?: Color; active?: boolean; count?: number }[];
+  /** In a match it is there with the cameras third and first, and false hides it. In a lobby only true shows it. */
   crosshair?: boolean;
   keys?: { key: string; label: string }[];
   /** 0 to 1: how black the screen is. */
@@ -485,8 +489,8 @@ interface Player {
   open(panel: 'game', id: string): void;
   /** A small 2D game that runs on the screen of one player, with a list of the best. */
   open(panel: 'mini', id: 'tall-order' | 'hot-air' | 'space-mop'): void;
-  /** 'games' is the list of all games. */
-  open(panel: 'computer' | 'wardrobe' | 'pet' | 'horse' | 'games'): void;
+  /** 'games' is the list of all games, 'night' plans several of them in a row. */
+  open(panel: 'computer' | 'wardrobe' | 'pet' | 'horse' | 'games' | 'night'): void;
   sound(name: SoundName, o?: { volume?: number }): void;
   shake(strength?: number): void;
   /** A camera for this player alone: another mode, a fixed place and what it looks at, or one that flies
@@ -510,7 +514,8 @@ interface Player {
   attack(target: Player | null, o?: { error?: number; delay?: number }): void;
   /** Goes for a foe (the nearest one) with the weapon in hand, or throws what it holds, and moves sensibly. */
   fight(foe?: Player, o?: { error?: number; delay?: number }): void;
-  press(button: 'jump' | 'primary' | 'secondary' | 'crouch' | 'use'): void;
+  /** Anything else comes as onAction, such as 'ability' or '1'. */
+  press(button: 'jump' | 'primary' | 'secondary' | 'crouch' | 'use' | (string & {})): void;
   stop(): void;
 
   canSee(what: Player | Thing | Pos, range?: number): boolean;
@@ -549,11 +554,12 @@ interface Game {
    *  evenly, before setup. So teams may differ in size, but none is empty when there are enough players. */
   team(n: number): Player[];
   teamScore(n: number): number;
-  /** Where players start and revive. Set it in setup. */
+  /** Where players start and revive. Set it in setup. Who comes back into a lobby from a game stands where they left it. */
   spawnPoints: SpawnPoint[];
   /** Below this height a character has fallen (-12). */
   killY: number;
-  /** No names, no scores by character, no way to tell players from NPCs. */
+  /** No names and no scores by character: nothing in the picture tells players from NPCs. What they wear still
+   *  does, so give everybody another look too (randomLook()). */
   anonymous: boolean;
 
   readonly time: number;
@@ -695,11 +701,14 @@ interface Game {
 
   // With the rounds kit:
   readonly round: number;
-  readonly rounds: number;
+  /** Set it in setup, when a match needs fewer. */
+  rounds: number;
   /** false between rounds. */
   readonly live: boolean;
   readonly roundWins: number[];
   endRound(o?: { winners?: Player[]; team?: number; points?: number; text?: string; sub?: string; color?: Color }): void;
+  /** Like after and every, but only until this round is over. */
+  readonly inRound: { after(seconds: number, f: () => void): () => void; every(seconds: number, f: () => void): () => void };
   // With the zone kit:
   readonly zone: { at: Pos; radius: number };
   inZone(p: Pos | Player): boolean;
@@ -714,8 +723,6 @@ interface Game {
     /** Sends a bot that has no tile under it to one near by. true when it had to. */
     escape(bot: Player): boolean;
   };
-  /** Like after and every, but only until this round is over. */
-  readonly inRound: { after(seconds: number, f: () => void): () => void; every(seconds: number, f: () => void): () => void };
   /** With the archery kit: lets an arrow fly from a player towards a place. pull: 0 to 1. */
   shoot(p: Player, to: Pos, pull?: number): void;
   // With the arcade kit: true when it was the last life. loseAll takes one from everybody.
@@ -778,7 +785,7 @@ interface GameDefinition {
   costume?: 'own' | 'viking' | 'winter' | 'robot' | 'ranger' | 'worker' | 'guest' | 'racer' | 'pilot';
   /** fill: bots join up to this number. */
   players: { min?: number; max: number; fill?: number };
-  /** Seconds; 0 for no timer. */
+  /** Seconds; 0 for no timer. Without it 180, but 0 with the kits rounds, race and arcade. */
   duration?: number;
   teams?: { name: string; color?: Color }[];
   /** Not a match but a place to meet, where people come and go: an admin can make it the lobby of the server.
@@ -874,7 +881,7 @@ interface GameDefinition {
   // With the rounds kit: everybody is alive and in place again. Hand out weapons and tasks here.
   onRound?(game: Game, e: { round: number }): void;
   onRoundEnd?(game: Game, e: { round: number; winners: Player[] }): void;
-  /** With `ready` in the rounds kit, and in a race: the countdown is over. */
+  /** With the rounds kit and in a race: the round runs. With `ready` that is when the countdown is over. */
   onGo?(game: Game): void;
   /** With the arcade kit, after game.nextLevel(): build the next one. */
   onLevel?(game: Game, e: { level: number }): void;

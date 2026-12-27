@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Role } from '../../../shared/protocol.ts';
-  import { api, app, say } from '../lib/store.svelte.ts';
+  import { NO_FILL, api, app, say } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
   interface Data {
     users: { id: string; name: string; role: Role; kid: number; stars: number; lobbies: string }[];
@@ -58,9 +58,12 @@
     const own = JSON.parse(u.lobbies) as string[];
     return own.length ? own : ['main'];
   };
-  async function allow(u: Data['users'][0], id: string, on: boolean) {
-    const next = on ? [...may(u), id] : may(u).filter((x) => x !== id);
-    if (!next.length) say(u.name + ' is in the first lobby then');
+  async function allow(u: Data['users'][0], id: string, box: HTMLInputElement) {
+    const next = box.checked ? [...may(u), id] : may(u).filter((x) => x !== id);
+    if (!next.length) {
+      box.checked = true;
+      return say(u.name + ' needs at least one lobby');
+    }
     await run('admin/lobbies', { id: u.id, lobbies: next }, 'users');
   }
   async function newLobby() {
@@ -112,9 +115,7 @@
           <select bind:value={role} aria-label="Role">
             {#each PEOPLE as r (r)}<option>{r}</option>{/each}
           </select><input
-            data-bwignore
-            data-1p-ignore
-            data-lpignore="true"
+            {...NO_FILL}
             type="number"
             min="1"
             max="50"
@@ -125,15 +126,7 @@
               {#each d.lobbies as l (l.id)}<option value={l.id === 'main' ? '' : l.id}>{l.name}</option>{/each}
             </select>{/if}<button onclick={invite}> Make&nbsp;a&nbsp;link </button>
         </div>
-        {#if link}<input
-            data-bwignore
-            data-1p-ignore
-            data-lpignore="true"
-            readonly
-            value={link}
-            onfocus={(e) => e.currentTarget.select()}
-            aria-label="Invite link"
-          />{/if}
+        {#if link}<input {...NO_FILL} readonly value={link} onfocus={(e) => e.currentTarget.select()} aria-label="Invite link" />{/if}
         {#each d.invites as i (i.code)}<div class="row small">
             <span class="grow dim">
               {i.code} · {i.kid ? 'child' : i.role}{i.lobby ? ' · ' + lobbyName(i.lobby) : ''} · {i.uses} left · until {new Date(
@@ -150,9 +143,7 @@
         </p>
         {#each d.lobbies as l (l.id)}<div class="row">
             <input
-              data-bwignore
-              data-1p-ignore
-              data-lpignore="true"
+              {...NO_FILL}
               style="flex: 1; min-width: 0"
               maxlength="24"
               value={l.name}
@@ -171,9 +162,7 @@
           </div>{/each}
         <div class="row">
           <input
-            data-bwignore
-            data-1p-ignore
-            data-lpignore="true"
+            {...NO_FILL}
             style="flex: 1; min-width: 0"
             maxlength="24"
             placeholder="Another lobby, for example Kids"
@@ -197,6 +186,7 @@
               </button>{/if}<select
               style="width: 110px"
               value={u.kid ? 'child' : u.role}
+              aria-label={'What ' + u.name + ' may do'}
               disabled={u.id === app.me?.id}
               onchange={(e) => void change(u, e.currentTarget)}
             >
@@ -205,20 +195,12 @@
           </div>
           {#if d.lobbies.length > 1}<div class="row small may">
               {#if u.role === 'admin'}<span class="dim">An admin may go to every lobby</span>{:else}{#each d.lobbies as l (l.id)}<label>
-                    <input type="checkbox" checked={may(u).includes(l.id)} onchange={(e) => void allow(u, l.id, e.currentTarget.checked)} />
+                    <input type="checkbox" checked={may(u).includes(l.id)} onchange={(e) => void allow(u, l.id, e.currentTarget)} />
                     {l.name}
                   </label>{/each}{/if}
             </div>{/if}
           {#if reset?.id === u.id}<p class="small dim">Send this to {u.name}, and to nobody else. It works once, for a day:</p>
-            <input
-              data-bwignore
-              data-1p-ignore
-              data-lpignore="true"
-              readonly
-              value={reset.link}
-              onfocus={(e) => e.currentTarget.select()}
-              aria-label="Link for a new password"
-            />{/if}{/each}
+            <input {...NO_FILL} readonly value={reset.link} onfocus={(e) => e.currentTarget.select()} aria-label="Link for a new password" />{/if}{/each}
       </section>
       <section class="card col">
         <h3>The computer {d.ai.ready ? '' : '(off: no key)'}</h3>
@@ -270,17 +252,13 @@
           </p>
           {#if open}<p class="error small">This page has no HTTPS, so others in the network could read the key on its way.</p>{/if}
           <div class="row">
-            <input
-              type="password"
-              autocomplete="off"
-              data-bwignore
-              data-1p-ignore
-              data-lpignore="true"
-              bind:value={key}
-              required
-              placeholder="sk-ant-…"
-              aria-label="Claude key"
-            /><button class="soft" style="white-space: nowrap" disabled={trying}>{trying ? 'Trying …' : d.ai.source === 'game' ? 'Replace' : 'Set'}</button>
+            <input type="password" autocomplete="off" {...NO_FILL} bind:value={key} required placeholder="sk-ant-…" aria-label="Claude key" /><button
+              class="soft"
+              style="white-space: nowrap"
+              disabled={trying}
+            >
+              {trying ? 'Trying …' : d.ai.source === 'game' ? 'Replace' : 'Set'}
+            </button>
             {#if d.ai.source === 'game'}<button type="button" class="plain" disabled={trying} onclick={() => void setKey('')}>Remove</button>{/if}
           </div>
         </form>
@@ -306,14 +284,14 @@
           this server stays as it is, and children wait until you publish a new version.
         </p>
         <div class="row">
-          <input
-            data-bwignore
-            data-1p-ignore
-            data-lpignore="true"
-            bind:value={d.sync.url}
-            placeholder="https://github.com/andiwand/forkade"
-            aria-label="Address of the repository"
-          /><button class="soft" style="white-space: nowrap" onclick={look} disabled={looking}>{looking ? 'Looking …' : 'Look now'}</button>
+          <input {...NO_FILL} bind:value={d.sync.url} placeholder="https://github.com/andiwand/forkade" aria-label="Address of the repository" /><button
+            class="soft"
+            style="white-space: nowrap"
+            onclick={look}
+            disabled={looking}
+          >
+            {looking ? 'Looking …' : 'Look now'}
+          </button>
         </div>
         {#if d.sync.error}<p class="error small">{d.sync.error}</p>
         {:else if d.sync.at}<p class="small dim">

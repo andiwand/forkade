@@ -36,6 +36,7 @@ export type Panel =
   | { kind: 'game'; id: string }
   /** One's own, or with an id what somebody else proposes. */
   | { kind: 'party'; id?: string }
+  | { kind: 'night' }
   | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string }
   | { kind: 'story'; id: string }
   | { kind: 'code'; id: string | null }
@@ -191,7 +192,7 @@ class Store {
       else if (e.panel === 'mini' && isMini(e.arg)) this.panel = { kind: 'mini', id: e.arg };
       else if (e.panel === 'games') this.panel = { kind: 'computer', tab: 'games' };
       else if (e.panel === 'pet' || e.panel === 'horse') this.panel = { kind: 'wardrobe', tab: e.panel };
-      else if (e.panel === 'computer' || e.panel === 'wardrobe') this.panel = { kind: e.panel };
+      else if (e.panel === 'computer' || e.panel === 'wardrobe' || e.panel === 'night') this.panel = { kind: e.panel };
     }
   }
 
@@ -327,7 +328,7 @@ export const drafts = {
 
 export const app = new Store();
 export const rank = (r: Role) => ({ user: 0, dev: 1, admin: 2 })[r];
-/** How long a game takes, for people. */
-export const about = (secs: number | null | undefined) => (secs ? 'about ' + Math.max(1, Math.round(secs / 60)) + ' min' : '');
+/** For a field that password managers should leave alone. */
+export const NO_FILL = { 'data-bwignore': '', 'data-1p-ignore': '', 'data-lpignore': 'true' };
 export const STATUS: Record<string, string> = { draft: 'Draft', review: 'Waits for review', beta: 'Beta', published: 'Published' };
 export const say = (e: unknown) => app.note(e instanceof Error ? e.message : String(e));

@@ -12,7 +12,7 @@ import { Db } from './db.ts';
 import { Games } from './games.ts';
 import { HttpError, asset, body, cookie, json, origin } from './http.ts';
 import { Hub } from './hub.ts';
-import { Conflict, Library } from './library.ts';
+import { Conflict, Library, MAX_CODE, TOO_LONG } from './library.ts';
 import { Lobbies } from './lobbies.ts';
 import { Records } from './records.ts';
 import { Mcp } from './mcp.ts';
@@ -25,6 +25,8 @@ const PORT = Number(process.env.PORT) || 8090;
 const HOST = process.env.HOST || '127.0.0.1';
 const WEB = join(ROOT, 'web/dist');
 const COOKIE = 'forkade';
+/** Its name with HTTPS. */
+const SAFE = '__Host-' + COOKIE;
 
 mkdirSync(DATA, { recursive: true });
 const db = new Db(join(DATA, 'forkade.db'));
@@ -56,7 +58,8 @@ sync.onNews = (t) => hub.toast(t);
 
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const code = (v: unknown) => {
-  if (typeof v !== 'string' || v.length < 10 || v.length > 300_000) throw new HttpError(400, 'That is not a script');
+  if (typeof v !== 'string' || v.length < 10 || v.length > 2 * MAX_CODE) throw new HttpError(400, 'That is not a script');
+  if (v.length > MAX_CODE) throw new HttpError(400, TOO_LONG);
   return v;
 };
 let warned = false;
@@ -82,9 +85,15 @@ function sameSite(req: IncomingMessage, trust = proxy): boolean {
 }
 
 function signIn(req: IncomingMessage, res: ServerResponse, token: string) {
-  const secure = proxy && req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
-  res.setHeader('set-cookie', COOKIE + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=5184000' + secure);
+  const secure = proxy && req.headers['x-forwarded-proto'] === 'https';
+  const rest = '; Path=/; HttpOnly; SameSite=Lax; Max-Age=';
+  // The browser takes the safe one only from this very host, so no other page on the same domain can put in its own.
+  res.setHeader('set-cookie', [
+    (secure ? SAFE : COOKIE) + '=' + token + rest + (token ? 5_184_000 : 0) + (secure ? '; Secure' : ''),
+    ...(secure ? [COOKIE + '=' + rest + '0; Secure'] : []),
+  ]);
 }
+const session = (req: IncomingMessage) => cookie(req, SAFE) ?? cookie(req, COOKIE);
 
 /** One playtest at a time for each person. */
 const testing = new Set<string>();
@@ -120,7 +129,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
   if (post && (!sameSite(req) || !req.headers['content-type']?.startsWith('application/json'))) throw new HttpError(403, 'Not from here');
   const o = post ? await body(req) : {};
   const route = (post ? 'POST ' : 'GET ') + path[0];
-  const token = cookie(req, COOKIE);
+  const token = session(req);
   const u = auth.bySession(token);
 
   if (route === 'GET session') return u ? { me: auth.me(u) } : { me: null, setup: auth.setupCode !== null };
@@ -146,7 +155,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
 
   if (route === 'POST logout') {
     auth.close(token);
-    res.setHeader('set-cookie', COOKIE + '=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0');
+    signIn(req, res, '');
     hub.drop(u.id);
     return { ok: true };
   }
@@ -242,7 +251,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
 
   if (route === 'POST ideas') {
     // Only ideas of people that one may meet.
-    if (path[1] && !lobbies.known(u).has(ai.ideas().find((i) => i.id === Number(path[1]))?.user ?? '')) throw new HttpError(404, 'This idea is gone');
+    if (path[1] && !lobbies.known(u).has(ai.ideaBy(Number(path[1]) || 0) ?? '')) throw new HttpError(404, 'This idea is gone');
     if (path[1] && (path[2] === 'pass' || path[2] === 'back')) ai.pass(u, Number(path[1]) || 0, path[2] === 'pass');
     else if (path[1]) await ai.decide(u, Number(path[1]) || 0, path[2] === 'take');
     else ai.suggest(u, text(o.text, 500), text(o.job, 20) || null, text(o.game, 80) || null);
@@ -346,7 +355,8 @@ const server = createServer(async (req, res) => {
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' ws: wss:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
   try {
-    const url = new URL(req.url ?? '/', 'http://x');
+    const url = URL.parse(req.url ?? '/', 'http://x');
+    if (!url) throw new HttpError(400, 'Bad path');
     if (url.pathname === '/healthz') json(res, 200, { ok: true });
     else if (url.pathname === '/mcp') await programs(req, res);
     else if (url.pathname.startsWith('/.well-known/')) throw new HttpError(404, 'Not found');
@@ -356,7 +366,8 @@ const server = createServer(async (req, res) => {
     } else await asset(res, WEB, url.pathname);
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
-    if (status === 500) console.error(e);
+    // Somebody who left in the middle of an upload is no error of ours.
+    if (status === 500 && (e as NodeJS.ErrnoException).code !== 'ECONNRESET') console.error(e);
     if (!res.headersSent) json(res, status, { error: e instanceof HttpError ? e.message : 'Something went wrong' });
     else res.end();
   }
@@ -366,7 +377,7 @@ const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (req, socket, head) => {
   // Without this, a connection that breaks here takes the server down.
   socket.on('error', () => socket.destroy());
-  const u = auth.bySession(cookie(req, COOKIE));
+  const u = auth.bySession(session(req));
   if (req.url !== '/ws' || !u || !sameSite(req)) {
     socket.end('HTTP/1.1 ' + (u ? '403 Forbidden' : '401 Unauthorized') + '\r\nConnection: close\r\n\r\n');
     return;

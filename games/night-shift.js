@@ -30,7 +30,6 @@ defineGame({
   rating: '12',
   music: 'tense',
   players: { min: 2, max: 8, fill: 5 },
-  duration: 0,
   use: [
     bounds({ size: [W - 0.6, D - 0.6] }),
     rounds({ count: 3, seconds: 80, pause: 5, ready: 3, turns: true, roles: { ghost: 1 }, reason: 'The museum opens' }),

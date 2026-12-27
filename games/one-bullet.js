@@ -5,7 +5,6 @@ defineGame({
     'Two teams on a rooftop. Everybody has exactly one bullet, and one hit is enough. After a shot the bullet lies where it landed, and anybody can take it. A shove knocks the bullet out of your enemy’s hand.',
   realm: 'neon',
   players: { min: 1, max: 8, fill: 6 },
-  duration: 0,
   teams: [
     { name: 'Cyan', color: '#00e5ff' },
     { name: 'Magenta', color: '#ff2e88' },
@@ -79,7 +78,7 @@ defineGame({
     return [k * 15.5, 0.1, (list.indexOf(p) - (list.length - 1) / 2) * 3];
   },
 
-  hud: (game) => ({ objective: 'Cyan ' + game.roundWins[0] + ' : ' + game.roundWins[1] + ' Magenta', crosshair: true }),
+  hud: (game) => ({ objective: 'Cyan ' + game.roundWins[0] + ' : ' + game.roundWins[1] + ' Magenta' }),
 
   onRound(game) {
     game.clear('bullet');
@@ -173,7 +172,7 @@ defineGame({
       p.lookAt(foe);
       p.press('secondary');
     }
-    const b = game.find('bullet').sort((a, c) => p.distance(a) - p.distance(c))[0];
+    const b = p.nearest(game.find('bullet'));
     if (b) p.goTo(b.pos, { run: true, near: 0.3 });
     else if (foe.ammo > 0) p.flee(foe);
     else p.goTo(foe, { run: true, near: 1 });

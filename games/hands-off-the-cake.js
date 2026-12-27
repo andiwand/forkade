@@ -297,7 +297,7 @@ defineGame({
     this.pop(game, t, 'reload', 'hearts');
     this.show(t);
   },
-  onDrop: (game, { thing }) => thing.remove(12),
+  onDrop: (game, { thing }) => game.after(12, () => thing.holder || thing.remove()),
   onAction(game, { player: p, action }) {
     if (action !== 'primary' || p.holding) return;
     if (p.data.tower) return this.put(game, p);
@@ -330,7 +330,6 @@ defineGame({
     const sign = ([g, who]) => ({ text: SIGNS[g] + who, x: way(g, 58)[0], y: 47 + way(g, 22)[2], size: 3.4, color: '#ffd23f' });
     return {
       objective: p.data.tower ? 'Put it beside a path with arrows' : p.holding ? 'Bring the sack to an empty tower' : 'Carry towers to the arrows',
-      crosshair: false,
       lines: ['Wave ' + s.wave + ' of ' + WAVES.length, 'Berries for a new slice: ' + (this.berries(game) - s.fruit)],
       bars: [{ label: 'Cake ' + s.cake, value: s.cake, max: CAKE, color: '#ff9ecb' }],
       draw: game.time < s.until ? s.next.map(sign) : [],

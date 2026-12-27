@@ -16,7 +16,7 @@
 </script>
 
 <div class="back" role="presentation" onmousedown={(e) => e.target === e.currentTarget && (app.panel = null)}>
-  <div class="panel" class:wide role="dialog" aria-label={title} tabindex="-1" bind:this={box} onkeydown={esc}>
+  <div class="panel" class:wide role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={box} onkeydown={esc}>
     <header class="row">
       <button class="soft step" onclick={back} aria-label="Back">←<span>&nbsp;Back</span></button>
       <h2 class="grow">{title}</h2>
@@ -59,7 +59,8 @@
     white-space: nowrap;
   }
   .body {
-    padding: 4px 22px 22px;
+    --pad: 22px;
+    padding: 4px var(--pad) var(--pad);
     overflow: auto;
     flex: 1;
     min-height: 0;
@@ -85,7 +86,7 @@
       display: none;
     }
     .body {
-      padding: 4px 14px 14px;
+      --pad: 14px;
     }
   }
   @keyframes in {

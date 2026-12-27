@@ -528,3 +528,65 @@ test('who changes clothes while hiding stays painted and without a hat', async (
   expect([...inside.actors.values()].map((a) => a.look.hat)).not.toContain('crown');
   expect(errors).toEqual([]);
 }, 60_000);
+
+test('who was refused gets nothing later from far away', async () => {
+  const { errors, inside } = await play(
+    `spawnPoint(g, p) { return p === g.players[0] ? [0, 0, 0] : [20, 0, 0]; },
+      setup(g) { g.log = []; g.players[0].data.no = true; g.spawn({ model: 'crate', solid: false, pos: [0, 0, 0], touch: true, tag: 'pad' }); },
+      start(g) {
+        const [a, b] = g.players;
+        g.after(1, () => b.teleport([0.5, 0, 0]));
+        g.after(2, () => { a.teleport([-30, 0, 0]); b.teleport([30, 0, 0]); });
+        g.after(3, () => (a.data.no = false));
+      },
+      onTouch(g, { player: p, thing: t }) { if (p.data.no) return false; t.touch = false; t.attach(p); p.score++; }`,
+    ['p', 'q'],
+  ).then(async (r) => (r.tick(200), r));
+  expect(errors).toEqual([]);
+  expect(inside.players.map((p: { score: number }) => p.score)).toEqual([0, 1]);
+});
+
+test('a thing in the hand lets go when it gets another place, and one sees what is solid', async () => {
+  const { errors, inside, tick } = await play(
+    `setup(g) { g.a = g.spawn({ model: 'crate', carry: true, pos: [5, 0, 0] }); g.f = g.spawn({ model: 'fridge', pos: [0, 0, -6] }); g.spawnPoints = [[0, 0, 0]]; },
+      start(g) {
+        const [p] = g.players;
+        p.pickUp(g.a);
+        if (!p.canSee(g.f)) throw new Error('blind');
+        g.after(1, () => { if (p.holding !== g.a) throw new Error('not held'); g.a.pos = [9, 0, 9]; if (p.holding || g.a.holder) throw new Error('still held'); });
+      }`,
+  );
+  tick(90);
+  expect(errors).toEqual([]);
+  expect(inside.players[0].hold).toBe(null);
+  expect([...inside.ents.values()].find((e) => e.v.model === 'crate').pos).toEqual([9, 0, 9]);
+});
+
+test('a bot can press for whatever a game calls it, and a weapon needs a model that exists', async () => {
+  const { errors, inside, tick } = await play(
+    `start(g) { g.players[1].press('ability'); g.players[0].give({ kind: 'gun', model: 'constructor', ammo: 5 }); },
+      onAction(g, { player, action }) { if (action === 'ability') player.score++; }`,
+    ['p'],
+    1,
+  );
+  tick(10);
+  expect(inside.players[1].score).toBe(1);
+  expect(errors).toEqual([expect.stringContaining('unknown model')]);
+});
+
+test('an error is never longer than somebody would read', async () => {
+  const { errors } = await play(`setup() { throw new Error('x'.repeat(1e6)); }`).catch((e: Error) => ({ errors: [e.message] }));
+  expect(errors.length).toBeGreaterThan(0);
+  expect(Math.max(...errors.map((e) => e.length))).toBeLessThan(3000);
+});
+
+test('the clock of a zone starts with the game, not with the countdown', async () => {
+  const { errors, inside, tick } = await play(
+    `use: [rounds({ count: 1, seconds: 40, pause: 4 }), zone({ from: 30, to: 5, seconds: 20 })],
+      setup(g) { g.spawnPoints = [[0, 0, 0]]; }, 
+      onGo(g) { g.after(2, () => { const now = g.zone.radius; if (Math.abs(now - 27.5) > 0.3) throw new Error('radius ' + now); g.players[0].score = 7; }); }`,
+  );
+  tick(200);
+  expect(errors).toEqual([]);
+  expect(inside.players[0].score).toBe(7);
+});

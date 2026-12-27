@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import type { Games } from './games.ts';
+import { MAX_CODE, TOO_LONG } from './library.ts';
 import { manifestOf, playtestOf } from './rooms.ts';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -60,7 +61,7 @@ export const TOOLS = [
   {
     name: 'write_game',
     description: 'Replaces the draft with a complete script and checks that it loads.',
-    schema: z.object({ code: z.string().min(20).max(200_000) }),
+    schema: z.object({ code: z.string().min(20) }),
     input_schema: { type: 'object' as const, properties: { code: { type: 'string', description: 'The whole JavaScript file' } }, required: ['code'] },
   },
   {
@@ -121,8 +122,8 @@ export async function useTool(
       return { text: await games.library.code(String(o.id)) };
     }
     if (name === 'write_game' || name === 'edit_game') {
-      if (name === 'write_game') desk.draft = String(o.code);
-      else {
+      let draft = String(o.code);
+      if (name === 'edit_game') {
         const parts = desk.draft.split(String(o.old));
         if (parts.length !== 2)
           return {
@@ -130,8 +131,10 @@ export async function useTool(
               parts.length < 2 ? 'The old text is not in the draft' : 'The old text is there ' + (parts.length - 1) + ' times; give more of its surroundings',
             error: true,
           };
-        desk.draft = parts.join(String(o.new));
+        draft = parts.join(String(o.new));
       }
+      if (draft.length > MAX_CODE) return { text: TOO_LONG, error: true };
+      desk.draft = draft;
       const lines = desk.draft.split('\n').length;
       const m = await manifestOf(desk.draft);
       if ('error' in m) {

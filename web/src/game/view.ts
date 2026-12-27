@@ -8,6 +8,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { StylePass } from './style.ts';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { DEFAULT_LOOK } from '../../../shared/look.ts';
+import { bodyKind } from '../../../shared/models.ts';
 import {
   RUNNERS,
   SADDLE,
@@ -293,6 +294,7 @@ export class View {
     this.outbox = [];
     // The steps keep counting: old ones that arrive late must not look newer than the next ones.
     this.params = null;
+    this.input.wheels = null;
     this.me = null;
     this.watching = null;
     this.deadSince = 0;
@@ -456,13 +458,11 @@ export class View {
 
   private solid(e: Ent) {
     const v = e.v;
-    const def = v.model ? modelDef(v.model) : null;
-    const kind = def ? (def.solid ?? 'box') : v.shape === 'box' || v.shape === 'none' ? 'box' : 'cyl';
     if (!v.solid || v.loose || v.hidden || (v.by ?? null) !== null || v.to) {
       this.world.remove(e.id);
       return;
     }
-    const s = makeSolid(e.id, kind, v.p ?? [0, 0, 0], v.size ?? [1, 1, 1], v.r ?? 0, v.solid === 'top');
+    const s = makeSolid(e.id, bodyKind(v.model ? modelDef(v.model) : null, v.shape), v.p ?? [0, 0, 0], v.size ?? [1, 1, 1], v.r ?? 0, v.solid === 'top');
     this.world.set(s);
   }
 
@@ -489,6 +489,9 @@ export class View {
       return;
     }
     e.body.clear();
+    // A ball that has rolled turns around its middle.
+    e.body.position.set(0, 0, 0);
+    e.body.quaternion.identity();
     e.beast = null;
     e.own.forEach((g) => g.dispose());
     e.own = [];
@@ -926,11 +929,12 @@ export class View {
       if (v.label) {
         if (!e.tag) this.scene.add((e.tag = new TextSprite()).sprite);
         const d = this.camera.position.distanceTo(e.g.position);
-        e.tag.sprite.visible = d < 55;
+        const seen = e.g.visible && d < 55;
+        e.tag.sprite.visible = seen;
         e.tag.set(v.label, 'label', '#fff6e0');
         e.tag.sprite.position.set(at.p[0], at.p[1] + size[1] * k + 0.12, at.p[2]);
         e.tag.fit(d);
-        if (d < 55) signs.push({ tag: e.tag, d });
+        if (seen) signs.push({ tag: e.tag, d });
       } else if (e.tag) {
         e.tag.dispose();
         e.tag = null;

@@ -46,14 +46,12 @@ defineGame({
   realm: 'canyon',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },
-  duration: 0,
   use: [race({ tracks: TRACKS, world: DAY, skill: [0.82, 0.95], rounds: { reason: 'The cup is over' } })],
   controls: [
     { key: 'W A S D', label: 'Drive and steer' },
     { key: 'Space', label: 'Slide: let go for a boost' },
     { key: 'Click', label: 'Item' },
   ],
-  devices: { phone: 'good', tablet: 'good', laptop: 'good', gamepad: 'good' },
   tags: ['racing', 'karts', 'items'],
 
   setup(game) {

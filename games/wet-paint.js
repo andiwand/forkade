@@ -26,7 +26,6 @@ defineGame({
     'You are a blank canvas. Go close to a wall, dip your brush into its stripes for head, top and legs, strike a pose and hold still. You score when a critic comes near and does not notice. Now and then the lights go out: the walls change, and everybody has to be somewhere else when they come back. And not everything that looks like a person is one.',
   realm: 'gallery',
   players: { min: 1, max: 8, fill: 6 },
-  duration: 0,
   rating: 'everyone',
   use: [
     bounds({ size: [W + 0.6, D + 0.6] }),
@@ -220,7 +219,6 @@ defineGame({
               objective: d.found
                 ? 'Now help the critics. Splash the fakes, not the dummies.'
                 : 'Splash who is alive. A dummy costs you points, and its paint gets into your eyes.',
-              crosshair: true,
             };
     return {
       objective: s.dark
@@ -229,7 +227,6 @@ defineGame({
           ? 'Go close to a wall. Paint its stripes on head, top and legs.'
           : 'Hold still. The nearer a critic who sees you, the more you score.',
       lines: d.dare ? ['+' + d.dare + ' every second!'] : [],
-      crosshair: true,
       slots: ['Head', 'Top', 'Legs', 'All'].map((label, i) => ({
         key: String(i + 1),
         label,

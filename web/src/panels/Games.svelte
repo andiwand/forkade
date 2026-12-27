@@ -54,6 +54,7 @@
       : 'Good on a ' + DEVICE[devices[0]!].split(' ')[0]!.replace('Phone', 'phone').replace('Tablet', 'tablet').replace('Gamepad', 'gamepad')}
   </button>
   <span class="grow"></span>
+  {#if !choose && !app.scene?.match}<button class="soft" onclick={() => (app.panel = { kind: 'night' })}>Game night</button>{/if}
   <button class="soft" disabled={!surprise.length} onclick={() => open(surprise[Math.floor(Math.random() * surprise.length)]!.id)}>Surprise us</button>
 </div>
 <div class="games">

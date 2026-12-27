@@ -1,4 +1,4 @@
-// The football field in the lobby.
+// The lobby: its pets, its football field, and coming back to where one was.
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { Room } from '../engine/room.ts';
@@ -132,3 +132,62 @@ test('the ball stays in the field, and stands still after a goal', async () => {
   expect(goals).toBeGreaterThan(2);
   expect(errors).toEqual([]);
 }, 60_000);
+
+test('who comes back stands where they were, but not on what moves or in what is there now', async () => {
+  const errors: string[] = [];
+  const room = await Room.open({
+    code: `defineGame({
+      name: 'L', about: 'x', realm: 'plaza', lobby: true, players: { min: 1, max: 32, fill: 0 }, duration: 0,
+      setup(game) {
+        game.spawnPoints = [[0, 0.1, 0, 0]];
+        game.lift = game.spawn({ pos: [20, 0, 0], size: [4, 0.5, 4], solid: true, color: '#ffffff' });
+        game.lift.moveTo([20, 0, 40], 60);
+      },
+      onData(game) { game.block([-8, 0, 5], [3, 3, 3], '#ffffff'); },
+    })`,
+    match: null,
+    settings: {},
+    seed: 1,
+    seats: [],
+    lobby: true,
+    send() {},
+    onLog: (kind, text) => kind === 'error' && errors.push(text),
+  });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const inside = room as any;
+  const come = () => {
+    room.connect('p', 'Ada', DEFAULT_LOOK);
+    room.tick();
+    room.tick();
+    return inside.players.find((a: { pid: string }) => a.pid === 'p');
+  };
+  const rest = (n = 20) => {
+    for (let i = 0; i < n; i++) room.tick();
+  };
+  const at = (a: { c: { x: number; z: number }; yaw: number }) => [a.c.x, a.c.z, a.yaw].map((v) => Math.round(v * 100) / 100);
+  let me = come();
+  expect(at(me)).toEqual([0, 0, 0]);
+  Object.assign(me.c, { x: -8, z: 5 });
+  me.yaw = 1.2;
+  rest();
+  room.disconnect('p');
+  rest();
+  me = come();
+  expect(at(me)).toEqual([-8, 5, 1.2]);
+  // On the lift, which is somewhere else by then: back to the last place on the ground.
+  const lift = [...inside.ents.values()][0];
+  Object.assign(me.c, { x: lift.pos[0], y: 0.6, z: lift.pos[2] });
+  rest();
+  expect(me.c.on).toBe(lift.id);
+  room.disconnect('p');
+  rest();
+  me = come();
+  expect(at(me)).toEqual([-8, 5, 1.2]);
+  // Something was built there: then it is the entrance.
+  rest();
+  room.disconnect('p');
+  room.tell('games', []);
+  rest();
+  expect(at(come())).toEqual([0, 0, 0]);
+  expect(errors).toEqual([]);
+});

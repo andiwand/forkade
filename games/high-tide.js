@@ -33,7 +33,6 @@ defineGame({
   rating: 'everyone',
   camera: 'side',
   players: { min: 1, max: 8, fill: 7 },
-  duration: 0,
   music: { style: 'bouncy' },
   use: [
     rounds({ count: 3, last: true, points: 5, sub: ['Up! Heads are steps', 'Mind the wind', 'Thunder breaks the ledges'] }),

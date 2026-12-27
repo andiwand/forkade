@@ -1,7 +1,6 @@
 // A process of its own for one match, the lobby or one playtest. The server starts it without its
 // environment (no keys), and with Node's permission model: it can only read the code.
-import type { MatchResult, ServerMsg } from '../shared/protocol.ts';
-import type { ClientMsg } from '../shared/protocol.ts';
+import type { ClientMsg, MatchResult, ServerMsg } from '../shared/protocol.ts';
 import type { Animals } from '../shared/animals.ts';
 import type { Look } from '../shared/look.ts';
 import { TICK } from '../shared/physics.ts';

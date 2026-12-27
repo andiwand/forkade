@@ -7,7 +7,7 @@ const WARN = { carpet: 0.75, door: 0.45, barrel: 0.9 };
 const COST = { carpet: 3, door: 2, barrel: 4, lights: 5 };
 const [FULL, ROLL] = [10, 8.5];
 /** By the number of runners: the locks of the front door, and how many keys lie around at once. */
-const LOCKS = [5, 10, 9, 10, 8, 13, 13];
+const LOCKS = [5, 10, 10, 10, 8, 13, 14];
 const KEYS = [1, 2, 2, 2, 2, 3, 3];
 const [RED, GOLD, GREEN, WALL, DARK] = ['#ff4d3d', '#ffd23f', '#7be35a', '#8f6a9e', '#6d4c80'];
 const RUGS = ['#3f8c94', '#4f6fae', '#6f9a5c'];
@@ -24,14 +24,16 @@ const rowAt = (z) => clamp(Math.round(z / S) + 1, 0, ROWS - 1);
 defineGame({
   name: 'The House Wins',
   about:
-    'One of you is the house. It shuts doors, pulls away carpets, rolls barrels and puts out the lights. The others look for keys and bring them to the front door. What turns red is about to happen, and who falls into the cellar closes a lock again. Everybody is the house in turn.',
+    'One of you is the house, with doors, trapdoors and barrels, and the others carry keys to the front door to get out. What turns red is about to happen, and who falls into the cellar closes a lock again.',
   realm: 'manor',
   camera: 'top',
   rating: 'everyone',
   music: 'quirky',
   players: { min: 2, max: 8, fill: 5 },
-  duration: 0,
-  use: [bounds({ size: [36, 27] }), rounds({ count: 3, seconds: 40, pause: 3.5, ready: 3, turns: true, roles: { house: 1 } })],
+  use: [
+    bounds({ size: [36, 27] }),
+    rounds({ count: 3, seconds: 40, pause: 3.5, ready: 3, turns: true, roles: { house: 1 }, reason: 'Everybody was the house' }),
+  ],
   settings: { energy: { type: 'number', label: 'How strong the house is', default: 1, min: 0.5, max: 2, step: 0.1 } },
   controls: [
     { key: 'Space', label: 'Jump: over barrels and holes' },
@@ -62,8 +64,9 @@ defineGame({
       const pos = [x, 0, z];
       const size = (long, high, wide) => (upright ? [wide, high, long] : [long, high, wide]);
       const t = game.spawn({ pos, size: size(DOOR, H, 0.2), pattern: 'planks', hidden: true });
+      const top = game.spawn({ shape: 'none', pos: [x, H, z], size: size(DOOR, 2, 0.2) });
       // Doors come first: they lie close to the carpets.
-      s.traps.unshift({ t, pos, upright, sill: game.spawn({ pos, size: size(DOOR, 0.05, 0.4) }) });
+      s.traps.unshift({ t, top, pos, upright, sill: game.spawn({ pos, size: size(DOOR, 0.05, 0.4) }) });
       const [part, off] = [(S - DOOR) / 2, (S + DOOR) / 4];
       for (const k of [-off, off]) upright ? wall(x, z + k, 0.2, part, WALL) : wall(x + k, z, part, 0.2, WALL);
     };
@@ -203,6 +206,7 @@ defineGame({
   rest(t) {
     Object.assign(t, { at: 0, until: 0 });
     if (t.sill) t.sill.color = GOLD;
+    if (t.sill) t.top.solid = false;
     Object.assign(t.t, t.sill ? { hidden: true, solid: false } : { shake: 0, color: t.color, solid: true, pos: V.add(t.pos, [0, -0.4, 0]) });
   },
   spring(game, t) {
@@ -219,6 +223,7 @@ defineGame({
       if (Math.abs(off) > 0.55 || V.flat(p, t.pos) > 1.2) continue;
       p.teleport(p.pos.with(i, t.pos[i] + (Math.sign(p.vel[i]) || Math.sign(off) || 1) * 0.6), p.turn);
     }
+    t.top.solid = true;
     Object.assign(t.t, { solid: true, shake: 0, pos: t.pos, color: '#c98a4b' });
     game.fx('dust', t.pos);
   },

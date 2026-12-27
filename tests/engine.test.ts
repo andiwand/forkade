@@ -99,8 +99,8 @@ describe('freedom', () => {
     const r = await playtest(
       game(`duration: 4, music: 'boss',
         setup(game) {
-          game.model('duck', { solid: 'box', parts: [{ shape: 'sphere', at: [0, 0.4, 0], size: [0.8, 0.8, 1], color: '#ffd23f' }] });
-          const d = game.spawn({ model: 'duck', pos: [3, 0, 3] });
+          game.model('blob', { solid: 'box', parts: [{ shape: 'sphere', at: [0, 0.4, 0], size: [0.8, 0.8, 1], color: '#ffd23f' }] });
+          const d = game.spawn({ model: 'blob', pos: [3, 0, 3] });
           if (Math.abs(d.size[1] - 0.8) > 0.01) throw new Error('size ' + d.size);
           game.synth([{ from: 200, to: 400 }], d);
           game.music({ energy: 1 });

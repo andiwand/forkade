@@ -45,8 +45,7 @@ h3 {
   font-size: 15px;
   font-weight: 800;
 }
-button,
-.button {
+button {
   font: inherit;
   font-weight: 800;
   color: #2a1a16;
@@ -156,9 +155,9 @@ kbd {
 /* The buttons that decide stay in sight, however long the panel is. */
 .actions {
   position: sticky;
-  bottom: -22px;
-  margin: 0 -22px -22px;
-  padding: 12px 22px 18px;
+  bottom: calc(-1 * var(--pad));
+  margin: 0 calc(-1 * var(--pad)) calc(-1 * var(--pad));
+  padding: 12px var(--pad) calc(var(--pad) - 4px);
   background: linear-gradient(#0000, var(--bg) 9px);
   z-index: 1;
 }
@@ -225,6 +224,8 @@ pre {
 @media (prefers-reduced-motion: reduce) {
   * {
     animation-duration: 0.01s !important;
+    /* Or what goes on for ever would flicker. */
+    animation-iteration-count: 1 !important;
     transition: none !important;
   }
 }

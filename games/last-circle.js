@@ -6,7 +6,6 @@ defineGame({
   realm: 'plaza',
   music: { style: 'tense' },
   players: { min: 1, max: 8, fill: 8 },
-  duration: 0,
   use: [
     rounds({ count: 3, last: true, points: 5 }),
     credit({ points: 2 }),
@@ -107,7 +106,6 @@ defineGame({
   },
   hud: (game, p) => ({
     objective: p.weapon?.damage > 12 ? 'Be the last one inside the circle' : 'Find a weapon, and stay inside the circle',
-    crosshair: true,
   }),
 
   bot(game, p) {

@@ -56,7 +56,6 @@ defineGame({
   realm: 'plaza',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },
-  duration: 0, // the rounds end the match, not a timer
   use: [rounds({ count: 3, last: true, points: 3 }), bounds({ radius: 12 })],
   settings: {
     fuse: { type: 'number', label: 'Seconds until it goes off', default: 10, min: 5, max: 30, step: 1 },
@@ -65,7 +64,7 @@ defineGame({
 
   // Builds the world, once.
   setup(game) {
-    game.spawnPoints = Array.from({ length: 8 }, (_, i) => V.circle(8, i, 8, 0.1));
+    game.spawnPoints = V.ring(8, 8, 0.1);
     game.scatter(['crate', 'barrel', 'plant'], 10, { radius: 10, inner: 3, gap: 2.5 });
   },
 
@@ -105,8 +104,8 @@ defineGame({
     game.sound('explosion', holder);
     game.feed(holder.name + ' kept the potato');
     holder.kill();
-    game.after(1.5, () => {
-      if (game.live && game.alive.length > 1) this.light(game, pick(game.alive));
+    game.inRound.after(1.5, () => {
+      if (game.alive.length > 1) this.light(game, pick(game.alive));
     });
   },
 
@@ -307,7 +306,7 @@ defineGame({
   },
 
   doors(game) {
-    for (const t of game.find('door')) t.remove();
+    game.clear('door');
     game.games.forEach((g, i) => {
       const pos = V.circle(9, i, game.games.length);
       const turn = V.turn(pos, [0, 0, 0]);
@@ -339,7 +338,10 @@ defineGame({
   thing has `only: p`, so that nobody else sees it.
 - Races keep the best time of each person for each track by themselves.
 - Dogs and cats have a `style`: `{ ears: 'pointed', tail: 'curled', wears: 'harness' }`. A `husky` is a dog with exactly this one.
-- The menu (Esc) always leads to the games, the wardrobe and the admin panel, also when a lobby has no doors.
+- Who comes back from a game, or over a new connection, stands where they were in the lobby, not at a spawn point. The engine does that.
+- `player.open('night')` plans a game night: several games in a row. The standard lobby has a table for it.
+- The menu (Esc) always leads to the games, the wardrobe and the admin panel, also when a lobby has no doors, and the
+  list of games has a button for a game night.
 
 ## Make a game for the arcade machines
 
@@ -460,6 +462,15 @@ children don't see it.
 | [Snow Paws](../games/snow-paws.js) | `ride: 'sled'`, many things that follow one player |
 | [Quiver River](../games/quiver-river.js) | the `archery` kit, the camera `first`, a raft that carries everybody |
 | [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |
+| [Night Shift](../games/night-shift.js), [Counting Sheep](../games/counting-sheep.js) | one role against the others, players that are `hidden` |
+| [Copycat](../games/copycat.js) | `pose`, walls that come closer |
+| [Moving Day](../games/moving-day.js) | carrying big things together |
+| [Hands Off the Cake](../games/hands-off-the-cake.js) | waves of enemies, towers that one carries |
+| [Wrong Floor](../games/wrong-floor.js) | a list of small rules in one game |
+| [The House Wins](../games/the-house-wins.js) | one player with powers of its own, seen from above |
+| [High Noon](../games/high-noon.js) | a role that goes round, shadows as safe places |
+| [Same Again](../games/same-again.js) | recording what players do, and playing it again |
+| [Long Worm](../games/long-worm.js), [Brick Brunch](../games/brick-brunch.js), [Saucer Season](../games/saucer-season.js) | the `arcade` kit |
 
 ## Versions, forks, and the standard games
 

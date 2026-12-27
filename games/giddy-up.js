@@ -57,7 +57,6 @@ defineGame({
   music: { style: 'bouncy' },
   costume: 'racer',
   players: { min: 1, max: 8, fill: 6 },
-  duration: 0,
   use: [
     race({ tracks: TRACKS, world: DAY, laps: 2, wide: 8, road: '#d8b483', line: { color: '#3f8f5a' }, rounds: { reason: 'The last horse is in the stable' } }),
   ],
@@ -66,7 +65,6 @@ defineGame({
     { key: 'Space', label: 'Jump: late, so that you are highest over the fence' },
     { key: 'Click', label: 'Spur: costs a carrot' },
   ],
-  devices: { phone: 'good', tablet: 'good', laptop: 'good', gamepad: 'good' },
   tags: ['racing', 'horses', 'jumping'],
 
   setup(game) {

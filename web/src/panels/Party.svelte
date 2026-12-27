@@ -158,17 +158,6 @@
         </p>
         {#if awkward.length}<p class="small dim">It takes more practice on the device of {awkward.map((m) => m.name).join(', ')}.</p>{/if}
       </div>
-      {#if inside && host && p.state !== 'playing' && (!p.night?.played || over)}
-        <div class="card row wrap">
-          <span class="grow"><b>Game night</b><br /><span class="small dim">Several games in a row, with points over all of them</span></span>
-          <div class="row pick" role="group" aria-label="Number of games">
-            {#each [0, 3, 4, 5, 8] as n (n)}
-              {@const on = (over ? 0 : (p.night?.of ?? 0)) === n}
-              <button class:soft={!on} aria-pressed={on} onclick={() => app.send({ t: 'match.night', of: n })}>{n || 'No'}</button>
-            {/each}
-          </div>
-        </div>
-      {/if}
       {#if g?.manifest && !p.night}<details class="card" open={p.state === 'gathering'}>
           <summary>Settings</summary><Settings
             manifest={g.manifest}
@@ -242,6 +231,9 @@
     margin: 0;
     display: grid;
     gap: 4px;
+  }
+  ol.card {
+    padding: 13px 15px;
   }
   li {
     display: flex;

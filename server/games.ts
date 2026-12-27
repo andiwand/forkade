@@ -21,6 +21,8 @@ interface Row {
   created: number;
 }
 
+const MAX_SAVES = 200;
+
 export class Games {
   private db: Db;
   readonly library: Library;
@@ -65,7 +67,12 @@ export class Games {
     const key = id + '/v' + version;
     const known = this.manifests.get(key);
     if (known !== undefined) return known;
-    const code = await this.library.code(id, version);
+    const code = await this.library.code(id, version).catch((e: Error) => {
+      // One game that can't be read must not keep the server from starting.
+      console.error('The game ' + key + ' can not be read:', e.message.slice(0, 200));
+      return null;
+    });
+    if (code === null) return null;
     const r = await this.few(() => manifestOf(code));
     // The computer was too busy: that says nothing about the game.
     if ('error' in r && r.late) return null;
@@ -270,6 +277,18 @@ export class Games {
     );
   }
 
+  private saves = new Map<string, number>();
+  private savesOf = 0;
+  /** Git keeps every version for good, so nobody makes more than so many a day. */
+  private countSave(user: string) {
+    const day = Math.floor(Date.now() / 86_400_000);
+    if (day !== this.savesOf) this.saves.clear();
+    this.savesOf = day;
+    const n = this.saves.get(user) ?? 0;
+    if (n >= MAX_SAVES) throw new HttpError(429, 'You have saved ' + MAX_SAVES + ' versions today. Go on tomorrow.');
+    this.saves.set(user, n + 1);
+  }
+
   /** Checks a script with bots, then keeps it as a new version. */
   async save(
     u: { name: string; id: string },
@@ -283,6 +302,7 @@ export class Games {
   ): Promise<{ version: number; report: PlaytestReport | null }> {
     const report = tested ? null : await playtestOf(code);
     if (report && !report.ok) return { version: 0, report };
+    this.countSave(u.id);
     const version = await this.library.save(id, code, { author: u.name, note, ideas, base });
     await this.manifest(id, version);
     this.took(id, version, report);
@@ -300,11 +320,12 @@ export class Games {
     if (report && !report.ok) return { id: '', report };
     const m = await manifestOf(code);
     if ('error' in m) throw new HttpError(400, m.error);
+    this.countSave(u.id);
     // Who can review games doesn't have to wait for a review.
     const status: GameStatus = rank(u.role) >= 1 ? 'beta' : 'draft';
     const id = await this.library.create(m.manifest.name, code, { author: u.name, note: o.note || 'First version', from: o.from, ideas: o.ideas ?? [] });
     this.db.run('INSERT INTO games (id, status, owner, created) VALUES (?, ?, ?, ?)', id, status, u.id, Date.now());
-    await this.manifest(id);
+    this.manifests.set(id + '/v1', m.manifest);
     this.took(id, 1, report);
     this.onChange();
     return { id, report };
@@ -340,13 +361,13 @@ export class Games {
     this.onChange();
   }
 
-  /** The code of a lobby's world in the version that an admin has published, or null when it can't be one (any more). */
-  async lobby(id: string): Promise<{ key: string; code: string } | null> {
+  /** A lobby's world in the version that an admin has published, or null when it can't be one (any more). */
+  async lobby(id: string): Promise<{ key: string; code: () => Promise<string> } | null> {
     const g = this.row(id);
     if (!g || g.status !== 'published' || !g.approved) return null;
     const m = await this.manifest(id, g.approved);
     if (!m?.lobby || m.rating !== 'everyone') return null;
-    return { key: id + '/v' + g.approved, code: await this.library.code(id, g.approved) };
+    return { key: id + '/v' + g.approved, code: () => this.library.code(id, g.approved) };
   }
   /** The id of a game that can be the world of a lobby, or an error. */
   async world(u: User, id: unknown): Promise<string> {

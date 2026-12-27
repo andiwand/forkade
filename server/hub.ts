@@ -112,6 +112,8 @@ export class Hub {
   /** What children don't read in the lobby. null: it has to be worked out again. */
   private veiled: { title: string; inside: string; known: string | null }[] | null = null;
   private jobsTimer: NodeJS.Timeout | null = null;
+  private gamesTimer: NodeJS.Timeout | null = null;
+  private gamesAgain = false;
   /** Who has lost the connection keeps the place in a match for a while. */
   private away = new Map<string, NodeJS.Timeout>();
 
@@ -134,10 +136,12 @@ export class Hub {
       for (const l of this.lobbies.list()) {
         if (!wanted.has(l.id) && !this.places.has(l.id)) continue;
         const own = await this.games.lobby(l.game).catch(() => null);
-        const next = own && !this.broken.has(own.key) ? own : { key: 'shipped', code: this.shipped };
         const old = this.places.get(l.id);
-        if (next.key === old?.key) continue;
-        this.openLobby(l.id, { ...next, crashes: [] });
+        const good = own && !this.broken.has(own.key) ? own : null;
+        if ((good?.key ?? 'shipped') === old?.key) continue;
+        const code = await good?.code().catch(() => null);
+        if (!code && old?.key === 'shipped') continue;
+        this.openLobby(l.id, code ? { key: good!.key, code, crashes: [] } : { key: 'shipped', code: this.shipped, crashes: [] });
         old?.room.stop();
       }
     }));
@@ -246,7 +250,7 @@ export class Hub {
     const lobby = party ? party.lobby : this.lobbies.home(user);
     const c: Client = { ws, user, lobby, match: null, party, plays: old?.plays ?? { on: 'pc', with: 'keys' }, burst: 0, queue: Promise.resolve() };
     this.clients.set(user.id, c);
-    this.send(c, { t: 'hello', me: this.auth.me(user), ai: this.aiReady && !user.kid, build: this.build });
+    this.hello(c);
     this.send(c, this.gameList(user));
     this.send(c, { t: 'ai', ...this.visible(user) });
     this.arrive(c);
@@ -382,6 +386,19 @@ export class Hub {
   }
 
   gamesChanged() {
+    // This at once: it is what children don't read.
+    this.veiled = null;
+    // The first change goes out at once, and what follows soon after it goes out together.
+    if (this.gamesTimer) return void (this.gamesAgain = true);
+    this.tellGames();
+    this.gamesTimer = setTimeout(() => {
+      this.gamesTimer = null;
+      if (!this.gamesAgain) return;
+      this.gamesAgain = false;
+      this.gamesChanged();
+    }, 200).unref();
+  }
+  private tellGames() {
     for (const c of this.clients.values()) this.send(c, this.gameList(c.user));
     if ([...this.matches.values()].some((m) => m.next.length)) this.everyoneChanged();
     void this.checkLobbies();
@@ -443,10 +460,14 @@ export class Hub {
     }
   }
 
+  private hello(c: Client) {
+    this.send(c, { t: 'hello', me: this.auth.me(c.user), ai: this.aiReady && !c.user.kid, build: this.build });
+  }
+
   /** The computer has got a key, or lost it. */
   power(on: boolean) {
     this.aiReady = on;
-    for (const c of this.clients.values()) this.send(c, { t: 'hello', me: this.auth.me(c.user), ai: on && !c.user.kid, build: this.build });
+    for (const c of this.clients.values()) this.hello(c);
   }
   drop(id: string) {
     this.clients.get(id)?.ws.close(4003, 'Signed out');

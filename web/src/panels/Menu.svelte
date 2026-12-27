@@ -1,0 +1,145 @@
+<script lang="ts">
+  import type { CameraMode } from '../../../shared/physics.ts';
+  import { keyName, playing } from '../lib/device.svelte.ts';
+  import { fullscreen } from '../lib/fullscreen.svelte.ts';
+  import { api, app, say, type Panel as Kind } from '../lib/store.svelte.ts';
+  import Panel from './Panel.svelte';
+  /** shoot: takes a picture of the match for the card of the game, for who may do that. */
+  let { mode, shoot }: { mode: CameraMode; shoot: (() => void) | null } = $props();
+  const inMatch = $derived(!!app.scene?.match);
+  const pad = $derived(playing.how === 'pad');
+  const touch = $derived(playing.how === 'touch');
+  const PATH = {
+    games: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
+    make: 'M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500M5.500 4v4M3.500 6h4M19 16v4M17 18h4',
+    wardrobe: 'M8 4l-5 3.500 2 4 2-1V20h10v-9.500l2 1 2-4L16 4c-1 2-2.300 2.700-4 2.700S9 6 8 4z',
+    records:
+      'M7 4h10v5a5 5 0 0 1-10 0zM7 5.500H3.500c0 3 1.200 5 4 5M17 5.500h3.500c0 3-1.200 5-4 5M12 14v3.500M8 20.500h8M9.500 20.500c0-2 1-3 2.500-3s2.500 1 2.500 3',
+    people:
+      'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 20c0-4 2.500-6.500 6.500-6.500s6.500 2.500 6.500 6.500M16 4.500a3.200 3.200 0 0 1 0 6.200M18 14c2.300.8 3.500 3 3.500 6',
+  };
+  const places = $derived<[keyof typeof PATH, string, string, Kind][]>([
+    ['games', 'Games', 'var(--sun)', { kind: 'computer', tab: 'games' }],
+    ...(app.me?.kid ? [] : [['make', 'Make a game', 'var(--sky)', { kind: 'computer', tab: 'make' }] as [keyof typeof PATH, string, string, Kind]]),
+    ['wardrobe', 'Wardrobe', 'var(--hot)', { kind: 'wardrobe' }],
+    ['records', 'Records', 'var(--good)', { kind: 'records' }],
+    ['people', app.lobbies.length > 1 ? 'Lobbies' : 'People', '#ff8ad1', { kind: 'players' }],
+  ]);
+  const KEYS = [
+    ['W A S D', 'Walk'],
+    ['Shift', 'Run'],
+    ['Space', 'Jump'],
+    ['C', 'Crouch'],
+    ['E', 'Use, pick up'],
+    ['F G H J', 'Bow, wave, laugh, dance'],
+    ['T', 'Chat'],
+    ['B', 'All emotes'],
+    ['L', 'Who is here'],
+    ['O', 'The whole screen'],
+  ];
+  const PAD_KEYS = [
+    ['Left', 'Walk'],
+    ['Right', 'Look, aim'],
+    ['A', 'Jump'],
+    ['B', 'Crouch'],
+    ['X', 'Use, pick up (E)'],
+    ['Y', 'Special (Q)'],
+    ['RT LT', 'Left and right click'],
+    ['RB', 'Run'],
+    ['LB', 'Reload (R)'],
+    ['Cross', '1 2 3 4, clockwise from the top'],
+    ['R3', 'Bow (F)'],
+    ['Back Start', 'Emotes, menu'],
+  ];
+  const TOUCH_KEYS = [
+    ['Left thumb', 'Walk. Pull it far out to run'],
+    ['Right side', 'Drag to look around and aim'],
+    ['Tap, drag', 'In games seen from above: on the place itself'],
+    ['Buttons', 'What the game needs, and what is near you'],
+  ];
+  const logout = () => api('logout', {}).then(() => location.reload(), say);
+</script>
+
+<Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name}>
+  <div class="col">
+    {#if inMatch}<div class="row wrap">
+        <button
+          class="grow"
+          onclick={() => {
+            app.send({ t: 'match.leave' });
+            app.panel = null;
+          }}
+        >
+          Back to the lobby
+        </button>
+        {#if shoot}<button class="soft" onclick={shoot}>Picture for the card</button>{/if}
+      </div>{/if}
+    <nav>
+      {#each places as [icon, name, color, to] (icon)}<button class="place" onclick={() => (app.panel = to)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke={color}><path d={PATH[icon]} /></svg>{name}
+        </button>{/each}
+    </nav>
+    {#if inMatch && app.scene?.controls.length}<div class="card">
+        <h3>In this game</h3>
+        <dl class="keylist">
+          {#each app.scene.controls as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
+            <dd>{c.label}</dd>{/each}
+        </dl>
+      </div>{/if}
+    <div class="card">
+      <h3>{pad ? 'With the gamepad' : touch ? 'On the touch screen' : 'Everywhere'}</h3>
+      <dl class="keylist">
+        {#each pad ? PAD_KEYS : touch ? TOUCH_KEYS : KEYS as [k, what] (k)}<dt><kbd>{k}</kbd></dt>
+          <dd>{what}</dd>{/each}
+      </dl>
+    </div>
+    <footer class="row wrap">
+      <button class="plain" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
+      {#if fullscreen.can}<button class="plain" onclick={() => void fullscreen.toggle()}>{fullscreen.on ? 'Leave fullscreen' : 'Fullscreen'}</button>{/if}
+      {#if app.me?.role === 'admin'}<button class="plain" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}
+      <span class="grow"></span>
+      <button class="plain" onclick={logout}>Sign out ({app.me?.name})</button>
+    </footer>
+  </div>
+</Panel>
+
+<style>
+  nav {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    gap: 8px;
+  }
+  .place {
+    display: grid;
+    justify-items: center;
+    gap: 7px;
+    padding: 13px 4px 10px;
+    font-size: 13px;
+    line-height: 1.2;
+    color: var(--ink);
+    background: var(--bg2);
+    box-shadow: none;
+  }
+  .place:hover {
+    background: var(--line);
+  }
+  svg {
+    width: 30px;
+    height: 30px;
+    fill: none;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  footer {
+    gap: 2px 8px;
+    margin: 0 -8px -6px;
+  }
+  @media (max-width: 480px) {
+    nav {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
+    }
+  }
+</style>

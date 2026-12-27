@@ -1,5 +1,5 @@
 // Accounts by invite: a name, a password (scrypt) and a session in a cookie.
-import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual, type ScryptOptions } from 'node:crypto';
 import { promisify } from 'node:util';
 import type { AccessKey, Me, Role } from '../shared/protocol.ts';
 import { cleanAnimals } from '../shared/animals.ts';
@@ -7,11 +7,14 @@ import { MAX_OUTFITS, cleanLook, randomLook, type Look, type Outfit } from '../s
 import type { Db } from './db.ts';
 import { HttpError } from './http.ts';
 
-const slow = promisify(scrypt) as (p: string, s: Buffer, n: number) => Promise<Buffer>;
-/** One after the other: each takes 16 MB and a thread that the files need too. */
+const slow = promisify(scrypt) as (p: string, s: Buffer, n: number, o: ScryptOptions) => Promise<Buffer>;
+/** How much work a guess is for whoever has got hold of the database. Passwords from before had less. */
+const HARD: ScryptOptions = { N: 2 ** 15, r: 8, p: 3, maxmem: 2 ** 26 };
+const BEFORE: ScryptOptions = { N: 2 ** 14, r: 8, p: 1 };
+/** One after the other: each takes 32 MB and a thread that the files need too. */
 let turn: Promise<unknown> = Promise.resolve();
-function derive(p: string, s: Buffer, n: number): Promise<Buffer> {
-  const mine = turn.then(() => slow(p, s, n));
+function derive(p: string, s: Buffer, o = HARD): Promise<Buffer> {
+  const mine = turn.then(() => slow(p, s, 64, o));
   turn = mine.catch(() => undefined);
   return mine;
 }
@@ -20,16 +23,33 @@ const SESSION = 60 * DAY;
 const MAX_KEYS = 10;
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 
+/** In front of a password that is kept with HARD. */
+const MARK = '2:';
 async function lock(password: string): Promise<string> {
   const salt = randomBytes(16);
-  return salt.toString('hex') + ':' + (await derive(password, salt, 64)).toString('hex');
+  return MARK + salt.toString('hex') + ':' + (await derive(password, salt)).toString('hex');
 }
 async function fits(password: string, stored: string): Promise<boolean> {
-  const [salt, want] = stored.split(':');
-  return timingSafeEqual(await derive(password, Buffer.from(salt!, 'hex'), 64), Buffer.from(want!, 'hex'));
+  const hard = stored.startsWith(MARK);
+  const [salt, want] = (hard ? stored.slice(MARK.length) : stored).split(':');
+  return timingSafeEqual(await derive(password, Buffer.from(salt!, 'hex'), hard ? HARD : BEFORE), Buffer.from(want!, 'hex'));
 }
-function longEnough(password: string) {
+/** What everybody tries first, also with digits and signs around it. */
+const COMMON = new Set(
+  (
+    'password passwort passwrd psswrd psswort qwerty qwertz qwertyuiop qwertzuiop asdfghjkl asdfasdf yxcvbnm zxcvbnm iloveyou ichliebedich ' +
+    'letmein welcome willkommen hallo hello hallohallo schatz geheim secret test testtest admin administrator master changeme default dragon ' +
+    'monkey princess prinzessin sunshine shadow superman batman football fussball baseball starwars pokemon minecraft fortnite computer ' +
+    'internet sommer summer winter abc abcd abcdefgh forkade'
+  ).split(' '),
+);
+function strong(password: string, name: string) {
   if (password.length < 8 || password.length > 200) throw new HttpError(400, 'The password needs at least 8 characters');
+  const all = password.toLowerCase();
+  const letters = (s: string) => s.toLowerCase().replace(/[^\p{L}]/gu, '');
+  const word = letters(password);
+  if (new Set(all).size < 4 || (/^\d+$/.test(all) && all.length < 12) || COMMON.has(word) || (word && word === letters(name)) || all === name.toLowerCase())
+    throw new HttpError(400, 'This password is easy to guess. Take a longer one, such as a few words.');
 }
 
 export interface User {
@@ -132,10 +152,10 @@ export class Auth {
     if (t && t.n >= most && t.until > Date.now()) throw new HttpError(429, 'Too many tries. Wait a few minutes.');
     if (t && t.until <= Date.now()) this.tries.delete(key);
   }
-  private miss(key: string) {
+  private miss(key: string, minutes = 5) {
     if (this.tries.size > 5000) for (const [k, t] of this.tries) if (t.until <= Date.now()) this.tries.delete(k);
     const t = this.tries.get(key) ?? { n: 0, until: 0 };
-    this.tries.set(key, { n: t.n + 1, until: Date.now() + 5 * 60_000 });
+    this.tries.set(key, { n: t.n + 1, until: Date.now() + minutes * 60_000 });
   }
 
   async login(name: string, password: string, ip: string): Promise<string> {
@@ -144,24 +164,29 @@ export class Auth {
     // Many addresses together don't guess for long. But they can't lock somebody out from where that one signs in.
     if (!this.homes.has(who + ' ' + ip)) this.guard(who, 50);
     // Counted before the slow part, so that a hundred tries at once are a hundred tries.
-    this.miss(who);
+    // A name rests for longer than an address: whoever has many addresses would come back every few minutes.
+    this.miss(who, 60);
     this.miss(from);
     const u = this.db.get<User>('SELECT * FROM users WHERE name = ?', name);
     // The same work with an unknown name, so the time says nothing.
-    if (!(await fits(password, u?.password ?? '00:' + '00'.repeat(64))) || !u) throw new HttpError(403, 'Wrong name or password');
+    if (!(await fits(password, u?.password ?? MARK + '00:' + '00'.repeat(64))) || !u) throw new HttpError(403, 'Wrong name or password');
     // The own name is free again. The address only loses this one try: it may belong to somebody who guesses names.
     this.tries.delete(who);
     const t = this.tries.get(from);
     if (t) t.n--;
     if (this.homes.size > 5000) this.homes.clear();
     this.homes.add(who + ' ' + ip);
+    // Now it is known, so it can be kept in the better way.
+    const kept = u.password.startsWith(MARK) ? u.password : await lock(password);
+    // Not when somebody has set another password in the meantime: that has ended all sessions, also this one.
+    if (!this.db.run('UPDATE users SET password = ? WHERE id = ? AND password = ?', kept, u.id, u.password)) throw new HttpError(403, 'Wrong name or password');
     return this.open(u.id);
   }
 
   async register(code: string, name: string, password: string, ip: string): Promise<string> {
     this.guard('i:' + ip);
     if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{1,19}$/u.test(name)) throw new HttpError(400, 'A name has 2 to 20 letters or digits');
-    longEnough(password);
+    strong(password, name);
     const first = this.setupCode !== null && code === this.setupCode;
     const invite = first
       ? null
@@ -174,8 +199,15 @@ export class Auth {
       this.miss('i:' + ip);
       throw new HttpError(403, 'This invite is not valid (any more)');
     }
+    const taken = () => {
+      if (!this.db.get('SELECT 1 FROM users WHERE name = ?', name)) return;
+      this.miss('i:' + ip);
+      throw new HttpError(409, 'This name is taken');
+    };
+    // Before the slow part, and again after it.
+    taken();
     const stored = await lock(password);
-    if (this.db.get('SELECT 1 FROM users WHERE name = ?', name)) throw new HttpError(409, 'This name is taken');
+    taken();
     // Checked again after the wait above: two people may use the last invite at once.
     if (first ? this.setupCode === null : !this.db.run('UPDATE invites SET uses = uses - 1 WHERE code = ? AND uses > 0', code))
       throw new HttpError(403, 'This invite is not valid (any more)');
@@ -210,7 +242,7 @@ export class Auth {
   }
 
   async changePassword(u: User, old: string, password: string): Promise<string> {
-    longEnough(password);
+    strong(password, u.name);
     const key = 'p:' + u.id;
     this.guard(key);
     this.miss(key);
@@ -233,8 +265,8 @@ export class Auth {
   }
 
   async reset(code: string, password: string, ip: string): Promise<{ user: string; token: string }> {
-    longEnough(password);
-    const { id } = this.resetting(code, ip);
+    const { id, name } = this.resetting(code, ip);
+    strong(password, name);
     return { user: id, token: await this.renew(id, password, () => this.byReset(code)?.id === id) };
   }
   private byReset(code: string): User | undefined {
@@ -266,6 +298,11 @@ export class Auth {
 
   /** A child is always a user: no code, no computer, nothing to decide. */
   setRole(id: string, role: Role, kid: boolean) {
+    if (this.user(id)?.role === 'admin' && (role !== 'admin' || kid)) {
+      // Nothing that this person has handed out, or kept, may lead back in. Nobody knows who made which reset link.
+      this.db.run('DELETE FROM invites WHERE by_user = ?', id);
+      this.db.run('DELETE FROM resets');
+    }
     this.db.run('UPDATE users SET role = ?, kid = ? WHERE id = ?', kid ? 'user' : role, kid ? 1 : 0, id);
     if (kid) this.db.run('DELETE FROM keys WHERE user = ?', id);
   }

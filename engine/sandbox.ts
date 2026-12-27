@@ -6,12 +6,15 @@ import { getQuickJS, type QuickJSContext, type QuickJSRuntime } from 'quickjs-em
 const PRELUDE = readFileSync(new URL('./prelude.js', import.meta.url), 'utf8');
 const KITS = readFileSync(new URL('./kits.js', import.meta.url), 'utf8');
 
+export const MAX_ERROR = 2000;
+
 export class ScriptError extends Error {
   where: string;
   constructor(message: string, where = '') {
-    super(message);
+    // A script can throw a whole book, and this goes to browsers and to Claude.
+    super(message.slice(0, MAX_ERROR));
     this.name = 'ScriptError';
-    this.where = where;
+    this.where = where.slice(0, 200);
   }
 }
 

@@ -10,14 +10,16 @@
   import type { Stick } from './game/touch.ts';
   import { keyName, playing } from './lib/device.svelte.ts';
   import { fullscreen } from './lib/fullscreen.svelte.ts';
-  import { api, app, say } from './lib/store.svelte.ts';
+  import { NO_FILL, api, app, say } from './lib/store.svelte.ts';
   import Admin from './panels/Admin.svelte';
   import Code from './panels/Code.svelte';
   import Computer from './panels/Computer.svelte';
   import GameCard from './panels/GameCard.svelte';
   import Panel from './panels/Panel.svelte';
   import Party from './panels/Party.svelte';
+  import Menu from './panels/Menu.svelte';
   import Mini from './panels/Mini.svelte';
+  import Night from './panels/Night.svelte';
   import Keys from './panels/Keys.svelte';
   import Password from './panels/Password.svelte';
   import Players from './panels/Players.svelte';
@@ -54,39 +56,6 @@
     view?.setGraphics(graphics);
   }
 
-  const KEYS = [
-    ['W A S D', 'Walk'],
-    ['Shift', 'Run'],
-    ['Space', 'Jump'],
-    ['C', 'Crouch'],
-    ['E', 'Use, pick up'],
-    ['F G H J', 'Bow, wave, laugh, dance'],
-    ['T', 'Chat'],
-    ['B', 'All emotes'],
-    ['L', 'Who is here'],
-    ['O', 'The whole screen'],
-  ];
-  const PAD_KEYS = [
-    ['Left', 'Walk'],
-    ['Right', 'Look, aim'],
-    ['A', 'Jump'],
-    ['B', 'Crouch'],
-    ['X', 'Use, pick up (E)'],
-    ['Y', 'Special (Q)'],
-    ['RT LT', 'Left and right click'],
-    ['RB', 'Run'],
-    ['LB', 'Reload (R)'],
-    ['Cross', '1 2 3 4, clockwise from the top'],
-    ['R3', 'Bow (F)'],
-    ['Back Start', 'Emotes, menu'],
-  ];
-  const TOUCH_KEYS = [
-    ['Left thumb', 'Walk. Pull it far out to run'],
-    ['Right side', 'Drag to look around and aim'],
-    ['Tap, drag', 'In games seen from above: on the place itself'],
-    ['Buttons', 'What the game needs, and what is near you'],
-  ];
-
   const inMatch = $derived(!!app.scene?.match);
   let mode = $state<CameraMode>('third');
   const needsLock = $derived(mode === 'third' || mode === 'first');
@@ -103,6 +72,7 @@
   );
   /** What the game is about: before it starts, or while its first round counts down. */
   const intro = $derived(inMatch && (app.top.phase === 'countdown' || app.top.phase === 'intro'));
+  const toClick = $derived(needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && app.connected);
   /** The keys of the game stay in the corner, but not twice. A touch screen has them on its buttons. */
   const corner = $derived(
     showKeys && inMatch && !intro && !touch && !app.typing ? (app.scene?.controls ?? []).filter((c) => !hints.some((h) => h.key === c.key)) : [],
@@ -215,6 +185,10 @@
   function key(code: string, letter: string): boolean {
     if (!app.connected) return false;
     if (code === 'Escape') {
+      if (app.typing) {
+        app.typing = false;
+        return true;
+      }
       // Its own button knows whether there is a page before this one inside the panel.
       const back = document.querySelector<HTMLElement>('[role=dialog] .step');
       if (back) back.click();
@@ -238,6 +212,8 @@
 
   function talk(e: SubmitEvent) {
     e.preventDefault();
+    // It stays in the field until it can be sent.
+    if (!app.connected) return;
     if (text.trim()) app.send({ t: 'chat', text });
     text = '';
     app.typing = false;
@@ -249,14 +225,23 @@
     api('games/' + app.match.game + '/picture', { image: view.picture() }).then(() => say('The card of the game has this picture now'), say);
     app.panel = null;
   }
-  const logout = () => api('logout', {}).then(() => location.reload(), say);
 </script>
 
 <canvas bind:this={canvas}></canvas>
 {#if app.hurt}{#key app.hurt}<div class="hurt"></div>{/key}{/if}
 {#if app.hud.dark}<div class="dark" style:opacity={app.hud.dark}></div>{/if}
 
-<div class="hud">
+{#snippet news(over: boolean)}
+  <div class="feed" class:over aria-live="polite">
+    {#each over ? feed.slice(-3) : feed as f (f.id)}<p>
+        {f.text}{#if !over && f.match && f.match !== app.mine}
+          {#if touch}<button class="join" onclick={() => (app.panel = { kind: 'party', id: f.match! })}>Look</button>{:else}<kbd>Y</kbd> look{/if}{/if}
+      </p>{/each}
+  </div>
+{/snippet}
+{#if app.panel}{@render news(true)}{/if}
+
+<div class="hud" inert={!!app.panel}>
   <div class="tl">
     {#if inMatch}
       <h3>{app.scene?.title}</h3>
@@ -293,8 +278,12 @@
       <div class="what">
         <p>{app.scene?.about}</p>
         <p class="keys">
-          {#each app.scene?.controls ?? [] as c, i (i)}<span><kbd>{keyName(c, playing.how, mode)}</kbd> {c.label}</span>{/each}
+          {#each (app.scene?.controls ?? []).filter((c) => !touch || !acts(c.key).length) as c, i (i)}<span>
+              <kbd>{keyName(c, playing.how, mode)}</kbd>
+              {c.label}
+            </span>{/each}
         </p>
+        {#if toClick}<p class="go">Click to play</p>{/if}
       </div>
     </div>
   {/if}
@@ -310,12 +299,7 @@
         {/each}
       </div>
     {/if}
-    <div class="feed">
-      {#each feed as f (f.id)}<p>
-          {f.text}{#if f.match && f.match !== app.mine}
-            {#if touch}<button class="join" onclick={() => (app.panel = { kind: 'party', id: f.match! })}>Look</button>{:else}<kbd>Y</kbd> look{/if}{/if}
-        </p>{/each}
-    </div>
+    {#if !app.panel}{@render news(false)}{/if}
   </div>
 
   {#each app.hud.draw ?? [] as d, i (i)}
@@ -347,33 +331,33 @@
     </div>
   {/if}
 
-  <div class="bottom">
-    {#if app.hp && inMatch}<div class="bar health" class:low={app.hp[0] < app.hp[1] * 0.35}>
-        <span>Health</span>
-        <div><i style:width={Math.max(0, Math.min(1, app.hp[0] / app.hp[1])) * 100 + '%'}></i></div>
-        <b>{app.hp[0]}</b>
-      </div>{/if}
-    {#each app.hud.bars ?? [] as b, i (i)}<div class="bar">
-        <span>{b.label}</span>
-        <div><i style:width={Math.max(0, Math.min(1, b.value / b.max)) * 100 + '%'} style:background={b.color}></i></div>
-      </div>{/each}
-    <div class="row slots">
-      {#each app.hud.slots ?? [] as s, i (i)}<div
-          class="slot"
-          class:active={s.active}
-          role="presentation"
-          onpointerdown={() => touch && /^[1-9]$/.test(s.key) && input?.onAct(s.key)}
-        >
-          <i style:background={s.color ?? 'transparent'}></i>{#if !touch}<kbd>{keyName({ key: s.key, label: s.label }, playing.how, mode)}</kbd>{/if}<span>
-            {s.label}{s.count !== undefined ? ' ' + s.count : ''}
-          </span>
+  {#if !intro}<div class="bottom">
+      {#if app.hp && inMatch}<div class="bar health" class:low={app.hp[0] < app.hp[1] * 0.35}>
+          <span>Health</span>
+          <div><i style:width={Math.max(0, Math.min(1, app.hp[0] / app.hp[1])) * 100 + '%'}></i></div>
+          <b>{app.hp[0]}</b>
+        </div>{/if}
+      {#each app.hud.bars ?? [] as b, i (i)}<div class="bar">
+          <span>{b.label}</span>
+          <div><i style:width={Math.max(0, Math.min(1, b.value / b.max)) * 100 + '%'} style:background={b.color}></i></div>
         </div>{/each}
-      {#if app.ammo !== null && inMatch}<div class="ammo">{app.ammo}</div>{/if}
-    </div>
-    {#if hints.length}<p class="keys small">
-        {#each hints as k, i (i)}<span><kbd>{keyName(k, playing.how, mode)}</kbd> {k.label}</span>{/each}
-      </p>{/if}
-  </div>
+      <div class="row slots">
+        {#each app.hud.slots ?? [] as s, i (i)}<div
+            class="slot"
+            class:active={s.active}
+            role="presentation"
+            onpointerdown={() => touch && /^[1-9]$/.test(s.key) && input?.onAct(s.key)}
+          >
+            <i style:background={s.color ?? 'transparent'}></i>{#if !touch}<kbd>{keyName({ key: s.key, label: s.label }, playing.how, mode)}</kbd>{/if}<span>
+              {s.label}{s.count !== undefined ? ' ' + s.count : ''}
+            </span>
+          </div>{/each}
+        {#if app.ammo !== null && inMatch}<div class="ammo">{app.ammo}</div>{/if}
+      </div>
+      {#if hints.length}<p class="keys small">
+          {#each hints as k, i (i)}<span><kbd>{keyName(k, playing.how, mode)}</kbd> {k.label}</span>{/each}
+        </p>{/if}
+    </div>{/if}
 
   <div class="chat" class:open={app.typing}>
     <div
@@ -390,9 +374,7 @@
     {#if app.typing}
       <form onsubmit={talk}>
         <input
-          data-bwignore
-          data-1p-ignore
-          data-lpignore="true"
+          {...NO_FILL}
           bind:this={chatBox}
           bind:value={text}
           maxlength="300"
@@ -428,7 +410,7 @@
     {#if fullscreen.can && !fullscreen.on}<button aria-label="Fullscreen" onclick={() => void fullscreen.toggle()}>⛶</button>{/if}
   </div>
 {/if}
-{#if needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && app.connected}<div class="click"><p>Click to play</p></div>{/if}
+{#if toClick && !intro}<div class="click"><p>Click to play</p></div>{/if}
 {#if failed}<div class="lost"><p>{failed}</p></div>
 {:else if app.replaced}<div class="lost">
     <p>You are playing in another window.</p>
@@ -448,6 +430,7 @@
   {@const p = app.panel}
   {#if p.kind === 'game'}{#key p.id}<GameCard id={p.id} />{/key}
   {:else if p.kind === 'party'}{#key p.id}<Party id={p.id} />{/key}
+  {:else if p.kind === 'night'}<Night />
   {:else if p.kind === 'computer'}{#key p.job}<Computer tab={p.tab ?? 'make'} job={p.job} />{/key}
   {:else if p.kind === 'story'}{#key p.id}<Story id={p.id} />{/key}
   {:else if p.kind === 'code'}{#key p.id}<Code id={p.id} />{/key}
@@ -543,55 +526,7 @@
       </div>
     </Panel>
   {:else}
-    <Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name}>
-      <div class="col">
-        <div class="menu">
-          <button onclick={() => (app.panel = null)}>Keep playing</button>
-          {#if inMatch}<button
-              class="soft"
-              onclick={() => {
-                app.send({ t: 'match.leave' });
-                app.panel = null;
-              }}
-            >
-              Back to the lobby
-            </button>{/if}
-          {#if inMatch && mayShow}<button class="soft" onclick={shoot}>Picture for the card</button>{/if}
-          <button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'games' })}>Games</button>
-          {#if !inMatch}<button
-              class="soft"
-              onclick={() => {
-                if (!app.match) app.send({ t: 'match.night', of: 4 });
-                app.panel = { kind: 'party' };
-              }}
-            >
-              Game night
-            </button>{/if}
-          {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'computer', tab: 'make' })}>Make a game</button>{/if}
-          <button class="soft" onclick={() => (app.panel = { kind: 'wardrobe' })}>Wardrobe and pets</button>
-          <button class="soft" onclick={() => (app.panel = { kind: 'records' })}>Records</button>
-          <button class="soft" onclick={() => (app.panel = { kind: 'players' })}>{app.lobbies.length > 1 ? 'Lobbies and people' : 'Who is here'}</button>
-          <button class="soft" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
-          {#if fullscreen.can}<button class="soft" onclick={() => void fullscreen.toggle()}>{fullscreen.on ? 'Leave fullscreen' : 'Fullscreen'}</button>{/if}
-          {#if app.me?.role === 'admin'}<button class="soft" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}
-        </div>
-        {#if inMatch && app.scene?.controls.length}<div class="card">
-            <h3>In this game</h3>
-            <dl class="keylist">
-              {#each app.scene.controls as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
-                <dd>{c.label}</dd>{/each}
-            </dl>
-          </div>{/if}
-        <div class="card">
-          <h3>{pad ? 'With the gamepad' : touch ? 'On the touch screen' : 'Everywhere'}</h3>
-          <dl class="keylist">
-            {#each pad ? PAD_KEYS : touch ? TOUCH_KEYS : KEYS as [k, what] (k)}<dt><kbd>{k}</kbd></dt>
-              <dd>{what}</dd>{/each}
-          </dl>
-        </div>
-        <button class="plain" onclick={logout}>Sign out ({app.me?.name})</button>
-      </div>
-    </Panel>
+    <Menu {mode} shoot={inMatch && mayShow ? shoot : null} />
   {/if}
 {/if}
 
@@ -682,8 +617,8 @@
     top: 12px;
     left: 50%;
     translate: -50%;
-    font: 800 30px/1.2 inherit;
     font-size: 30px;
+    line-height: 1.2;
     font-weight: 800;
     font-variant-numeric: tabular-nums;
   }
@@ -711,6 +646,19 @@
     padding: 14px 20px;
     border-radius: 16px;
     background: #1b1531c9;
+  }
+  .go {
+    font-weight: 800;
+    color: var(--sun);
+  }
+  @media (max-width: 900px), (max-height: 640px) {
+    .count {
+      font-size: 15px;
+      width: min(680px, 50vw);
+    }
+    .count.low {
+      inset: 34% 0 auto;
+    }
   }
   .count .big {
     font-size: 120px;
@@ -765,6 +713,22 @@
     display: grid;
     gap: 4px;
     justify-items: end;
+  }
+  /* Panels cover the rest of the screen, but not what somebody has to know. */
+  .feed.over {
+    position: fixed;
+    z-index: 25;
+    top: calc(8px + env(safe-area-inset-top));
+    left: 50%;
+    translate: -50%;
+    width: max-content;
+    max-width: 92vw;
+    justify-items: center;
+    text-align: center;
+    pointer-events: none;
+  }
+  .feed.over p {
+    background: #1b1531f2;
   }
   .feed p {
     background: #1b1531b3;
@@ -923,7 +887,7 @@
     gap: 5px;
     line-height: 1.35;
   }
-  @media (max-height: 560px) {
+  @media (max-height: 560px), (max-width: 900px) {
     .corner {
       display: none;
     }
@@ -974,15 +938,6 @@
     background: #1a1430cc;
     font-size: 20px;
     z-index: 30;
-  }
-  .menu {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-  /* An odd number of buttons: the first one takes the whole row. */
-  .menu button:first-child:nth-last-child(odd) {
-    grid-column: 1 / -1;
   }
   .options {
     display: grid;
@@ -1154,6 +1109,11 @@
     :global(.touch) .right {
       top: calc(62px + env(safe-area-inset-top));
       max-width: 44vw;
+    }
+    /* The clock is between them. */
+    :global(.touch) .hud:has(.time) .tl,
+    :global(.touch) .hud:has(.time) .right {
+      max-width: calc(50vw - 56px);
     }
     .options label,
     .option {
