@@ -20,6 +20,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | High Tide | a stack of ledges, 2D | The sea rises. Climb, use the heads of the others as steps, and shove. Then come wind and lightning. |
 | Dust Devils | a red canyon | Three kart races. Slide through the curves for a boost, and keep a turbo for the last bend. |
 | Giddy Up | a green valley | Horse races over hedges, walls and water. Jump late, and the horse flies on faster. |
+| Neigh More Grey | a land without colours | Everybody rides a unicorn, and where they gallop the colours come back. Jump through rainbows, and tickle the grumpy cloud until it rains sweets. |
 | Snow Paws | a snowy valley | Dog sled races. Pick up stray dogs, brake before the bends, and don't lose your pack. |
 | Whirlybirds | a lagoon | Helicopters over a sinking town. Pick up whoever waves, and shake the passengers out of the others. |
 | Loose Ends | a bay full of rocks | Small planes with long paper streamers. Cut off what the others pull behind them, and it is yours. |
