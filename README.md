@@ -36,6 +36,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Snail Derby | a garden race track | Back a snail in secret, help it along, and guess who backs which one before they guess you. |
 | Grumpy Woods | a wood in the evening | Knight, shield, archer and mage carry a flame home. What one friend stops, another one breaks. |
 | Timber! | an autumn wood on a hill | Cut notches into a row of trees, mind the wind, then fell them all with one hit, before somebody else does. |
+| One More Night | a clearing by a fjord | Cut trees and build a fort around the fire by day. By night the wood comes for it. How long can you hold out? |
 | Copycat | a stage over the water | Walls with figures cut into them come nearer. Take the pose in time, or go for a swim. |
 | Hands Off the Cake | a garden from above | Geese, tomatoes, snails and gnomes want the cake. The towers shoot by themselves, but you carry, turn and feed them. |
 | Bun Fight | a street between two bakeries | Two teams of bakers lead their buns down the street, past the cupcakes that throw cherries, and bake gingerbread giants on the way. |
