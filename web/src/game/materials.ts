@@ -136,7 +136,7 @@ export function material(kind: string, patternName = 'none'): THREE.Material {
   const key = kind + '/' + patternName;
   let m = materials.get(key);
   if (m) return m;
-  const map = pattern(patternName);
+  const map = patternName === 'none' ? null : pattern(patternName);
   const base = { vertexColors: true, ...(map ? { map } : {}) };
   if (kind === 'glow') m = new THREE.MeshBasicMaterial({ ...base, color: new THREE.Color(1.7, 1.7, 1.7) });
   // clear is for a cockpit: one sees who is in it.
@@ -153,7 +153,15 @@ export function material(kind: string, patternName = 'none'): THREE.Material {
   else if (kind === 'ghost') m = new THREE.MeshBasicMaterial({ ...base, transparent: true, opacity: 0.35, depthWrite: false });
   else if (kind === 'beam')
     m = new THREE.MeshBasicMaterial({ ...base, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
-  else m = new THREE.MeshStandardMaterial({ ...base, roughness: kind === 'char' ? 0.68 : 0.82, metalness: 0, envMapIntensity: 0.35 });
+  // veil is for a big animal between somebody and their camera.
+  else
+    m = new THREE.MeshStandardMaterial({
+      ...base,
+      roughness: kind === 'char' ? 0.68 : 0.82,
+      metalness: 0,
+      envMapIntensity: 0.35,
+      ...(kind === 'veil' && { transparent: true, opacity: 0.22 }),
+    });
   if (kind === 'char')
     // A soft edge of light around characters, as strong as the light of the place, so they stand out.
     m.onBeforeCompile = (s) => {

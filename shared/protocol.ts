@@ -180,6 +180,7 @@ export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 
   wind?: Vec3;
   camera?: CameraMode;
   height?: number;
+  follow?: number;
   music?: MusicWish | null;
   models?: Record<string, OwnModel>;
 };

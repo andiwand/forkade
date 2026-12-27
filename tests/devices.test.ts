@@ -34,6 +34,10 @@ describe('devices', () => {
     expect(list('top', [c('Drag', 'Lay belts'), c('Click', 'Lay one'), c('R', 'Turn')])).toEqual(['reload:Turn']);
     expect(list('third', [c('1 2', 'All, head')])).toEqual(['jump:Jump', '1:All', '2:head']);
     expect(list('third', [c('1 2', 'All, head')], false, true)).toEqual(['jump:Jump']);
+    // Where nobody can jump, only what the game itself does with the key.
+    const still = (key: string) => touchButtons('third', [c(key, 'Roar')], { gun: false, slots: false, jump: false }).map((b) => b.act);
+    expect(still('Click')).toEqual(['primary']);
+    expect(still('Space')).toEqual(['jump']);
   });
 
   test('all built-in games can be played by touch', () => {

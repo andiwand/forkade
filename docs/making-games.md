@@ -436,7 +436,11 @@ each part is proven.
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
   round button. From above, a tap is a click on that place. See [Phones, tablets and gamepads](#phones-tablets-and-gamepads)
 - `player.pet`, `player.horse` and `onDress`, with Giddy Up, Snow Paws, Counting Sheep and the lobby
-- a `hidden` player with a thing that shows them, with Counting Sheep and Night Shift
+- a `hidden` player with a thing that shows them, with Counting Sheep, Night Shift and Growl Up. `player.foes()` leaves out who is hidden
+- a `scale` far from 1, with Growl Up: the body and the camera grow with it
+- the models `trex`, `triceratops`, `longneck` and `stegosaurus`, with Growl Up. `size` makes babies and giants of them, and
+  attached to a player they roar with the emote `'angry'`, sit, dance, and roll over when stunned
+- `game.world({ follow: 1.7 })`: the view turns along with who walks to the side, so that one thumb is enough
 - `game.model` (`mirror` is a real mirror), `game.synth`, `game.music` (also old tunes that everybody knows, with `tune`), `game.explode`, `hud.draw`, `player.camera` (also one that flies behind and above a thing, with `follow` and `up`), the camera `first`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 
@@ -494,6 +498,7 @@ children don't see it.
 | [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |
 | [Loose Ends](../games/loose-ends.js) | `ride: 'plane'`, a `ribbon`, finding out who crosses the way of whom |
 | [Sheep Thrills](../games/sheep-thrills.js) | `player.soar` and the model `dragon`, things that fly away under a parachute |
+| [Growl Up](../games/growl-up.js) | `player.scale` that changes, the dinosaurs, `world({ follow })` for one thumb, a start in an egg with `counts` |
 | [Night Shift](../games/night-shift.js), [Counting Sheep](../games/counting-sheep.js) | one role against the others, players that are `hidden` |
 | [Copycat](../games/copycat.js) | `pose`, walls that come closer |
 | [Moving Day](../games/moving-day.js) | carrying big things together |

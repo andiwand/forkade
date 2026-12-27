@@ -5,6 +5,7 @@ import { skin } from './loft.ts';
 import { material } from './materials.ts';
 import { build, type Part } from './models.ts';
 import { Shelf } from './shelf.ts';
+import { moved } from './soft.ts';
 
 interface Shape {
   /** How long the legs are, and where: half the width between them, in front and behind. */
@@ -645,14 +646,15 @@ const shapeOf = (name: string, style: Style, key: string): Shape => {
 /** The parts of a beast that stands still, for places where nothing moves. */
 export const standing = (name: string): Part[] => {
   const s = shapeOf(name, styleOf(name), name);
-  const by = (parts: Part[], at: [number, number, number]): Part[] =>
-    parts.map(([a, b, p, ...rest]) => [a, b, [p[0] + at[0], p[1] + at[1], p[2] + at[2]], ...rest]);
   return [
     ...s.body,
-    ...by(s.neck.parts, s.neck.at),
-    ...by(s.tail.parts, s.tail.at),
+    ...moved(s.neck.parts, s.neck.at),
+    ...moved(s.tail.parts, s.tail.at),
     ...[-1, 1].flatMap((k) =>
-      [s.legs[1], s.legs[2]].flatMap((z) => [...by((z > 0 && s.hind) || s.upper, [k * s.legs[0], s.leg, z]), ...by(s.lower, [k * s.legs[0], s.leg / 2, z])]),
+      [s.legs[1], s.legs[2]].flatMap((z) => [
+        ...moved((z > 0 && s.hind) || s.upper, [k * s.legs[0], s.leg, z]),
+        ...moved(s.lower, [k * s.legs[0], s.leg / 2, z]),
+      ]),
     ),
   ];
 };

@@ -720,7 +720,8 @@ export class Room {
       gravity: a.dead && a.c.y < this.killY ? 0 : this.move.gravity,
       grip: this.move.grip * a.grip,
       frozen: a.frozen || a.stun > 0 || a.dead || this.phase === 'countdown',
-      height: HEIGHT,
+      height: HEIGHT * a.scale,
+      radius: RADIUS * a.scale,
       line: this.camera === 'side',
       ...(rideOf(a) && { ride: a.ride, ...(rideSize(a.ride) && { radius: rideSize(a.ride)!.radius, height: rideSize(a.ride)!.height }) }),
       ...(a.soar && rideOf(a) === 'fly' && { soar: a.soar }),
@@ -812,7 +813,8 @@ export class Room {
 
   /** Whoever walks stops sitting or dancing; one can still wave. */
   private moves(a: Actor, on: unknown) {
-    if (!on || !a.emote || ON_THE_WAY.has(a.emote)) a.walked = 0;
+    // Of who is hidden one sees only the animal that they play, and it can roar while it runs.
+    if (!on || !a.emote || a.hidden || ON_THE_WAY.has(a.emote)) a.walked = 0;
     // The last steps before sitting down don't count.
     else if ((a.walked += STEP) > 0.25) {
       a.emote = null;
@@ -1063,10 +1065,12 @@ export class Room {
           else [dx, dz] = [dx * 0.1, dz * 0.1];
         }
         // Who has wings needs more room.
-        const wide = (x: Actor) => (x.soar && x.ride === 'fly' ? 1.8 : (rideSize(x.ride)?.radius ?? RADIUS));
+        const wide = (x: Actor) => (x.soar && x.ride === 'fly' ? 1.8 : (rideSize(x.ride)?.radius ?? RADIUS * x.scale));
+        // The small walk between the legs of a giant.
+        if (!a.ride && !b.ride && Math.max(a.scale, b.scale) > 2 * Math.min(a.scale, b.scale)) continue;
         const min = wide(a) + wide(b);
         const d2 = dx * dx + dz * dz;
-        if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * (a.soar && b.soar ? 1.6 : 0.9)) continue;
+        if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * (a.soar && b.soar ? 1.6 : 0.9 * Math.min(a.scale, b.scale))) continue;
         const d = Math.sqrt(d2) || 0.01;
         const nx = d2 ? dx / d : 1;
         const nz = d2 ? dz / d : 0;
@@ -1304,7 +1308,7 @@ export class Room {
       return;
     }
     if (a.ammo > 0) a.ammo--;
-    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.camera) : 'first', a.ride);
+    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.camera) : 'first', a.ride, a.scale);
     // On a ride the camera looks somewhere else than the head.
     const pitch = Math.asin(Math.max(-1, Math.min(1, ray.d[1])));
     const eye: Vec3 = [a.c.x, a.c.y + (this.camera === 'top' ? 0.95 : EYE), a.c.z];
@@ -1349,7 +1353,7 @@ export class Room {
         p[0],
         p[1],
         p[2],
-        (up ? rideSize(x.ride)!.radius : RADIUS) + 0.05,
+        (up ? rideSize(x.ride)!.radius : RADIUS * x.scale) + 0.05,
         up + (x.buttons & BTN.crouch ? 1.2 : HEIGHT + 0.05) * x.scale,
       );
       if (h !== null && h < t) {
@@ -1515,8 +1519,8 @@ export class Room {
         if (a.dead || a.ghost || e.v.solid) continue;
         const dx = l.x - a.c.x;
         const dz = l.z - a.c.z;
-        const min = l.r + RADIUS;
-        if (dx * dx + dz * dz > min * min || l.y > a.c.y + HEIGHT || l.y + l.h < a.c.y) continue;
+        const min = l.r + RADIUS * a.scale;
+        if (dx * dx + dz * dz > min * min || l.y > a.c.y + HEIGHT * a.scale || l.y + l.h < a.c.y) continue;
         // What counts is the speed between the two, also when both are on a train.
         const [fx, fz] = floorSpeed(a.c, this.world);
         const [ox, oz] = l.on > 0 ? speedAt(this.world.solids.get(l.on), l.x, l.z) : [0, 0];
@@ -1575,12 +1579,14 @@ export class Room {
       for (const a of this.actors.values()) {
         const dx = a.c.x - e.pos[0];
         const dz = a.c.z - e.pos[2];
-        let inside = !a.dead && !e.v.hidden && !e.holder && !(e.only && !e.only.has(a.id)) && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT > e.pos[1];
+        let inside =
+          !a.dead && !e.v.hidden && !e.holder && !(e.only && !e.only.has(a.id)) && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT * a.scale > e.pos[1];
+        const wide = RADIUS * a.scale;
         if (inside)
           inside =
             this.kind(e) === 'cyl'
-              ? Math.hypot(dx, dz) < e.size[0] / 2 + RADIUS
-              : Math.abs(dx * cos - dz * sin) < e.size[0] / 2 + RADIUS && Math.abs(dx * sin + dz * cos) < e.size[2] / 2 + RADIUS;
+              ? Math.hypot(dx, dz) < e.size[0] / 2 + wide
+              : Math.abs(dx * cos - dz * sin) < e.size[0] / 2 + wide && Math.abs(dx * sin + dz * cos) < e.size[2] / 2 + wide;
         if (inside !== e.inside.has(a.id)) {
           if (inside) e.inside.add(a.id);
           else e.inside.delete(a.id);
@@ -1715,7 +1721,7 @@ export class Room {
         if (what === 'aim') {
           self = this.actors.get(finite(args[0])) ?? null;
           if (!self) return { pos: [0, 0, 0], dist: 0, color: '#ffffff' };
-          ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first', self.ride));
+          ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first', self.ride, self.scale));
         } else {
           [o, d] = [vec(args[0]), vec(args[1])];
           // Not left to the script: a long one would take a very long time.
@@ -2116,7 +2122,7 @@ export class Room {
       else if (k === 'team') a.team = Math.round(finite(v, -1));
       else if (k === 'hp' || k === 'maxHp') a[k] = finite(v);
       else if (k === 'speed' || k === 'jump' || k === 'grip') a[k] = Math.max(0, Math.min(5, finite(v, 1)));
-      else if (k === 'scale') a.scale = Math.max(0.3, Math.min(3, finite(v, 1)));
+      else if (k === 'scale') a.scale = Math.max(0.3, Math.min(5, finite(v, 1)));
       else if (k === 'frozen' || k === 'hidden' || k === 'nameHidden' || k === 'ghost') a[k] = !!v;
       else if (k === 'look') a.look = cleanLook(v, a.look);
       else if (k === 'paint') {

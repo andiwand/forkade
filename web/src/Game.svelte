@@ -68,6 +68,7 @@
 
   const inMatch = $derived(!!app.scene?.match);
   let mode = $state<CameraMode>('third');
+  let jumps = $state(true);
   const needsLock = $derived(mode === 'third' || mode === 'first');
   const lines = $derived(app.typing ? app.chat : app.chat.filter((c) => c.seen > clock - 12_000).slice(-6));
   const scores = $derived([...(app.top.scores ?? [])].sort((a, b) => b.score - a.score));
@@ -114,6 +115,7 @@
       view = new View(canvas, i, (m) => app.send(m), {
         onEvent: (e) => app.event(e),
         onMode: (m) => (mode = m),
+        onJumps: (can) => (jumps = can),
         onPrompt: (p) => (prompt = p),
         onStats: (s) => (stats = s),
         onFollow: (name) => (followed = name),
@@ -444,7 +446,7 @@
 {#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}vw" style:top="{(1 - point.y) * 50}vh"></div>{/if}
 {#if app.watching && app.connected && !app.panel}<Watching name={followed} {above} {next} onabove={rise} />{/if}
 {#if touch && !app.guest && input && !app.panel && app.connected && !app.typing}
-  {#if !app.watching}<Touch {input} {mode} {stick} use={prompt?.text ?? null} />{/if}
+  {#if !app.watching}<Touch {input} {mode} {stick} {jumps} use={prompt?.text ?? null} />{/if}
   <div class="bar3">
     <button aria-label="Menu" onclick={() => (app.panel = { kind: 'menu' })}>☰</button>
     <button aria-label={app.me?.kid ? 'Say something' : 'Chat'} onclick={() => key('', 't')}>💬</button>

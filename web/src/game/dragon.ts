@@ -5,13 +5,12 @@ import { skin, type Ring } from './loft.ts';
 import { material } from './materials.ts';
 import { build, type Part } from './models.ts';
 import { Shelf } from './shelf.ts';
+import { bone, mix, moved, own, pair, soft, within, type P3 } from './soft.ts';
 
-type P3 = [number, number, number];
 const DARK = '#2b2430';
 const CREAM = '#fff1d6';
 const SADDLE = '#8a4b2d';
 const LEATHER = '#5a3020';
-const pair = (f: (k: number) => Part[]): Part[] => [-1, 1].flatMap(f);
 
 /** Where things are joined. The wings and legs are for the right side: the left ones are mirror images. */
 const AT = {
@@ -41,21 +40,6 @@ function membrane(points: [number, number, number?][]): THREE.BufferGeometry {
   });
   return new THREE.ExtrudeGeometry(s, { depth: 0.035, bevelEnabled: false, curveSegments: 6 }).rotateX(Math.PI / 2).translate(0, 0.018, 0);
 }
-/** A bone from one place to another, round at both ends. */
-function bone(a: P3, b: P3, thick: number, thin = thick): THREE.BufferGeometry {
-  const from = new THREE.Vector3(...a);
-  const way = new THREE.Vector3(...b).sub(from);
-  const n = 7;
-  const outline = [
-    ...Array.from({ length: n }, (_, i) => new THREE.Vector2(Math.sin((i / (n - 1)) * 1.571) * thick, -Math.cos((i / (n - 1)) * 1.571) * thick)),
-    ...Array.from({ length: n }, (_, i) => new THREE.Vector2(Math.cos((i / (n - 1)) * 1.571) * thin, way.length() + Math.sin((i / (n - 1)) * 1.571) * thin)),
-  ];
-  const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize());
-  return new THREE.LatheGeometry(outline, 10).applyQuaternion(turn).translate(...a);
-}
-const own = (color: string, make: () => THREE.BufferGeometry): Part => [make, color, [0, 0, 0], [1, 1, 1]];
-const mix = (a: string, b: string, k: number) => '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
-
 const BODY: Ring[] = [
   [0, 1.36, -1.2, 0.2, 0.24],
   [0, 1.34, -1.08, 0.62, 0.72],
@@ -307,56 +291,30 @@ export const forgetDragons = () => shelf.clear();
 /** The parts of a dragon with its wings out, for places where nothing moves. */
 export const spread = (): Part[] => {
   const s = shapes('#58b368');
-  const by = (parts: Part[], [x, y, z]: P3, k = 1): Part[] =>
-    parts.map(([g, c, at, size, turn, mat]) => [
-      k < 0 && typeof g === 'function' ? () => mirrored(g()) : g,
-      c,
-      [at[0] * k + x, at[1] + y, at[2] + z],
-      size,
-      turn && [turn[0], turn[1] * k, turn[2] * k],
-      mat,
-    ]);
   const sum = (a: P3, b: P3): P3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
   const side = (at: P3, k: number): P3 => [at[0] * k, at[1], at[2]];
   const head = sum(AT.neck, AT.head);
   return [
     ...s.body!,
     ...s.tack!,
-    ...by(s.neck!, AT.neck),
-    ...by(s.head!, head),
-    ...by(s.jaw!, sum(head, AT.jaw)),
-    ...[0, 1, 2, 3].flatMap((i) => by(s['tail' + i]!, sum(AT.tail, [0, 0, i * TAIL]))),
+    ...moved(s.neck!, AT.neck),
+    ...moved(s.head!, head),
+    ...moved(s.jaw!, sum(head, AT.jaw)),
+    ...[0, 1, 2, 3].flatMap((i) => moved(s['tail' + i]!, sum(AT.tail, [0, 0, i * TAIL]))),
     ...[-1, 1].flatMap((k) => [
-      ...by(s.wing!, side(AT.wing, k), k),
-      ...by(s.hand!, side(sum(AT.wing, AT.hand), k), k),
-      ...by(s.hind!, side(AT.hind, k), k),
-      ...by(s.front!, side(AT.front, k), k),
+      ...moved(s.wing!, side(AT.wing, k), k),
+      ...moved(s.hand!, side(sum(AT.wing, AT.hand), k), k),
+      ...moved(s.hind!, side(AT.hind, k), k),
+      ...moved(s.front!, side(AT.front, k), k),
     ]),
   ];
 };
-/** The other side of a shape, with its faces to the outside again. */
-function mirrored(from: THREE.BufferGeometry): THREE.BufferGeometry {
-  const g = (from.index ? from.toNonIndexed() : from).scale(-1, 1, 1);
-  for (const name of ['position', 'normal']) {
-    const a = g.getAttribute(name);
-    for (let i = 0; i < a.count; i += 3) {
-      const b = [a.getX(i), a.getY(i), a.getZ(i)] as const;
-      a.setXYZ(i, a.getX(i + 1), a.getY(i + 1), a.getZ(i + 1));
-      a.setXYZ(i + 1, ...b);
-    }
-  }
-  return g;
-}
-
 /** Fire: balls that grow on their way and go from yellow to red. */
 const PUFFS = 48;
 const REACH = 6.6;
 const HOT = ['#fff3b0', '#ffd23f', '#ff9b2f', '#f2552c'].map((c) => new THREE.Color(c));
 const ball = new THREE.IcosahedronGeometry(0.5, 1);
 const flame = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.86 });
-
-const soft = (dt: number, rate: number) => 1 - Math.exp(-dt * rate);
-const within = (v: number, most: number) => Math.max(-most, Math.min(most, v));
 
 export interface Flight {
   speed: number;

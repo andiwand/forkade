@@ -53,6 +53,8 @@ export class Input {
   wheels: number | null = null;
   /** More than 0 for who soars like a bird: left and right turn it so fast, and one still looks around. */
   soars = 0;
+  /** How fast the view turns along with who walks to the side, in radians a second. So one thumb is enough. */
+  follow = 0;
   /** How far the wheel is turned: it follows the keys, but not at once. */
   private wheel = 0;
   /** One stays behind a thing and doesn't walk: left and right turn the view, slowly at first. */
@@ -348,7 +350,14 @@ export class Input {
       this.wheel = x ? this.wheel + (x - this.wheel) * (1 - Math.exp(-STEP * 2.5)) : 0;
       this.yaw -= this.wheel * 1.7 * STEP;
       x = z = 0;
-    } else this.wheel = 0;
+    } else {
+      this.wheel = 0;
+      // Whoever looks around by hand has the view for themselves for a moment.
+      if (this.follow && this.mode === 'third' && performance.now() - this.turned > 900) {
+        this.yaw -= x * this.follow * STEP;
+        this.pitch += (LEVEL - this.pitch) * (1 - Math.exp(-STEP * 0.8 * Math.hypot(x, z)));
+      }
+    }
     const up = this.mode === 'side' && z < 0 && this.how === 'keys';
     if (this.plane) {
       // The stick is not turned with the view.

@@ -6,12 +6,13 @@
   import type { Input } from '../game/input.ts';
   import type { Stick } from '../game/touch.ts';
   import { app } from '../lib/store.svelte.ts';
-  let { input, mode, use, stick }: { input: Input; mode: CameraMode; use: string | null; stick: Stick | null } = $props();
+  let { input, mode, use, stick, jumps }: { input: Input; mode: CameraMode; use: string | null; stick: Stick | null; jumps: boolean } = $props();
   const BITS: Partial<Record<Act, number>> = { primary: BTN.primary, secondary: BTN.secondary, jump: BTN.jump, crouch: BTN.crouch, use: BTN.use };
   const buttons = $derived([
     ...touchButtons(mode, [...(app.hud.keys ?? []), ...(app.scene?.controls ?? [])], {
       gun: app.ammo !== null && !!app.scene?.match,
       slots: !!app.hud.slots?.length,
+      jump: jumps,
     }),
     ...(use ? [{ act: 'use' as Act, text: use }] : []),
   ]);

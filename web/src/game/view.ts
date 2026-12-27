@@ -50,6 +50,7 @@ import {
 } from '../../../shared/protocol.ts';
 import { Beast, BEASTS, forgetBeasts } from './beast.ts';
 import { Critter, CRITTERS, forgetCritters } from './critter.ts';
+import { Dino, DINOS, forgetDinos } from './dino.ts';
 import { Dragon, forgetDragons } from './dragon.ts';
 import { Archer } from './bow.ts';
 import { Character, forgetCharacters, heldAt, pointed, putts } from './character.ts';
@@ -156,6 +157,9 @@ interface Ent {
   /** An animal that walks by itself. */
   beast: Beast | Critter | null;
   dragon: Dragon | null;
+  dino: Dino | null;
+  /** What it is made of, while one sees through it because it is in front of the camera. */
+  thin: [THREE.Mesh, THREE.Material | THREE.Material[]][] | null;
   /** How far its picture is tilted now. */
   tilt: Vec3;
   /** How fast its picture moves over the ground, and up. */
@@ -180,6 +184,8 @@ interface Ent {
 export interface ViewEvents {
   onEvent(e: GameEvent): void;
   onMode(m: CameraMode): void;
+  /** Whether one can jump right now. */
+  onJumps(can: boolean): void;
   onPrompt(p: { text: string; using: number; at: { x: number; y: number } | null } | null): void;
   onStats(s: { fps: number; ping: number; calls: number }): void;
   /** Whom one watches now: empty when they have no name, and null when nobody is there. */
@@ -246,6 +252,8 @@ export class View {
 
   private focus = new THREE.Vector3();
   private back = CAMERA_BACK;
+  /** How big who one follows is: the camera goes back for a giant, and comes near for a dwarf. */
+  private big = 1;
   /** Where the camera behind a car, a helicopter or a plane looks. Behind a plane it also looks up and down, and leans a bit. */
   private trail = 0;
   private tip = 0;
@@ -319,6 +327,7 @@ export class View {
     forgetBeasts();
     forgetCritters();
     forgetDragons();
+    forgetDinos();
     this.info = s;
     this.wv = {};
     this.env.wind.set(0, 0, 0);
@@ -337,6 +346,7 @@ export class View {
     this.deadSince = 0;
     this.shaking = 0;
     this.shot = null;
+    this.big = 1;
     this.tuneSeed = 7 + Math.floor(Math.random() * 1000);
     this.anonymous = false;
     this.realm();
@@ -441,6 +451,8 @@ export class View {
           tilt: [...(v.tilt ?? ([0, 0, 0] as Vec3))],
           beast: null,
           dragon: null,
+          dino: null,
+          thin: null,
           speed: 0,
           vy: 0,
           turn: 0,
@@ -526,6 +538,7 @@ export class View {
       e.dragon.breathe(v.color3 ?? null);
       return;
     }
+    if (e.dino && v.model === old.model && v.color === old.color && v.color2 === old.color2) return e.dino.grow(size[1] / normalSize(v.model!)[1]);
     if (e.beast && v.model === old.model && v.color === old.color && v.color2 === old.color2 && v.color3 === old.color3 && v.style === old.style) {
       const n = normalSize(v.model!);
       e.beast.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
@@ -552,6 +565,8 @@ export class View {
     e.body.quaternion.identity();
     e.beast = null;
     e.dragon = null;
+    e.dino = null;
+    e.thin = null;
     e.own.forEach((g) => g.dispose());
     e.own = [];
     e.meshes = [];
@@ -563,6 +578,14 @@ export class View {
       d.breathe(v.color3 ?? null);
       d.onStep = () => this.sound.play('swing', e.p, 0.22);
       e.own.push(d);
+      e.body.add(d.root);
+      return;
+    }
+    if (v.model && DINOS.has(v.model)) {
+      const coat = COATS[v.model]!;
+      const d = (e.dino = new Dino(v.model, v.color === '#cccccc' || !v.color ? coat[0] : v.color, v.color2 ?? coat[1]));
+      d.grow(size[1] / normalSize(v.model)[1], true);
+      d.onStep = (big) => this.stomp(e, big);
       e.body.add(d.root);
       return;
     }
@@ -607,6 +630,24 @@ export class View {
       e.meshes.push(m);
     }
     if (e.meshes.length) e.body.add(...e.meshes);
+  }
+
+  /** Whether something so big stands between the camera and who it follows. */
+  private blocks(p: Vec3, size: Vec3): boolean {
+    if (this.mode !== 'third') return false;
+    const { x, y, z } = this.camera.position;
+    const [dx, dy, dz] = [this.focus.x - x, this.focus.y - y, this.focus.z - z];
+    const [px, py, pz] = [p[0] - x, p[1] + size[1] * 0.5 - y, p[2] - z];
+    // The place on the line of sight that is nearest to it, but not as far as the one who is followed.
+    const k = Math.max(0, Math.min(0.85, (px * dx + pz * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(px - dx * k, pz - dz * k) < size[2] * 0.36 && Math.abs(py - dy * k) < size[1] * 0.6;
+  }
+  /** Small feet patter. The ground shakes a little near a very big one. */
+  private stomp(e: Ent, big: number) {
+    if (big < 1.4) return this.sound.play('step', e.p, 0.4 + big * 0.4);
+    this.sound.synth([{ from: 78 - big * 9, to: 34, secs: 0.13 + big * 0.03, volume: Math.min(0.5, big * 0.17) }], e.p);
+    const d = Math.hypot(e.p[0] - this.focus.x, e.p[2] - this.focus.z);
+    if (d > 0.5) this.shaking = Math.max(this.shaking, Math.min(0.14, big * 0.05) * Math.max(0, 1 - d / (big * 5)));
   }
 
   private dropEnt(e: Ent) {
@@ -655,6 +696,7 @@ export class View {
   private correct(m: MeState) {
     this.me = m;
     const first = !this.params;
+    if (first || m.params.jump > 0 !== this.params!.jump > 0) this.on.onJumps(m.params.jump > 0);
     this.params = m.params;
     const before = { ...this.char };
     const [x, y, z, vx, vy, vz, ground, air, on, fx, fz, yaw = this.input.yaw, nose = 0, tank = 1, loop = 0] = m.s;
@@ -731,6 +773,7 @@ export class View {
       if (this.input.wheels !== null && !c.ground) this.input.wheels = Math.max(-0.8, Math.min(0.8, this.input.wheels));
       this.input.turns = !!this.shot?.follow;
       this.input.plane = this.params.ride === 'plane' ? { yaw: c.yaw, nose: c.nose } : null;
+      this.input.follow = this.wv.follow ?? 0;
       const i = this.input.step(++this.seq);
       this.prev = { ...this.char };
       this.step(i);
@@ -1016,7 +1059,7 @@ export class View {
           }
           // A game can hide the character and show what it carries: a dog is that way.
           // But not when it is oneself and the camera has no room behind it.
-          const close = a.id === String(this.info?.you) && this.mode === 'third' && this.back < 1.7;
+          const close = a.id === String(this.info?.you) && this.mode === 'third' && this.back < 1.7 * (a.v.scale ?? 1);
           e.g.visible = a.ch.root.visible || (!!a.v.hidden && !close) || this.mode === 'first';
         } else {
           e.was = null;
@@ -1049,7 +1092,7 @@ export class View {
         const t: Vec3 = [tx + lean, ty, tz + side];
         e.body.rotation.set(t[0] + s, (v.spin ? (now * v.spin * 6.283) % 6.283 : 0) + t[1], t[2] + s * 0.7);
       }
-      if (e.beast || e.dragon) {
+      if (e.beast || e.dragon || e.dino) {
         const by = v.to && this.actors.get(String(v.to[0]));
         // Who carries it knows how fast it runs, also on a floor that moves.
         const [now, up] = by ? [by.speed, by.vy] : [Math.hypot(at.p[0] - e.p[0], at.p[2] - e.p[2]) / dt, (at.p[1] - e.p[1]) / dt];
@@ -1061,6 +1104,8 @@ export class View {
         const turn = angle(at.r - e.r) / dt;
         if (Math.abs(turn) < 12) e.turn += (turn - e.turn) * (1 - Math.exp(-dt * 8));
         e.beast?.move(dt, e.speed, e.vy, e.turn);
+        e.dino?.move(dt, { speed: e.speed, up: e.vy, turn: e.turn, dizzy: !!by && !!((by.v.f ?? 1) & 2), emote: by ? by.v.emote : null });
+        e.dino?.veil(by !== this.actors.get(String(this.info?.you)) && this.blocks(at.p, size));
         if (e.dragon) {
           const f = by?.v.f ?? 1;
           e.dragon.move(dt, {
@@ -1080,6 +1125,18 @@ export class View {
             at.p[1] + SADDLE * Math.cos(lean) + e.beast.root.position.y * 1.4,
             at.p[2] + Math.sin(lean) * SADDLE * Math.sin(at.r),
           );
+        }
+      }
+      // Whoever is a giant looks through the tops of trees, and past what giants wear.
+      if (this.big > 1.2 || e.thin) {
+        const thin = !!v.model && !v.solid && !e.dino && size[0] < 14 && this.blocks(at.p, v.to ? [0, size[1] * 2, size[2] * 3] : size);
+        if (thin && v.to) e.g.visible = false;
+        else if (thin && !e.thin) {
+          e.thin = e.meshes.map((m) => [m, m.material]);
+          for (const m of e.meshes) m.material = material('veil');
+        } else if (!thin && e.thin) {
+          for (const [m, own] of e.thin) m.material = own;
+          e.thin = null;
         }
       }
       e.p = [...at.p];
@@ -1216,7 +1273,9 @@ export class View {
       const [to, up] = flies && f !== own ? [f!.yaw, 0] : [yaw, pitch];
       this.trail = ride ? this.trail + angle(to - this.trail) * (1 - Math.exp(-dt * (flies ? 4.5 : steers(ride) ? 5 : 14))) : yaw;
       this.tip = flies ? this.tip + (up * 0.7 - this.tip) * (1 - Math.exp(-dt * 4)) : pitch;
-      const { o, d } = aimRay(c, this.trail, this.tip, 'third', ride);
+      this.big += ((f?.v.scale ?? 1) - this.big) * (jump ? 1 : 1 - Math.exp(-dt * 2.5));
+      const { big } = this;
+      const { o, d } = aimRay(c, this.trail, this.tip, 'third', ride, big);
       // The shoulder point may be inside a wall next to the character.
       const side: Vec3 = [o[0] - c.x, 0, o[2] - c.z];
       const sl = Math.hypot(side[0], side[2]) || 0.001;
@@ -1228,8 +1287,10 @@ export class View {
       const wall = this.world.raycast([c.x, o[1], c.z], [side[0] / sl, 0, side[2] / sl], sl + 0.2, fence);
       const free = wall ? Math.max(0, wall.t - 0.2) / sl : 1;
       const s: Vec3 = [c.x + side[0] * free, o[1], c.z + side[2] * free];
-      const far = Math.max(this.wv.height ?? CAMERA_BACK, ride ? RIDE[ride].back : 0);
-      if (!ride) s[1] += Math.max(0, far - CAMERA_BACK) * 0.42;
+      const far = Math.max(this.wv.height ?? CAMERA_BACK, ride ? RIDE[ride].back : 0) * (ride ? 1 : big);
+      if (!ride) s[1] += Math.max(0, far - CAMERA_BACK * big) * 0.42;
+      // The shadows reach as far as one sees.
+      wide *= Math.max(1, big * 0.6);
       const hit = this.world.raycast(s, [-d[0], -d[1], -d[2]], far + 0.25, fence);
       const want = hit ? Math.max(0.5, hit.t - 0.25) : far;
       this.back += (want - this.back) * (want < this.back ? 1 : 1 - Math.exp(-dt * 6));

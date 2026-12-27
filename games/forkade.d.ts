@@ -126,6 +126,11 @@ type ModelName =
   | 'dragon' // with a saddle for who it is attached to. It flaps, glides and leans by itself, and sits when it stands still. color3 is
   // the fire that comes out of its mouth right now, about 7 m far: null is none
   | 'beam' // the light of a torch in the air: from its place 7.5 m to where it looks, 2.4 m to each side at the end
+  | 'trex' // dinosaurs: they stomp, chew when they grow, and sit down when they stand for long. With size they are babies (0.4 of the
+  // normal size) or giants. They show what who they are attached to does: 'angry' is a roar, 'sit', 'dance', and stunned they roll over
+  | 'triceratops'
+  | 'longneck'
+  | 'stegosaurus'
   | 'sled'
   | 'horse' // horses and dogs move their legs by themselves, as fast as they go
   | 'dog'
@@ -446,6 +451,8 @@ interface Player {
   /** Factors: 1 is normal. */
   speed: number;
   jump: number;
+  /** 0.3 to 5. The body, the reach for things with touch and the distance of the camera grow with it, the speed does not.
+   *  Somebody less than half as big walks between the legs of a giant. */
   scale: number;
   /** Can't walk, jump, click or use anything. Who only has to stay in place gets `speed` and `jump` 0 instead.
    *  `input` still says which way they push. */
@@ -701,6 +708,9 @@ interface Game {
     rock?: number;
     /** How far away the camera is, in metres: above, beside or behind the character. */
     height?: number;
+    /** With the camera third: how fast the view turns along with who walks to the side, in radians a second (1.7). So one
+     *  thumb is enough, which is good for small children. Without it one looks around by hand only. */
+    follow?: number;
     move?: { speed?: number; sprint?: number; jump?: number; gravity?: number; grip?: number };
   }): void;
 

@@ -73,8 +73,9 @@ export interface TouchButton {
   act: Act;
   text: string;
 }
-/** The buttons that a game needs on a touch screen. Walking, looking and things to use have their own place. */
-export function touchButtons(camera: CameraMode, controls: Control[], has: { gun: boolean; slots: boolean }): TouchButton[] {
+/** The buttons that a game needs on a touch screen. Walking, looking and things to use have their own place. jump: false when
+ *  nobody can: then there is only a button for it when the game uses the key for something else. */
+export function touchButtons(camera: CameraMode, controls: Control[], has: { gun: boolean; slots: boolean; jump?: boolean }): TouchButton[] {
   const out = new Map<Act, string>();
   for (const c of controls) {
     const does = acts(c.key);
@@ -93,7 +94,7 @@ export function touchButtons(camera: CameraMode, controls: Control[], has: { gun
   }
   // From above, a tap on the place itself is the click.
   if (camera === 'top') out.delete('primary');
-  const jumps = camera !== 'top' || controls.some((c) => acts(c.key).includes('jump'));
+  const jumps = (camera !== 'top' && has.jump !== false) || controls.some((c) => acts(c.key).includes('jump'));
   const order: Act[] = ['primary', 'jump', 'secondary', 'ability', 'emote', 'reload', 'crouch'];
   // A button that only this game has gets its own word: a helicopter goes "Up" with it.
   const jump = controls.find((c) => acts(c.key).join() === 'jump');

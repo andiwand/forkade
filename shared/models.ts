@@ -124,6 +124,11 @@ export const MODELS: Record<string, ModelDef> = {
   parachute: m('ride', 4, 4.2, 1.5),
   // Flies by itself, with the rider in its saddle
   dragon: m('ride', 6.4, 3, 5.6),
+  // They walk by themselves. Half as big or less they look like babies
+  trex: m('ride', 1.4, 2.9, 4.7),
+  triceratops: m('ride', 1.8, 2.55, 4.75),
+  longneck: m('ride', 1.3, 3.6, 5.75),
+  stegosaurus: m('ride', 1.3, 2.45, 5),
   // At sea
   ship: m('sea', 6.4, 3.2, 19),
   mast: m('sea', 6, 8.5, 1.4),

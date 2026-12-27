@@ -3,11 +3,9 @@ import * as THREE from 'three';
 import { material } from './materials.ts';
 import { build, type Part } from './models.ts';
 import { Shelf } from './shelf.ts';
+import { moved, pair, type P3 } from './soft.ts';
 
 const DARK = '#2b2430';
-type P3 = [number, number, number];
-const pair = (f: (k: number) => Part[]): Part[] => [-1, 1].flatMap(f);
-const by = (parts: Part[], [x, y, z]: P3): Part[] => parts.map(([a, b, p, ...rest]) => [a, b, [p[0] + x, p[1] + y, p[2] + z], ...rest]);
 
 interface Shape {
   /** The body turns around its hips. */
@@ -97,8 +95,8 @@ export const resting = (name: string): Part[] => {
   const s = SHAPES[name]!;
   const add = (a: P3): P3 => [s.hips[0] + a[0], s.hips[1] + a[1], s.hips[2] + a[2]];
   const folded: Part[] =
-    name === 'bird' ? pair((k) => [['s', 'A', [k * 0.075, 0.03, 0.03], [0.03, 0.1, 0.2]]]) : pair((k) => by(s.limb.parts, [k * s.limb.at[0], 0, 0]));
-  return [...by([...s.body, ...folded], s.hips), ...by(s.head.parts, add(s.head.at)), ...by(s.tail.parts, add(s.tail.at))];
+    name === 'bird' ? pair((k) => [['s', 'A', [k * 0.075, 0.03, 0.03], [0.03, 0.1, 0.2]]]) : pair((k) => moved(s.limb.parts, [k * s.limb.at[0], 0, 0]));
+  return [...moved([...s.body, ...folded], s.hips), ...moved(s.head.parts, add(s.head.at)), ...moved(s.tail.parts, add(s.tail.at))];
 };
 
 const shelf = new Shelf(80);

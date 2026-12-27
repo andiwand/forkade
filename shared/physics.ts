@@ -804,8 +804,15 @@ export const CAMERA_SIDE = 0.55;
 export const CAMERA_UP = 1.75;
 
 /** The ray through the crosshair, starting beside the character and not at the camera. Behind a car or a helicopter
- *  it starts above the middle and looks a bit down. */
-export function aimRay(c: { x: number; y: number; z: number }, yaw: number, pitch: number, mode: CameraMode, ride: Ride | null = null): { o: Vec3; d: Vec3 } {
+ *  it starts above the middle and looks a bit down. scale: how big somebody on foot is. */
+export function aimRay(
+  c: { x: number; y: number; z: number },
+  yaw: number,
+  pitch: number,
+  mode: CameraMode,
+  ride: Ride | null = null,
+  scale = 1,
+): { o: Vec3; d: Vec3 } {
   if (mode === 'third' && ride && ride !== 'glide') {
     const up = CAMERA_UP + (RIDE[ride].back - CAMERA_BACK) * 0.42;
     return { o: [c.x, c.y + up, c.z], d: lookDir(yaw, steers(ride) ? -0.26 : Math.max(-1.35, pitch - 0.22)) };
@@ -813,7 +820,7 @@ export function aimRay(c: { x: number; y: number; z: number }, yaw: number, pitc
   const d = lookDir(yaw, mode === 'top' || mode === 'side' ? 0 : pitch);
   if (mode !== 'third') return { o: [c.x, c.y + (mode === 'first' ? EYE + 0.1 : 0.95), c.z], d };
   return {
-    o: [c.x + Math.cos(yaw) * CAMERA_SIDE, c.y + CAMERA_UP, c.z - Math.sin(yaw) * CAMERA_SIDE],
+    o: [c.x + Math.cos(yaw) * CAMERA_SIDE * scale, c.y + CAMERA_UP * scale, c.z - Math.sin(yaw) * CAMERA_SIDE * scale],
     d,
   };
 }
