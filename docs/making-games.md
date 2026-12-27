@@ -270,7 +270,7 @@ setup(game) {
 | `'drive'` | forward and back, and left and right steer. Holding jump makes it slide. It needs ground to push. |
 | `'gallop'` | steers like a car, and jump jumps. The models `horse` and `dog` move their legs by themselves. |
 | `'sled'` | steers like a car and slides far. Holding jump brakes. The rider stands 2.4 m behind `pos`, so attach the model `sled` at `[0, 0, 1.4]`, and what pulls it in front. All of it bends into the curve. |
-| `'fly'` | jump goes up, crouch goes down, and it hangs in the air without. The rotor is a model of its own: `attach(p, [0, 2.3, 0.2])` with `spin: 3`. |
+| `'fly'` | jump goes up, crouch goes down, and it hangs in the air without. The rotor is a model of its own: `attach(p, [0, 2.3, 0.2])` with `spin: 3`. With `player.soar = 1.3` it is a bird: it flies where one looks, left and right turn it, and it stays that many metres above the floor. The model `dragon` has a saddle, and flaps, glides and leans by itself. |
 | `'plane'` | always flies forward. The stick steers left, right, up and down; jump is a boost that runs empty, crouch a loop. It keeps off the ground, off solid things and off fences that nobody sees. With `player.speed` 0 it lands. The model is `plane`, and `propeller` one of its own: `attach(p, [0, 1.05, -1.98])` with `tilt: [90, 0, 0], spin: 4`. |
 | `'glide'` | walks as usual, and sinks slowly in the air. The kit `parachutes` shows one over them. |
 
@@ -492,6 +492,7 @@ children don't see it.
 | [Quiver River](../games/quiver-river.js) | the `archery` kit, the camera `first`, a raft that carries everybody |
 | [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |
 | [Loose Ends](../games/loose-ends.js) | `ride: 'plane'`, a `ribbon`, finding out who crosses the way of whom |
+| [Sheep Thrills](../games/sheep-thrills.js) | `player.soar` and the model `dragon`, things that fly away under a parachute |
 | [Night Shift](../games/night-shift.js), [Counting Sheep](../games/counting-sheep.js) | one role against the others, players that are `hidden` |
 | [Copycat](../games/copycat.js) | `pose`, walls that come closer |
 | [Moving Day](../games/moving-day.js) | carrying big things together |
