@@ -22,6 +22,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Giddy Up | a green valley | Horse races over hedges, walls and water. Jump late, and the horse flies on faster. |
 | Snow Paws | a snowy valley | Dog sled races. Pick up stray dogs, brake before the bends, and don't lose your pack. |
 | Whirlybirds | a lagoon | Helicopters over a sinking town. Pick up whoever waves, and shake the passengers out of the others. |
+| Loose Ends | a bay full of rocks | Small planes with long paper streamers. Cut off what the others pull behind them, and it is yours. |
 | Counting Sheep | a meadow | You are a sheepdog. Get behind the flock, drive it into the pen of your team, and chase the wolf away. |
 | Night Shift | a dark museum | A ghost that nobody sees carries the treasures away. The others have torches. |
 | Moving Day | a house from above | Everything into the truck, together. Two carry a sofa fast, one only drags it, and the vases stand in the way. |

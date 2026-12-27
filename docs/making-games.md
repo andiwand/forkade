@@ -270,17 +270,21 @@ setup(game) {
 | `'gallop'` | steers like a car, and jump jumps. The models `horse` and `dog` move their legs by themselves. |
 | `'sled'` | steers like a car and slides far. Holding jump brakes. The rider stands 2.4 m behind `pos`, so attach the model `sled` at `[0, 0, 1.4]`, and what pulls it in front. All of it bends into the curve. |
 | `'fly'` | jump goes up, crouch goes down, and it hangs in the air without. The rotor is a model of its own: `attach(p, [0, 2.3, 0.2])` with `spin: 3`. |
+| `'plane'` | always flies forward. The stick steers left, right, up and down; jump is a boost that runs empty, crouch a loop. It keeps off the ground, off solid things and off fences that nobody sees. With `player.speed` 0 it lands. The model is `plane`, and `propeller` one of its own: `attach(p, [0, 1.05, -1.98])` with `tilt: [90, 0, 0], spin: 4`. |
 | `'glide'` | walks as usual, and sinks slowly in the air. The kit `parachutes` shows one over them. |
 
 - `kart.attach(p, [0, 0, 0], { lean: [1, 1] })` leans it by a degree for each metre per second.
 - `player.speed` makes a turbo, `player.grip` says how well it holds the road, and `player.push` a kick. `null` gets out.
 - Karts and helicopters are wider than people, and bounce off each other. `onBump` says who ran into whom.
 - Bots go straight to where `goTo` sends them, also up into the air. The way around things is up to your game:
-  send them from point to point.
+  send them from point to point. Only planes find their way around by themselves; `run: true` is their boost.
+- A plane needs room: 120 m from side to side, a fence around it, and a lid (`shape: 'none', solid: true`). `player.tank` is
+  what is left for the boost, `player.looping` says who flies a loop, and `onLand` who flew against something.
+- `thing.ribbon = { long: 12 }` lets anything pull a paper streamer. When it gets shorter, the rest flutters down.
 - Name what jump and crouch do in `controls`: `{ key: 'Space', label: 'Up' }` is then the word on the button.
 
 [`dust-devils.js`](../games/dust-devils.js), [`giddy-up.js`](../games/giddy-up.js),
-[`snow-paws.js`](../games/snow-paws.js) and [`whirlybirds.js`](../games/whirlybirds.js) show them.
+[`snow-paws.js`](../games/snow-paws.js) [`whirlybirds.js`](../games/whirlybirds.js) and [`loose-ends.js`](../games/loose-ends.js) show them.
 
 ### Races
 
@@ -486,6 +490,7 @@ children don't see it.
 | [Snow Paws](../games/snow-paws.js) | `ride: 'sled'`, many things that follow one player |
 | [Quiver River](../games/quiver-river.js) | the `archery` kit, the camera `first`, a raft that carries everybody |
 | [Whirlybirds](../games/whirlybirds.js) | `ride: 'fly'`, NPCs to pick up, water that rises |
+| [Loose Ends](../games/loose-ends.js) | `ride: 'plane'`, a `ribbon`, finding out who crosses the way of whom |
 | [Night Shift](../games/night-shift.js), [Counting Sheep](../games/counting-sheep.js) | one role against the others, players that are `hidden` |
 | [Copycat](../games/copycat.js) | `pose`, walls that come closer |
 | [Moving Day](../games/moving-day.js) | carrying big things together |
