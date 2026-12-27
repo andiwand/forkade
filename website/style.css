@@ -171,7 +171,7 @@ nav .links a:hover {
   box-shadow: 0 1px 0 var(--edge);
 }
 
-/* Six doors like those in the lobby */
+/* Doors like those in the lobby */
 #worlds {
   padding: clamp(70px, 10vw, 130px) 0 clamp(60px, 9vw, 120px);
 }
@@ -356,6 +356,21 @@ pre i {
 pre b {
   font-weight: 500;
   color: var(--sun);
+}
+
+/* The playground, in the light of its day */
+.kids {
+  background: #bfe8c4;
+  color: #1f3a4a;
+}
+.kids .two {
+  padding: clamp(56px, 8vw, 110px) 0;
+}
+.kids p {
+  color: #2f4d5c;
+}
+.kids .arch {
+  object-position: 50% 50%;
 }
 
 .run {
