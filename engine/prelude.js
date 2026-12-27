@@ -395,6 +395,7 @@
     hidden: false,
     pose: 'stand',
     ride: null,
+    soar: 0,
     paint: null,
     look: null,
     nameHidden: false,

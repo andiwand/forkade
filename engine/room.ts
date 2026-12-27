@@ -178,6 +178,8 @@ interface Actor {
   /** The game has sat this one down, looking to where `turn` says. */
   seated: boolean;
   ride: Ride | null;
+  /** With 'fly': so high above the floor it soars, or 0. */
+  soar: number;
   /** How long somebody walks in spite of the gesture. */
   walked: number;
   say: string | null;
@@ -452,6 +454,7 @@ export class Room {
       emoteT: 0,
       seated: false,
       ride: null,
+      soar: 0,
       walked: 0,
       say: null,
       sayT: 0,
@@ -720,6 +723,7 @@ export class Room {
       height: HEIGHT,
       line: this.camera === 'side',
       ...(rideOf(a) && { ride: a.ride, ...(rideSize(a.ride) && { radius: rideSize(a.ride)!.radius, height: rideSize(a.ride)!.height }) }),
+      ...(a.soar && rideOf(a) === 'fly' && { soar: a.soar }),
     };
   }
 
@@ -732,7 +736,7 @@ export class Room {
     if (a.dead && a.c.y < this.killY) a.c.vx = a.c.vy = a.c.vz = 0;
     const p = this.params(a);
     const step = (i: CharInput) => {
-      const hit = stepChar(a.c, { ...i, yaw: a.yaw, down: !!(a.buttons & BTN.crouch) }, p, this.world);
+      const hit = stepChar(a.c, { ...i, yaw: a.yaw, down: !!(a.buttons & BTN.crouch), ...(a.pid && { pitch: a.pitch }) }, p, this.world);
       if (hit > 9) this.events.push(['land', a.id, r2(hit)]);
       // A plane has its own mind about where it points to.
       if (p.ride === 'plane') [a.yaw, a.pitch] = [a.c.yaw, a.c.nose];
@@ -991,6 +995,13 @@ export class Room {
       return { mx: -Math.sin(a.yaw) * go, mz: -Math.cos(a.yaw) * go, jump: !!(a.buttons & BTN.jump), sprint: false };
     }
     const dy = t[1] - a.c.y;
+    if (a.soar) {
+      // Like a bird: where its nose points, and slower when that is not yet where it wants to go.
+      const off = Math.abs(Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)));
+      const go = Math.min(1, d / 4) * (off > 1.1 ? 0.35 : 1);
+      if (dy < -0.4) a.buttons |= BTN.crouch;
+      return { mx: -Math.sin(a.yaw) * go, mz: -Math.cos(a.yaw) * go, jump: dy > 0.4, sprint: false };
+    }
     // Over what is in the way.
     const up = dy > 0.4 || (a.bestT > 1.5 && d > 2);
     if (!up && dy < -0.4) a.buttons |= BTN.crouch;
@@ -1051,9 +1062,11 @@ export class Room {
           if (way) [dx, dz] = way;
           else [dx, dz] = [dx * 0.1, dz * 0.1];
         }
-        const min = (rideSize(a.ride)?.radius ?? RADIUS) + (rideSize(b.ride)?.radius ?? RADIUS);
+        // Who has wings needs more room.
+        const wide = (x: Actor) => (x.soar && x.ride === 'fly' ? 1.8 : (rideSize(x.ride)?.radius ?? RADIUS));
+        const min = wide(a) + wide(b);
         const d2 = dx * dx + dz * dz;
-        if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * 0.9) continue;
+        if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * (a.soar && b.soar ? 1.6 : 0.9)) continue;
         const d = Math.sqrt(d2) || 0.01;
         const nx = d2 ? dx / d : 1;
         const nz = d2 ? dz / d : 0;
@@ -2109,7 +2122,8 @@ export class Room {
       else if (k === 'paint') {
         const p = (v ?? null) as Record<string, unknown> | null;
         a.view.paint = p && Object.fromEntries(['head', 'top', 'legs'].filter((x) => isColor(p[x])).map((x) => [x, p[x]]));
-      } else if (k === 'ride') {
+      } else if (k === 'soar') a.soar = Math.max(0, Math.min(10, finite(v)));
+      else if (k === 'ride') {
         const ride = RIDES.find((r) => r === v) ?? null;
         if (ride === 'plane' && a.ride !== ride) Object.assign(a.c, { yaw: a.yaw, nose: 0, tank: 1, loop: 0 });
         a.ride = ride;

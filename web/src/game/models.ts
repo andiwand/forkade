@@ -5,6 +5,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { BEASTS, standing } from './beast.ts';
 import { CRITTERS, resting } from './critter.ts';
+import { spread } from './dragon.ts';
 import { breaker, hoop, plank, railing, sail, skin, strake } from './loft.ts';
 import { MODELS, type ModelDef } from '../../../shared/models.ts';
 import type { OwnModel } from '../../../shared/protocol.ts';
@@ -1492,8 +1493,10 @@ export const COATS: Record<string, [string, string, string?]> = {
   sled: ['#a9673c', '#e4572e'],
   squirrel: ['#b5602f', '#fbe9cf'],
   bird: ['#6b5848', '#e8763a'],
+  dragon: ['#58b368', '#ffe7a8'],
 };
 const shapeOf = (name: string): [Part[], string, string] => {
+  if (name === 'dragon') return [spread(), ...(COATS.dragon as [string, string])];
   if (BEASTS.has(name) || CRITTERS.has(name)) return [(CRITTERS.has(name) ? resting : standing)(name), COATS[name]![0], COATS[name]![1]];
   const o = mine(own, name);
   return (

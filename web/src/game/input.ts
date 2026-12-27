@@ -1,7 +1,7 @@
 // Keys and mouse, a gamepad or a touch screen, turned into the steps that the server understands.
 import type { How } from '../../../shared/devices.ts';
 import * as THREE from 'three';
-import { PLANE, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
+import { LEVEL, PLANE, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
 import { BTN, type InputStep } from '../../../shared/protocol.ts';
 import { Gamepads, PAD, PadMenu } from './gamepad.ts';
 import { Touches, type Stick } from './touch.ts';
@@ -47,10 +47,12 @@ const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
 export class Input {
   zoom = 1;
   yaw = 0;
-  pitch = -0.12;
+  pitch = LEVEL;
   mode: CameraMode = 'third';
   /** How fast the car under one goes, or null without one. Then left and right steer it. */
   wheels: number | null = null;
+  /** More than 0 for who soars like a bird: left and right turn it so fast, and one still looks around. */
+  soars = 0;
   /** How far the wheel is turned: it follows the keys, but not at once. */
   private wheel = 0;
   /** Where the nose of the plane under one points to, or null without one. Then the stick steers it, and the mouse shows
@@ -329,6 +331,15 @@ export class Input {
       this.yaw -= this.wheel * v * STEER * (this.buttons & BTN.jump ? 1.4 : 1) * STEP;
       z = Math.abs(z) > 0.2 ? Math.sign(z) : 0;
       x = 0;
+    } else if (this.soars) {
+      this.wheel += (x - this.wheel) * (1 - Math.exp(-STEP * 7));
+      this.yaw -= this.wheel * STEER * 0.85 * this.soars * STEP;
+      // With a thumb, any way but back is forward, so one thumb is enough to steer. Backwards it is slow.
+      if (this.how !== 'keys') z = z > 0.6 ? z : -Math.min(1, Math.hypot(x, z) * 1.3);
+      z = Math.min(0.4, z);
+      x = 0;
+      // Who doesn't hold the view flies level again after a moment. With a mouse it stays where it is.
+      if (this.how !== 'keys' && performance.now() - this.turned > 700) this.pitch += (LEVEL - this.pitch) * (1 - Math.exp(-STEP * 1.6));
     } else this.wheel = 0;
     const up = this.mode === 'side' && z < 0 && this.how === 'keys';
     if (this.plane) {

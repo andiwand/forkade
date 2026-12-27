@@ -256,6 +256,10 @@ export class Sound {
       case 'chirp':
         for (const at of [0, 0.11, 0.24]) tone(2500 + at * 2600, 3500 - at * 1500, 0.07, 0.07, 'sine', at);
         break;
+      case 'baa':
+        // A voice that trembles.
+        for (let i = 0; i < 6; i++) tone(350 - i * 12 + (i % 2) * 48, 318 - i * 12, 0.1, 0.11, 'sawtooth', i * 0.08);
+        break;
       case 'bark':
         for (const at of [0, 0.19]) {
           tone(520, 210, 0.11, 0.24, 'sawtooth', at);

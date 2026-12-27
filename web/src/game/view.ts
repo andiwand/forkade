@@ -48,6 +48,7 @@ import {
 } from '../../../shared/protocol.ts';
 import { Beast, BEASTS, forgetBeasts } from './beast.ts';
 import { Critter, CRITTERS, forgetCritters } from './critter.ts';
+import { Dragon, forgetDragons } from './dragon.ts';
 import { Archer } from './bow.ts';
 import { Character, forgetCharacters, heldAt, pointed } from './character.ts';
 import { Environment } from './environment.ts';
@@ -64,6 +65,8 @@ import { TextSprite } from './text.ts';
 const BEHIND = 3;
 const MOST_BEHIND = 9;
 const LIGHTS = 8;
+/** How high the hips of somebody who sits are above their feet. */
+const HIP = 0.4;
 
 interface Sample {
   k: number;
@@ -145,6 +148,7 @@ interface Ent {
   meshes: THREE.Mesh[];
   /** An animal that walks by itself. */
   beast: Beast | Critter | null;
+  dragon: Dragon | null;
   /** How far its picture is tilted now. */
   tilt: Vec3;
   /** How fast its picture moves over the ground, and up. */
@@ -306,6 +310,7 @@ export class View {
     forgetCharacters();
     forgetBeasts();
     forgetCritters();
+    forgetDragons();
     this.info = s;
     this.wv = {};
     this.env.wind.set(0, 0, 0);
@@ -317,6 +322,7 @@ export class View {
     // The steps keep counting: old ones that arrive late must not look newer than the next ones.
     this.params = null;
     this.input.wheels = null;
+    this.input.soars = 0;
     this.me = null;
     this.watching = null;
     this.on.onFollow(null);
@@ -421,6 +427,7 @@ export class View {
           meshes: [],
           tilt: [...(v.tilt ?? ([0, 0, 0] as Vec3))],
           beast: null,
+          dragon: null,
           speed: 0,
           vy: 0,
           turn: 0,
@@ -499,6 +506,12 @@ export class View {
   private shape(e: Ent, old: EntView) {
     const v = e.v;
     const size = v.size ?? [1, 1, 1];
+    if (e.dragon && v.model === old.model && v.color === old.color && v.color2 === old.color2) {
+      const n = normalSize('dragon');
+      e.dragon.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+      e.dragon.breathe(v.color3 ?? null);
+      return;
+    }
     if (e.beast && v.model === old.model && v.color === old.color && v.color2 === old.color2 && v.color3 === old.color3 && v.style === old.style) {
       const n = normalSize(v.model!);
       e.beast.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
@@ -523,10 +536,21 @@ export class View {
     e.body.position.set(0, 0, 0);
     e.body.quaternion.identity();
     e.beast = null;
+    e.dragon = null;
     e.own.forEach((g) => g.dispose());
     e.own = [];
     e.meshes = [];
     e.size = [...size];
+    if (v.model === 'dragon') {
+      const n = normalSize('dragon');
+      const d = (e.dragon = new Dragon(v.color === '#cccccc' || !v.color ? COATS.dragon![0] : v.color, v.color2 ?? COATS.dragon![1]));
+      d.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+      d.breathe(v.color3 ?? null);
+      d.onStep = () => this.sound.play('swing', e.p, 0.22);
+      e.own.push(d);
+      e.body.add(d.root);
+      return;
+    }
     if (v.model && (BEASTS.has(v.model) || CRITTERS.has(v.model))) {
       const n = normalSize(v.model);
       const coat = COATS[v.model]!;
@@ -658,7 +682,7 @@ export class View {
   private step(i: InputStep) {
     if (!this.params) return;
     const b = (bit: number) => !!(i.b & bit);
-    stepChar(this.char, { mx: i.mx, mz: i.mz, jump: b(BTN.jump), sprint: b(BTN.sprint), down: b(BTN.crouch), yaw: i.r }, this.params, this.world);
+    stepChar(this.char, { mx: i.mx, mz: i.mz, jump: b(BTN.jump), sprint: b(BTN.sprint), down: b(BTN.crouch), yaw: i.r, pitch: i.p }, this.params, this.world);
   }
 
   // --- Every frame ---
@@ -683,6 +707,7 @@ export class View {
       const c = this.char;
       const ahead = -c.vx * Math.sin(this.input.yaw) - c.vz * Math.cos(this.input.yaw);
       // A horse turns on the spot, and dogs nearly do. A car has to roll.
+      this.input.soars = this.params.ride === 'fly' && this.params.soar ? Math.min(1, 0.35 + this.params.grip * 0.65) : 0;
       this.input.wheels = !steers(this.params.ride) ? null : this.params.ride === 'drive' ? ahead : Math.max(this.params.ride === 'gallop' ? 2.8 : 1.6, ahead);
       // In the air it flies straight on, so the nose hardly turns.
       if (this.input.wheels !== null && !c.ground) this.input.wheels = Math.max(-0.8, Math.min(0.8, this.input.wheels));
@@ -703,7 +728,7 @@ export class View {
     this.moveActors(dt, own);
     this.moveEnts(dt, now);
     this.look(dt, now, own);
-    this.sound.motor(own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null, Math.hypot(this.char.vx, this.char.vz));
+    this.sound.motor(!this.params?.soar && own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null, Math.hypot(this.char.vx, this.char.vz));
     this.lamps(dt, now);
     this.fx.update(dt);
     this.prompt();
@@ -786,9 +811,13 @@ export class View {
       // follow the same rule, so nobody can be told by it.
       let holds = false;
       let stuck = false;
+      let saddled = false;
       for (const e of this.ents.values()) {
         if (e.v.by === Number(a.id)) holds = true;
-        if (e.v.to?.[0] === Number(a.id)) stuck = true;
+        if (e.v.to?.[0] === Number(a.id)) {
+          stuck = true;
+          if (e.dragon) saddled = true;
+        }
       }
       // What nobody sees doesn't aim: the dog that somebody plays looks where it runs.
       const aims =
@@ -821,8 +850,9 @@ export class View {
       // Above the floor of the helicopter, with the feet inside.
       if (a.v.ride === 'fly') root.position.y += 0.34;
       const flies = !!a.lies;
-      const v2 = flies ? { ...a.v, f: (a.v.f ?? 1) & ~2 } : a.v;
-      a.ch.animate(dt, v2, riding || (ride && a.speed < 0.7) ? 0 : a.speed, flies ? 0 : a.vy, holds, flies ? 0 : me ? this.input.pitch : (a.v.pitch ?? 0));
+      // Who sits in a plane or on a dragon holds on when it tumbles. On a dragon one sits as on a horse.
+      const how = flies || saddled ? { ...a.v, ...(saddled && { ride: 'gallop' as const }), f: (a.v.f ?? 1) & ~2 } : a.v;
+      a.ch.animate(dt, how, riding || (ride && a.speed < 0.7) ? 0 : a.speed, flies ? 0 : a.vy, holds, flies ? 0 : me ? this.input.pitch : (a.v.pitch ?? 0));
       // Names over the heads of the others.
       const high = (flies ? 2.7 : 1.95) * (a.v.scale ?? 1);
       const name = a === own || hidden ? null : a.v.name;
@@ -987,7 +1017,7 @@ export class View {
         const t: Vec3 = [tx + lean, ty, tz + side];
         e.body.rotation.set(t[0] + s, (v.spin ? (now * v.spin * 6.283) % 6.283 : 0) + t[1], t[2] + s * 0.7);
       }
-      if (e.beast) {
+      if (e.beast || e.dragon) {
         const by = v.to && this.actors.get(String(v.to[0]));
         // Who carries it knows how fast it runs, also on a floor that moves.
         const [now, up] = by ? [by.speed, by.vy] : [Math.hypot(at.p[0] - e.p[0], at.p[2] - e.p[2]) / dt, (at.p[1] - e.p[1]) / dt];
@@ -998,8 +1028,19 @@ export class View {
         }
         const turn = angle(at.r - e.r) / dt;
         if (Math.abs(turn) < 12) e.turn += (turn - e.turn) * (1 - Math.exp(-dt * 8));
-        e.beast.move(dt, e.speed, e.vy, e.turn);
-        if (by && by.v.ride === 'gallop') {
+        e.beast?.move(dt, e.speed, e.vy, e.turn);
+        if (e.dragon) {
+          const f = by?.v.f ?? 1;
+          e.dragon.move(dt, {
+            speed: e.speed,
+            up: e.vy,
+            turn: e.turn,
+            rests: !by && e.speed < 0.4 && Math.abs(e.vy) < 0.4,
+            dizzy: !!by && !!(f & 2),
+            ridden: !!by,
+          });
+        }
+        if (e.beast && by && by.v.ride === 'gallop') {
           // The rider leans into the curve with the horse.
           const lean = (by.ch.root.rotation.z = e.beast.lean);
           by.ch.root.position.set(
@@ -1015,6 +1056,14 @@ export class View {
       e.g.rotation.set(0, at.r, 0);
       if (lies) e.g.quaternion.copy(lies).multiply(this.quat.setFromAxisAngle(this.spot.set(0, 1, 0), v.r ?? 0));
       e.g.scale.setScalar(k);
+      const rider = e.dragon && v.to && this.actors.get(String(v.to[0]));
+      if (rider) {
+        // In the saddle, however it leans, flaps or tumbles.
+        const root = rider.ch.root;
+        e.g.updateWorldMatrix(false, true);
+        e.dragon!.saddle.getWorldQuaternion(root.quaternion);
+        e.dragon!.saddle.getWorldPosition(root.position).add(this.spot.set(0, -HIP, 0).applyQuaternion(root.quaternion));
+      }
       if (v.ribbon) {
         const color = v.color ?? '#ffffff';
         e.ribbon ??= new Ribbon(this.scene);

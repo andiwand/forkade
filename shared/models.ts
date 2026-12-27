@@ -121,6 +121,8 @@ export const MODELS: Record<string, ModelDef> = {
   propeller: m('ride', 2, 0.24, 2),
   beam: m('outdoor', 4.8, 4.8, 7.5),
   parachute: m('ride', 4, 4.2, 1.5),
+  // Flies by itself, with the rider in its saddle
+  dragon: m('ride', 6.4, 3, 5.6),
   // At sea
   ship: m('sea', 6.4, 3.2, 19),
   mast: m('sea', 6, 8.5, 1.4),
@@ -167,6 +169,7 @@ export const SOUNDS = [
   'bark',
   'meow',
   'chirp',
+  'baa',
   'click',
 ] as const;
 export const MUSIC = ['cosy', 'waltz', 'sunny', 'quirky', 'dark', 'synthwave', 'bouncy', 'shanty', 'tense', 'boss'] as const;

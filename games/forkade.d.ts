@@ -122,6 +122,8 @@ type ModelName =
   | 'plane' // for the ride 'plane'. Without its propeller, which goes to [0, 1.05, -1.98] with tilt: [90, 0, 0], spin: 4
   | 'propeller'
   | 'parachute'
+  | 'dragon' // with a saddle for who it is attached to. It flaps, glides and leans by itself, and sits when it stands still. color3 is
+  // the fire that comes out of its mouth right now, about 7 m far: null is none
   | 'beam' // the light of a torch in the air: from its place 7.5 m to where it looks, 2.4 m to each side at the end
   | 'sled'
   | 'horse' // horses and dogs move their legs by themselves, as fast as they go
@@ -202,6 +204,7 @@ type SoundName =
   | 'bark'
   | 'meow'
   | 'chirp'
+  | 'baa'
   | 'click';
 type MusicStyle = 'cosy' | 'waltz' | 'sunny' | 'quirky' | 'dark' | 'synthwave' | 'bouncy' | 'shanty' | 'tense' | 'boss';
 /** Old tunes that everybody knows: Ode to Joy, The Entertainer, the Can-can, In the Hall of the Mountain King, The Blue
@@ -244,7 +247,7 @@ interface ThingOptions {
   color?: Color;
   /** The second colour of a model. */
   color2?: Color | null;
-  /** The third colour of an animal: the blanket of a horse, the collar or the harness of a dog or a cat. */
+  /** The third colour of an animal: the blanket of a horse, the collar or the harness of a dog or a cat, the fire of a dragon. */
   color3?: Color | null;
   /** The ears and the tail of a dog, and what a dog or a cat wears. */
   style?: AnimalStyle | null;
@@ -457,6 +460,10 @@ interface Player {
    *  down steer; jump is a boost, crouch a loop; it helps to keep off the ground and off what is solid; with `speed` 0 it
    *  lands), 'glide' a parachute that brakes every fall. `speed` and the speed of the world count here too. Show it with a model: kart.attach(player). */
   ride: 'drive' | 'gallop' | 'sled' | 'fly' | 'plane' | 'glide' | null;
+  /** With the ride 'fly': more than 0 makes it a bird and not a helicopter. It stays at least so many metres above the floor
+   *  and goes over what is low by itself, so nobody crashes. It flies where one looks, also up and down; left and right turn
+   *  it, and jump and crouch help. A lower `grip` makes its turns wider. The model 'dragon' is made for it. */
+  soar: number;
   /** Sets `ride`, and fixes a new thing to the player to show it (at and o as in attach):
    *  p.data.kart = p.mount('drive', { model: 'kart' }). */
   mount(ride: Player['ride'], thing: ThingOptions, at?: Pos, o?: { lean?: [number, number] }): Thing;

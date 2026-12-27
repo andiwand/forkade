@@ -347,6 +347,8 @@ export interface CharParams {
   radius?: number;
   /** Seen from the side: one stays at z = 0. */
   line?: boolean;
+  /** With 'fly': flies like a bird, at least so many metres above the floor. */
+  soar?: number;
 }
 
 export interface CharInput {
@@ -358,6 +360,8 @@ export interface CharInput {
   /** For rides: where it points to, and the button for going down. */
   yaw?: number;
   down?: boolean;
+  /** Where one looks, up or down, in radians: who soars goes there. */
+  pitch?: number;
 }
 
 export function newCharState(x: number, y: number, z: number): CharState {
@@ -419,6 +423,36 @@ function drive(c: CharState, input: CharInput, p: CharParams, dt: number) {
   c.vz = fz * v + fx * side;
 }
 
+/** How far down one looks when one looks straight ahead over the back of a ride. */
+export const LEVEL = -0.12;
+/** What is up to so much higher than the feet of who soars is flown over, and not into. */
+const LIFT = 4.2;
+
+/** The speed of a bird. It goes up and down where it looks, and jump and crouch help. A little up or down doesn't count,
+ *  so that one stays level. It never touches the floor, and goes over what is low by itself. */
+function soar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt: number) {
+  const yaw = input.yaw ?? 0;
+  const ahead = clamp01(-(input.mx * Math.sin(yaw) + input.mz * Math.cos(yaw)));
+  const look = (input.pitch ?? LEVEL) - LEVEL;
+  const slope = Math.sign(look) * clamp01((Math.abs(look) - 0.1) * 2) * ahead;
+  const buttons = (input.jump ? 1 : 0) - (input.down ? 1 : 0);
+  const climb = p.frozen ? 0 : buttons || slope;
+  const k = p.frozen ? 0 : p.speed;
+  // Faster on the way down.
+  const v = k * (1 - climb * 0.15);
+  // Who has little grip needs a wide turn.
+  const rate = 1.9 * p.grip * dt;
+  c.vx = ease(c.vx, input.mx * v, rate);
+  c.vz = ease(c.vz, input.mz * v, rate);
+  c.vy = ease(c.vy, climb * k * 0.6, 3.5 * dt);
+  const r = p.radius ?? RADIUS;
+  const under = (s: number) => world.floorAt(c.x + c.vx * s, c.z + c.vz * s, c.y + LIFT, r) ?? -Infinity;
+  const above = c.y - Math.max(under(0), under(0.35)) - (p.soar ?? 0);
+  if (above < 0) c.vy = Math.max(c.vy, Math.min(9, -above * 6));
+  else c.vy = Math.max(c.vy, -above * 4 - 0.02);
+}
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+
 /** The speed of a helicopter: up with jump, down with crouch, and it hangs in the air without. */
 function fly(c: CharState, input: CharInput, p: CharParams, dt: number) {
   const k = p.frozen ? 0 : p.speed;
@@ -461,7 +495,7 @@ function evade(c: CharState, world: SolidWorld, speed: number, turn: number, cli
 }
 
 /** The speed of a plane. It goes where its nose points to: slower up and faster down. */
-function soar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt: number) {
+function flyPlane(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt: number) {
   const v = Math.hypot(c.vx, c.vy, c.vz);
   // With no speed at all it comes down and stands.
   const lands = p.speed < 1 && !p.frozen;
@@ -526,8 +560,9 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
   const rate = (c.ground ? (pushed ? 4 : 14) * p.grip : pushed ? 0.8 : 5) * dt;
   const k = 1 - Math.exp(-rate);
   if (steers(p.ride)) drive(c, { ...input, mx, mz }, p, dt);
+  else if (p.ride === 'fly' && p.soar) soar(c, { ...input, mx, mz }, p, world, dt);
   else if (p.ride === 'fly') fly(c, { ...input, mx, mz }, p, dt);
-  else if (p.ride === 'plane') soar(c, { ...input, mx, mz }, p, world, dt);
+  else if (p.ride === 'plane') flyPlane(c, { ...input, mx, mz }, p, world, dt);
   else {
     c.vx += (wx - c.vx) * k;
     c.vz += (wz - c.vz) * k;
