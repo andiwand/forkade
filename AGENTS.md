@@ -13,7 +13,7 @@ README.md for what it is, PLAN.md for what comes next.
   full speed), `room-process.ts` (the child process of a match).
 - `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.
 - `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
-  (`hub.ts`), the agent loop (`ai.ts`), the tools to write a game (`desk.ts`), the same tools for the Claude of a
+  (`hub.ts`), what they play together (`matches.ts`), the agent loop (`ai.ts`), the tools to write a game (`desk.ts`), the same tools for the Claude of a
   player over MCP (`mcp.ts`), HTTP (`main.ts`, and `admin.ts` for what only an admin may do).
 - `web/` Svelte 5 for the panels, three.js for the world (`web/src/game`).
 - `website/` https://andiwand.github.io/forkade/, plain HTML and CSS. A push to main publishes it.

@@ -1,33 +1,19 @@
 // Who is connected and where: in the lobby or in a match. It carries messages between the browsers
-// and the processes of the games.
-import { randomUUID } from 'node:crypto';
+// and the processes of the games. What happens around a match is in matches.ts.
 import type { WebSocket } from 'ws';
-import {
-  PHRASES,
-  type AiJob,
-  type ClientMsg,
-  type Idea,
-  type MatchInfo,
-  type MatchResult,
-  type Role,
-  type ServerMsg,
-  type Settings,
-  type Watching,
-} from '../shared/protocol.ts';
-import { fillTeams } from '../shared/teams.ts';
-import { cleanPlays, deviceOf, type Plays } from '../shared/devices.ts';
-import { BOT_NAMES, randomLook } from '../shared/look.ts';
-import { SIDES, cleanSettings, teamsOf } from '../engine/manifest.ts';
+import { PHRASES, type AiJob, type ClientMsg, type Idea, type Role, type ServerMsg, type Watching } from '../shared/protocol.ts';
+import { cleanPlays, type Plays } from '../shared/devices.ts';
+import { randomLook } from '../shared/look.ts';
 import type { Auth, User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
 import { MAIN, type Lobbies } from './lobbies.ts';
-import { Night } from './night.ts';
+import { Matches, type Match } from './matches.ts';
 import type { Resources } from './resources.ts';
 import { RoomProcess } from './rooms.ts';
 import { EVENING, INNER, WEEK, Watch, type Spectator } from './watch.ts';
 
-interface Client {
+export interface Client {
   ws: WebSocket;
   user: User;
   /** The lobby it is in, also while it plays. */
@@ -46,52 +32,9 @@ interface Client {
 }
 
 /** What somebody who watches has chosen: a match, or null for the lobby. undefined: wherever something happens. */
-interface Eyes {
+export interface Eyes {
   want: string | null | undefined;
 }
-
-interface Match {
-  id: string;
-  /** Where it was proposed. Only people there hear of it. */
-  lobby: string;
-  game: string;
-  version: number;
-  title: string;
-  host: string;
-  state: MatchInfo['state'];
-  settings: Settings;
-  bots: number;
-  max: number;
-  min: number;
-  teams: { name: string; color: string }[];
-  /** The team of a person, and who has said so: 0 they themselves, 1 the host, 2 an admin. */
-  picks: Map<string, { team: number; by: number }>;
-  members: string[];
-  results: MatchResult | null;
-  began: number;
-  room: RoomProcess | null;
-  /** What these people have played together, what they could play next, and who wants what. */
-  had: string[];
-  next: { game: string; title: string }[];
-  votes: Map<string, string>;
-  night: Night | null;
-  /** Between two games of a night. */
-  timer: NodeJS.Timeout | null;
-}
-/** Between two games of a night: time to look at the points and to choose. And when everybody has chosen. */
-const PAUSE = 25_000;
-const SOON = 3000;
-/** And before a game with teams, to choose them. */
-const TEAMS = 15_000;
-
-/** As many games run as the admin allows. Children read this too. */
-class Full extends Error {
-  constructor() {
-    super('Every table is taken right now. Yours can start as soon as another game is over');
-  }
-}
-/** Then a night tries again after so long. */
-const AGAIN = 15_000;
 
 /** A lobby that runs. */
 interface Place {
@@ -106,13 +49,11 @@ interface Place {
 const LINGER = 300_000;
 
 export class Hub {
-  private db: Db;
   private auth: Auth;
   private games: Games;
-  private clients = new Map<string, Client>();
-  private matches = new Map<string, Match>();
+  clients = new Map<string, Client>();
+  private matches: Matches;
   private lobbies: Lobbies;
-  private resources: Resources;
   private places = new Map<string, Place>();
   /** The lobby that comes with Forkade, for when the chosen one doesn't work. */
   private shipped: string;
@@ -140,13 +81,12 @@ export class Hub {
   readonly watch: Watch;
 
   constructor(db: Db, auth: Auth, games: Games, lobbies: Lobbies, resources: Resources, shipped: string) {
-    this.db = db;
-    this.resources = resources;
     this.watch = new Watch(db);
     this.auth = auth;
     this.games = games;
     this.lobbies = lobbies;
     this.shipped = shipped;
+    this.matches = new Matches(this, db, auth, games, resources);
     setInterval(() => {
       for (const c of this.clients.values()) c.burst = 0;
     }, 1000).unref();
@@ -231,7 +171,7 @@ export class Hub {
   /** Goes to another lobby. A match belongs to the one that it was proposed in. */
   private move(c: Client, id: string) {
     if (c.lobby === id) return;
-    if (c.party) this.quit(c.party, c.user.id);
+    if (c.party) this.matches.quit(c.party, c.user.id);
     this.leaveRoom(c);
     c.lobby = id;
     this.lobbies.stay(c.user, id);
@@ -280,10 +220,10 @@ export class Hub {
       this.leaveRoom(old);
       old.ws.close(4001, 'You came in from somewhere else');
     }
-    let party = [...this.matches.values()].find((m) => m.members.includes(user.id)) ?? null;
+    let party = [...this.matches.all.values()].find((m) => m.members.includes(user.id)) ?? null;
     // An admin may have closed its lobby, or made this the account of a child, in the meantime.
-    if (party && !(this.plays(user, party) && this.lobbies.of(user).some((l) => l.id === party!.lobby))) {
-      this.quit(party, user.id);
+    if (party && !(this.matches.plays(user, party) && this.lobbies.of(user).some((l) => l.id === party!.lobby))) {
+      this.matches.quit(party, user.id);
       party = null;
     }
     const lobby = party ? party.lobby : this.lobbies.home(user);
@@ -318,13 +258,13 @@ export class Hub {
       this.leaveRoom(c);
       this.clients.delete(user.id);
       const p = c.party;
-      if (p) this.away.set(user.id, setTimeout(() => this.quit(p, user.id), 20_000).unref());
+      if (p) this.away.set(user.id, setTimeout(() => this.matches.quit(p, user.id), 20_000).unref());
       this.everyoneChanged();
     });
     ws.on('error', () => ws.close());
   }
 
-  private send(c: Client, m: ServerMsg) {
+  send(c: Client, m: ServerMsg) {
     this.write(c, JSON.stringify(m));
   }
   private write(c: Client, json: string) {
@@ -334,7 +274,7 @@ export class Hub {
     else c.ws.send(json);
   }
 
-  private raw(pid: string, json: string, from: Match | null, lobby = '') {
+  raw(pid: string, json: string, from: Match | null, lobby = '') {
     const s = this.watch.get(pid);
     if (s) {
       if (s.at === (from?.id ?? null) && s.link.lobby === (from?.lobby ?? lobby)) this.watch.write(s, json);
@@ -374,7 +314,7 @@ export class Hub {
   }
 
   /** Five lines in five seconds are enough, and so are ten games in twenty. */
-  private mayTalk(c: Client, what: 'say' | 'propose' = 'say'): boolean {
+  mayTalk(c: Client, what: 'say' | 'propose' = 'say'): boolean {
     const now = Date.now();
     const key = what + c.user.id;
     const said = (this.said.get(key) ?? []).filter((t) => t > now - (what === 'say' ? 5000 : 20_000));
@@ -387,13 +327,9 @@ export class Hub {
   }
 
   /** A match is for the people of its lobby. */
-  private sees(c: Client, m: Match): boolean {
-    return m.lobby === c.lobby && this.plays(c.user, m);
+  sees(c: Client, m: Match): boolean {
+    return m.lobby === c.lobby && this.matches.plays(c.user, m);
   }
-  private plays(u: User, m: Match): boolean {
-    return !u.kid || this.games.kidsPlay(m.game, m.version);
-  }
-
   /** Children say and read phrases only. */
   private chat(c: Client, text: string, kids: boolean) {
     const line = { from: c.user.name, text, at: Date.now() };
@@ -404,21 +340,21 @@ export class Hub {
     for (const o of this.clients.values()) if (o.lobby === c.lobby && (kids || !o.user.kid)) this.send(o, { t: 'chat', ...line });
   }
 
-  private enter(c: Client, m: Match | null) {
+  enter(c: Client, m: Match | null) {
     c.match = m;
-    this.room(c)?.send({ t: 'connect', pid: c.user.id, ...this.auth.appearance(c.user), saved: m ? this.saved(m.game, c.user.id) : {}, watch: !!c.eyes });
+    this.room(c)?.send({
+      t: 'connect',
+      pid: c.user.id,
+      ...this.auth.appearance(c.user),
+      saved: m ? this.matches.saved(m.game, c.user.id) : {},
+      watch: !!c.eyes,
+    });
   }
-  /** What a game has kept about somebody. */
-  private saved(game: string, user: string): Record<string, unknown> {
-    const s = this.db.get<{ data: string }>('SELECT data FROM saves WHERE game = ? AND user = ?', game, user);
-    return s ? (JSON.parse(s.data) as Record<string, unknown>) : {};
-  }
-
   private leaveRoom(c: Client) {
     this.room(c)?.send({ t: 'disconnect', pid: c.user.id });
   }
 
-  private go(c: Client, m: Match | null) {
+  go(c: Client, m: Match | null) {
     this.leaveRoom(c);
     this.enter(c, m);
   }
@@ -444,12 +380,12 @@ export class Hub {
   }
   private tellGames() {
     for (const c of this.clients.values()) this.send(c, this.gameList(c.user));
-    if ([...this.matches.values()].some((m) => m.next.length)) this.everyoneChanged();
+    if ([...this.matches.all.values()].some((m) => m.next.length)) this.everyoneChanged();
     void this.checkLobbies();
     this.tellDoors();
   }
   /** What the doors and machines of the lobbies show. */
-  private tellDoors() {
+  tellDoors() {
     this.veiled = null;
     for (const [id, p] of this.places) p.room.send({ t: 'tell', what: 'games', value: this.games.doors(this.lobbies.people(id)) });
   }
@@ -492,7 +428,7 @@ export class Hub {
     c.user = u;
     if (kid !== u.kid) {
       // Everything that this person has seen so far may be wrong now: the page starts again.
-      if (c.party && !this.plays(u, c.party)) this.quit(c.party, id);
+      if (c.party && !this.matches.plays(u, c.party)) this.matches.quit(c.party, id);
       c.ws.close(4004, 'Your account has changed');
       return;
     }
@@ -518,13 +454,13 @@ export class Hub {
   }
   /** Somebody may not be here any more: out of the match at once, and out of the door. */
   putOut(id: string) {
-    for (const m of [...this.matches.values()]) if (m.members.includes(id)) this.quit(m, id);
+    for (const m of [...this.matches.all.values()]) if (m.members.includes(id)) this.matches.quit(m, id);
     this.drop(id);
     this.checkLinks();
   }
 
   /** Who is here and what is played. The first change goes out at once, and what follows soon after it together. */
-  private everyoneChanged() {
+  everyoneChanged() {
     if (this.peopleTimer) return void (this.peopleAgain = true);
     this.tellPeople();
     this.peopleTimer = setTimeout(() => {
@@ -537,7 +473,7 @@ export class Hub {
   private tellPeople() {
     const all = [...this.clients.values()];
     for (const id of this.watch.lobbies) this.meet(id);
-    for (const m of this.matches.values()) if (m.next.length) this.offer(m);
+    for (const m of this.matches.all.values()) if (m.next.length) this.matches.offer(m);
     for (const c of all) {
       // People in a lobby that is closed to somebody are nobody to them.
       const may = new Set(this.lobbies.of(c.user).map((l) => l.id));
@@ -551,12 +487,12 @@ export class Hub {
             role: o.user.role,
             plays: o.plays,
             lobby: o.lobby,
-            where: o.eyes ? 'Watching' : !o.match ? 'Lobby' : this.plays(c.user, o.match) ? o.match.title : 'In a game',
+            where: o.eyes ? 'Watching' : !o.match ? 'Lobby' : this.matches.plays(c.user, o.match) ? o.match.title : 'In a game',
           })),
       });
       this.send(c, {
         t: 'matches',
-        matches: [...this.matches.values()].filter((m) => m === c.party || this.sees(c, m)).map((m) => this.info(m, m === c.party)),
+        matches: [...this.matches.all.values()].filter((m) => m === c.party || this.sees(c, m)).map((m) => this.matches.info(m, m === c.party)),
         mine: c.party?.id ?? null,
       });
     }
@@ -601,7 +537,7 @@ export class Hub {
   }
   /** The process that a spectator sees. */
   private seen(s: Spectator): RoomProcess | null | undefined {
-    return s.at ? this.matches.get(s.at)?.room : this.places.get(s.link.lobby)?.room;
+    return s.at ? this.matches.all.get(s.at)?.room : this.places.get(s.link.lobby)?.room;
   }
   /** What there is to see, and where somebody goes who is at one of these places now. */
   private sights(here: Match[], eyes: Eyes, at: string | null): { to: Match | null; run: Match[]; news: Match | undefined } {
@@ -624,7 +560,7 @@ export class Hub {
   /** Somebody with an account who only watches. They see what they could also join, with the names. */
   private look(c: Client, eyes: Eyes, fresh = false) {
     const { to, run, news } = this.sights(
-      [...this.matches.values()].filter((m) => this.sees(c, m)),
+      [...this.matches.all.values()].filter((m) => this.sees(c, m)),
       eyes,
       c.match?.id ?? null,
     );
@@ -632,7 +568,7 @@ export class Hub {
     this.send(c, { t: 'watch', build: this.build, ...this.watching(to, run, news, (id) => this.name(id)) });
   }
   /** Back to a character of one's own. */
-  private wake(c: Client, to: Match | null = null) {
+  wake(c: Client, to: Match | null = null) {
     if (!c.eyes) return;
     c.eyes = null;
     this.send(c, { t: 'play' });
@@ -642,7 +578,7 @@ export class Hub {
   /** Brings a spectator to what they want to see, or to where something happens, and says what else there is. */
   private show(s: Spectator, fresh = false) {
     const { lobby, names } = s.link;
-    const here = [...this.matches.values()].filter((m) => m.lobby === lobby);
+    const here = [...this.matches.all.values()].filter((m) => m.lobby === lobby);
     const { to, run, news } = this.sights(here, s, s.at);
     if (fresh || s.at !== (to?.id ?? null)) {
       this.seen(s)?.send({ t: 'disconnect', pid: s.id });
@@ -652,36 +588,11 @@ export class Hub {
     this.watch.send(s, { t: 'watch', build: this.build, ...this.watching(to, run, news, (id) => names.of(id)) });
   }
 
-  private name(id: string): string {
+  name(id: string): string {
     return this.clients.get(id)?.user.name ?? this.auth.user(id)?.name ?? '?';
   }
 
-  private info(m: Match, inside: boolean): MatchInfo {
-    return {
-      id: m.id,
-      game: m.game,
-      version: m.version,
-      title: m.title,
-      host: m.host,
-      state: m.state,
-      settings: m.settings,
-      bots: m.bots,
-      teams: m.teams,
-      members: m.members.map((id) => ({
-        id,
-        name: this.name(id),
-        team: m.picks.get(id)?.team ?? null,
-        fixed: m.picks.get(id)?.by ?? 0,
-        plays: this.playsOn(id),
-      })),
-      results: m.results,
-      next: inside ? m.next : [],
-      votes: inside ? Object.fromEntries(m.votes) : {},
-      night: m.night?.view((id) => this.name(id)) ?? null,
-    };
-  }
-
-  // --- Matches ---
+  // --- What a browser says ---
 
   private async message(c: Client, m: ClientMsg) {
     switch (m.t) {
@@ -715,7 +626,7 @@ export class Hub {
       case 'see':
         if (m.id !== null && typeof m.id !== 'string') return;
         // One can't play and watch at the same time.
-        if (c.party) this.quit(c.party, c.user.id);
+        if (c.party) this.matches.quit(c.party, c.user.id);
         {
           const fresh = !c.eyes;
           c.eyes = { want: m.id };
@@ -732,257 +643,9 @@ export class Hub {
           this.openLink(c.lobby, c.user.id);
         } else this.watch.end(c.lobby);
         return;
-      case 'match.create':
-        return this.mayTalk(c, 'propose') ? this.create(c, m) : undefined;
-      case 'match.join': {
-        const match = typeof m.id === 'string' ? this.matches.get(m.id) : undefined;
-        // Who is in it already may come back, also when a newer version was published since.
-        if (!match || (c.party !== match && !this.sees(c, match))) throw new Error('This match is over');
-        if (c.party === match) {
-          if (match.state === 'playing' && c.match !== match) this.go(c, match);
-          return this.everyoneChanged();
-        }
-        if (match.members.length >= match.max) throw new Error('This match is full');
-        if (c.party) this.quit(c.party, c.user.id);
-        match.members.push(c.user.id);
-        c.party = match;
-        const to = match.state === 'playing' ? match : null;
-        this.wake(c, to);
-        if (to && c.match !== to) this.go(c, to);
-        return this.everyoneChanged();
-      }
-      case 'match.leave':
-        if (c.party) this.quit(c.party, c.user.id);
-        return;
-      case 'match.set': {
-        const p = c.party;
-        if (!p || p.host !== c.user.id || p.state === 'playing') return;
-        const man = await this.games.manifest(p.game, p.version);
-        if (man && m.settings) {
-          p.settings = cleanSettings(man, m.settings);
-          p.teams = teamsOf(man, p.settings);
-          if (!p.teams.length) p.picks.clear();
-        }
-        if (m.bots !== undefined) p.bots = Math.max(0, Math.min(p.max, Math.round(Number(m.bots) || 0)));
-        return this.everyoneChanged();
-      }
-      case 'match.team': {
-        const p = c.party;
-        if (!p || p.state === 'playing' || typeof m.id !== 'string' || !p.members.includes(m.id)) return;
-        const by = c.user.role === 'admin' ? 2 : p.host === c.user.id ? 1 : 0;
-        const mine = m.id === c.user.id;
-        if (!mine && !by) return;
-        const old = p.picks.get(m.id);
-        if (old && old.by > by) throw new Error((old.by === 2 ? 'An admin' : 'The host') + ' has set this team');
-        if (m.team === null) p.picks.delete(m.id);
-        else if (Number.isInteger(m.team) && p.teams[m.team]) p.picks.set(m.id, { team: m.team, by: mine && !old?.by ? 0 : by });
-        return this.everyoneChanged();
-      }
-      case 'match.game': {
-        const p = c.party;
-        if (!p || p.host !== c.user.id || p.state === 'playing') return;
-        await this.change(p, c.user, m.game);
-        return this.everyoneChanged();
-      }
-      case 'match.vote': {
-        const p = c.party;
-        if (!p || p.state === 'playing' || !(p.next.some((n) => n.game === m.game) || (p.next.length && m.game === p.game))) return;
-        p.votes.set(c.user.id, m.game);
-        this.hurry(p);
-        return this.everyoneChanged();
-      }
-      case 'match.night': {
-        const p = c.party;
-        const night = m.of ? new Night(m.of, m.teams) : null;
-        if (!p) {
-          const [first] = this.games.suggest(c.user, [{ user: c.user, device: deviceOf(c.plays) }], [], !!night?.sides);
-          if (!first) throw new Error('There are no games for this');
-          return this.mayTalk(c, 'propose') ? this.create(c, { game: first.game }, night) : undefined;
-        }
-        if (p.host !== c.user.id || p.state === 'playing') return;
-        this.schedule(p, null);
-        if ((night?.teams ?? 'own') !== (p.night?.teams ?? 'own')) {
-          // Another way to play needs a game for it.
-          const fits = night?.sides ? this.games.suggest(c.user, this.group(p), p.had, true) : [];
-          if (night?.sides && !fits.length) throw new Error('There are no games for this');
-          await this.change(p, c.user, night?.sides && !fits.some((g) => g.game === p.game) ? fits[0]!.game : p.game, night);
-          if (!this.matches.has(p.id) || p.host !== c.user.id || (p.state as Match['state']) === 'playing') return;
-        }
-        p.night = night;
-        if (p.night || p.state === 'results') this.offer(p);
-        else p.next = [];
-        return this.everyoneChanged();
-      }
-      case 'match.start': {
-        const p = c.party;
-        if (!p || p.host !== c.user.id || p.state === 'playing') return;
-        return this.next(p).catch((e: Error) => {
-          // It may have become another game on the way.
-          this.everyoneChanged();
-          throw e;
-        });
-      }
+      default:
+        if (m.t.startsWith('match.')) return this.matches.message(c, m);
     }
-  }
-
-  /** What a match has to know about a game. */
-  private async choose(u: User, game: string, want?: number, settings: Settings = {}, bots?: number, night: Night | null = null) {
-    const g = this.games.need(u, game);
-    const latest = this.games.version(u, g);
-    const version = !u.kid && Number.isInteger(want) && want! > 0 && want! <= latest ? want! : latest;
-    const man = await this.games.manifest(g.id, version);
-    if (!man) throw new Error('This version does not load');
-    const chosen = cleanSettings(man, night && night.teams !== 'own' ? { ...settings, sides: SIDES.teams } : settings);
-    const teams = teamsOf(man, chosen);
-    if (night?.sides && teams.length !== night.sides.length) throw new Error(man.name + ' has no two teams. This night has the same teams all the time');
-    return {
-      game: g.id,
-      version,
-      title: man.name,
-      settings: chosen,
-      bots: Math.max(0, Math.min(man.players.max, Math.round(Number(bots ?? man.players.fill) || 0))),
-      min: man.players.min,
-      max: man.players.max,
-      teams: night?.sides ?? teams,
-      meeting: man.lobby,
-    };
-  }
-
-  /** Another game for the same people. */
-  private async change(m: Match, u: User, game: string, night = m.night) {
-    const { meeting: _, ...next } = await this.choose(u, game, undefined, {}, undefined, night);
-    // Things may have changed while the game was loading.
-    if (!this.matches.has(m.id) || m.host !== u.id || m.state === 'playing') return;
-    if (next.max < m.members.length) throw new Error(next.title + ' is for ' + next.max + ' players at most');
-    if (!this.allPlay({ ...m, ...next })) throw new Error('Not everybody here may play ' + next.title);
-    this.schedule(m, null);
-    Object.assign(m, next, { state: 'gathering', results: null, picks: night?.sides && m.night?.sides ? m.picks : new Map(), next: [], votes: new Map() });
-  }
-
-  /** May everybody in it play this version? */
-  private allPlay(m: Match): boolean {
-    return m.members.every((id) => this.plays(this.auth.user(id)!, m));
-  }
-  private playsOn(id: string): Plays {
-    return this.clients.get(id)?.plays ?? { on: 'pc', with: 'keys' };
-  }
-
-  /** Who is in it, and on what. */
-  private group(m: Match) {
-    return m.members.map((id) => ({ user: this.auth.user(id)!, device: deviceOf(this.playsOn(id)) }));
-  }
-  /** Three games to choose from. A night that has not begun yet has its first one among them. Asked again whenever
-   *  something changes, because the group and what it may play change too. What still fits stays, with its votes. */
-  private offer(m: Match) {
-    const host = this.auth.user(m.host);
-    if (!host) return;
-    const all = this.games.suggest(host, this.group(m), [...m.had, m.game], !!m.night?.sides);
-    const others = all.filter((o) => o.game !== m.game);
-    const isOld = (o: { game: string }) => m.next.some((n) => n.game === o.game);
-    const list = [...others.filter(isOld), ...others.filter((o) => !isOld(o))].slice(0, 3);
-    if (m.state === 'gathering') m.next = [{ game: m.game, title: m.title }, ...list.slice(0, 2)];
-    // In a night the same game comes again only when there is no other.
-    else m.next = m.night && !list.length ? all : list;
-    for (const [id, game] of m.votes) if (game !== m.game && !m.next.some((n) => n.game === game)) m.votes.delete(id);
-  }
-  /** When everybody has chosen, a night goes on soon. Who has lost the connection doesn't hold up the others. */
-  private hurry(m: Match) {
-    const at = m.night?.at;
-    if (at && at > Date.now() + SOON && m.members.every((id) => m.votes.has(id) || !this.clients.has(id))) this.schedule(m, SOON);
-  }
-
-  /** The game with the most votes. A night goes on with another one when nobody has said anything. */
-  private wanted(m: Match): string {
-    const votes = [...m.votes.values()];
-    if (!votes.length) return m.night && m.state === 'results' && m.next.length ? m.next[Math.floor(Math.random() * m.next.length)]!.game : m.game;
-    const many = (game: string) => votes.filter((v) => v === game).length;
-    const most = Math.max(...votes.map(many));
-    const best = [...new Set(votes)].filter((v) => many(v) === most);
-    return best[Math.floor(Math.random() * best.length)]!;
-  }
-
-  /** Begins what the people want to play. */
-  private async next(m: Match) {
-    this.vacant(m);
-    if (m.night?.over) m.night = null;
-    const host = this.auth.user(m.host);
-    const game = this.wanted(m);
-    // Also the same game again may have another version by now, or none for somebody here.
-    if (host && (game !== m.game || !this.allPlay(m))) {
-      await this.change(m, host, game);
-      // First one chooses the teams. The host can start at once.
-      if (m.teams.length && m.members.length > 1 && m.state === 'gathering' && (m.night?.teams ?? 'own') === 'own') {
-        this.schedule(m, TEAMS);
-        return this.everyoneChanged();
-      }
-    }
-    if (this.matches.has(m.id) && m.state !== 'playing') await this.start(m);
-  }
-
-  /** The next game of a night begins by itself. null: it doesn't. */
-  private schedule(m: Match, ms: number | null) {
-    if (m.timer) clearTimeout(m.timer);
-    m.timer = null;
-    if (!m.night) return;
-    m.night.at = ms === null ? null : Date.now() + ms;
-    if (ms === null) return;
-    m.timer = setTimeout(() => {
-      // Everybody reads this, children too, so it names no game. Then it waits for the host.
-      this.next(m).catch((e: Error) => {
-        const full = e instanceof Full;
-        if (!full) console.error('The next game of a night has not started:', e.message);
-        // When only the computer is full, it tries again.
-        this.schedule(m, full ? AGAIN : null);
-        this.offer(m);
-        for (const id of m.members) {
-          const c = this.clients.get(id);
-          if (c) this.send(c, { t: 'toast', text: full ? e.message : 'The next game did not start. Choose another one' });
-        }
-        this.everyoneChanged();
-      });
-    }, ms).unref();
-  }
-
-  private async create(c: Client, m: { game: string; settings?: Settings; bots?: number; version?: number }, night: Night | null = null) {
-    const { meeting, ...what } = await this.choose(c.user, m.game, m.version, m.settings, m.bots, night);
-    // Gone, or here again over a new connection, while the game was loading.
-    if (this.clients.get(c.user.id) !== c) return;
-    if (c.party) this.quit(c.party, c.user.id);
-    const match: Match = {
-      ...what,
-      id: randomUUID().slice(0, 8),
-      lobby: c.lobby,
-      host: c.user.id,
-      state: 'gathering',
-      picks: new Map(),
-      members: [c.user.id],
-      results: null,
-      began: 0,
-      room: null,
-      had: [],
-      next: [],
-      votes: new Map(),
-      night,
-      timer: null,
-    };
-    if (night) this.offer(match);
-    this.matches.set(match.id, match);
-    c.party = match;
-    this.wake(c);
-    for (const o of this.clients.values())
-      if (o !== c && !meeting && this.sees(o, match))
-        this.send(o, { t: 'toast', text: c.user.name + (night ? ' starts a game night' : ' proposes ' + what.title), match: match.id });
-    this.everyoneChanged();
-  }
-
-  /** How many players it takes until nobody has chosen a team that plays against nobody. */
-  private sides(m: Match): number {
-    const chosen = new Set(m.members.flatMap((id) => m.picks.get(id)?.team ?? []));
-    if (!chosen.size) return 0;
-    const free = m.members.filter((id) => !m.picks.has(id)).length;
-    const need = m.members.length + Math.max(0, m.teams.length - chosen.size - free);
-    if (need > m.max) throw new Error('Nobody is left for ' + m.teams.find((_, i) => !chosen.has(i))!.name + '. Somebody has to change the team.');
-    return need;
   }
 
   /** What runs now, for the admin. */
@@ -994,155 +657,12 @@ export class Hub {
         people: [...this.clients.values()].filter((c) => !c.match && c.lobby === id).length,
         usage: p.room.usage,
       })),
-      ...[...this.matches.values()].filter((m) => m.room).map((m) => ({ lobby: false, title: m.title, people: m.members.length, usage: m.room!.usage })),
+      ...[...this.matches.all.values()].filter((m) => m.room).map((m) => ({ lobby: false, title: m.title, people: m.members.length, usage: m.room!.usage })),
     ];
-  }
-
-  /** Is there room for one more? */
-  private vacant(m: Match) {
-    const others = [...this.matches.values()].filter((x) => x !== m && x.state === 'playing').length;
-    if (others >= this.resources.limits().games) throw new Full();
-  }
-
-  private async start(m: Match) {
-    this.vacant(m);
-    // The teams of a whole night are made when it begins, and who comes later goes where the fewest are.
-    if (m.night?.sides)
-      fillTeams(
-        m.members.map((id) => m.picks.get(id)?.team),
-        m.night.sides.length,
-      ).forEach((team, i) => m.picks.set(m.members[i]!, { team, by: Math.max(1, m.picks.get(m.members[i]!)?.by ?? 0) }));
-    this.sides(m);
-    this.schedule(m, null);
-    m.state = 'playing';
-    m.results = null;
-    m.next = [];
-    m.votes.clear();
-    let code: string;
-    try {
-      code = await this.games.library.code(m.game, m.version);
-    } catch (e) {
-      m.state = 'gathering';
-      throw e;
-    }
-    if (!this.matches.has(m.id)) return;
-    const seats = m.members.map((id) => ({
-      pid: id as string | null,
-      ...this.auth.appearance(this.auth.user(id)!),
-      saved: this.saved(m.game, id),
-      team: m.picks.get(id)?.team ?? null,
-    }));
-    // m.bots is the number of players that bots fill up to. A game for more people gets at least that many.
-    const man = await this.games.manifest(m.game, m.version);
-    const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
-    const bot = () =>
-      seats.push({ pid: null, name: names[seats.length % names.length]!, look: randomLook(), animals: { pet: null, horse: null }, saved: {}, team: null });
-    while (seats.length < Math.max(m.bots, m.min, this.sides(m))) bot();
-    // Teams of the same size, if there is room for it: the points of a team count together.
-    if (m.teams.length) {
-      const team = fillTeams(
-        seats.map((s) => s.team),
-        m.teams.length,
-      );
-      const most = Math.max(...m.teams.map((_, i) => team.filter((t) => t === i).length));
-      while (seats.length < Math.min(m.max, most * m.teams.length)) bot();
-    }
-    // People don't always start, or always play for the first team.
-    seats.sort(() => Math.random() - 0.5);
-    const room: RoomProcess = new RoomProcess(
-      (msg) => {
-        if (m.room !== room) return;
-        if (msg.t === 'send') this.raw(msg.pid, msg.json, m);
-        else if (msg.t === 'save')
-          this.db.run(
-            'INSERT INTO saves VALUES (?, ?, ?) ON CONFLICT (game, user) DO UPDATE SET data = excluded.data',
-            m.game,
-            msg.pid,
-            JSON.stringify(msg.data),
-          );
-        else if (msg.t === 'log' && msg.kind === 'error') console.error(m.game + '/v' + m.version + ':', msg.text);
-        else if (msg.t === 'end') this.over(m, msg.result);
-        else if (msg.t === 'failed') this.over(m, { rows: [], reason: 'The game crashed', error: msg.error });
-      },
-      () => this.resources.limits(),
-    );
-    m.room = room;
-    m.began = Date.now();
-    room.send({
-      t: 'open',
-      code,
-      match: m.id,
-      settings: m.settings,
-      seats,
-      lobby: false,
-      teams: m.night?.sides ?? null,
-      games: man?.lobby ? this.games.doors() : [],
-    });
-    this.db.run('UPDATE games SET plays = plays + 1 WHERE id = ?', m.game);
-    for (const id of m.members) {
-      const c = this.clients.get(id);
-      if (c) this.go(c, m);
-    }
-    this.everyoneChanged();
-  }
-
-  private over(m: Match, r: MatchResult) {
-    m.room?.stop();
-    m.room = null;
-    m.state = 'results';
-    m.results = r;
-    m.had.push(m.game);
-    const { night } = m;
-    // It doesn't go on by itself after a crash: the next one could crash too.
-    if (night && !r.error) {
-      night.count(r);
-      if (night.over) for (const id of night.best()) this.star(id, 3);
-      else this.schedule(m, PAUSE);
-    }
-    this.offer(m);
-    if (!r.error && r.rows.length) {
-      this.db.run(
-        'INSERT INTO results (game, version, at, rows, secs) VALUES (?, ?, ?, ?, ?)',
-        m.game,
-        m.version,
-        Date.now(),
-        JSON.stringify(r.rows.map((x) => ({ user: x.pid, name: x.name, score: x.score, won: x.won }))),
-        (Date.now() - m.began) / 1000,
-      );
-      // A star is for beating somebody, or for doing it together.
-      for (const row of r.rows) if (row.won && row.pid && r.rows.length > 1) this.star(row.pid, 1);
-    }
-    for (const c of this.clients.values()) if (c.match === m) this.enter(c, null);
-    if (this.games.manifestNow(m.game)?.arcade) this.tellDoors();
-    this.everyoneChanged();
-  }
-
-  private star(id: string, n: number) {
-    this.db.run('UPDATE users SET stars = stars + ? WHERE id = ?', n, id);
-    this.userChanged(id);
-  }
-
-  private quit(m: Match, id: string) {
-    const c = this.clients.get(id);
-    m.votes.delete(id);
-    m.members = m.members.filter((x) => x !== id);
-    m.picks.delete(id);
-    if (c?.party === m) c.party = null;
-    if (c?.match === m) this.go(c, null);
-    if (!m.members.length) {
-      this.schedule(m, null);
-      m.room?.stop();
-      m.room = null;
-      this.matches.delete(m.id);
-    } else {
-      if (m.host === id) m.host = m.members[0]!;
-      this.hurry(m);
-    }
-    this.everyoneChanged();
   }
 
   stop() {
     for (const p of this.places.values()) p.room.stop();
-    for (const m of this.matches.values()) m.room?.stop();
+    this.matches.stop();
   }
 }
