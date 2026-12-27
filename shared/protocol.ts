@@ -184,6 +184,8 @@ export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 
   height?: number;
   follow?: number;
   music?: MusicWish | null;
+  /** Seconds in which the light goes over to what it is now. */
+  fade?: number;
   models?: Record<string, OwnModel>;
 };
 
@@ -200,6 +202,8 @@ export interface GreyView {
   bare: Vec3[];
 }
 
+export type Scores = 'points' | 'time';
+
 export interface SceneInfo {
   match: string | null;
   game: string;
@@ -210,6 +214,7 @@ export interface SceneInfo {
   camera: CameraMode;
   you: number | null;
   teams: { name: string; color: string }[];
+  scores: Scores;
 }
 
 export interface SettingDef {
@@ -246,6 +251,10 @@ export interface Manifest {
   lobby: boolean;
   /** A small game for a machine in the lobby. */
   arcade: boolean;
+  /** It goes on until one loses: the question is only how long that takes. */
+  endless: boolean;
+  /** What the score is: points, or seconds that are shown as 12:34. */
+  scores: Scores;
   /** It counts 3, 2, 1 by itself when it starts, and takes so many seconds for it. 0: the engine does it. */
   counts: number;
 }
@@ -343,6 +352,8 @@ export interface Watching {
 export interface MatchResult {
   rows: (ScoreRow & { won: boolean })[];
   reason: string;
+  /** Without it, points. */
+  scores?: Scores;
   error?: string;
 }
 

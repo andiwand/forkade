@@ -71,6 +71,8 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
     lobby: raw.lobby === true,
     counts: int(raw.counts, 0, 60, 0),
     arcade: raw.arcade === true && raw.lobby !== true,
+    endless: (raw.endless === true || raw.arcade === true) && raw.lobby !== true,
+    scores: raw.scores === 'time' ? 'time' : 'points',
     tags: (Array.isArray(raw.tags) ? raw.tags : [])
       .slice(0, 6)
       .map((t) => text(t, 20))

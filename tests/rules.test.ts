@@ -815,3 +815,36 @@ test('V: going, turning and leaning', async () => {
   t.tick();
   expect(t.errors).toEqual([]);
 });
+
+test('felling: a tree falls on who stands under it, meets what is in its way once, and lies down', async () => {
+  const t = await play(`use: [felling()],
+    setup(g) { g.spawnPoints = [[0, 0, -3]]; g.state = { met: [], heads: 0, steps: 0 }; },
+    start(g) {
+      const thing = g.spawn({ model: 'tree', size: [2, 5, 2] });
+      g.woodSound('creak', thing);
+      g.state.f = { thing, at: [0, 0, 0], d: [0, 0, -1], tall: 5, a: 0.07, w: 0.3, meets: [{ far: 4, name: 'near' }, { far: 9, name: 'far' }],
+        onMeet: (m) => g.state.met.push(m.name), onHead: () => g.state.heads++ };
+    },
+    tick(g, dt) {
+      const s = g.state;
+      if (!s.f) return;
+      s.steps++;
+      if (g.topple(s.f, dt)) return;
+      if (s.steps < 20 || s.steps > 90) throw new Error('it took ' + s.steps);
+      if (s.met.join() !== 'near' || !s.heads) throw new Error('met ' + s.met + ' heads ' + s.heads);
+      if (Math.abs(s.f.thing.tilt[0] + 90) > 1) throw new Error('tilt ' + s.f.thing.tilt);
+      s.f = null;
+      g.players[0].score = 7;
+    }`);
+  t.tick(120);
+  expect(t.errors).toEqual([]);
+  expect(t.actors[0].score).toBe(7);
+});
+
+test('the light goes over slowly when asked, and at once the next time', async () => {
+  const t = await play('start(g) { g.world({ exposure: 0.5, fade: 20 }); g.after(0.5, () => g.world({ exposure: 1 })); }');
+  t.tick(60);
+  expect(t.errors).toEqual([]);
+  const fades = t.got.get('p')!.flatMap((m) => (m.w?.exposure === undefined ? [] : [m.w.fade]));
+  expect(fades).toEqual([20, 0]);
+});

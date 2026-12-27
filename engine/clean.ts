@@ -115,6 +115,8 @@ const WORLD: Record<string, Check | Record<string, Check>> = {
   height: num,
   // Radians a second.
   follow: (v) => num(v) && (v as number) >= 0 && (v as number) <= 6,
+  // Seconds.
+  fade: (v) => num(v) && (v as number) >= 0 && (v as number) <= 300,
 };
 
 /** The parts of a world that a script may change. What is wrong is left out and told. */

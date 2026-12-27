@@ -12,7 +12,8 @@ const game = (body: string) => `defineGame({ name: 'T', about: 'x', realm: 'plaz
 describe('built-in games', () => {
   for (const f of GAMES)
     test(f, { timeout: 90_000 }, async () => {
-      const r = await playtest(readFileSync('games/' + f, 'utf8'), { seed: 5 });
+      // One without a fixed end takes long on a busy machine.
+      const r = await playtest(readFileSync('games/' + f, 'utf8'), { seed: 5, realMs: 80_000 });
       expect(r.errors).toEqual([]);
       expect(r.ok).toBe(true);
       expect(r.text).toContain('Ended:');
@@ -62,6 +63,8 @@ describe('manifest', () => {
     expect((await readManifest(game('duration: 5'))).manifest.rating).toBe('12');
     expect((await readManifest(game("rating: 'everyone'"))).manifest.rating).toBe('everyone');
     expect((await readManifest(game("rating: 'all ages'"))).manifest.rating).toBe('12');
+    expect((await readManifest(game("scores: 'time'"))).manifest.scores).toBe('time');
+    expect((await readManifest(game("scores: 'miles'"))).manifest.scores).toBe('points');
   });
   test('kits bring their settings', async () => {
     const { manifest } = await readManifest(game('duration: 0, use: [rounds({ count: 5, seconds: 40 })]'));
@@ -210,6 +213,7 @@ describe('arcade machines', () => {
   test('a machine is for small games, not for a lobby', async () => {
     const read = async (more: string) => (await readManifest(`defineGame({ name: 'T', about: 'x', realm: 'neon', ${more} });`)).manifest.arcade;
     expect(await read('arcade: true')).toBe(true);
+    expect((await readManifest(`defineGame({ name: 'T', about: 'x', realm: 'neon', endless: true, duration: 0 });`)).manifest.endless).toBe(true);
     expect(await read("arcade: true, lobby: true, rating: 'everyone'")).toBe(false);
     expect(await read('')).toBe(false);
   });

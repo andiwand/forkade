@@ -355,15 +355,14 @@ export class View {
     this.big = 1;
     this.tuneSeed = 7 + Math.floor(Math.random() * 1000);
     this.anonymous = false;
-    this.realm();
+    this.realm(true);
   }
 
-  private realm() {
+  private realm(atOnce = false) {
     if (!this.info) return;
-    this.env.set(this.info.realm, this.wv);
+    this.env.set(this.info.realm, this.wv, atOnce);
     const r = this.env.realm;
     this.world.ground = r.ground.on ? 0 : null;
-    this.renderer.toneMappingExposure = r.exposure;
     this.glow();
     this.sound.ambience(r.air);
     ownModels(this.wv.models ?? {});
@@ -374,6 +373,7 @@ export class View {
 
   private snapshot(m: Extract<ServerMsg, { t: 's' }>) {
     const now = performance.now() / 1000;
+    const first = !this.k;
     const since = Math.max(1, m.k - this.k) * TICK;
     this.k = m.k;
     const o = now - m.k * TICK;
@@ -384,7 +384,7 @@ export class View {
       this.wv = { ...this.wv, ...m.w };
       this.env.wind.set(...(this.wv.wind ?? [0, 0, 0]));
       // The wind alone changes nothing else.
-      if (Object.keys(m.w).some((k) => k !== 'wind')) this.realm();
+      if (Object.keys(m.w).some((k) => k !== 'wind')) this.realm(first);
     }
     if (m.g !== undefined) this.grey.set(m.g);
     for (const [id, v] of Object.entries(m.a ?? {})) {
@@ -1396,6 +1396,7 @@ export class View {
     for (const e of this.ents.values()) if (e.v.model === 'ship' && !e.v.hidden) ship = e.meshes[0] ?? null;
     this.env.ship(ship);
     this.env.update(dt, this.focus, cam, wide);
+    this.renderer.toneMappingExposure = this.env.realm.exposure;
   }
 
   private lead = new THREE.Vector3();

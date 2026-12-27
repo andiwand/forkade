@@ -64,16 +64,6 @@ const apart = (a, b) => {
   if (Math.hypot(a.at[0] - b.at[0], a.at[2] - b.at[2]) > (a.long + b.long) / 2 + 1.5) return 9;
   return Math.min(...[-0.5, -0.17, 0.17, 0.5].flatMap((k) => [near(b, V.go(a.at, a.d, k * a.long))[0], near(a, V.go(b.at, b.d, k * b.long))[0]]));
 };
-const THUNK = [
-  { from: 210, to: 95, secs: 0.09, at: 0, type: 'triangle', volume: 0.8 },
-  { from: 1500, to: 500, secs: 0.05, at: 0, type: 'noise', volume: 0.5 },
-];
-const CREAK = [0, 0.14, 0.26, 0.36, 0.44, 0.5].map((at, i) => ({ from: 170 - i * 12, to: 90, secs: 0.12, at, type: 'sawtooth', volume: 0.2 }));
-const CRASH = [
-  { from: 700, to: 90, secs: 0.6, at: 0, type: 'noise', volume: 0.9 },
-  { from: 95, to: 38, secs: 0.35, at: 0, type: 'sine', volume: 0.9 },
-];
-
 defineGame({
   name: 'Timber!',
   about:
@@ -85,7 +75,7 @@ defineGame({
   players: { min: 2, max: 8, fill: 5 },
   modes: ['alone', 'teams'],
   duration: 210,
-  use: [bounds({ size: [2 * EDGE - 1, 32], at: [0, 0, 1] }), shove({ button: 'secondary', every: 3, push: 8, up: 2, stun: 0.3 })],
+  use: [felling(), bounds({ size: [2 * EDGE - 1, 32], at: [0, 0, 1] }), shove({ button: 'secondary', every: 3, push: 8, up: 2, stun: 0.3 })],
   controls: [
     { key: 'Click', label: 'Chop' },
     { key: 'Right click', label: 'Shove' },
@@ -258,7 +248,7 @@ defineGame({
   /** Goes down when something falls on it. The old giant doesn't. */
   weak: (o, t) => !o.old && (o.dmg > 0 || !!t.old),
   /** Which trees a falling one meets. */
-  meets: (t, d) => t.near.filter((n) => n.o.state === 'up' && V.dot(n.d, d) > 0.3 && Math.abs(V.dot(n.d, right(d))) * n.far < WIDE * t.k).map((n) => n.o),
+  meets: (t, d) => t.near.filter((n) => n.o.state === 'up' && V.dot(n.d, d) > 0.3 && Math.abs(V.dot(n.d, right(d))) * n.far < WIDE * t.k),
   /** It goes for a neighbour with a notch, when there is one nearly in this direction. */
   aim(t, d, most) {
     let best = d;
@@ -285,7 +275,7 @@ defineGame({
     t.cut.pos = on(t.p, CUT * t.k - tall / 2);
     t.top.tilt = V.lean(turn(d), (4 * t.dmg) / t.need, t.top.turn);
     t.top.during(0.25, { shake: 1 });
-    game.synth(THUNK, on(t.p), { volume: 0.5 + power / 3 });
+    game.woodSound('chop', on(t.p), { volume: 0.5 + power / 3 });
     if (t.old) t.top.label = t.need > t.dmg ? 'The old giant: ' + (t.need - t.dmg) : null;
   },
   fell(game, t, d, run, fast = 0.3) {
@@ -298,40 +288,24 @@ defineGame({
     run.open++;
     if (t.by && t.by !== run.by) run.from.push(t.by);
     run.by.gain((run.n + (t.old ? 9 : 0)) * (run.worth ?? 1), run.n > 1 ? 'for tree ' + run.n + ' in a row' : '');
-    game.synth(CREAK, on(t.p));
-    game.state.falls.push({ t, d, run, a: 4 / DEG, w: fast, meets: this.meets(t, d) });
-  },
-  /** true for as long as it falls. */
-  falling(game, f, dt) {
-    const { t, run } = f;
+    game.woodSound('creak', on(t.p));
     const { k } = t;
-    f.w += (3.2 / k) * Math.sin(f.a) * dt;
-    f.a += f.w * dt;
-    for (const o of f.meets) {
-      const far = V.flat(o.p, t.p);
-      if (TALL * k * Math.sin(f.a) < far - 0.9) continue;
-      f.meets = f.meets.filter((m) => m !== o);
-      if (o.state !== 'up') continue;
-      if (!this.weak(o, t)) {
-        this.notch(game, o, 1, f.d, run.by);
-        f.to = this.free(t, f.d);
-      }
-      if (this.weak(o, t) ? !f.to : o.dmg >= o.need) this.fell(game, o, this.aim(o, f.d, 35), run, f.w * 0.8);
-    }
-    // One that is too strong turns it aside.
-    if (f.to) f.d = swing(f.d, clamp(between(f.d, f.to), -140 * dt, 140 * dt));
     const foot = high(t.p[2]) + CUT * k;
-    for (const p of game.players) {
-      const v = V.sub(p.pos, t.p);
-      const [s, off] = [V.dot(v, f.d), V.dot(v, right(f.d))];
-      if (s < 0.3 || s > (TALL - 0.6) * k || Math.abs(off) > (s > 3.2 * k ? 1.3 : 0.65) * k) continue;
-      if (foot + s / Math.tan(f.a) < p.pos[1] + 1.4) this.flat(game, p, run.by, V.scale(right(f.d), Math.sign(off) || 1));
+    const f = { t, d, run, thing: t.top, at: t.p, k, tall: TALL * k, foot, a: 4 / DEG, w: fast, meets: this.meets(t, d) };
+    f.end = (d) => Math.PI / 2 + Math.atan((foot - on(V.go(t.p, d, 3.8 * k), THICK * k)[1]) / 3.8 / k);
+    f.onMeet = ({ o }) => this.meet(game, f, o);
+    f.onHead = (p, d) => this.flat(game, p, run.by, d);
+    game.state.falls.push(f);
+  },
+  /** What a falling tree does to one in its way. One that is too strong turns it aside. */
+  meet(game, f, o) {
+    if (o.state !== 'up') return;
+    const { t, run } = f;
+    if (!this.weak(o, t)) {
+      this.notch(game, o, 1, f.d, run.by);
+      f.to = this.free(t, f.d);
     }
-    const end = Math.PI / 2 + Math.atan((foot - on(V.go(t.p, f.d, 3.8 * k), THICK * k)[1]) / 3.8 / k);
-    t.top.tilt = V.lean(turn(f.d), Math.min(f.a, end) * DEG, t.top.turn);
-    if (f.a < end) return true;
-    this.land(game, f);
-    return false;
+    if (this.weak(o, t) ? !f.to : o.dmg >= o.need) this.fell(game, o, this.aim(o, f.d, 35), run, f.w * 0.8);
   },
   land(game, { t, d, run }) {
     const { k } = t;
@@ -350,7 +324,7 @@ defineGame({
       });
     }
     for (const far of [1, 2.5, 4]) game.fx('dust', on(V.go(t.p, d, far * k), 0.2), { size: 1.3 * k, color: '#b9a878' });
-    game.synth(CRASH, on(V.go(t.p, d, 3)));
+    game.woodSound('crash', on(V.go(t.p, d, 3)));
     for (const p of game.players) if (V.flat(p, t.p) < 13 * k) p.shake(0.3 * k);
     const log = { at: V.go(t.p, d, (GAP + LONG / 2) * k), d, long: LONG * k, r: THICK * k, wood: t.wood };
     for (const o of game.state.logs) if (apart(log, o) < log.r + o.r) this.split(game, o);
@@ -587,7 +561,7 @@ defineGame({
     // Who falls may push others, and those come to the list.
     const falls = s.falls;
     s.falls = [];
-    for (const f of falls) if (this.falling(game, f, dt)) s.falls.push(f);
+    for (const f of falls) game.topple(f, dt) ? s.falls.push(f) : this.land(game, f);
     for (const o of s.logs) {
       if (!o.rest) this.rolling(game, o, dt);
       else this.firm(game, o);
@@ -613,7 +587,7 @@ defineGame({
       s.late = true;
       s.old.need = Math.min(OLD, s.old.dmg + 10);
       s.old.top.label = 'The old giant: ' + (s.old.need - s.old.dmg);
-      game.synth(CREAK);
+      game.woodSound('creak');
       game.banner('The old giant is cracking', { sub: 'It takes every tree in its way along. Who makes the last hit?', color: '#ff9b42', secs: 3.5 });
     }
     if (s.over && !s.falls.length) game.end({ reason: s.best ? 'The longest row: ' + s.best.n + ' trees, by ' + s.best.name : '' });

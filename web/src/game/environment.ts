@@ -16,6 +16,16 @@ float fbm(vec2 p) { return noise(p) * .5 + noise(p * 2.1) * .28 + noise(p * 4.3)
 
 const AIR = 420;
 
+const from = new THREE.Color();
+/** Between two states of a realm. Colours and numbers go over, everything else is as it will be. */
+function between<T>(a: T, b: T, k: number): T {
+  if (typeof a === 'number' && typeof b === 'number') return (a + (b - a) * k) as T;
+  if (typeof a === 'string' && typeof b === 'string') return (a !== b && b[0] === '#' ? '#' + from.set(a).lerp(new THREE.Color(b), k).getHexString() : b) as T;
+  if (typeof a !== 'object' || typeof b !== 'object' || !a || !b) return b;
+  if (Array.isArray(b)) return b.map((v, i) => between((a as unknown[])[i], v, k)) as T;
+  return Object.fromEntries(Object.entries(b).map(([x, v]) => [x, between((a as Record<string, unknown>)[x], v, k)])) as T;
+}
+
 export class Environment {
   readonly group = new THREE.Group();
   readonly sun = new THREE.DirectionalLight();
@@ -35,11 +45,14 @@ export class Environment {
   private pmrem: THREE.PMREMGenerator;
   private envMap: THREE.WebGLRenderTarget | null = null;
   private envKey = '';
+  private envAt = 0;
   private time = 0;
   /** What blows now, and what it is going to be. */
   private blows = new THREE.Vector3();
   wind = new THREE.Vector3();
   realm: Realm = REALMS.arcade;
+  /** On its way from one light to another. */
+  private fade: { a: Realm; b: Realm; t: number; secs: number } | null = null;
   private scene: THREE.Scene;
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
@@ -172,10 +185,11 @@ export class Environment {
     s.radius = 3;
     this.group.add(this.sky, this.water, this.air, this.hemi, this.sun, this.sun.target);
     scene.add(this.group);
-    this.set('arcade', {});
+    this.set('arcade', {}, true);
   }
 
-  set(id: RealmId, w: WorldView) {
+  /** atOnce: also when it should go over slowly, for who has just come. */
+  set(id: RealmId, w: WorldView, atOnce = false) {
     const base = REALMS[id] as Realm;
     const r: Realm = {
       ...base,
@@ -189,6 +203,13 @@ export class Environment {
       exposure: w.exposure ?? base.exposure,
       style: w.style ?? base.style,
     };
+    const same = JSON.stringify(r) === JSON.stringify(this.fade?.b ?? this.realm);
+    if (same && !atOnce) return;
+    this.fade = w.fade && !atOnce ? { a: this.realm, b: r, t: 0, secs: w.fade } : null;
+    this.show(this.fade ? between(this.fade.a, r, 0) : r);
+  }
+
+  private show(r: Realm) {
     this.realm = r;
     this.scene.fog = new THREE.Fog(r.fog.color, r.fog.near, r.fog.far);
     this.sun.color.set(r.sun.color);
@@ -229,8 +250,10 @@ export class Environment {
     }
     this.ground!.visible = r.ground.on;
     this.airLook(r.air);
+    // What shines back from metal is a picture of its own, which takes too long for every step of a sunset.
     const sky = JSON.stringify([r.sky, r.sun.color, r.fog.color]);
-    if (sky !== this.envKey) {
+    if (sky !== this.envKey && (!this.fade || this.time - this.envAt > 3)) {
+      this.envAt = this.time;
       this.envKey = sky;
       const s = new THREE.Scene();
       s.add(this.sky);
@@ -303,6 +326,12 @@ export class Environment {
 
   update(dt: number, focus: THREE.Vector3, camera: THREE.Camera, wide: number) {
     this.time += dt;
+    const f = this.fade;
+    if (f) {
+      f.t += dt;
+      if (f.t >= f.secs) this.fade = null;
+      this.show(this.fade ? between(f.a, f.b, f.t / f.secs) : f.b);
+    }
     this.sky.material.uniforms.time!.value = this.time;
     const w = this.water.material.uniforms;
     w.time!.value = this.time;

@@ -11,7 +11,7 @@
 // walks up steps of 0.45 m. Models and characters look to -z at turn 0.
 //
 // Keep a game small: first see whether a kit already does it (rounds, credit, shove, floor, collect, loot,
-// zone, bounds, archery, parachutes, arcade, race, football, horses, pets; see KITS below). Everything a kit does, a game can also do itself with this API.
+// zone, bounds, archery, parachutes, arcade, race, football, horses, pets, felling; see KITS below). Everything a kit does, a game can also do itself with this API.
 
 type Pos = [number, number, number];
 type Color = string; // "#rrggbb" and nothing else
@@ -716,6 +716,8 @@ interface Game {
     /** With the camera third: how fast the view turns along with who walks to the side, in radians a second (1.7). So one
      *  thumb is enough, which is good for small children. Without it one looks around by hand only. */
     follow?: number;
+    /** Seconds in which colours and light go over from what they are now: a sunset is one call with fade: 20. */
+    fade?: number;
     move?: { speed?: number; sprint?: number; jump?: number; gravity?: number; grip?: number };
   }): void;
 
@@ -850,6 +852,10 @@ interface Game {
     /** Who is through, in this order. */
     readonly done: Player[];
   };
+  /** With the felling kit: one step of something that falls over. true for as long as it falls. */
+  topple(f: Falling, dt: number): boolean;
+  /** With the felling kit: an axe in wood, a tree that begins to fall, and one that has come down. */
+  woodSound(name: 'chop' | 'creak' | 'crash', at?: Pos | Thing | Player | null, o?: { volume?: number }): void;
   // With the credit kit:
   lastHitter(p: Player): Player | null;
 
@@ -904,6 +910,11 @@ interface GameDefinition {
   /** A small game for one or two about the best score, which its card shows, so give points generously. It gets no
    *  door in the standard lobby; it is under "All games". See the arcade kit. */
   arcade?: boolean;
+  /** It has no last round: it gets harder until everybody has lost, and the question is how long that takes. The card says
+   *  "Endless". Arcade games are that anyway. Give it duration: 0, and an end that comes for certain. */
+  endless?: boolean;
+  /** 'time': the score is seconds, and all lists show it as 12:34. It is still the more the better. */
+  scores?: 'points' | 'time';
   /** Seconds until the dead come back by themselves; leave it out for no revival. */
   respawn?: number;
   /** What the host can change. Read game.settings.<key>. */
@@ -1144,6 +1155,33 @@ declare function archery(o?: { hits?: string[]; walls?: boolean; floor?: number 
 /** A parachute to see over everybody whose ride is 'glide'. With from it also opens by itself for who falls
  *  from so many metres. when says who may have one. */
 declare function parachutes(o?: { from?: number; color?: Color; when?: (p: Player, game: Game) => boolean }): Kit;
+
+/** Trees and masts that fall over: call game.topple(f, dt) in each tick for as long as it says true, and then remove f.thing.
+ *  Nothing else happens by itself: what is hit, and what is left of it, is up to the game. */
+declare function felling(): Kit;
+interface Falling {
+  /** It turns around the middle of its bottom, which is `foot` metres (0) above the ground at `at`. */
+  thing: Thing;
+  at: Pos;
+  foot?: number;
+  /** Where to, how long it is, and its size compared to a normal tree: a big one falls slower. */
+  d: Pos;
+  tall: number;
+  k?: number;
+  /** Radians, and radians a second: begin with { a: 0.07, w: 0.3 }. */
+  a: number;
+  w: number;
+  /** It is down at this angle, in radians. Without it, when it lies flat. */
+  end?: (d: Pos) => number;
+  /** Set it to a direction, and the tree turns there while it falls. */
+  to?: Pos;
+  /** What stands in its way, `far` metres from it. onMeet comes once for each, when it gets there. */
+  meets?: { far: number; [more: string]: any }[];
+  onMeet?: (m: any) => void;
+  /** It comes down on somebody. side: away from it. Comes in every step, so ask player.wait or ready. */
+  onHead?: (p: Player, side: Pos) => void;
+  [more: string]: any;
+}
 
 /** A small football field with two goals, a ball that stays in it, and a board that counts. size: [width, length]. */
 declare function football(o: { at: Pos; size?: [number, number]; ball?: ThingOptions }): Kit;

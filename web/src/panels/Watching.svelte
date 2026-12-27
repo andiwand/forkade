@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fullscreen } from '../lib/fullscreen.svelte.ts';
+  import { scoreText } from '../lib/score.ts';
   import { app } from '../lib/store.svelte.ts';
   import Standing from './Standing.svelte';
   /** What a spectator has instead of a menu: whom and what to look at, and who is ahead. */
@@ -16,7 +17,7 @@
         <p class="small dim">{last.result.reason}</p>
         <ol>
           {#each rows.slice(0, 8) as r, i (i)}<li class:won={r.won}>
-              <span>{r.won ? '🏆' : ''}</span><span class="grow">{r.name}</span><b>{r.score}</b>
+              <span>{r.won ? '🏆' : ''}</span><span class="grow">{r.name}</span><b>{scoreText(r.score, last.result.scores)}</b>
             </li>{/each}
         </ol>
       </div>

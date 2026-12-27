@@ -134,6 +134,7 @@ What it shows:
 
 - `V` does the sums with places and directions: `V.go(p, p.turn, 2)` is two metres in front of somebody,
   `V.bend(a, b)` how far one has to turn, and `V.lean(turn, 20)` the tilt of something that leans that way.
+- `game.world({ sun: {...}, fog: {...}, fade: 20 })` lets the light go over in 20 seconds: a sunset in one call.
 - `game.world({ wind: [4, 0, 1] })` carries leaves, snow and dust along. What it does to the game is up to you.
 - `const land = game.grey({ size: [80, 60] })` takes the colour out of the world. `land.paint(p, 2)` brings it back in soft
   patches around somebody, `land.wash(place, 3)` takes it away again, and `land.share()` says how much is done.
@@ -185,6 +186,7 @@ rule may depend on them.
 | `race` | a cup of races: the road, laps, places, points, a map, and the way back for who is lost |
 | `parachutes` | a parachute over everybody who glides, or who falls from high up |
 | `football` | a field with two goals, a ball that stays in it, and a board that counts |
+| `felling` | `game.topple`, a tree or a mast that falls over, step by step, and `game.woodSound` for the axe |
 | `horses` | horses to ride, that go home when one leaves them |
 | `pets` | animals that walk around and come along, and the own pets of the people |
 | `bounds` | an invisible fence; with `high: 1.7` what is thrown flies over it |
@@ -375,7 +377,7 @@ walks up to it, so nobody has to read or press anything. The kits `football`, `h
 
 ## Make a game for the arcade machines
 
-With `arcade: true` a game is a small one for the best score, and its card says so. In a lobby of your own, `game.games`
+With `scores: 'time'` the score is seconds, and all lists show it as 12:34. With `arcade: true` a game is a small one for the best score, and its card says so. In a lobby of your own, `game.games`
 says which ones are `arcade` and what the best score there is, so you can put them on machines. Look at [`games/long-worm.js`](../games/long-worm.js):
 
 - The kit `arcade({ size: [w, h], view: 'side' })` builds the screen. `view: 'top'` looks down on it.
@@ -515,6 +517,7 @@ children don't see it.
 | [Nobody Move](../games/nobody-move.js) | time that runs as fast as people walk, and music that follows it |
 | [Snail Derby](../games/snail-derby.js) | a secret for each player, and guessing it |
 | [Timber!](../games/timber.js) | things that fall over and knock down others, wind, breath, better tools for a while |
+| [One More Night](../games/one-more-night.js) | building on a grid with a ghost of the piece, day and night with `fade`, no fixed end, a score that is a time |
 | [Big Feet](../games/big-feet.js) | several players in one body, and things that only some can see |
 | [Hands Off the Cake](../games/hands-off-the-cake.js) | waves of enemies, towers that one carries |
 | [Bun Fight](../games/bun-fight.js) | two teams with roles, cards to choose, crowds that walk by themselves (`V.around`), a small map with `hud.draw` |

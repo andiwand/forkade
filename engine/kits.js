@@ -1269,6 +1269,49 @@
       onPart: (game, { player }) => own(game, player, null),
     };
   };
+  /** Trees and masts that fall over: game.topple(f, dt) is one step of one, and what happens then is up to the game. */
+  kits.felling = () => {
+    const DEG = 180 / Math.PI;
+    const turn = (d) => V.turn([0, 0, 0], d);
+    const right = (d) => [-d[2], 0, d[0]];
+    const SOUNDS = {
+      chop: [
+        { from: 210, to: 95, secs: 0.09, at: 0, type: 'triangle', volume: 0.8 },
+        { from: 1500, to: 500, secs: 0.05, at: 0, type: 'noise', volume: 0.5 },
+      ],
+      creak: [0, 0.14, 0.26, 0.36, 0.44, 0.5].map((at, i) => ({ from: 170 - i * 12, to: 90, secs: 0.12, at, type: 'sawtooth', volume: 0.2 })),
+      crash: [
+        { from: 700, to: 90, secs: 0.6, at: 0, type: 'noise', volume: 0.9 },
+        { from: 95, to: 38, secs: 0.35, at: 0, type: 'sine', volume: 0.9 },
+      ],
+    };
+    return {
+      setup(game) {
+        game.woodSound = (name, at, o) => game.synth(SOUNDS[name], at, o);
+        game.topple = (f, dt) => {
+          const { at, tall, k = 1, foot = 0 } = f;
+          f.w += (3.2 / k) * Math.sin(f.a) * dt;
+          f.a += f.w * dt;
+          for (const m of f.meets ?? []) {
+            if (tall * Math.sin(f.a) < m.far - 0.9) continue;
+            f.meets = f.meets.filter((o) => o !== m);
+            f.onMeet(m);
+          }
+          if (f.to) f.d = V.dir(turn(f.d) + clamp(V.bend(turn(f.d), turn(f.to)), -140 * dt, 140 * dt));
+          for (const p of game.players) {
+            const v = V.sub(p.pos, at);
+            const [far, off] = [V.dot(v, f.d), V.dot(v, right(f.d))];
+            // The crown is wider than the trunk.
+            if (far < 0.3 || far > tall - 0.6 * k || Math.abs(off) > (far > 3.2 * k ? 1.3 : 0.65) * k) continue;
+            if (foot + far / Math.tan(f.a) < p.pos[1] + 1.4) f.onHead?.(p, V.scale(right(f.d), Math.sign(off) || 1));
+          }
+          const end = f.end?.(f.d) ?? Math.PI / 2;
+          f.thing.tilt = V.lean(turn(f.d), Math.min(f.a, end) * DEG, f.thing.turn);
+          return f.a < end;
+        };
+      },
+    };
+  };
   Object.assign(globalThis, kits);
   globalThis.__brain = kits.brain();
 })();

@@ -9,6 +9,7 @@
   let sort = $state<keyof typeof SORT>('liked');
   let short = $state(false);
   let teams = $state(false);
+  let endless = $state(false);
   let handy = $state(false);
   /** What we play on: all of us when we choose together. */
   const devices = $derived(choose && app.match ? [...new Set(app.match.members.map((m) => deviceOf(m.plays)))] : [playing.device]);
@@ -22,7 +23,7 @@
         if (choose && (!m || m.lobby || g.id === now)) return false;
         if (fits && (!m || m.lobby || m.players.max < people)) return false;
         if (handy && !devices.every((d) => m?.devices[d] === 'good')) return false;
-        return !(short && !(g.secs && g.secs < 200)) && !(teams && !m?.teams.length);
+        return !(short && !(g.secs && g.secs < 200)) && !(teams && !m?.teams.length) && !(endless && !m?.endless);
       })
       .sort(
         (a, b) =>
@@ -48,6 +49,7 @@
   <button class:soft={!fits} aria-pressed={fits} onclick={() => (fits = !fits)}>{people > 1 ? 'Fits the ' + people + ' of us' : 'Fits just me'}</button>
   <button class:soft={!short} aria-pressed={short} onclick={() => (short = !short)}>Short</button>
   <button class:soft={!teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Teams</button>
+  <button class:soft={!endless} aria-pressed={endless} onclick={() => (endless = !endless)}>Endless</button>
   <button class:soft={!handy} aria-pressed={handy} onclick={() => (handy = !handy)}>
     {devices.length > 1
       ? 'Good on all our devices'

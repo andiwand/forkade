@@ -66,7 +66,7 @@ export async function playtest(
       },
     });
     room.connect('watcher', 'watcher', randomLook(), {}, true);
-    const seconds = o.seconds ?? (manifest.lobby ? 60 : manifest.duration ? Math.min(600, manifest.duration + 15) : 420);
+    const seconds = o.seconds ?? (manifest.lobby ? 60 : manifest.duration ? Math.min(600, manifest.duration + 15) : 1200);
     const until = performance.now() + (o.realMs ?? 40_000);
     const paths = new Map<string, { x: number; z: number; d: number }>();
     let t = 0;

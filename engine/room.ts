@@ -617,6 +617,7 @@ export class Room {
       camera: this.camera,
       you: a?.pub ?? null,
       teams: this.teams,
+      scores: this.manifest.scores,
     };
   }
 
@@ -1937,7 +1938,7 @@ export class Room {
     this.anonymous = false;
     const rows = this.players.map((p) => ({ ...this.scoreRow(p), won: winners.includes(p.id) }));
     rows.sort((a, b) => Number(b.won) - Number(a.won) || b.score - a.score);
-    this.result = { rows, reason };
+    this.result = { rows, reason, scores: this.manifest.scores };
     // Nobody wins against nobody.
     const alone = rows.length === 1;
     const names = rows.filter((r) => r.won).map((r) => r.name);
@@ -2365,6 +2366,8 @@ export class Room {
       this.show(k, v && typeof v === 'object' && !Array.isArray(v) && base && typeof base === 'object' ? { ...base, ...v } : v);
     }
     if (camera) this.show('camera', (this.camera = camera));
+    // Each change has a fade of its own, or none.
+    if (this.viewNews && clean.fade === undefined) this.show('fade', 0);
   }
   private show(k: string, v: unknown) {
     const view = this.view as Record<string, unknown>;

@@ -30,6 +30,7 @@
   import Touch from './panels/Touch.svelte';
   import Wardrobe from './panels/Wardrobe.svelte';
   import Watching from './panels/Watching.svelte';
+  import { scoreText, time } from './lib/score.ts';
 
   let canvas: HTMLCanvasElement;
   let view: View | null = null;
@@ -73,6 +74,7 @@
   const lines = $derived(app.typing ? app.chat : app.chat.filter((c) => c.seen > clock - 12_000).slice(-6));
   const scores = $derived([...(app.top.scores ?? [])].sort((a, b) => b.score - a.score));
   const teams = $derived(app.scene?.teams ?? []);
+  const points = (n: number) => scoreText(n, app.scene?.scores);
   const hasTeams = $derived(teams.length > 1 && scores.some((s) => s.team >= 0));
   /** On a touch screen the buttons say it already. */
   const hints = $derived(
@@ -106,7 +108,6 @@
   /** In the lobby the box on the left says it already, and what has begun is no news. */
   const feed = $derived(app.feed.filter((f) => !f.match || (inMatch && proposals.some((m) => m.id === f.match))));
   const invited = $derived([...app.feed].reverse().find((f) => f.match && f.match !== app.mine));
-  const time = (t: number) => Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
 
   onMount(() => {
     const i = new Input(canvas);
@@ -330,11 +331,11 @@
     {#if scores.length}
       <div class="scores">
         {#if hasTeams}{#each teams as t, i (i)}<p style:color={t.color}>
-              <b>{t.name}</b><b>{scores.filter((s) => s.team === i).reduce((a, s) => a + s.score, 0)}</b>
+              <b>{t.name}</b><b>{points(scores.filter((s) => s.team === i).reduce((a, s) => a + s.score, 0))}</b>
             </p>{/each}{/if}
         {#each scores.slice(0, 10) as s, i (i)}
           <p class:out={!s.alive} class:me={!!s.pid && s.pid === app.me?.id} style:color={hasTeams ? teams[s.team]?.color : null}>
-            <span>{s.name}</span><b>{s.score}</b>
+            <span>{s.name}</span><b>{points(s.score)}</b>
           </p>
         {/each}
       </div>

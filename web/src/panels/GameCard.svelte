@@ -1,6 +1,7 @@
 <script lang="ts">
   import { REALMS } from '../../../shared/realms.ts';
   import type { GameRecords, Settings as S } from '../../../shared/protocol.ts';
+  import { scoreText } from '../lib/score.ts';
   import { app, rank, say, api } from '../lib/store.svelte.ts';
   import About from './About.svelte';
   import Panel from './Panel.svelte';
@@ -75,7 +76,7 @@
       {#if records?.best.length || records?.wins.length}<div class="card records">
           {#if records.best.length}<div>
               <h3>Best scores</h3>
-              {#each records.best as r (r.name)}<p class="row"><span class="grow">{r.name}</span><b>{r.score}</b></p>{/each}
+              {#each records.best as r (r.name)}<p class="row"><span class="grow">{r.name}</span><b>{scoreText(r.score, m.scores)}</b></p>{/each}
             </div>{/if}
           {#if records.wins.length}<div>
               <h3>Most wins</h3>

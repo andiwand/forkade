@@ -1,6 +1,7 @@
 <script lang="ts">
   import { deviceOf } from '../../../shared/devices.ts';
   import { harder } from '../lib/device.svelte.ts';
+  import { scoreText } from '../lib/score.ts';
   import { app } from '../lib/store.svelte.ts';
   import About from './About.svelte';
   import Devices from './Devices.svelte';
@@ -86,7 +87,9 @@
         {:else}<p>{p.results.reason}</p>{/if}
         <ol class="card">
           {#each rows as r, i (i)}<li class:won={r.won} class:me={r.pid === app.me?.id}>
-              <span>{r.won ? '🏆' : ''}</span><span class="grow">{r.name}{r.bot && !r.name.endsWith('(bot)') ? ' (bot)' : ''}</span><b>{r.score}</b>
+              <span>{r.won ? '🏆' : ''}</span><span class="grow">{r.name}{r.bot && !r.name.endsWith('(bot)') ? ' (bot)' : ''}</span><b>
+                {scoreText(r.score, p.results.scores)}
+              </b>
             </li>{/each}
         </ol>
       {/if}
