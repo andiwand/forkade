@@ -1,4 +1,6 @@
 // Hands Off the Cake: the towers do the shooting, but somebody has to carry them, turn them and feed them.
+const { cone } = PART;
+
 const FAR = 17;
 const VIEW = 65; // degrees that a tower sees to each side
 const CAKE = 12;
@@ -76,7 +78,7 @@ defineGame({
       game.model(name, { size: FOES[name]?.size ?? SIZES[name] ?? [0.9, 1.3, 1], parts });
     }
     // What a tower sees is five narrow triangles side by side, flat on the floor.
-    const ray = (a) => ({ shape: 'cone', color: 'A', at: V.scale(V.dir(a), 0.5), size: [0.46, 1, 0.01], turn: [90, 0, -a] });
+    const ray = (a) => cone(V.scale(V.dir(a), 0.5), [0.46, 1, 0.01], 'A', { turn: [90, 0, -a] });
     game.model('fan', { size: [1, 0.02, 1], parts: [-0.8, -0.4, 0, 0.4, 0.8].map((k) => ray(k * VIEW)) });
     const s: any = (game.state = { foes: [], queue: [], gates: [], next: [], clock: 0, wave: 0, cake: CAKE, fruit: 0, beat: 0 });
     this.garden(game, s);

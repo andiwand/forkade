@@ -1,4 +1,6 @@
 // Saucer Season: they come down row by row, and faster the fewer there are. Aim ahead.
+const { ball } = PART;
+
 const [W, H] = [17, 12];
 const [COLUMNS, ROWS] = [7, 4];
 const COLORS = ['#ff5d8f', '#c77dff', '#00e5ff', '#7dff6a'];
@@ -24,9 +26,9 @@ defineGame({
     game.model('saucer', {
       size: [1.5, 0.8, 1.5],
       parts: [
-        { shape: 'sphere', at: [0, 0.3, 0], size: [1.5, 0.4, 1.5], color: 'A', mat: 'glow' },
-        { shape: 'sphere', at: [0, 0.48, 0], size: [0.8, 0.62, 0.8], color: '#d9fbff' },
-        { shape: 'sphere', at: [0.13, 0.62, 0.36], size: [0.13, 0.17, 0.1], color: '#1a1030', both: true },
+        ball([0, 0.3, 0], [1.5, 0.4, 1.5], 'A', { mat: 'glow' }),
+        ball([0, 0.48, 0], [0.8, 0.62, 0.8], '#d9fbff'),
+        ball([0.13, 0.62, 0.36], [0.13, 0.17, 0.1], '#1a1030', { both: true }),
       ],
     });
     Object.assign(game.state, { fleet: [], shots: [], slime: [], big: null, bigNext: 14 });

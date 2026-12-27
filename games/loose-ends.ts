@@ -1,4 +1,6 @@
 // Loose Ends: small planes with long paper streamers over a bay. Cut off what the others pull behind them, and it is yours.
+const { box, ball, cyl, cone, rock } = PART;
+
 const START = 12;
 const LEAST = 4;
 const MOST = 60;
@@ -107,45 +109,45 @@ defineGame({
       size: [10, 20, 10],
       solid: 'cyl',
       parts: [
-        { shape: 'cyl', at: [0, 1, 0], size: [10.4, 2, 10.4], color: '#8f8069' },
-        { shape: 'cyl', at: [0, 9, 0], size: [9.2, 16, 9.2], color: 'A' },
-        { shape: 'rock', at: [0, 4.6, 0], size: [10.8, 9, 10.8], turn: [0, 20, 0], color: '#bda588' },
-        { shape: 'rock', at: [0.2, 9.6, -0.1], size: [10.4, 9, 10.4], turn: [0, 75, 0], color: 'A' },
-        { shape: 'rock', at: [-0.1, 14, 0.1], size: [10.6, 8, 10.6], turn: [0, 140, 0], color: '#dbc7a6' },
-        { shape: 'rock', at: [0, 17.6, 0], size: [10.8, 4.6, 10.8], color: 'B' },
-        { shape: 'rock', at: [2.6, 18.6, -1.6], size: [4.6, 3, 4.6], color: '#79b86a' },
-        { shape: 'rock', at: [-2.4, 18.4, 2], size: [5, 2.8, 5], color: '#4f9455' },
+        cyl([0, 1, 0], [10.4, 2, 10.4], '#8f8069'),
+        cyl([0, 9, 0], [9.2, 16, 9.2], 'A'),
+        rock([0, 4.6, 0], [10.8, 9, 10.8], '#bda588', { turn: [0, 20, 0] }),
+        rock([0.2, 9.6, -0.1], [10.4, 9, 10.4], 'A', { turn: [0, 75, 0] }),
+        rock([-0.1, 14, 0.1], [10.6, 8, 10.6], '#dbc7a6', { turn: [0, 140, 0] }),
+        rock([0, 17.6, 0], [10.8, 4.6, 10.8], 'B'),
+        rock([2.6, 18.6, -1.6], [4.6, 3, 4.6], '#79b86a'),
+        rock([-2.4, 18.4, 2], [5, 2.8, 5], '#4f9455'),
       ],
     });
     game.model('span', {
       size: [26, 5, 7],
       solid: 'box',
       parts: [
-        { at: [0, 1.7, 0], size: [25, 3, 5.6], color: 'A' },
-        { shape: 'rock', at: [-6.4, 1.6, 0], size: [13.4, 3.8, 7], color: '#bda588' },
-        { shape: 'rock', at: [6, 1.7, 0], size: [14, 3.8, 6.8], turn: [0, 180, 0], color: '#dbc7a6' },
-        { shape: 'rock', at: [0, 3.5, 0], size: [15, 3, 7.4], color: 'B' },
-        { shape: 'rock', at: [9, 3.4, 0], size: [9, 2.8, 7.2], color: '#79b86a', both: true },
+        box([0, 1.7, 0], [25, 3, 5.6], 'A'),
+        rock([-6.4, 1.6, 0], [13.4, 3.8, 7], '#bda588'),
+        rock([6, 1.7, 0], [14, 3.8, 6.8], '#dbc7a6', { turn: [0, 180, 0] }),
+        rock([0, 3.5, 0], [15, 3, 7.4], 'B'),
+        rock([9, 3.4, 0], [9, 2.8, 7.2], '#79b86a', { both: true }),
       ],
     });
     game.model('balloon', {
       size: [1.5, 2.6, 1.5],
       parts: [
-        { shape: 'sphere', at: [0, 1.8, 0], size: [1.5, 1.7, 1.5], color: 'A' },
-        { shape: 'sphere', at: [-0.3, 2.2, -0.45], size: [0.34, 0.4, 0.3], color: '#ffffff' },
-        { shape: 'cone', at: [0, 0.94, 0], size: [0.3, 0.26, 0.3], color: 'A' },
-        { shape: 'cyl', at: [0, 0.42, 0], size: [0.05, 0.84, 0.05], color: '#fff3e0' },
+        ball([0, 1.8, 0], [1.5, 1.7, 1.5], 'A'),
+        ball([-0.3, 2.2, -0.45], [0.34, 0.4, 0.3], '#ffffff'),
+        cone([0, 0.94, 0], [0.3, 0.26, 0.3], 'A'),
+        cyl([0, 0.42, 0], [0.05, 0.84, 0.05], '#fff3e0'),
       ],
     });
     game.model('airship', {
       size: [9, 10, 26],
       parts: [
-        { shape: 'sphere', at: [0, 6, 0], size: [8.4, 8.4, 26], color: 'A' },
-        { shape: 'sphere', at: [0, 6, 0], size: [8.6, 3, 24], color: 'B' },
-        { at: [0, 1.4, -1], size: [2.6, 1.8, 7], color: '#8a5a3c' },
-        { at: [0, 1.7, -1], size: [2.7, 0.7, 6], color: '#ffe9a8', mat: 'glow' },
-        { at: [0, 9.4, 10], size: [0.4, 5, 4.4], color: 'B' },
-        { at: [3.4, 6, 10], size: [5, 0.4, 4.4], color: 'B', both: true },
+        ball([0, 6, 0], [8.4, 8.4, 26], 'A'),
+        ball([0, 6, 0], [8.6, 3, 24], 'B'),
+        box([0, 1.4, -1], [2.6, 1.8, 7], '#8a5a3c'),
+        box([0, 1.7, -1], [2.7, 0.7, 6], '#ffe9a8', { mat: 'glow' }),
+        box([0, 9.4, 10], [0.4, 5, 4.4], 'B'),
+        box([3.4, 6, 10], [5, 0.4, 4.4], 'B', { both: true }),
       ],
     });
   },

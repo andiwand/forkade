@@ -40,10 +40,10 @@ defineGame({
     game.model('aidkit', {
       size: [0.7, 0.5, 0.45],
       parts: [
-        { at: [0, 0.22, 0], size: [0.7, 0.44, 0.4], color: '#fbf7ef' },
-        { at: [0, 0.48, 0], size: [0.26, 0.07, 0.1], color: '#8d99ae' },
-        { at: [0, 0.22, 0], size: [0.3, 0.1, 0.42], color: '#ff4d5e' },
-        { at: [0, 0.22, 0], size: [0.1, 0.3, 0.42], color: '#ff4d5e' },
+        PART.box([0, 0.22, 0], [0.7, 0.44, 0.4], '#fbf7ef'),
+        PART.box([0, 0.48, 0], [0.26, 0.07, 0.1], '#8d99ae'),
+        PART.box([0, 0.22, 0], [0.3, 0.1, 0.42], '#ff4d5e'),
+        PART.box([0, 0.22, 0], [0.1, 0.3, 0.42], '#ff4d5e'),
       ],
     });
     game.scatter(['pine', 'tree'], 50, { radius: 48, inner: 31, gap: 2.6 });

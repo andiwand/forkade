@@ -1,4 +1,6 @@
 // Whirlybirds: helicopters over a town that sinks. Lower the rope to whoever waves, and bring them to the raft.
+const { box } = PART;
+
 const SEATS = 3;
 const REACH = 9;
 const TOP = 24;
@@ -67,13 +69,10 @@ defineGame({
       size: [6, 6, 6],
       solid: 'box',
       parts: [
-        { at: [0, 2.9, 0], size: [5.8, 5.8, 5.8], color: 'A' },
-        { at: [0, 5.85, 0], size: [6, 0.3, 6], color: 'B' },
+        box([0, 2.9, 0], [5.8, 5.8, 5.8], 'A'),
+        box([0, 5.85, 0], [6, 0.3, 6], 'B'),
         ...[1.4, 3, 4.6].flatMap((y) =>
-          [-1.7, 0, 1.7].flatMap((x) => [
-            { at: [x, y, 0], size: [0.9, 0.9, 5.9], color: '#bfe6ff' },
-            { at: [0, y, x], size: [5.9, 0.9, 0.9], color: '#bfe6ff' },
-          ]),
+          [-1.7, 0, 1.7].flatMap((x) => [box([x, y, 0], [0.9, 0.9, 5.9], '#bfe6ff'), box([0, y, x], [5.9, 0.9, 0.9], '#bfe6ff')]),
         ),
       ],
     });

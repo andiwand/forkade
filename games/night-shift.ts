@@ -55,12 +55,12 @@ defineGame({
     game.model('ghost', {
       size: [0.9, 1.7, 0.9],
       parts: [
-        { shape: 'sphere', at: [0, 1.25, 0], size: [0.82, 0.9, 0.78], color: 'A' },
-        { shape: 'cone', at: [0, 0.72, 0.06], size: [1.05, 1.3, 0.95], color: 'A' },
-        ...[-0.32, 0, 0.32].map((x) => ({ shape: 'sphere', at: [x, 0.16, 0.08], size: [0.34, 0.3, 0.5], color: 'A' })),
-        { shape: 'sphere', at: [0.16, 1.35, -0.34], size: [0.15, 0.22, 0.1], color: 'B', both: true },
-        { shape: 'sphere', at: [0, 1.08, -0.36], size: [0.14, 0.16, 0.08], color: 'B' },
-        { shape: 'sphere', at: [0.5, 0.95, -0.2], size: [0.2, 0.2, 0.42], color: 'A', both: true },
+        PART.ball([0, 1.25, 0], [0.82, 0.9, 0.78], 'A'),
+        PART.cone([0, 0.72, 0.06], [1.05, 1.3, 0.95], 'A'),
+        ...[-0.32, 0, 0.32].map((x) => PART.ball([x, 0.16, 0.08], [0.34, 0.3, 0.5], 'A')),
+        PART.ball([0.16, 1.35, -0.34], [0.15, 0.22, 0.1], 'B', { both: true }),
+        PART.ball([0, 1.08, -0.36], [0.14, 0.16, 0.08], 'B'),
+        PART.ball([0.5, 0.95, -0.2], [0.2, 0.2, 0.42], 'A', { both: true }),
       ],
     });
     const wall = (x, z, w, d, color = '#4e4a78') => game.block([x, 0, z], [w, H, d], color);

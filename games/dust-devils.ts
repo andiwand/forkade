@@ -1,4 +1,6 @@
 // Dust Devils: a cup of three kart races through a canyon. Slide through the curves for a boost.
+const { box, cyl } = PART;
+
 const ITEMS = {
   turbo: { label: 'Turbo', color: '#5fe0ff' },
   tar: { label: 'Tar', color: '#7a5cff' },
@@ -61,15 +63,15 @@ defineGame({
       size: [10, 10, 10],
       solid: 'cyl',
       parts: [
-        { shape: 'cyl', at: [0, 1.5, 0], size: [10, 3, 10], color: 'A' },
-        { shape: 'cyl', at: [0, 4.4, 0], size: [8.4, 3, 8.4], color: 'B' },
-        { shape: 'cyl', at: [0, 6.6, 0], size: [7.8, 1.6, 7.8], color: 'A' },
-        { shape: 'cyl', at: [0, 8.6, 0], size: [7, 2.8, 7], color: 'B' },
+        cyl([0, 1.5, 0], [10, 3, 10], 'A'),
+        cyl([0, 4.4, 0], [8.4, 3, 8.4], 'B'),
+        cyl([0, 6.6, 0], [7.8, 1.6, 7.8], 'A'),
+        cyl([0, 8.6, 0], [7, 2.8, 7], 'B'),
       ],
     });
     game.model('arrow', {
       size: [4, 0.1, 3],
-      parts: [-0.6, 0.7].map((z) => ({ at: [0.75, 0.05, z], size: [2, 0.08, 0.5], turn: [0, -38, 0], color: 'A', mat: 'glow', both: true })),
+      parts: [-0.6, 0.7].map((z) => box([0.75, 0.05, z], [2, 0.08, 0.5], 'A', { turn: [0, -38, 0], mat: 'glow', both: true })),
     });
     for (let i = 0; i < 26; i++) {
       const w = rand(18, 34);

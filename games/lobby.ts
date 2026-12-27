@@ -289,9 +289,7 @@ defineGame({
       FONT[c]
         .split(' ')
         .forEach((row, r) =>
-          [...row].forEach(
-            (on, x) => on === '1' && parts.push({ at: [(x - 2) * k, (6.5 - r) * k, 0], size: [k * 0.86, k * 0.86, 0.3], color: 'A', mat: 'glow' }),
-          ),
+          [...row].forEach((on, x) => on === '1' && parts.push(PART.box([(x - 2) * k, (6.5 - r) * k, 0], [k * 0.86, k * 0.86, 0.3], 'A', { mat: 'glow' }))),
         );
       game.model('letter' + i, { parts, size: [5 * k, 7 * k, 0.3] });
       const x = (i - 3) * k * 6.4;
@@ -317,16 +315,15 @@ defineGame({
     const drop = (u) => 3.5 - 0.95 * (1 - u * u);
     for (let i = 0; i <= 12; i++) {
       const u = i / 6 - 1;
-      parts.push({ shape: 'sphere', at: [(u * long) / 2, drop(u) - 0.12, 0], size: [0.17, 0.21, 0.17], color: LIGHTS[i % 5], mat: 'glow' });
+      parts.push(PART.ball([(u * long) / 2, drop(u) - 0.12, 0], [0.17, 0.21, 0.17], LIGHTS[i % 5], { mat: 'glow' }));
       if (i === 12) break;
       const v = u + 1 / 6;
       const tilt = Math.atan2(drop(v) - drop(u), long / 12);
-      parts.push({
-        at: [((u + v) * long) / 4, (drop(u) + drop(v)) / 2, 0],
-        size: [long / 12 / Math.cos(tilt), 0.03, 0.03],
-        turn: [0, 0, (tilt * 180) / Math.PI],
-        color: '#3a3350',
-      });
+      parts.push(
+        PART.box([((u + v) * long) / 4, (drop(u) + drop(v)) / 2, 0], [long / 12 / Math.cos(tilt), 0.03, 0.03], '#3a3350', {
+          turn: [0, 0, (tilt * 180) / Math.PI],
+        }),
+      );
     }
     game.model('bulbs', { parts });
     for (let i = 0; i < n; i++) {
@@ -358,11 +355,11 @@ defineGame({
     game.model('balloon', {
       size: [2.6, 4.6, 2.6],
       parts: [
-        { shape: 'sphere', at: [0, 3.2, 0], size: [2.6, 2.8, 2.6], color: 'A' },
-        { shape: 'sphere', at: [0, 3.2, 0], size: [2.66, 1, 2.66], color: 'B' },
-        { shape: 'cone', at: [0, 1.75, 0], size: [1.1, 0.9, 1.1], color: 'A', turn: [180, 0, 0] },
-        { at: [0, 0.35, 0], size: [0.8, 0.6, 0.8], color: '#8a5a3c' },
-        { at: [0.35, 1.1, 0], size: [0.04, 1, 0.04], color: '#5a3825', both: true },
+        PART.ball([0, 3.2, 0], [2.6, 2.8, 2.6], 'A'),
+        PART.ball([0, 3.2, 0], [2.66, 1, 2.66], 'B'),
+        PART.cone([0, 1.75, 0], [1.1, 0.9, 1.1], 'A', { turn: [180, 0, 0] }),
+        PART.box([0, 0.35, 0], [0.8, 0.6, 0.8], '#8a5a3c'),
+        PART.box([0.35, 1.1, 0], [0.04, 1, 0.04], '#5a3825', { both: true }),
       ],
     });
     for (const [x, y, z, color, color2] of [
@@ -508,32 +505,26 @@ defineGame({
     game.model('carousel', {
       size: [8, 5.6, 8],
       parts: [
-        { shape: 'cyl', at: [0, 0.13, 0], size: [8, 0.14, 8], color: '#e8604c' },
-        { shape: 'cyl', at: [0, 1.9, 0], size: [1.4, 0.5, 1.4], color: '#ffd23f' },
-        { shape: 'cyl', at: [0, 3.65, 0], size: [8, 0.35, 8], color: '#ffd23f' },
-        { shape: 'cone', at: [0, 4.6, 0], size: [8, 1.6, 8], color: '#e8604c' },
-        { shape: 'sphere', at: [0, 5.45, 0], size: [0.4, 0.4, 0.4], color: '#ffd23f', mat: 'glow' },
-        ...poles.map((p) => ({ shape: 'cyl', at: V.at(p, 1.9), size: [0.07, 3.4, 0.07], color: '#ffd23f' })),
-        ...Array.from({ length: 16 }, (_, i) => V.circle(4, i, 16)).map((p, i) => ({
-          shape: 'sphere',
-          at: V.at(p, 3.65),
-          size: [0.2, 0.2, 0.2],
-          color: LIGHTS[i % 5],
-          mat: 'glow',
-        })),
+        PART.cyl([0, 0.13, 0], [8, 0.14, 8], '#e8604c'),
+        PART.cyl([0, 1.9, 0], [1.4, 0.5, 1.4], '#ffd23f'),
+        PART.cyl([0, 3.65, 0], [8, 0.35, 8], '#ffd23f'),
+        PART.cone([0, 4.6, 0], [8, 1.6, 8], '#e8604c'),
+        PART.ball([0, 5.45, 0], [0.4, 0.4, 0.4], '#ffd23f', { mat: 'glow' }),
+        ...poles.map((p) => PART.cyl(V.at(p, 1.9), [0.07, 3.4, 0.07], '#ffd23f')),
+        ...Array.from({ length: 16 }, (_, i) => V.circle(4, i, 16)).map((p, i) => PART.ball(V.at(p, 3.65), [0.2, 0.2, 0.2], LIGHTS[i % 5], { mat: 'glow' })),
       ],
     });
     game.model('pony', {
       size: [0.5, 1, 1.3],
       parts: [
-        { shape: 'sphere', at: [0, 0.78, 0.05], size: [0.42, 0.44, 0.95], color: 'A' },
-        { at: [0, 1.08, -0.42], size: [0.2, 0.55, 0.24], turn: [25, 0, 0], color: 'A' },
-        { at: [0, 1.3, -0.6], size: [0.2, 0.2, 0.4], color: 'A' },
-        { at: [0, 1.16, -0.3], size: [0.07, 0.5, 0.18], turn: [25, 0, 0], color: '#8a5a3c' },
-        { at: [0, 0.98, 0.08], size: [0.44, 0.08, 0.4], color: '#e8604c' },
-        { at: [0, 0.75, 0.55], size: [0.09, 0.4, 0.09], turn: [-25, 0, 0], color: '#8a5a3c' },
-        { at: [0.12, 0.42, -0.28], size: [0.1, 0.5, 0.1], turn: [35, 0, 0], color: 'A', both: true },
-        { at: [0.12, 0.42, 0.36], size: [0.1, 0.5, 0.1], turn: [-35, 0, 0], color: 'A', both: true },
+        PART.ball([0, 0.78, 0.05], [0.42, 0.44, 0.95], 'A'),
+        PART.box([0, 1.08, -0.42], [0.2, 0.55, 0.24], 'A', { turn: [25, 0, 0] }),
+        PART.box([0, 1.3, -0.6], [0.2, 0.2, 0.4], 'A'),
+        PART.box([0, 1.16, -0.3], [0.07, 0.5, 0.18], '#8a5a3c', { turn: [25, 0, 0] }),
+        PART.box([0, 0.98, 0.08], [0.44, 0.08, 0.4], '#e8604c'),
+        PART.box([0, 0.75, 0.55], [0.09, 0.4, 0.09], '#8a5a3c', { turn: [-25, 0, 0] }),
+        PART.box([0.12, 0.42, -0.28], [0.1, 0.5, 0.1], 'A', { turn: [35, 0, 0], both: true }),
+        PART.box([0.12, 0.42, 0.36], [0.1, 0.5, 0.1], 'A', { turn: [-35, 0, 0], both: true }),
       ],
     });
     const s = game.state;
@@ -572,26 +563,26 @@ defineGame({
 
   balloon(game: Game) {
     // From a corner of the basket up to the ring under the balloon.
-    const rope = (z) => ({ at: [1.04, 2.1, z * 1.04], size: [0.06, 2.4, 0.06], turn: [-13 * z, 0, 13], color: '#5a3825', both: true });
+    const rope = (z) => PART.box([1.04, 2.1, z * 1.04], [0.06, 2.4, 0.06], '#5a3825', { turn: [-13 * z, 0, 13], both: true });
     game.model('bigballoon', {
       size: [7, 11, 7],
       parts: [
-        { shape: 'sphere', at: [0, 7.2, 0], size: [7, 7.4, 7], color: 'A' },
-        { shape: 'sphere', at: [0, 7.2, 0], size: [7.1, 2.4, 7.1], color: 'B' },
-        { shape: 'sphere', at: [0, 9.9, 0], size: [3.9, 1.9, 3.9], color: 'B' },
-        { shape: 'cyl', at: [0, 3.6, 0], size: [2.2, 0.8, 2.2], color: 'A' },
-        { shape: 'cyl', at: [0, 3.22, 0], size: [2.4, 0.14, 2.4], color: '#6b4630' },
-        { at: [0, 0.08, 0], size: [2.8, 0.16, 2.8], color: '#8a5a3c' },
-        { at: [1.35, 0.55, 0], size: [0.12, 0.9, 2.8], color: '#b98352', both: true },
-        { at: [1.35, 1, 0], size: [0.2, 0.12, 2.9], color: '#6b4630', both: true },
-        { at: [0, 0.55, -1.35], size: [2.8, 0.9, 0.12], color: '#b98352' },
-        { at: [0, 1, -1.35], size: [2.9, 0.12, 0.2], color: '#6b4630' },
+        PART.ball([0, 7.2, 0], [7, 7.4, 7], 'A'),
+        PART.ball([0, 7.2, 0], [7.1, 2.4, 7.1], 'B'),
+        PART.ball([0, 9.9, 0], [3.9, 1.9, 3.9], 'B'),
+        PART.cyl([0, 3.6, 0], [2.2, 0.8, 2.2], 'A'),
+        PART.cyl([0, 3.22, 0], [2.4, 0.14, 2.4], '#6b4630'),
+        PART.box([0, 0.08, 0], [2.8, 0.16, 2.8], '#8a5a3c'),
+        PART.box([1.35, 0.55, 0], [0.12, 0.9, 2.8], '#b98352', { both: true }),
+        PART.box([1.35, 1, 0], [0.2, 0.12, 2.9], '#6b4630', { both: true }),
+        PART.box([0, 0.55, -1.35], [2.8, 0.9, 0.12], '#b98352'),
+        PART.box([0, 1, -1.35], [2.9, 0.12, 0.2], '#6b4630'),
         rope(-1),
         rope(1),
         // The burner hangs between the ropes.
-        ...[-45, 45].map((t) => ({ at: [0, 2.45, 0], size: [2.7, 0.07, 0.07], turn: [0, t, 0], color: '#4b5160', mat: 'metal' })),
-        { shape: 'cyl', at: [0, 2.55, 0], size: [0.5, 0.3, 0.5], color: '#4b5160', mat: 'metal' },
-        { shape: 'cone', at: [0, 2.93, 0], size: [0.34, 0.5, 0.34], color: '#ffb347', mat: 'glow' },
+        ...[-45, 45].map((t) => PART.box([0, 2.45, 0], [2.7, 0.07, 0.07], '#4b5160', { turn: [0, t, 0], mat: 'metal' })),
+        PART.cyl([0, 2.55, 0], [0.5, 0.3, 0.5], '#4b5160', { mat: 'metal' }),
+        PART.cone([0, 2.93, 0], [0.34, 0.5, 0.34], '#ffb347', { mat: 'glow' }),
       ],
     });
     const at = (x, y, z) => V.add(DOCK, [x, y, z]);
@@ -614,10 +605,7 @@ defineGame({
     game.state.gate = wall([0, -3, 1.35], [2.8, 0.9, 0.14]);
     game.model('flap', {
       size: [2.8, 1, 0.2],
-      parts: [
-        { at: [0, 0.45, 0], size: [2.6, 0.9, 0.12], color: '#b98352' },
-        { at: [0, 0.92, 0], size: [2.6, 0.12, 0.2], color: '#6b4630' },
-      ],
+      parts: [PART.box([0, 0.45, 0], [2.6, 0.9, 0.12], '#b98352'), PART.box([0, 0.92, 0], [2.6, 0.12, 0.2], '#6b4630')],
     });
     game.state.flap = game.spawn({ model: 'flap', on: balloon, pos: at(0, 0.1, 1.35), tilt: [90, 0, 0], solid: false });
     game.state.open = 1;
@@ -675,18 +663,15 @@ defineGame({
     game.model('cabin', {
       size: [2.7, 4.3, 2.7],
       parts: [
-        { at: [0, 0.08, 0], size: [2.7, 0.16, 2.7], color: '#8a5a3c' },
-        ...[-1.27, 1.27].map((z) => ({ at: [1.27, 1.25, z], size: [0.12, 2.3, 0.12], color: 'B', both: true })),
-        ...[-1, 1].flatMap((z) => [
-          { at: [0, 0.6, z * 1.28], size: [2.6, 0.9, 0.12], color: 'A' },
-          { at: [0, 1.08, z * 1.28], size: [2.7, 0.1, 0.18], color: 'B' },
-        ]),
-        { at: [1.28, 0.6, 0], size: [0.12, 0.9, 2.6], color: 'A' },
-        { at: [1.28, 1.08, 0], size: [0.18, 0.1, 2.7], color: 'B' },
-        { at: [0, 2.45, 0], size: [2.9, 0.16, 2.9], color: 'A' },
-        { at: [0, 2.6, 0], size: [2.2, 0.16, 2.2], color: 'B' },
-        { at: [0, 3.35, 0], size: [0.14, 1.5, 0.14], color: '#30343f' },
-        { at: [0, 4.1, 0], size: [0.24, 0.24, 1], color: '#30343f' },
+        PART.box([0, 0.08, 0], [2.7, 0.16, 2.7], '#8a5a3c'),
+        ...[-1.27, 1.27].map((z) => PART.box([1.27, 1.25, z], [0.12, 2.3, 0.12], 'B', { both: true })),
+        ...[-1, 1].flatMap((z) => [PART.box([0, 0.6, z * 1.28], [2.6, 0.9, 0.12], 'A'), PART.box([0, 1.08, z * 1.28], [2.7, 0.1, 0.18], 'B')]),
+        PART.box([1.28, 0.6, 0], [0.12, 0.9, 2.6], 'A'),
+        PART.box([1.28, 1.08, 0], [0.18, 0.1, 2.7], 'B'),
+        PART.box([0, 2.45, 0], [2.9, 0.16, 2.9], 'A'),
+        PART.box([0, 2.6, 0], [2.2, 0.16, 2.2], 'B'),
+        PART.box([0, 3.35, 0], [0.14, 1.5, 0.14], '#30343f'),
+        PART.box([0, 4.1, 0], [0.24, 0.24, 1], '#30343f'),
       ],
     });
     const car = game.spawn({ model: 'cabin', pos: a, turn, color: '#e8604c', color2: '#fff3e0', solid: false, label: 'Cable car' });
@@ -709,9 +694,9 @@ defineGame({
     game.spawn({ ...planks, pos: here(4.43, -0.1, 0), size: [6, 0.16, 6.4] });
     game.model('shelter', {
       parts: [
-        ...[-2.8, 2.8].map((z) => ({ at: [2.7, 1.6, z], size: [0.2, 3.2, 0.2], color: '#6b4630', both: true })),
-        { at: [1.5, 3.55, 0], size: [3.3, 0.16, 6.8], turn: [0, 0, -16], color: 'A', both: true },
-        ...[-2.8, 2.8].map((z) => ({ at: [0, 3.15, z], size: [5.6, 0.18, 0.18], color: '#6b4630' })),
+        ...[-2.8, 2.8].map((z) => PART.box([2.7, 1.6, z], [0.2, 3.2, 0.2], '#6b4630', { both: true })),
+        PART.box([1.5, 3.55, 0], [3.3, 0.16, 6.8], 'A', { turn: [0, 0, -16], both: true }),
+        ...[-2.8, 2.8].map((z) => PART.box([0, 3.15, z], [5.6, 0.18, 0.18], '#6b4630')),
       ],
     });
     game.spawn({ model: 'shelter', pos: here(4.5, 0.06, 0), turn, color: '#e8604c' });
@@ -745,45 +730,45 @@ defineGame({
     // Up there the ground falls away behind the deck.
     const deep = k > 0 ? 0.4 : 7;
     const roof = (x, y, wide) => [
-      ...[-1, 1].map((s) => ({ at: [x, y + 0.37, z + s * 0.9], size: [wide + 0.7, 0.18, 2.2], turn: [s * 32, 0, 0], color: red })),
-      ...[2.3, 1.5, 0.7].map((deep, i) => ({ at: [x, y + 0.13 + i * 0.26, z], size: [wide, 0.27, deep], color: cream })),
+      ...[-1, 1].map((s) => PART.box([x, y + 0.37, z + s * 0.9], [wide + 0.7, 0.18, 2.2], red, { turn: [s * 32, 0, 0] })),
+      ...[2.3, 1.5, 0.7].map((deep, i) => PART.box([x, y + 0.13 + i * 0.26, z], [wide, 0.27, deep], cream)),
     ];
     const window = (x, y) => [
-      { at: [x, y, front], size: [1, 0.95, 0.08], color: wood },
-      { at: [x, y, front - k * 0.03], size: [0.8, 0.75, 0.08], color: '#ffe08a', mat: 'glow' },
+      PART.box([x, y, front], [1, 0.95, 0.08], wood),
+      PART.box([x, y, front - k * 0.03], [0.8, 0.75, 0.08], '#ffe08a', { mat: 'glow' }),
     ];
     const door = (x, z, out) => [
       // Further out than the stone base.
-      { at: [x, 1.15, z + out * 0.04], size: [1.1, 2.1, 0.24], color: wood },
-      { at: [x, 1.1, z + out * 0.04], size: [0.9, 1.95, 0.32], color: '#5d5ab4' },
-      { shape: 'sphere', at: [x + 0.32, 1.1, z + out * 0.21], size: [0.09, 0.09, 0.09], color: '#ffd23f' },
+      PART.box([x, 1.15, z + out * 0.04], [1.1, 2.1, 0.24], wood),
+      PART.box([x, 1.1, z + out * 0.04], [0.9, 1.95, 0.32], '#5d5ab4'),
+      PART.ball([x + 0.32, 1.1, z + out * 0.21], [0.09, 0.09, 0.09], '#ffd23f'),
     ];
     const name = k > 0 ? 'valley' : 'peak';
     // Down here only the tower, so that the platform is open to the square.
     // Up there it is one house with the deck: the same stone below both, and a porch.
     const wing = [
-      { at: [-4.5, 0.3 - deep / 2, z], size: [6, deep + 0.6, 3.2], color: '#8d86a3' },
-      { at: [-4.43, -0.25 - deep / 2, 0], size: [5.8, deep, 6.5], color: '#8d86a3' },
-      { at: [-4.43, 1.7, z], size: [6, 3.4, 3], color: cream },
+      PART.box([-4.5, 0.3 - deep / 2, z], [6, deep + 0.6, 3.2], '#8d86a3'),
+      PART.box([-4.43, -0.25 - deep / 2, 0], [5.8, deep, 6.5], '#8d86a3'),
+      PART.box([-4.43, 1.7, z], [6, 3.4, 3], cream),
       ...roof(-4.43, 3.4, 6),
       ...window(-4.9, 1.8),
       ...window(-6.4, 1.8),
       ...door(-3, k * HOUSE, -k),
-      { at: [-4.6, 3.02, -2.1], size: [6, 0.14, 2.1], turn: [10, 0, 0], color: red },
-      { at: [-4.6, 2.74, -1.4], size: [5.6, 0.18, 0.18], color: wood },
-      ...[-7.2, -2].map((x) => ({ at: [x, 1.4, -1.4], size: [0.18, 2.7, 0.18], color: wood })),
+      PART.box([-4.6, 3.02, -2.1], [6, 0.14, 2.1], red, { turn: [10, 0, 0] }),
+      PART.box([-4.6, 2.74, -1.4], [5.6, 0.18, 0.18], wood),
+      ...[-7.2, -2].map((x) => PART.box([x, 1.4, -1.4], [0.18, 2.7, 0.18], wood)),
     ];
     game.model(name, {
       parts: [
-        { at: [0, 0.3 - deep / 2, z], size: [3, deep + 0.6, 3.2], color: '#8d86a3' },
-        { at: [0, tall / 2, z], size: [2.8, tall, 3], color: cream },
+        PART.box([0, 0.3 - deep / 2, z], [3, deep + 0.6, 3.2], '#8d86a3'),
+        PART.box([0, tall / 2, z], [2.8, tall, 3], cream),
         ...roof(0, tall, 2.8),
-        ...(k > 0 ? [...door(0, HOUSE + 3, 1), { at: [0, 0, HOUSE + 3.4], size: [1.4, 0.2, 0.5], color: '#a9a2bd' }] : wing),
+        ...(k > 0 ? [...door(0, HOUSE + 3, 1), PART.box([0, 0, HOUSE + 3.4], [1.4, 0.2, 0.5], '#a9a2bd')] : wing),
         // Where the rope goes in, around the wheel.
-        { at: [0, rope, front], size: [1.5, 1.9, 0.08], color: '#30343f' },
-        { at: [0.8, rope, front - k * 0.1], size: [0.16, 2.1, 0.3], color: wood, both: true },
-        { shape: 'cyl', at: [0, rope, front], size: [1.5, 0.2, 1.5], turn: [0, 0, 90], color: '#ffd23f' },
-        { shape: 'cyl', at: [0, rope, front], size: [0.5, 0.5, 0.5], turn: [0, 0, 90], color: '#30343f' },
+        PART.box([0, rope, front], [1.5, 1.9, 0.08], '#30343f'),
+        PART.box([0.8, rope, front - k * 0.1], [0.16, 2.1, 0.3], wood, { both: true }),
+        PART.cyl([0, rope, front], [1.5, 0.2, 1.5], '#ffd23f', { turn: [0, 0, 90] }),
+        PART.cyl([0, rope, front], [0.5, 0.5, 0.5], '#30343f', { turn: [0, 0, 90] }),
       ],
     });
     game.spawn({ model: name, pos: at, turn });
@@ -847,19 +832,13 @@ defineGame({
     game.model('wheel', {
       parts: [
         ...[-1.2, 1.2].flatMap((x) => [
-          { shape: 'ring', at: [x, 0, 0], size: [2 * r + 0.3, 0.2, 2 * r + 0.3], turn: [0, 0, 90], color: cream },
-          { shape: 'ring', at: [x, 0, 0], size: [r, 0.14, r], turn: [0, 0, 90], color: red },
-          ...CABINS.slice(0, 3).map((_, i) => ({ at: [x, 0, 0], size: [0.12, 2 * r, 0.16], turn: [i * 60, 0, 0], color: cream })),
+          PART.ring([x, 0, 0], [2 * r + 0.3, 0.2, 2 * r + 0.3], cream, { turn: [0, 0, 90] }),
+          PART.ring([x, 0, 0], [r, 0.14, r], red, { turn: [0, 0, 90] }),
+          ...CABINS.slice(0, 3).map((_, i) => PART.box([x, 0, 0], [0.12, 2 * r, 0.16], cream, { turn: [i * 60, 0, 0] })),
         ]),
-        ...CABINS.map((_, i) => ({ shape: 'cyl', at: [0, ...this.onRim(i * 60)], size: [0.14, 2.5, 0.14], turn: [0, 0, 90], color: '#4b5160' })),
-        ...Array.from({ length: 24 }, (_, i) => ({
-          shape: 'sphere',
-          at: [-1.33, ...this.onRim(i * 15)],
-          size: [0.2, 0.2, 0.2],
-          color: LIGHTS[i % 5],
-          mat: 'glow',
-        })),
-        { shape: 'cyl', at: [0, 0, 0], size: [1.3, 2.9, 1.3], turn: [0, 0, 90], color: '#ffd23f' },
+        ...CABINS.map((_, i) => PART.cyl([0, ...this.onRim(i * 60)], [0.14, 2.5, 0.14], '#4b5160', { turn: [0, 0, 90] })),
+        ...Array.from({ length: 24 }, (_, i) => PART.ball([-1.33, ...this.onRim(i * 15)], [0.2, 0.2, 0.2], LIGHTS[i % 5], { mat: 'glow' })),
+        PART.cyl([0, 0, 0], [1.3, 2.9, 1.3], '#ffd23f', { turn: [0, 0, 90] }),
       ],
     });
     // Two legs on each side, and the axle on top of them.
@@ -867,24 +846,24 @@ defineGame({
     game.model('stand', {
       parts: [
         ...[-1.8, 1.8].flatMap((x) => [
-          ...[-1, 1].map((k) => ({ at: [x, hub / 2, k * 2.1], size: [0.3, hub / Math.cos(lean), 0.34], turn: [-k * lean * 57.3, 0, 0], color: red })),
-          { at: [x, 0.1, 0], size: [0.6, 0.2, 9.2], color: wood },
-          { at: [x, hub * 0.62, 0], size: [0.2, 0.2, 3.2], color: red },
+          ...[-1, 1].map((k) => PART.box([x, hub / 2, k * 2.1], [0.3, hub / Math.cos(lean), 0.34], red, { turn: [-k * lean * 57.3, 0, 0] })),
+          PART.box([x, 0.1, 0], [0.6, 0.2, 9.2], wood),
+          PART.box([x, hub * 0.62, 0], [0.2, 0.2, 3.2], red),
         ]),
-        { shape: 'cyl', at: [0, hub, 0], size: [0.5, 4.1, 0.5], turn: [0, 0, 90], color: '#4b5160' },
+        PART.cyl([0, hub, 0], [0.5, 4.1, 0.5], '#4b5160', { turn: [0, 0, 90] }),
       ],
     });
     game.model('gondola', {
       size: [2, 2.7, 2],
       parts: [
-        { at: [0, 0.08, 0], size: [2, 0.16, 2], color: wood },
-        ...[-0.95, 0.95].map((z) => ({ at: [0, 0.55, z], size: [1.96, 0.85, 0.1], color: 'A' })),
-        { at: [0.95, 0.55, 0], size: [0.1, 0.85, 1.96], color: 'A' },
-        ...[-0.95, 0.95].map((z) => ({ at: [0, 1, z], size: [2.04, 0.1, 0.18], color: cream })),
-        { at: [0.95, 1, 0], size: [0.18, 0.1, 2.04], color: cream },
-        ...[-1, 1].flatMap((x) => [-1, 1].map((z) => ({ at: [x * 0.92, 1.2, z * 0.92], size: [0.08, 2.2, 0.08], color: cream }))),
-        { shape: 'cone', at: [0, 2.48, 0], size: [2.7, 0.5, 2.7], color: 'A' },
-        { shape: 'cyl', at: [0, 2.22, 0], size: [2.7, 0.08, 2.7], color: cream },
+        PART.box([0, 0.08, 0], [2, 0.16, 2], wood),
+        ...[-0.95, 0.95].map((z) => PART.box([0, 0.55, z], [1.96, 0.85, 0.1], 'A')),
+        PART.box([0.95, 0.55, 0], [0.1, 0.85, 1.96], 'A'),
+        ...[-0.95, 0.95].map((z) => PART.box([0, 1, z], [2.04, 0.1, 0.18], cream)),
+        PART.box([0.95, 1, 0], [0.18, 0.1, 2.04], cream),
+        ...[-1, 1].flatMap((x) => [-1, 1].map((z) => PART.box([x * 0.92, 1.2, z * 0.92], [0.08, 2.2, 0.08], cream))),
+        PART.cone([0, 2.48, 0], [2.7, 0.5, 2.7], 'A'),
+        PART.cyl([0, 2.22, 0], [2.7, 0.08, 2.7], cream),
       ],
     });
     game.spawn({ model: 'stand', pos: WHEEL.pos, solid: false });
@@ -1310,7 +1289,7 @@ defineGame({
 
   baskets(game: Game, places) {
     const cyl = (at, wide, high, color, more?) => ({ shape: 'cyl', at, size: [wide, high, wide], color, ...more });
-    const ball = (x, w, color) => ({ shape: 'sphere', at: [x, 0.08, 0], size: [w, 0.13, 0.13], color });
+    const ball = (x, w, color) => PART.ball([x, 0.08, 0], [w, 0.13, 0.13], color);
     const lying = { turn: [0, 0, 90] };
     game.model('carrot', {
       size: [0.4, 0.14, 0.14],

@@ -1,5 +1,7 @@
 // Timber!: a tree falls away from whoever made the last hit, and a little with the wind, and takes every neighbour
 // with a notch along.
+const { box, cone, rock } = PART;
+
 /** How high a tree is, where the axe goes in, and what stays on the ground: how thick, how long, and how far from the stump. */
 const TALL = 7;
 const CUT = 0.42;
@@ -104,7 +106,7 @@ defineGame({
   },
   models(game: Game) {
     const cyl = (at, wide, long, color, more?) => ({ shape: 'cyl', at, size: [wide, long, wide], color, ...more });
-    const blob = (x, y, z, w, h, color = 'A') => ({ shape: 'rock', at: [x, y, z], size: [w, h, w], color });
+    const blob = (x, y, z, w, h, color = 'A') => rock([x, y, z], [w, h, w], color);
     const lying = { turn: [90, 0, 0] };
     for (const [name, bark] of Object.entries(BARK)) {
       const marks = name === 'birch' ? [0.7, 1.5, 2.1, 2.9].map((y, i) => cyl([0, y, 0], 0.61, 0.07 + (i % 2) * 0.05, '#4a4540')) : [];
@@ -123,11 +125,7 @@ defineGame({
       });
       game.model(name + '-stump', {
         size: [1, CUT, 1],
-        parts: [
-          cyl([0, CUT / 2, 0], 0.62, CUT, bark),
-          { shape: 'cone', at: [0, 0.2, 0], size: [1.05, 0.4, 1.05], color: bark },
-          cyl([0, CUT, 0], 0.54, 0.03, PALE),
-        ],
+        parts: [cyl([0, CUT / 2, 0], 0.62, CUT, bark), cone([0, 0.2, 0], [1.05, 0.4, 1.05], bark), cyl([0, CUT, 0], 0.54, 0.03, PALE)],
       });
       // Its middle is in the middle, so that it can roll.
       game.model(name + '-log', {
@@ -148,8 +146,8 @@ defineGame({
         size: [0.5, 0.8, 0.12],
         parts: [
           cyl([0, 0.38, 0], 0.055, 0.76, '#7a4a2e'),
-          { at: [0.1, 0.65, 0], size: [0.26, 0.28, 0.07], color, mat: 'metal' },
-          { at: [0.25, 0.65, 0], size: [0.05, 0.4, 0.04], color: '#eef2f5', mat: 'metal' },
+          box([0.1, 0.65, 0], [0.26, 0.28, 0.07], color, { mat: 'metal' }),
+          box([0.25, 0.65, 0], [0.05, 0.4, 0.04], '#eef2f5', { mat: 'metal' }),
         ],
       });
   },

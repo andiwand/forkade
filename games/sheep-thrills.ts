@@ -1,4 +1,6 @@
 // Sheep Thrills: everybody rides a dragon. Swoop, carry a sheep home, and singe whoever carries one home as well.
+const { ball, cyl, ring, rock, cone, box } = PART;
+
 const TIME = 210;
 /** How far from the middle the nests stand, how high, and where the valley ends. */
 const RING = 33;
@@ -98,57 +100,48 @@ defineGame({
       size: [6.4, 5, 6.4],
       solid: 'cyl',
       parts: [
-        { shape: 'rock', at: [0, 1.7, 0], size: [7, 5, 6.8], color: '#a89a8c' },
-        { shape: 'rock', at: [0.2, 3.3, 0], size: [5.8, 3, 5.6], turn: [0, 40, 0], color: '#b8ab9b' },
-        { shape: 'rock', at: [-2.4, 0.5, 1.6], size: [3, 2.2, 2.6], color: '#988b80' },
-        { shape: 'rock', at: [2.2, 0.4, -2], size: [2.6, 1.8, 2.4], turn: [0, 70, 0], color: '#988b80' },
-        { shape: 'sphere', at: [0, 4.78, 0], size: [4.6, 0.7, 4.6], color: '#7fb35a' },
+        rock([0, 1.7, 0], [7, 5, 6.8], '#a89a8c'),
+        rock([0.2, 3.3, 0], [5.8, 3, 5.6], '#b8ab9b', { turn: [0, 40, 0] }),
+        rock([-2.4, 0.5, 1.6], [3, 2.2, 2.6], '#988b80'),
+        rock([2.2, 0.4, -2], [2.6, 1.8, 2.4], '#988b80', { turn: [0, 70, 0] }),
+        ball([0, 4.78, 0], [4.6, 0.7, 4.6], '#7fb35a'),
       ],
     });
     game.model('nest', {
       size: [5, 1, 5],
       parts: [
-        { shape: 'cyl', at: [0, 0.16, 0], size: [4.4, 0.32, 4.4], color: '#d9b36a' },
+        cyl([0, 0.16, 0], [4.4, 0.32, 4.4], '#d9b36a'),
         ...[
           [5, 0.62, 0.3, '#8a6240'],
           [5.1, 0.5, 0.62, '#a3764c'],
           [4.8, 0.44, 0.88, '#b98a58'],
-        ].map(([w, h, y, color]: any[]) => ({ shape: 'ring', at: [0, y, 0], size: [w, h, w], color })),
-        ...Array.from({ length: 16 }, (_, i) => ({
-          shape: 'cyl',
-          at: V.circle(2.3, i, 16, 0.55 + (i % 3) * 0.17),
-          size: [0.09, 1.7, 0.09],
-          turn: [i % 2 ? 74 : 104, -i * 22.5 + 90, 0],
-          color: i % 3 ? '#7a5434' : '#c79a62',
-        })),
+        ].map(([w, h, y, color]: any[]) => ring([0, y, 0], [w, h, w], color)),
+        ...Array.from({ length: 16 }, (_, i) =>
+          cyl(V.circle(2.3, i, 16, 0.55 + (i % 3) * 0.17), [0.09, 1.7, 0.09], i % 3 ? '#7a5434' : '#c79a62', { turn: [i % 2 ? 74 : 104, -i * 22.5 + 90, 0] }),
+        ),
       ],
     });
     game.model('mill', {
       size: [6, 10, 6],
       solid: 'cyl',
       parts: [
-        ...[0, 1, 2, 3].map((i) => ({
-          shape: 'cyl',
-          at: [0, 1 + i * 2, 0],
-          size: [5.4 - i * 0.55, 2.04, 5.4 - i * 0.55],
-          color: i % 2 ? '#fbf3e2' : '#f3e7cf',
-        })),
-        { shape: 'cyl', at: [0, 8.1, 0], size: [4, 0.3, 4], color: '#8a5a3c' },
-        { shape: 'cone', at: [0, 9.3, 0], size: [4.3, 2.4, 4.3], color: 'A' },
-        { shape: 'box', at: [0, 1, 2.6], size: [1.2, 2, 0.3], color: '#8a5a3c' },
-        { shape: 'sphere', at: [0, 4.6, 2.2], size: [0.9, 1.1, 0.3], color: '#7fc4e8' },
-        { shape: 'cyl', at: [0, 7, 2.2], size: [0.4, 1.6, 0.4], turn: [90, 0, 0], color: '#6b4630' },
+        ...[0, 1, 2, 3].map((i) => cyl([0, 1 + i * 2, 0], [5.4 - i * 0.55, 2.04, 5.4 - i * 0.55], i % 2 ? '#fbf3e2' : '#f3e7cf')),
+        cyl([0, 8.1, 0], [4, 0.3, 4], '#8a5a3c'),
+        cone([0, 9.3, 0], [4.3, 2.4, 4.3], 'A'),
+        box([0, 1, 2.6], [1.2, 2, 0.3], '#8a5a3c'),
+        ball([0, 4.6, 2.2], [0.9, 1.1, 0.3], '#7fc4e8'),
+        cyl([0, 7, 2.2], [0.4, 1.6, 0.4], '#6b4630', { turn: [90, 0, 0] }),
       ],
     });
     game.model('sails', {
       size: [9, 0.3, 9],
       parts: [
-        { shape: 'sphere', at: [0, 0.15, 0], size: [0.8, 0.5, 0.8], color: '#6b4630' },
+        ball([0, 0.15, 0], [0.8, 0.5, 0.8], '#6b4630'),
         ...[0, 90, 180, 270].flatMap((turn) => {
           const at = (far, side) => V.add(V.scale(V.dir(turn), far), V.scale(V.dir(turn - 90), side));
           return [
-            { at: V.add(at(2.3, 0), [0, 0.15, 0]), size: [0.16, 0.16, 4.4], turn: [0, turn, 0], color: '#6b4630' },
-            { at: V.add(at(2.7, 0.55), [0, 0.12, 0]), size: [0.95, 0.06, 3.3], turn: [0, turn, 0], color: '#fff6e4' },
+            box(V.add(at(2.3, 0), [0, 0.15, 0]), [0.16, 0.16, 4.4], '#6b4630', { turn: [0, turn, 0] }),
+            box(V.add(at(2.7, 0.55), [0, 0.12, 0]), [0.95, 0.06, 3.3], '#fff6e4', { turn: [0, turn, 0] }),
           ];
         }),
       ],
@@ -157,40 +150,36 @@ defineGame({
       size: [6, 8, 6],
       solid: 'cyl',
       parts: [
-        { shape: 'cyl', at: [0, 2.6, 0], size: [5.6, 5.2, 5.6], color: '#b9b0a4' },
-        { shape: 'cyl', at: [0, 0.3, 0], size: [6.2, 0.6, 6.2], color: '#a0968a' },
-        { shape: 'cyl', at: [0, 5.1, 0], size: [6, 0.4, 6], color: '#a0968a' },
-        ...[0, 1, 2, 3, 4, 5, 6].map((i) => ({
-          at: V.circle(2.5, i, 9, 5.7 + [1.6, 1.1, 0.7, 0.3, 0, 0.4, 0.9][i] / 2),
-          size: [1.5, 0.9 + [1.6, 1.1, 0.7, 0.3, 0, 0.4, 0.9][i], 0.9],
-          turn: [0, V.turn(V.circle(2.5, i, 9), [0, 0, 0]), 0],
-          color: i % 2 ? '#c4bbae' : '#b2a89b',
-        })),
-        ...[0, 1, 2, 3, 4].map((i) => ({ shape: 'sphere', at: V.circle(2.75, i * 1.7, 9, 0.8 + i * 0.9), size: [1.3, 1.2, 0.9], color: '#6fa556' })),
+        cyl([0, 2.6, 0], [5.6, 5.2, 5.6], '#b9b0a4'),
+        cyl([0, 0.3, 0], [6.2, 0.6, 6.2], '#a0968a'),
+        cyl([0, 5.1, 0], [6, 0.4, 6], '#a0968a'),
+        ...[0, 1, 2, 3, 4, 5, 6].map((i) =>
+          box(
+            V.circle(2.5, i, 9, 5.7 + [1.6, 1.1, 0.7, 0.3, 0, 0.4, 0.9][i] / 2),
+            [1.5, 0.9 + [1.6, 1.1, 0.7, 0.3, 0, 0.4, 0.9][i], 0.9],
+            i % 2 ? '#c4bbae' : '#b2a89b',
+            { turn: [0, V.turn(V.circle(2.5, i, 9), [0, 0, 0]), 0] },
+          ),
+        ),
+        ...[0, 1, 2, 3, 4].map((i) => ball(V.circle(2.75, i * 1.7, 9, 0.8 + i * 0.9), [1.3, 1.2, 0.9], '#6fa556')),
       ],
     });
     game.model('volcano', {
       size: [76, 46, 76],
       parts: [
-        { shape: 'cone', at: [0, 21, 0], size: [76, 42, 76], color: '#8d6f6a' },
-        { shape: 'cone', at: [-20, 9, 14], size: [40, 18, 40], turn: [0, 20, 0], color: '#7f8f63' },
-        { shape: 'cone', at: [22, 8, 12], size: [42, 16, 38], turn: [0, 50, 0], color: '#87986a' },
-        { shape: 'cyl', at: [0, 33, 0], size: [19, 5, 19], color: '#7c5f5c' },
-        { shape: 'cyl', at: [0, 36, 0], size: [16.4, 9, 16.4], color: '#765a58' },
-        ...V.ring(9, 9).map(([x, , z], i) => ({
-          shape: 'rock',
-          at: [x, 31.5 + (i % 3), z],
-          size: [7, 9, 7],
-          turn: [0, i * 50, 0],
-          color: i % 2 ? '#84666a' : '#7a5e5c',
-        })),
-        { shape: 'ring', at: [0, 40.4, 0], size: [17, 2.6, 17], color: '#6a4f50' },
-        { shape: 'cyl', at: [0, 40.4, 0], size: [13.6, 0.8, 13.6], color: '#ff8a3c', mat: 'glow' },
+        cone([0, 21, 0], [76, 42, 76], '#8d6f6a'),
+        cone([-20, 9, 14], [40, 18, 40], '#7f8f63', { turn: [0, 20, 0] }),
+        cone([22, 8, 12], [42, 16, 38], '#87986a', { turn: [0, 50, 0] }),
+        cyl([0, 33, 0], [19, 5, 19], '#7c5f5c'),
+        cyl([0, 36, 0], [16.4, 9, 16.4], '#765a58'),
+        ...V.ring(9, 9).map(([x, , z], i) => rock([x, 31.5 + (i % 3), z], [7, 9, 7], i % 2 ? '#84666a' : '#7a5e5c', { turn: [0, i * 50, 0] })),
+        ring([0, 40.4, 0], [17, 2.6, 17], '#6a4f50'),
+        cyl([0, 40.4, 0], [13.6, 0.8, 13.6], '#ff8a3c', { mat: 'glow' }),
         ...[
           [-2.4, 35, 7.4, 9],
           [3.2, 33, 7.8, 13],
           [5.8, 36, 5, 7],
-        ].map(([x, y, z, h]) => ({ shape: 'sphere', at: [x, y, z], size: [1.8, h, 1.4], turn: [-24, 0, 0], color: '#ff8a3c', mat: 'glow' })),
+        ].map(([x, y, z, h]) => ball([x, y, z], [1.8, h, 1.4], '#ff8a3c', { turn: [-24, 0, 0], mat: 'glow' })),
       ],
     });
     game.spawn({ model: 'volcano', pos: [0, -1, -98], solid: false });

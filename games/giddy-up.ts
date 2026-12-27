@@ -1,4 +1,6 @@
 // Giddy Up: horses, hedges and three tracks. Jump late enough to be at the top right over the fence.
+const { rock, ball, box } = PART;
+
 const TRACKS = [
   {
     name: 'Meadow Mile',
@@ -74,24 +76,18 @@ defineGame({
     game.model('hedge', {
       size: [8, 0.95, 1],
       parts: [
-        { at: [0, 0.14, 0], size: [8, 0.28, 0.8], color: '#7a5236' },
-        ...Array.from({ length: 11 }, (_, i) => ({
-          shape: 'sphere',
-          at: [i * 0.72 - 3.6, 0.55 + (i % 2) * 0.05, (i % 3) * 0.08 - 0.08],
-          size: [1, 0.85, 0.95],
-          color: i % 2 ? '#3f8f4f' : '#4ea35c',
-        })),
+        box([0, 0.14, 0], [8, 0.28, 0.8], '#7a5236'),
+        ...Array.from({ length: 11 }, (_, i) =>
+          ball([i * 0.72 - 3.6, 0.55 + (i % 2) * 0.05, (i % 3) * 0.08 - 0.08], [1, 0.85, 0.95], i % 2 ? '#3f8f4f' : '#4ea35c'),
+        ),
       ],
     });
     game.model('stones', {
       size: [8, 1.05, 0.8],
       parts: [0, 1, 2].flatMap((y) =>
-        Array.from({ length: 7 }, (_, i) => ({
-          shape: 'rock',
-          at: [(i - 3) * 1.13 + (y % 2 ? 0.25 : -0.1), 0.18 + y * 0.33, 0],
-          size: [1.1, 0.32, 0.75 - y * 0.08],
-          color: ['#a7a3b3', '#8f8b9e', '#bcb8c6'][(i + y) % 3],
-        })),
+        Array.from({ length: 7 }, (_, i) =>
+          rock([(i - 3) * 1.13 + (y % 2 ? 0.25 : -0.1), 0.18 + y * 0.33, 0], [1.1, 0.32, 0.75 - y * 0.08], ['#a7a3b3', '#8f8b9e', '#bcb8c6'][(i + y) % 3]),
+        ),
       ),
     });
     for (let i = 0; i < 20; i++) {

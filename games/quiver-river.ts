@@ -1,4 +1,6 @@
 // Quiver River: everybody stands on one raft, and the river brings the targets.
+const { cyl, ball } = PART;
+
 const LONG = 172;
 const START = 84;
 /** How far from the middle the banks begin. */
@@ -54,17 +56,12 @@ defineGame({
     game.world({ move: { jump: 0 } });
     const leaf = (turn, color) => {
       const d = V.dir(turn);
-      return { shape: 'sphere', at: [d[0] * 0.95, 4.75, d[2] * 0.95], size: [0.62, 0.16, 2.1], turn: [-20, turn, 0], color };
+      return ball([d[0] * 0.95, 4.75, d[2] * 0.95], [0.62, 0.16, 2.1], color, { turn: [-20, turn, 0] });
     };
     game.model('palm', {
       size: [3.6, 5.2, 3.6],
       parts: [
-        ...[0, 1, 2, 3, 4].map((i) => ({
-          shape: 'cyl',
-          at: [0, 0.5 + i * 0.95, 0],
-          size: [0.42 - i * 0.04, 1, 0.42 - i * 0.04],
-          color: i % 2 ? '#9a6b45' : '#8a5d3b',
-        })),
+        ...[0, 1, 2, 3, 4].map((i) => cyl([0, 0.5 + i * 0.95, 0], [0.42 - i * 0.04, 1, 0.42 - i * 0.04], i % 2 ? '#9a6b45' : '#8a5d3b')),
         ...[0, 1, 2, 3, 4, 5, 6].map((i) => leaf((i / 7) * 360, i % 2 ? '#3f9a5f' : '#54b06d')),
       ],
     });

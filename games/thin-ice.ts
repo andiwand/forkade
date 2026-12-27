@@ -53,14 +53,14 @@ defineGame({
     });
     game.model('penguin', {
       parts: [
-        { shape: 'sphere', color: '#26324d', at: [0, 0.45, 0], size: [0.6, 0.85, 0.55] },
-        { shape: 'sphere', color: '#ffffff', at: [0, 0.42, -0.08], size: [0.46, 0.68, 0.46] },
-        { shape: 'sphere', color: '#26324d', at: [0, 0.95, 0], size: [0.44, 0.42, 0.42] },
-        { shape: 'sphere', color: '#ffffff', at: [0, 0.93, -0.08], size: [0.32, 0.28, 0.3] },
-        { shape: 'cone', color: '#ff9f43', at: [0, 0.92, -0.27], size: [0.12, 0.2, 0.12], turn: [-90, 0, 0] },
-        { shape: 'sphere', color: '#10131c', at: [0.09, 0.98, -0.21], size: [0.06, 0.07, 0.04], both: true },
-        { color: 'A', at: [0, 0.75, 0], size: [0.46, 0.1, 0.44] },
-        { shape: 'sphere', color: '#ff9f43', at: [0.13, 0.04, -0.12], size: [0.2, 0.08, 0.28], both: true },
+        PART.ball([0, 0.45, 0], [0.6, 0.85, 0.55], '#26324d'),
+        PART.ball([0, 0.42, -0.08], [0.46, 0.68, 0.46], '#ffffff'),
+        PART.ball([0, 0.95, 0], [0.44, 0.42, 0.42], '#26324d'),
+        PART.ball([0, 0.93, -0.08], [0.32, 0.28, 0.3], '#ffffff'),
+        PART.cone([0, 0.92, -0.27], [0.12, 0.2, 0.12], '#ff9f43', { turn: [-90, 0, 0] }),
+        PART.ball([0.09, 0.98, -0.21], [0.06, 0.07, 0.04], '#10131c', { both: true }),
+        PART.box([0, 0.75, 0], [0.46, 0.1, 0.44], 'A'),
+        PART.ball([0.13, 0.04, -0.12], [0.2, 0.08, 0.28], '#ff9f43', { both: true }),
       ],
       size: [0.6, 1.15, 0.6],
     });

@@ -1,4 +1,6 @@
 // Longship: one ship, one crew, and always one job more than there are hands.
+const { ring, ball, box, cyl } = PART;
+
 /** How an oar lies when nobody rows. */
 const OAR = [0, 0, 27];
 const FRONT = -7.2;
@@ -56,11 +58,11 @@ defineGame({
     // It turns where it goes through the side of the ship: the grip inside, the blade in the sea.
     game.model('sweep', {
       parts: [
-        { shape: 'cyl', at: [-1.2, 0, 0], size: [0.11, 5, 0.11], turn: [0, 0, 90], color: 'A' },
-        { shape: 'cyl', at: [1.15, 0, 0], size: [0.15, 0.5, 0.15], turn: [0, 0, 90], color: '#5c3f2a' },
-        { at: [-3.9, 0, 0], size: [1.25, 0.06, 0.36], color: 'A' },
-        { at: [-3.1, 0, 0], size: [0.5, 0.1, 0.2], color: 'A' },
-        { shape: 'cyl', at: [0, 0, 0], size: [0.34, 0.55, 0.34], turn: [0, 0, 90], color: '#3b2618' },
+        cyl([-1.2, 0, 0], [0.11, 5, 0.11], 'A', { turn: [0, 0, 90] }),
+        cyl([1.15, 0, 0], [0.15, 0.5, 0.15], '#5c3f2a', { turn: [0, 0, 90] }),
+        box([-3.9, 0, 0], [1.25, 0.06, 0.36], 'A'),
+        box([-3.1, 0, 0], [0.5, 0.1, 0.2], 'A'),
+        cyl([0, 0, 0], [0.34, 0.55, 0.34], '#3b2618', { turn: [0, 0, 90] }),
       ],
     });
     s.oars = [];
@@ -106,11 +108,11 @@ defineGame({
     game.model('helm', {
       size: [4, 2.4, 1],
       parts: [
-        { shape: 'cyl', at: [1.55, 0.3, 0], size: [0.16, 3.6, 0.16], color: 'A' },
-        { at: [1.55, -1.75, 0.2], size: [0.12, 1.7, 0.9], color: 'A' },
-        { at: [0.65, 1.35, 0], size: [2, 0.11, 0.11], turn: [0, 0, 14], color: '#6b4630' },
-        { shape: 'sphere', at: [-0.35, 1.1, 0], size: [0.2, 0.2, 0.2], color: '#d9a441' },
-        { shape: 'ring', at: [1.55, 1.2, 0], size: [0.34, 0.1, 0.34], color: '#c9b48a' },
+        cyl([1.55, 0.3, 0], [0.16, 3.6, 0.16], 'A'),
+        box([1.55, -1.75, 0.2], [0.12, 1.7, 0.9], 'A'),
+        box([0.65, 1.35, 0], [2, 0.11, 0.11], '#6b4630', { turn: [0, 0, 14] }),
+        ball([-0.35, 1.1, 0], [0.2, 0.2, 0.2], '#d9a441'),
+        ring([1.55, 1.2, 0], [0.34, 0.1, 0.34], '#c9b48a'),
       ],
     });
     s.rudder = game.spawn({

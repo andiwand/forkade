@@ -37,37 +37,37 @@ const VASES = [
   [7.2, -1.6],
 ];
 const wheel = (x, z) => [
-  { shape: 'cyl', at: [x, 0.38, z], size: [0.76, 0.36, 0.76], turn: [0, 0, 90], color: '#2b2d36', both: true },
-  { shape: 'cyl', at: [x + 0.03, 0.38, z], size: [0.38, 0.36, 0.38], turn: [0, 0, 90], color: '#c9ced8', mat: 'metal', both: true },
+  PART.cyl([x, 0.38, z], [0.76, 0.36, 0.76], '#2b2d36', { turn: [0, 0, 90], both: true }),
+  PART.cyl([x + 0.03, 0.38, z], [0.38, 0.36, 0.38], '#c9ced8', { turn: [0, 0, 90], mat: 'metal', both: true }),
 ];
 /** An old truck with wooden sides. It looks to +z, and its bed is in the middle. */
 const TRUCK_MODEL = {
   size: [4.4, 2.8, 14],
   parts: [
-    { at: [0, 0.5, 1.9], size: [1.5, 0.24, 10.6], color: '#3a3d49' },
-    { at: [0, HIGH - 0.06, 0], size: [4.3, 0.12, 6.6], color: '#c08a55' },
-    ...[0, 1, 2].map((i) => ({ at: [2.15, 1.02 + i * 0.3, 0], size: [0.08, 0.22, 6.6], color: i === 1 ? 'B' : 'A', both: true })),
-    ...[-3.2, -1.1, 1.1, 3.2].map((z) => ({ at: [2.08, 1.2, z], size: [0.12, 1, 0.14], color: '#8a5a34', both: true })),
-    { at: [0, 1.4, 3.26], size: [4.2, 1.2, 0.1], color: 'A' },
-    { at: [1.9, 0.62, -3.32], size: [0.3, 0.16, 0.08], color: '#ff4d4d', mat: 'glow', both: true },
+    PART.box([0, 0.5, 1.9], [1.5, 0.24, 10.6], '#3a3d49'),
+    PART.box([0, HIGH - 0.06, 0], [4.3, 0.12, 6.6], '#c08a55'),
+    ...[0, 1, 2].map((i) => PART.box([2.15, 1.02 + i * 0.3, 0], [0.08, 0.22, 6.6], i === 1 ? 'B' : 'A', { both: true })),
+    ...[-3.2, -1.1, 1.1, 3.2].map((z) => PART.box([2.08, 1.2, z], [0.12, 1, 0.14], '#8a5a34', { both: true })),
+    PART.box([0, 1.4, 3.26], [4.2, 1.2, 0.1], 'A'),
+    PART.box([1.9, 0.62, -3.32], [0.3, 0.16, 0.08], '#ff4d4d', { mat: 'glow', both: true }),
     ...wheel(1.85, -1.5),
     ...wheel(1.6, 6.7),
     // The cab, with a lighter roof.
-    { at: [0, 1.1, 4.9], size: [3.4, 1.1, 2.7], color: 'A' },
-    { at: [0, 2.1, 4.75], size: [3.1, 0.95, 2.2], color: 'A' },
-    { at: [0, 2.64, 4.75], size: [3.3, 0.16, 2.5], color: 'B' },
-    { at: [0, 2.1, 5.86], size: [2.7, 0.72, 0.06], color: '#a9dcf0', mat: 'glass' },
-    { at: [1.56, 2.1, 4.8], size: [0.05, 0.68, 1.4], color: '#a9dcf0', mat: 'glass', both: true },
-    { at: [1.72, 1.35, 4.2], size: [0.06, 0.07, 0.34], color: '#e4e8ef', mat: 'metal', both: true },
-    { at: [1.95, 1.95, 5.9], size: [0.34, 0.42, 0.08], color: '#3a3d49', both: true },
+    PART.box([0, 1.1, 4.9], [3.4, 1.1, 2.7], 'A'),
+    PART.box([0, 2.1, 4.75], [3.1, 0.95, 2.2], 'A'),
+    PART.box([0, 2.64, 4.75], [3.3, 0.16, 2.5], 'B'),
+    PART.box([0, 2.1, 5.86], [2.7, 0.72, 0.06], '#a9dcf0', { mat: 'glass' }),
+    PART.box([1.56, 2.1, 4.8], [0.05, 0.68, 1.4], '#a9dcf0', { mat: 'glass', both: true }),
+    PART.box([1.72, 1.35, 4.2], [0.06, 0.07, 0.34], '#e4e8ef', { mat: 'metal', both: true }),
+    PART.box([1.95, 1.95, 5.9], [0.34, 0.42, 0.08], '#3a3d49', { both: true }),
     // The bonnet, round above, and what is in front.
-    { at: [0, 0.95, 7], size: [2.3, 0.7, 1.7], color: 'A' },
-    { shape: 'cyl', at: [0, 1.28, 7], size: [2.3, 1.7, 0.7], turn: [90, 0, 0], color: 'A' },
-    { shape: 'cyl', at: [1.3, 0.56, 6.7], size: [1.16, 0.5, 1.16], turn: [0, 0, 90], color: 'B', both: true },
-    { at: [0, 1, 7.87], size: [1.3, 0.6, 0.06], color: '#c9ced8', mat: 'metal' },
-    ...[0, 1, 2].map((i) => ({ at: [0, 0.82 + i * 0.18, 7.9], size: [1.2, 0.07, 0.05], color: '#3a3d49' })),
-    { shape: 'sphere', at: [0.95, 1.05, 7.85], size: [0.36, 0.36, 0.2], color: '#fff2b0', mat: 'glow', both: true },
-    { at: [0, 0.5, 8], size: [3.5, 0.2, 0.2], color: '#c9ced8', mat: 'metal' },
+    PART.box([0, 0.95, 7], [2.3, 0.7, 1.7], 'A'),
+    PART.cyl([0, 1.28, 7], [2.3, 1.7, 0.7], 'A', { turn: [90, 0, 0] }),
+    PART.cyl([1.3, 0.56, 6.7], [1.16, 0.5, 1.16], 'B', { turn: [0, 0, 90], both: true }),
+    PART.box([0, 1, 7.87], [1.3, 0.6, 0.06], '#c9ced8', { mat: 'metal' }),
+    ...[0, 1, 2].map((i) => PART.box([0, 0.82 + i * 0.18, 7.9], [1.2, 0.07, 0.05], '#3a3d49')),
+    PART.ball([0.95, 1.05, 7.85], [0.36, 0.36, 0.2], '#fff2b0', { mat: 'glow', both: true }),
+    PART.box([0, 0.5, 8], [3.5, 0.2, 0.2], '#c9ced8', { mat: 'metal' }),
   ],
 };
 const COLORS = ['#c9705a', '#5a8fc9', '#d9a441', '#7a9e6a', '#a77bb5'];
@@ -94,11 +94,11 @@ defineGame({
     game.model('vase', {
       size: [0.5, 0.95, 0.5],
       parts: [
-        { shape: 'cyl', at: [0, 0.05, 0], size: [0.28, 0.1, 0.28], color: 'B' },
-        { shape: 'sphere', at: [0, 0.38, 0], size: [0.5, 0.6, 0.5], color: 'A' },
-        { shape: 'cyl', at: [0, 0.4, 0], size: [0.51, 0.08, 0.51], color: 'B' },
-        { shape: 'cyl', at: [0, 0.74, 0], size: [0.18, 0.26, 0.18], color: 'A' },
-        { shape: 'cyl', at: [0, 0.9, 0], size: [0.32, 0.08, 0.32], color: 'B' },
+        PART.cyl([0, 0.05, 0], [0.28, 0.1, 0.28], 'B'),
+        PART.ball([0, 0.38, 0], [0.5, 0.6, 0.5], 'A'),
+        PART.cyl([0, 0.4, 0], [0.51, 0.08, 0.51], 'B'),
+        PART.cyl([0, 0.74, 0], [0.18, 0.26, 0.18], 'A'),
+        PART.cyl([0, 0.9, 0], [0.32, 0.08, 0.32], 'B'),
       ],
     });
     game.model('truck', TRUCK_MODEL);

@@ -1,4 +1,6 @@
 // Growl Up: everybody hatches as a tiny dinosaur, eats, and grows as big as a house. A roar shakes the food out of the others.
+const { cyl, ring, cone } = PART;
+
 const TIME = 170;
 const HATCH = 7;
 /** Where the jungle gets too thick to go on. */
@@ -168,12 +170,7 @@ defineGame({
     game.model('palm', {
       size: [4.6, 5.6, 4.6],
       parts: [
-        ...[0, 1, 2, 3, 4].map((i) => ({
-          shape: 'cyl',
-          at: [0, 0.5 + i * 0.98, 0],
-          size: [0.6 - i * 0.05, 1.02, 0.6 - i * 0.05],
-          color: i % 2 ? '#a5764d' : '#94663f',
-        })),
+        ...[0, 1, 2, 3, 4].map((i) => cyl([0, 0.5 + i * 0.98, 0], [0.6 - i * 0.05, 1.02, 0.6 - i * 0.05], i % 2 ? '#a5764d' : '#94663f')),
         ball([0, 1.2, 0], [0.8, 0.3, 0.8], '#a5764d'),
         ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => blade(i * 45, 1.2, 5.15, 2.7, -22, i % 2 ? '#3fa35f' : '#5cbd70', 0.8)),
         ...[0, 1, 2, 3].map((i) => blade(i * 90 + 20, 0.7, 5.5, 1.7, 14, '#74cf7c', 0.6)),
@@ -189,28 +186,18 @@ defineGame({
     game.model('nest', {
       size: [3, 0.4, 3],
       parts: [
-        { shape: 'cyl', at: [0, 0.07, 0], size: [2.5, 0.14, 2.5], color: '#e2c078' },
-        { shape: 'ring', at: [0, 0.18, 0], size: [2.9, 0.36, 2.9], color: '#b98a55' },
-        ...Array.from({ length: 12 }, (_, i) => ({
-          shape: 'cyl',
-          at: V.circle(1.32, i, 12, 0.3),
-          size: [0.07, 0.8, 0.07],
-          turn: [i % 2 ? 76 : 104, 90 - i * 30, 0],
-          color: i % 3 ? '#9a6f43' : '#d3a869',
-        })),
+        cyl([0, 0.07, 0], [2.5, 0.14, 2.5], '#e2c078'),
+        ring([0, 0.18, 0], [2.9, 0.36, 2.9], '#b98a55'),
+        ...Array.from({ length: 12 }, (_, i) =>
+          cyl(V.circle(1.32, i, 12, 0.3), [0.07, 0.8, 0.07], i % 3 ? '#9a6f43' : '#d3a869', { turn: [i % 2 ? 76 : 104, 90 - i * 30, 0] }),
+        ),
       ],
     });
     game.model('eggshell', {
       size: [1.1, 0.62, 1.1],
       parts: [
-        ...[0.55, 0.8, 0.96, 1.04].map((w, i) => ({ shape: 'cyl', at: [0, 0.06 + i * 0.1, 0], size: [w, 0.12, w], color: i === 2 ? 'B' : '#fff6e2' })),
-        ...V.ring(0.47, 10).map(([x, , z]) => ({
-          shape: 'cone',
-          at: [x, 0.52, z],
-          size: [0.3, 0.24, 0.14],
-          turn: [0, V.turn([x, 0, z], [0, 0, 0]), 0],
-          color: '#fff6e2',
-        })),
+        ...[0.55, 0.8, 0.96, 1.04].map((w, i) => cyl([0, 0.06 + i * 0.1, 0], [w, 0.12, w], i === 2 ? 'B' : '#fff6e2')),
+        ...V.ring(0.47, 10).map(([x, , z]) => cone([x, 0.52, z], [0.3, 0.24, 0.14], '#fff6e2', { turn: [0, V.turn([x, 0, z], [0, 0, 0]), 0] })),
       ],
     });
     game.model('leaves', {
@@ -232,7 +219,7 @@ defineGame({
         ball([0, 0.5, 0], [1.3, 0.98, 0.98], '#3fae55'),
         ...[-0.42, -0.21, 0, 0.21, 0.42].map((x) => {
           const w = 1.01 * Math.sqrt(1 - (x / 0.65) ** 2);
-          return { shape: 'cyl', at: [x, 0.5, 0], size: [w, 0.08, w], turn: [0, 0, 90], color: '#c5f07a' };
+          return cyl([x, 0.5, 0], [w, 0.08, w], '#c5f07a', { turn: [0, 0, 90] });
         }),
       ],
     });
@@ -255,8 +242,8 @@ defineGame({
     game.model('crown', {
       size: [0.9, 0.55, 0.9],
       parts: [
-        { shape: 'cyl', at: [0, 0.13, 0], size: [0.84, 0.26, 0.84], color: '#ffc93c', mat: 'metal' },
-        ...V.ring(0.36, 6).map(([x, , z], i) => ({ shape: 'cone', at: [x, 0.38, z], size: [0.26, 0.3, 0.26], color: '#ffc93c', mat: 'metal' })),
+        cyl([0, 0.13, 0], [0.84, 0.26, 0.84], '#ffc93c', { mat: 'metal' }),
+        ...V.ring(0.36, 6).map(([x, , z], i) => cone([x, 0.38, z], [0.26, 0.3, 0.26], '#ffc93c', { mat: 'metal' })),
         ...V.ring(0.36, 6).map(([x, , z], i) => ball([x, 0.53, z], [0.11, 0.11, 0.11], i % 2 ? '#ff5b7f' : '#58c7f0')),
       ],
     });
@@ -277,12 +264,12 @@ defineGame({
     game.model('mountain', {
       size: [80, 44, 76],
       parts: [
-        { shape: 'cone', at: [0, 21, 0], size: [76, 42, 76], color: '#b98a72' },
-        { shape: 'cone', at: [-22, 9, 14], size: [40, 18, 40], color: '#6db568' },
-        { shape: 'cone', at: [24, 8, 12], size: [42, 16, 38], color: '#5fa962' },
-        { shape: 'cyl', at: [0, 35.5, 0], size: [15.5, 8, 15.5], color: '#a97a66' },
-        { shape: 'ring', at: [0, 39.4, 0], size: [18, 3.4, 18], color: '#9a6c5c' },
-        { shape: 'cyl', at: [0, 39.4, 0], size: [14, 0.8, 14], color: '#ffb84a', mat: 'glow' },
+        cone([0, 21, 0], [76, 42, 76], '#b98a72'),
+        cone([-22, 9, 14], [40, 18, 40], '#6db568'),
+        cone([24, 8, 12], [42, 16, 38], '#5fa962'),
+        cyl([0, 35.5, 0], [15.5, 8, 15.5], '#a97a66'),
+        ring([0, 39.4, 0], [18, 3.4, 18], '#9a6c5c'),
+        cyl([0, 39.4, 0], [14, 0.8, 14], '#ffb84a', { mat: 'glow' }),
         ball([-4.4, 27.5, 12.6], [5.4, 6.4, 3.4], '#ffffff'),
         ball([4.4, 27.5, 12.6], [5.4, 6.4, 3.4], '#ffffff'),
         ball([-3.9, 27.2, 14], [2.9, 3.7, 1.6], '#2b2430'),

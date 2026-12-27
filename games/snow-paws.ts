@@ -1,4 +1,6 @@
 // Snow Paws: dog sleds. More dogs pull faster, and slide wider. Who crashes loses one, and it waits for the next sled.
+const { cyl, ball, cone } = PART;
+
 const TRACKS = [
   {
     name: 'First Snow',
@@ -78,12 +80,12 @@ defineGame({
     game.model('snowman', {
       size: [1.2, 2.1, 1.2],
       parts: [
-        { shape: 'sphere', at: [0, 0.5, 0], size: [1.2, 1.1, 1.2], color: '#ffffff' },
-        { shape: 'sphere', at: [0, 1.2, 0], size: [0.85, 0.8, 0.85], color: '#ffffff' },
-        { shape: 'sphere', at: [0, 1.75, 0], size: [0.6, 0.58, 0.6], color: '#ffffff' },
-        { shape: 'cone', at: [0, 1.74, -0.4], size: [0.12, 0.4, 0.12], turn: [-90, 0, 0], color: '#ff8c2e' },
-        { shape: 'sphere', at: [0.12, 1.86, -0.26], size: [0.08, 0.08, 0.08], color: '#2b2430', both: true },
-        { shape: 'cyl', at: [0, 1.44, 0], size: [0.62, 0.14, 0.62], color: 'A' },
+        ball([0, 0.5, 0], [1.2, 1.1, 1.2], '#ffffff'),
+        ball([0, 1.2, 0], [0.85, 0.8, 0.85], '#ffffff'),
+        ball([0, 1.75, 0], [0.6, 0.58, 0.6], '#ffffff'),
+        cone([0, 1.74, -0.4], [0.12, 0.4, 0.12], '#ff8c2e', { turn: [-90, 0, 0] }),
+        ball([0.12, 1.86, -0.26], [0.08, 0.08, 0.08], '#2b2430', { both: true }),
+        cyl([0, 1.44, 0], [0.62, 0.14, 0.62], 'A'),
       ],
     });
     for (let i = 0; i < 22; i++) {

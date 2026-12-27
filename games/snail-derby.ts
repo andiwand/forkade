@@ -1,4 +1,6 @@
 // Snail Derby: a very slow race. Everybody has secretly backed one snail, and whoever helps it too openly gives it away.
+const { box } = PART;
+
 const GOLD = '#ffc928';
 const WHITE = '#fff8ea';
 const SKIN = '#ecd3a0';
@@ -116,18 +118,16 @@ defineGame({
       size: [2.4, 0.75, 1.3],
       solid: 'box',
       parts: [
-        { at: [0, 0.2, 0], size: [2.4, 0.4, 1.3], color: '#a9673c' },
-        { at: [0, 0.4, 0], size: [2.2, 0.06, 1.1], color: '#5b3a26' },
+        box([0, 0.2, 0], [2.4, 0.4, 1.3], '#a9673c'),
+        box([0, 0.4, 0], [2.2, 0.06, 1.1], '#5b3a26'),
         ...[-0.75, 0, 0.75].flatMap((x) => [-0.28, 0.28].flatMap((z) => leaves([x, 0.52, z], 1.25))),
       ],
     });
     game.model('checks', {
       size: [8, 1, 0.1],
-      parts: Array.from({ length: 32 }, (_, i) => ({
-        at: [(i >> 1) * 0.5 - 3.75, (i % 2) * 0.5 + 0.25, 0],
-        size: [0.5, 0.5, 0.1],
-        color: (i + (i >> 1)) % 2 ? '#1d1a38' : '#ffffff',
-      })),
+      parts: Array.from({ length: 32 }, (_, i) =>
+        box([(i >> 1) * 0.5 - 3.75, (i % 2) * 0.5 + 0.25, 0], [0.5, 0.5, 0.1], (i + (i >> 1)) % 2 ? '#1d1a38' : '#ffffff'),
+      ),
     });
     game.model('pin', {
       size: [0.24, 0.5, 0.24],
@@ -137,9 +137,9 @@ defineGame({
       size: [6, 1, 0.14],
       solid: 'box',
       parts: [
-        ...[0.3, 0.68].map((y) => ({ at: [0, y, 0.04], size: [6, 0.09, 0.05], color: WHITE })),
+        ...[0.3, 0.68].map((y) => box([0, y, 0.04], [6, 0.09, 0.05], WHITE)),
         ...Array.from({ length: 12 }, (_, i) => i * 0.5 - 2.75).flatMap((x) => [
-          { at: [x, 0.42, 0], size: [0.2, 0.84, 0.05], color: WHITE },
+          box([x, 0.42, 0], [0.2, 0.84, 0.05], WHITE),
           ball([x, 0.85, 0], [0.2, 0.24, 0.06], WHITE),
         ]),
       ],
