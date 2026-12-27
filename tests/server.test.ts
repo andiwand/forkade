@@ -428,7 +428,7 @@ describe('settings that count at once', () => {
   });
   test('an admin chooses the lobby, and only in a version that was published', { timeout: 60_000 }, async () => {
     const place = (word: string, more = "lobby: true, rating: 'everyone',") =>
-      `defineGame({ name: 'Den', about: 'x', realm: 'plaza', ${more} players: { min: 1, max: 32, fill: 0 }, duration: 0, setup(game) { game.spawn({ model: 'sign', pos: [0, 0, 3], label: '${word}' }); this.show(game); }, onData(game) { this.show(game); }, show(game) { game.hud({ lines: game.games.map((g) => 'Try ' + g.title) }); } });`;
+      `defineGame({ name: 'Den', about: 'x', realm: 'plaza', ${more} players: { min: 1, max: 32, fill: 0 }, duration: 0, setup(game) { game.spawn({ model: 'sign', pos: [0, 0, 3], label: '${word}' }); this.show(game); }, onData(game) { this.show(game); }, show(game) { game.hud({ lines: game.games.map((g) => 'Try ' + g.title).filter((l) => /Last Circle|Not for you/.test(l)) }); } });`;
     const sees = (p: Player, text: string) => p.wait('s', (m) => JSON.stringify(m).includes(text), 15_000);
     const { id } = (await admin.api('new', { code: place('first words') })).v;
     const lobby = (p: Player, to = id) => p.api('admin/lobby', { id: 'main', game: to });

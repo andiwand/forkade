@@ -1170,6 +1170,9 @@ declare const V: {
   bend(from: number, to: number): number;
   /** How much two directions agree, without the height: 1 is the same, 0 is across, -1 is against. */
   dot(a: Pos, b: Pos): number;
+  /** For what walks by itself with moveTo: the place where it wants to go, or one beside the circle when that is inside of
+   *  it, a little farther around. So it goes around things instead of through them. */
+  around(to: Pos, at: Pos | Thing | Player, r: number): Pos;
   /** The tilt of a thing that leans so many degrees to where the turn `to` looks. turn: its own. */
   lean(to: number, degrees: number, turn?: number): Pos;
   /** Point i of n on a circle. */

@@ -75,6 +75,13 @@ describe('helpers for games', () => {
       game.after(1, () => is('back', V.flat(game.state, [0, 0, 0]) < 5, true));
     }`));
 
+  test('V.around goes beside a circle, and leaves alone what is outside', () =>
+    run(`start(game) {
+      is('outside', V.around([3, 0, 0], [0, 0, 0], 2), [3, 0, 0]);
+      const at = V.around([1, 5, 0], game.spawn({ pos: [0, 0, 0] }), 2);
+      is('beside', [V.flat(at, [0, 0, 0]) >= 2, at[0], at[1], at[2] !== 0], [true, 2, 5, true]);
+    }`));
+
   test('a gun with reload fills itself', () =>
     run(`start(game) {
       const p = game.players[0];

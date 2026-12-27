@@ -208,6 +208,7 @@ Things that nearly every game needs, so you don't write them again:
 | bots that all run to the same thing | `bot.claim(list)` |
 | a sound right after an effect at the same place | `game.fx('dust', thing, { sound: 'punch' })` |
 | a bot that looks at somebody and then presses | `bot.press('primary', foe)` |
+| a crowd that walks through things and itself | `V.around(to, thing, 1)`, the place beside it, before `moveTo` |
 | each eye and wheel of a model twice | `both: true` in a part of `game.model` puts it at x and at -x |
 | a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 
@@ -499,6 +500,7 @@ children don't see it.
 | [Timber!](../games/timber.js) | things that fall over and knock down others, wind, breath, better tools for a while |
 | [Big Feet](../games/big-feet.js) | several players in one body, and things that only some can see |
 | [Hands Off the Cake](../games/hands-off-the-cake.js) | waves of enemies, towers that one carries |
+| [Bun Fight](../games/bun-fight.js) | two teams with roles, cards to choose, crowds that walk by themselves (`V.around`), a small map with `hud.draw` |
 | [Wrong Floor](../games/wrong-floor.js) | a list of small rules in one game |
 | [The House Wins](../games/the-house-wins.js) | one player with powers of its own, seen from above |
 | [High Noon](../games/high-noon.js) | a role that goes round, shadows as safe places |

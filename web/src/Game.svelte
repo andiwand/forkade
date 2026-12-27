@@ -701,7 +701,7 @@
       width: min(680px, 50vw);
     }
     .count.low {
-      inset: 34% 0 auto;
+      inset: 41% 0 auto;
     }
   }
   .count .big {
@@ -1102,7 +1102,7 @@
       min-width: 220px;
     }
     .bar {
-      grid-template-columns: auto minmax(70px, 150px);
+      grid-template-columns: auto minmax(70px, 150px) auto;
     }
     .chat {
       left: calc(14px + env(safe-area-inset-left));

@@ -74,6 +74,13 @@
     /** How far one has to turn, -180 to 180. */
     bend: (from, to) => ((((to - from) % 360) + 540) % 360) - 180,
     dot: (a, b) => a[0] * b[0] + a[2] * b[2],
+    /** Where somebody comes to who goes to a place that may lie in a circle: beside it, and a little farther around it. */
+    around(to, at, r) {
+      const [x, , z] = V.sub(to, vec(at));
+      const far = Math.hypot(x, z);
+      const out = (r - far) / (far || 1);
+      return out > 0 ? [to[0] + x * out + z * out * 0.4, to[1], to[2] + z * out - x * out * 0.4] : to;
+    },
     /** The tilt of a thing with this turn that leans so many degrees to where another turn looks. */
     lean(to, by, turn = 0) {
       const [x, , z] = V.dir(to - turn);

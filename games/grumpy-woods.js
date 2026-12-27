@@ -536,9 +536,9 @@ defineGame({
     // They come from different sides. Around everything, never through it.
     const side = d.big ? 0 : ((e.id % 7) - 3) * 9 * Math.min(1, far(goal) / 5);
     if (far(goal) > d.reach * 0.85) to = V.go(to, want + side, d.speed * dt);
-    for (const o of s.foes) if (o !== e) to = this.outside(to, o.pos, (o.size[0] + e.size[0]) * 0.55);
-    for (const p of up) to = this.outside(to, p.pos, 0.35 + e.size[0] * 0.45);
-    for (const [pos, r] of s.round) to = this.outside(to, pos, r + e.size[0] * 0.3);
+    for (const o of s.foes) if (o !== e) to = V.around(to, o.pos, (o.size[0] + e.size[0]) * 0.55);
+    for (const p of up) to = V.around(to, p.pos, 0.35 + e.size[0] * 0.45);
+    for (const [pos, r] of s.round) to = V.around(to, pos, r + e.size[0] * 0.3);
     e.moveTo([to[0], d.flies && d.low < now ? 1.4 : 0, to[2]], dt, e.turn + clamp(by, -d.turns * dt, d.turns * dt));
   },
   strike(game, e, goal) {
@@ -550,13 +550,6 @@ defineGame({
     if (goal !== s.flame) return this.ouch(game, goal, d.hurt);
     s.flame.data.fuel -= 1.5 * d.hurt * s.hard.burns;
     game.fx('smoke', goal, { size: 0.6 });
-  },
-  /** The place next to a circle, a little to the side, or who comes straight at it stands still. */
-  outside(to, pos, r) {
-    const [x, z] = [to[0] - pos[0], to[2] - pos[2]];
-    const far = Math.hypot(x, z);
-    const out = (r - far) / (far || 1);
-    return out > 0 ? [to[0] + x * out + z * out * 0.4, to[1], to[2] + z * out - x * out * 0.4] : to;
   },
 
   onAction(game, { player: p, action }) {
