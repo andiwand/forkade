@@ -657,8 +657,9 @@
               tag: 'road',
             });
         const pole = { color: line.poles ?? '#fff3e0', tag: 'road' };
-        for (const k of [-1, 1]) game.spawn({ shape: 'cyl', pos: race.beside(0, k * (wide / 2 + 1.1)), size: [0.7, 6, 0.7], solid: true, ...pole });
-        game.spawn({ pos: race.beside(0, 0, 5), turn, size: [wide + 3.4, 1.3, 0.5], color: line.color ?? '#e4572e', label: 'Start', tag: 'road' });
+        for (const k of [-1, 1]) game.spawn({ shape: 'cyl', pos: race.beside(0, k * (wide / 2 + 1.1)), size: [0.7, 9, 0.7], solid: true, ...pole });
+        // High enough for a camera to pass below it.
+        game.spawn({ pos: race.beside(0, 0, 8), turn, size: [wide + 3.4, 1.3, 0.5], color: line.color ?? '#e4572e', label: 'Start', tag: 'road' });
         if (o.world || track.world) game.world({ ...o.world, ...track.world });
         game.hook('onTrack', { track, road, round });
         // What the game has built for this track goes with it.
