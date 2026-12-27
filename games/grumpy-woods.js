@@ -51,15 +51,14 @@ const NAMES = Object.keys(ROLES);
 /** The light of the sun, from fire to fire. */
 const EVENING = ['#ffe0a8', '#ffc985', '#ffab70', '#ffa58c', '#c9b0dc'];
 
-const part = (shape) => (at, size, color, more) => ({ shape, at, size, color, ...more });
-const [ball, cyl, cone] = ['sphere', 'cyl', 'cone'].map(part);
+const { ball, cyl, cone, box, rock } = PART;
 const GLOW = { mat: 'glow' };
 const BOTH = { both: true };
 /** White eyes under angry brows, and feet. */
 const face = (y, z, k, feet) => [
   ball([0.17 * k, y, z], [0.24 * k, 0.28 * k, 0.14 * k], '#ffffff', BOTH),
   ball([0.15 * k, y - 0.02, z - 0.06 * k], [0.11 * k, 0.14 * k, 0.08 * k], '#2b2b33', BOTH),
-  part('box')([0.18 * k, y + 0.15 * k, z - 0.05 * k], [0.28 * k, 0.07 * k, 0.1 * k], '#3a2a33', { turn: [0, 0, 24], both: true }),
+  box([0.18 * k, y + 0.15 * k, z - 0.05 * k], [0.28 * k, 0.07 * k, 0.1 * k], '#3a2a33', { turn: [0, 0, 24], both: true }),
   ball([feet, feet * 0.4, -feet * 0.4], [feet * 1.3, feet * 0.8, feet * 1.8], '#7a4a3a', BOTH),
 ];
 /** The size, and the parts. */
@@ -117,7 +116,7 @@ const MODELS = {
     cone([0, 0.45, 0], [0.7, 0.9, 0.7], '#ff6a1a', GLOW),
     ...V.ring(0.32, 5, 0.3).map((p, i) => cone(p, [0.4, 0.6, 0.4], i % 2 ? '#ff8a2a' : '#ffd23f', GLOW)),
   ],
-  ice: [[1, 1, 1], ...[-0.12, 0.12].map((x) => part('rock')([x, 0.5 - x, x], [0.95, 1, 0.95], '#a9e4ff', { mat: 'glass' }))],
+  ice: [[1, 1, 1], ...[-0.12, 0.12].map((x) => rock([x, 0.5 - x, x], [0.95, 1, 0.95], '#a9e4ff', { mat: 'glass' }))],
   grass: [
     [0.7, 0.5, 0.7],
     ...V.ring(0.18, 5, 0.24).map((p, i) => cone(p, [0.12, 0.5, 0.12], i % 2 ? '#7fbf5a' : '#4f9048', { turn: [p[2] * 90, 0, -p[0] * 90] })),
@@ -148,7 +147,7 @@ defineGame({
   tags: ['co-op', 'adventure'],
 
   setup(game) {
-    for (const [name, [size, ...parts]] of Object.entries(MODELS)) game.model('grumpy-' + name, { size, solid: null, parts });
+    game.models(MODELS, { prefix: 'grumpy-' });
     const s = (game.state = { foes: [], queue: [], ways: [], round: [], lit: 0, light: 0, calm: 9, beat: 0, seen: 0, gap: 0, hard: HARD[game.settings.hard] });
     this.wood(game);
     this.burn(game, 0);
@@ -158,7 +157,7 @@ defineGame({
       Object.assign(p.data, { down: 0, help: 0 });
       p.maxHp = p.hp = s.hard.hearts;
       this.dress(game, p, NAMES[i % 4]);
-      game.spawn({ shape: 'ring', size: [1.3, 0.05, 1.3], color: '#ffffff', mat: 'glow', only: p }).attach(p, [0, 0.05, 0]);
+      p.mark();
     });
     game.spawnPoints = V.ring(4, 8, 0.1);
   },

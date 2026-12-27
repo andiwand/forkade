@@ -537,6 +537,8 @@ interface Player {
   gain(points: number, text?: string): void;
 
   // Only this player sees or hears these.
+  /** A ring on the floor that goes along, for a game seen from above: which one am I? */
+  mark(color?: Color): Thing;
   tip(text: string): void;
   banner(text: string, o?: { sub?: string; color?: Color; secs?: number }): void;
   hud(hud: Hud): void;
@@ -689,6 +691,8 @@ interface Game {
       solid?: 'box' | 'cyl' | null;
     },
   ): void;
+  /** Many models at once, as { name: [size, ...parts] } or without the size. prefix comes before each name. */
+  models(table: Record<string, any[]>, o?: { prefix?: string; solid?: 'box' | 'cyl' | null | ((name: string) => 'box' | 'cyl' | null) }): void;
   find(tag: string): Thing[];
   /** Removes everything with one of these tags. */
   clear(...tags: string[]): void;
@@ -1264,5 +1268,8 @@ declare const V: {
   /** A smooth curve through points: at 1.5 it is halfway from the second to the third. closed (true): it goes round. */
   curve(points: Pos[], at: number, closed?: boolean): Pos;
 };
+/** Parts for game.model, short to write: const { ball, box } = PART; ball([0, 1, 0], [0.4, 0.4, 0.4], '#ffd23f', { both: true }).
+ *  ball is the shape 'sphere'; the others have the names of their shapes. */
+declare const PART: Record<'ball' | 'cyl' | 'cone' | 'box' | 'ring' | 'rock', (at: Pos, size: Pos, color: Color | 'A' | 'B', more?: object) => any>;
 declare const WEAPONS: Record<string, Weapon>;
 declare const console: { log(...a: any[]): void; warn(...a: any[]): void; error(...a: any[]): void };

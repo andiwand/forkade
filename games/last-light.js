@@ -69,13 +69,13 @@ defineGame({
       light: { color: '#9be37a', power: 3, range: 3 },
     });
   },
-  /** Wood that comes near the lantern goes into the flame. */
+  /** Wood that comes near the lantern goes into the flame, carried or thrown. */
   feed(game) {
     const { lamp } = game.state;
     for (const t of game.find('wood')) {
-      const p = t.holder;
-      if (!p || p.isNpc || V.flat(p, lamp) > 2.6) continue;
-      p.drop();
+      const p = (t.data.by = t.holder ?? t.data.by);
+      if (!p || p.isNpc || V.flat(t.holder ?? t, lamp) > 2.6) continue;
+      if (t.holder) p.drop();
       t.remove();
       p.gain(4);
       game.zone.radius = Math.min(game.settings.radius, game.zone.radius + 2.5);

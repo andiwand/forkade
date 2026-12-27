@@ -84,8 +84,7 @@ const GRASS = '#80a865';
 const PILE = [4, 3, 2, 1].flatMap((n, y) => Array.from({ length: n }, (_, i) => [i - (n - 1) / 2, y]));
 /** The four neighbours of a field, one metre in each direction. */
 const AROUND = [1, 0, -1, 0].map((dx, i) => [dx, [0, 1, 0, -1][i]]);
-const part = (shape) => (at, size, color, more) => ({ shape, at, size, color, ...more });
-const [box, ball, cyl, cone, rock] = ['box', 'sphere', 'cyl', 'cone', 'rock'].map(part);
+const { box, ball, cyl, cone, rock } = PART;
 const GLOW = { mat: 'glow' };
 const BOTH = { both: true };
 const LYING = { turn: [90, 0, 0] };
@@ -311,7 +310,7 @@ defineGame({
   tags: ['co-op', 'survival', 'building'],
 
   setup(game) {
-    for (const [name, [size, ...parts]] of Object.entries(MODELS)) game.model('omn-' + name, { size, solid: null, parts });
+    game.models(MODELS, { prefix: 'omn-' });
     const s = { day: 0, night: false, t: 0, wood: 6, fuel: 80, trees: [], falls: [], loose: [], pieces: new Map(), posts: new Map() };
     game.state = Object.assign(s, { foes: [], queue: [], shots: [], sides: [], signs: [], has: {}, beat: 0, touched: -99, warned: 0 });
     s.hard = { Easy: 0.65, Normal: 1, Hard: 1.4 }[game.settings.hard];
@@ -321,7 +320,7 @@ defineGame({
       p.maxHp = p.hp = HEARTS;
       Object.assign(p.data, { load: 0, kind: 'wall', down: 0, help: 0, extra: 0, did: { trees: 0, built: 0, foes: 0, helps: 0 }, lean: i % 4 });
       this.arm(p);
-      game.spawn({ shape: 'ring', size: [1.3, 0.05, 1.3], color: '#ffe9a8', only: p }).attach(p, [0, 0.06, 0]);
+      p.mark('#ffe9a8');
     });
     game.spawnPoints = V.ring(3.6, 8, 0.1);
     game.world({ ...SKY.dawn, height: 17.5, air: 'leaves', move: { speed: 5, sprint: 5, jump: 0 }, ground: { on: false }, sky: { stars: false } });
@@ -1228,7 +1227,11 @@ defineGame({
     const wait = people ? (game.time < 35 ? 99 : 22) : 0;
     let job = worn && s.wood > 2 ? worn.data : null;
     if (!job && lean !== 2 && game.time - s.touched > wait && !(people && game.time < 35)) {
-      const next = (s.list ??= this.ring(game)).find((x) => !s.pieces.has(key(x.p)));
+      const next = (s.list ??= this.ring(game)).find((x) => {
+        if (s.pieces.has(key(x.p))) return false;
+        const { bad, poor } = this.plan(game, b, x.p, x.kind);
+        return !bad || poor;
+      });
       if (s.beat % 90 < 6) s.list = null;
       if (next && s.wood >= PIECES[next.kind].cost + (game.time > 25 ? 8 : 0)) job = next;
       else if (!next && s.wood > 22) job = [...s.pieces.values()].find((o) => o.kind === 'wall' && o.level === 1);

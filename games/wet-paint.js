@@ -25,7 +25,7 @@ defineGame({
   about:
     'You are a blank canvas. Go close to a wall, dip your brush into its stripes for head, top and legs, strike a pose and hold still. You score when a critic comes near and does not notice. Now and then the lights go out: the walls change, and everybody has to be somewhere else when they come back. And not everything that looks like a person is one.',
   realm: 'gallery',
-  players: { min: 1, max: 8, fill: 6 },
+  players: { min: 2, max: 8, fill: 6 },
   rating: 'everyone',
   use: [
     bounds({ size: [W + 0.6, D + 0.6] }),

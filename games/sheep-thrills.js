@@ -619,7 +619,10 @@ defineGame({
   },
   onDress(game, { player: p }) {
     if (game.teams.length) return;
-    p.data.nest.color = p.look.shirt;
+    const { nest } = p.data;
+    Object.assign(nest, { name: p.name, color: p.look.shirt });
+    nest.flag.color = p.look.shirt;
+    this.sign(nest);
     p.data.dragon.color = p.look.shirt;
   },
   onTimeUp(game) {

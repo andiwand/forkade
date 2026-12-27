@@ -585,6 +585,10 @@
       this.score += points;
       this.tip((points < 0 ? '' : '+') + points + (text ? ' ' + text : ''));
     }
+    /** A ring on the floor around this player, which nobody else sees: who am I? */
+    mark(color = '#ffffff') {
+      return game.spawn({ shape: 'ring', size: [1.3, 0.05, 1.3], color, mat: 'glow', only: this }).attach(this, [0, 0.05, 0]);
+    }
     tip(text) {
       cmd('tell', this.id, { e: 'tip', text: String(text) });
     }
@@ -900,6 +904,13 @@
           );
       ownModels.set(String(name), { size, solid: !!o.solid });
       cmd('model', String(name), { size, solid: o.solid ?? null, parts });
+    },
+    /** Many models at once: { name: [size, ...parts] }, or without the size. */
+    models(table, { prefix = '', solid = null } = {}) {
+      for (const [name, list] of Object.entries(table)) {
+        const [size, parts] = Array.isArray(list[0]) ? [list[0], list.slice(1)] : [undefined, list];
+        game.model(prefix + name, { size, parts, solid: typeof solid === 'function' ? solid(name) : solid });
+      }
     },
     /** The music: a style, or parts of one; null is silence. */
     music: (o) => cmd('world', { music: typeof o === 'string' ? { style: o } : o }),
@@ -1446,7 +1457,14 @@
     kits = d.use ?? [];
     brain = globalThis.__brain;
   };
-  Object.assign(globalThis, { V, rand, randInt, chance, pick, shuffle, clamp, lerp, WEAPONS });
+  /** Parts of models, short to write: PART.ball(at, size, color, more). */
+  const PART = Object.fromEntries(
+    Object.entries({ ball: 'sphere', cyl: 'cyl', cone: 'cone', box: 'box', ring: 'ring', rock: 'rock' }).map(([name, shape]) => [
+      name,
+      (at, size, color, more) => ({ shape, at, size, color, ...more }),
+    ]),
+  );
+  Object.assign(globalThis, { V, PART, rand, randInt, chance, pick, shuffle, clamp, lerp, WEAPONS });
   const log = (...a) =>
     cmd(
       'log',

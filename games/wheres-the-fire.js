@@ -5,8 +5,7 @@ const REACH = 17; // metres of hose
 const NEAR = 15; // so near to a house the engine can stop
 const TOUGH = 100; // what a house can take
 
-const part = (shape) => (at, size, color, more) => ({ shape, at, size, color, ...more });
-const [ball, cyl, cone, box, ring] = ['sphere', 'cyl', 'cone', 'box', 'ring'].map(part);
+const { ball, cyl, cone, box, ring } = PART;
 const BOTH = { both: true };
 const GLOW = { mat: 'glow' };
 const METAL = { mat: 'metal' };
@@ -263,7 +262,7 @@ defineGame({
       height: 5.4,
       move: { speed: 4.6, sprint: 6.6 },
     });
-    for (const [name, [size, ...parts]] of Object.entries(MODELS)) game.model(name, { size, parts, solid: name === 'hydrant' ? 'cyl' : null });
+    game.models(MODELS, { solid: (name) => (name === 'hydrant' ? 'cyl' : null) });
     game.state = {
       phase: 'wait', saved: 0, lost: 0, folk: 0, alarms: 0, fires: [], balls: [], people: [], ducks: null, high: 5.4,
       seats: SEATS.map(() => null),
@@ -434,6 +433,7 @@ defineGame({
   },
   hopOn(game, p) {
     const s = game.state;
+    this.leave(game, p, true);
     const { i, move, to } = this.seatFor(s, p);
     if (move) this.board(game, move, to);
     this.board(game, p, i);
@@ -523,6 +523,7 @@ defineGame({
         bob: 0.12,
       }),
     );
+    s.ducks?.things.forEach((t) => t.remove());
     s.ducks = { at: q.at, side, turn: q.turn, things, far: -7, go: false };
   },
 
@@ -705,7 +706,9 @@ defineGame({
     s.e.v = s.e.still = 0;
     for (const p of game.players) this.leave(game, p);
     this.tools(game);
-    this.jumpers(game);
+    // Who drives on and comes back finds the same people.
+    if (s.met !== s.alarms) this.jumpers(game);
+    s.met = s.alarms;
     game.music({ style: 'bouncy', energy: 0.7, tempo: 132 });
     if (s.alarms === 1) game.banner('Water!', { sub: 'Bring the big hose to a hydrant', color: '#7fd4ff', secs: 2.6 });
   },
@@ -1312,7 +1315,7 @@ defineGame({
       objective:
         s.phase === 'board' ? (d.seat === null ? 'Run to the engine!' : 'Wait for the others')
         : s.phase === 'drive' ? (d.seat === 0 ? 'Follow the arrow, and stop at the fire' : 'Splash the small fires on the way')
-        : s.phase === 'done' ? 'The fire is out!'
+        : s.phase === 'done' ? (s.house.spoilt ? 'Too late, it is only soot now' : 'The fire is out!')
         : (d.job?.text ?? 'Put out the fire'), // prettier-ignore
       keys: d.seat === 0 ? [{ key: 'Click', label: 'Ring' }] : [],
       crosshair: d.tool === 'jet' || d.tool === 'bucket' || d.seat > 0,

@@ -39,10 +39,7 @@ const BROOK = [
   [-14, 0, 12],
   [-27, 0, 19],
 ];
-const part =
-  (shape) =>
-  (at, size, color, more = {}) => ({ shape, at, size, color, ...more });
-const [box, cyl, ball, cone] = ['box', 'cyl', 'sphere', 'cone'].map(part);
+const { box, cyl, ball, cone } = PART;
 const BOTH = { both: true };
 
 defineGame({

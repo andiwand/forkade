@@ -173,12 +173,13 @@ defineGame({
     const s = game.state;
     if (!game.live) return;
     for (const p of game.players) p.frozen = true;
-    const best = [...game.players].sort((a, b) => b.data.got - a.data.got)[0];
+    const most = Math.max(...game.players.map((p) => p.data.got));
+    const best = most ? game.players.filter((p) => p.data.got === most) : [];
     const last = game.round === game.rounds;
     game.endRound({
-      winners: best.data.got ? [best] : [],
+      winners: best,
       text: last ? 'Quack!' : 'Time runs back',
-      sub: best.data.got ? 'Most ducks this time: ' + best.name : '',
+      sub: most ? 'Most ducks this time: ' + best.map((p) => p.name).join(' and ') : '',
     });
     if (!last) s.back = s.i - 1;
   },

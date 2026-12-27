@@ -646,6 +646,7 @@ defineGame({
 
   onSwap(game, { player }) {
     this.fit(game, player);
+    if (player.data.sign) player.data.sign.label = player.name;
   },
   onTimeUp(game) {
     for (const p of game.players) p.emote('dance', 6);

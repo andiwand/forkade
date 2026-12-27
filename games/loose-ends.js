@@ -404,6 +404,7 @@ defineGame({
     if (game.teams.length) {
       const all = game.teams.map((_, i) => sum(game.team(i)));
       const team = all.indexOf(Math.max(...all));
+      if (all.lastIndexOf(all[team]) !== team) return game.endRound({ winners: [], text: 'Nobody is ahead', sub: all[team] + ' m of paper each' });
       return game.endRound({
         team,
         text: game.teams[team].name + ': ' + all[team] + ' m of paper',

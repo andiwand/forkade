@@ -62,8 +62,7 @@ const PLACES = [
   ['bakery', -32],
 ];
 
-const part = (shape) => (at, size, color, more) => ({ shape, at, size, color, ...more });
-const [ball, cyl, cone, box] = ['sphere', 'cyl', 'cone', 'box'].map(part);
+const { ball, cyl, cone, box, ring } = PART;
 const BOTH = { both: true };
 const GLOW = { mat: 'glow' };
 const eyes = (x, y, z, k) => [
@@ -119,10 +118,7 @@ const MODELS = {
   pin: [cyl([0, 0.75, 0], [0.32, 0.95, 0.32], '#e2ae72'), cyl([0, 0.75, 0], [0.13, 1.5, 0.13], '#b5654a')],
   bag: [cone([0, 0.5, 0], [0.55, 0.9, 0.55], '#fff3e0'), ball([0, 0.1, 0], [0.55, 0.3, 0.55], '#ff9ed8'), cyl([0, 0.98, 0], [0.14, 0.2, 0.14], '#c9ced6')],
   shaker: [cyl([0, 0.5, 0], [0.42, 0.7, 0.42], '#ff9ed8'), ball([0, 0.9, 0], [0.46, 0.34, 0.46], '#d5dbe4'), cyl([0, 0.5, 0], [0.45, 0.16, 0.45], '#ffffff')],
-  whisk: [
-    cyl([0, 0.3, 0], [0.13, 0.6, 0.13], '#b5654a'),
-    ...[0, 60, 120].map((a) => part('ring')([0, 0.95, 0], [0.5, 0.12, 0.8], '#e8edf5', { turn: [90, 0, a] })),
-  ],
+  whisk: [cyl([0, 0.3, 0], [0.13, 0.6, 0.13], '#b5654a'), ...[0, 60, 120].map((a) => ring([0, 0.95, 0], [0.5, 0.12, 0.8], '#e8edf5', { turn: [90, 0, a] }))],
 };
 const light = (c) => c.replace(/[0-9a-f]{2}/gi, (h) => Math.round(parseInt(h, 16) * 0.45 + 140).toString(16));
 /** Which way a side goes, and a place seen from it: ahead, and across. */
@@ -157,7 +153,7 @@ defineGame({
   tags: ['teams', 'moba'],
 
   setup(game) {
-    for (const [name, parts] of Object.entries(MODELS)) game.model('bun-' + name, { parts });
+    game.models(MODELS, { prefix: 'bun-' });
     const s = (game.state = { mobs: [], foes: [[], []], extra: [0, 0], clock: 0, waves: 0, bells: 0, beat: 0, open: false });
     s.long = game.settings.minutes * 60;
     this.town(game);
@@ -169,7 +165,7 @@ defineGame({
         const d = Object.assign(p.data, { side, r: 0.35, down: 0, power: 1, quick: 1, haste: 1, reach: 1, sip: 0, crust: 1, hits: new Map(), seat: i });
         Object.assign(d, { cards: [], deck: shuffle(CARDS), brave: rand(0.2, 0.42), across: (i - 1.5) * 1.7 });
         this.dress(game, p, deck[i % 4]);
-        game.spawn({ shape: 'ring', size: [1.3, 0.05, 1.3], color: '#ffffff', mat: 'glow', only: p }).attach(p, [0, 0.05, 0]);
+        p.mark();
       });
     });
   },
@@ -686,7 +682,8 @@ defineGame({
     this.win(
       game,
       a === b ? -1 : a > b ? 0 : 1,
-      'Closing time: ' + (Math.floor(a / 10) === Math.floor(b / 10) ? 'their cupcakes are in better shape' : 'they have more left'),
+      'Closing time: ' +
+        (a === b ? 'nobody is ahead' : Math.floor(a / 10) === Math.floor(b / 10) ? 'their cupcakes are in better shape' : 'they have more left'),
     );
   },
   hud(game, p) {

@@ -213,6 +213,7 @@ Things that nearly every game needs, so you don't write them again:
 | a sound right after an effect at the same place | `game.fx('dust', thing, { sound: 'punch' })` |
 | a bot that looks at somebody and then presses | `bot.press('primary', foe)` |
 | a crowd that walks through things and itself | `V.around(to, thing, 1)`, the place beside it, before `moveTo` |
+| long lists of `{ shape, at, size, color }` | `const { ball, cyl, box } = PART`, and `game.models({ name: [size, ...parts] })` |
 | each eye and wheel of a model twice | `both: true` in a part of `game.model` puts it at x and at -x |
 | a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 

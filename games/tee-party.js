@@ -421,8 +421,7 @@ function wayLeft({ cup, way }, x, z) {
 
 // --- What it looks like ---
 
-const part = (shape) => (at, size, color, more) => ({ shape, at, size, color, ...more });
-const [ball, cyl, cone, box, ring] = ['sphere', 'cyl', 'cone', 'box', 'ring'].map(part);
+const { ball, cyl, cone, box, ring } = PART;
 const BOTH = { both: true };
 const MODELS = {
   pin: [
@@ -533,7 +532,7 @@ defineGame({
       sun: { color: '#ffe9c0', intensity: 3, dir: [-0.55, 0.75, 0.45] },
       ambient: { sky: '#dff0ff', ground: '#9cb07c', intensity: 1.35 },
     });
-    for (const [name, [size, ...parts]] of Object.entries(MODELS)) game.model(name, { size, parts });
+    game.models(MODELS);
     // The last hole is one that is fine for giant balls.
     const last = pick(HOLES.filter((h) => h.big));
     const plan = shuffle(HOLES.filter((h) => h !== last));
@@ -965,6 +964,8 @@ defineGame({
     const { p } = b;
     const d = p.data;
     b.gone = true;
+    // Too late for the points of this hole.
+    if (!game.live) return;
     d.done = game.time;
     d.first = !s.in.length;
     s.in.push(p);

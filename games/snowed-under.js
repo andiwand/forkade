@@ -7,8 +7,7 @@ const WIND = 0.95; // seconds for the farthest throw
 const LEVELS = [0.55, 1, 1.42]; // how high a wall of snow is
 const WHITE = '#f6faff';
 
-const part = (shape) => (at, size, color, more) => ({ shape, at, size, color, ...more });
-const [ball, cyl, cone, box] = ['sphere', 'cyl', 'cone', 'box'].map(part);
+const { ball, cyl, cone, box } = PART;
 const BOTH = { both: true };
 const GLOW = { mat: 'glow' };
 /** The size, and the parts. */
@@ -141,7 +140,7 @@ const reachOf = (pull) => 6 + 20 * pull;
 defineGame({
   name: 'Snowed Under',
   about:
-    'A snowball brawl on the village square. Three hits make a snowman out of somebody, and that is a point. Stand still to scoop up snow, and use it to throw or to build. And look up: the snow on the roofs is only waiting for a ball.',
+    'A snowball brawl on the village square. A few hits make a snowman out of somebody, and that is a point. Stand still to scoop up snow, and use it to throw or to build. And look up: the snow on the roofs is only waiting for a ball.',
   realm: 'plaza',
   costume: 'winter',
   rating: 'everyone',
@@ -173,7 +172,7 @@ defineGame({
       exposure: 0.92,
       move: { speed: 4.4, sprint: 6 },
     });
-    for (const [name, [size, ...parts]] of Object.entries(MODELS)) game.model(name, { size, parts, solid: name.startsWith('snowwall') ? 'box' : null });
+    game.models(MODELS, { solid: (name) => (name.startsWith('snowwall') ? 'box' : null) });
     game.state = { balls: [], walls: [], houses: [], sky: 0 };
     this.village(game);
     for (let k = 0; k < 4; k++) {
@@ -627,7 +626,7 @@ defineGame({
 
   hud(game, p) {
     const d = p.data;
-    if (!d.want) return { objective: 'Three hits make a snowman' };
+    if (!d.want) return { objective: game.settings.hits > 1 ? game.settings.hits + ' hits make a snowman' : 'One hit makes a snowman' };
     const worth = game.state.late ? 'Every snowman is two points' : 'Every snowman is a point';
     return {
       objective: d.frozen ? 'Wiggle to get out of the snow' : d.snow ? worth : 'Stand still to scoop up snow',
