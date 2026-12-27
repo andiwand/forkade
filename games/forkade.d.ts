@@ -11,7 +11,7 @@
 // walks up steps of 0.45 m. Models and characters look to -z at turn 0.
 //
 // Keep a game small: first see whether a kit already does it (rounds, credit, shove, floor, collect, loot,
-// zone, bounds, archery, parachutes, arcade, race, football, horses, pets, felling; see KITS below). Everything a kit does, a game can also do itself with this API.
+// zone, bounds, archery, parachutes, arcade, race, football, horses, pets, felling, cars; see KITS below). Everything a kit does, a game can also do itself with this API.
 
 /** A place or a direction, as the API gives it to you: x to the right, y up, z back. */
 type Pos = [number, number, number];
@@ -886,6 +886,15 @@ interface Game {
   topple(f: Falling, dt: number): boolean;
   /** With the felling kit: an axe in wood, a tree that begins to fall, and one that has come down. */
   woodSound(name: 'chop' | 'creak' | 'crash', at?: Place | null, o?: { volume?: number }): void;
+  // With the cars kit:
+  readonly cars: {
+    add(o: CarOptions): Car;
+    readonly all: Car[];
+    /** The car that somebody is on. */
+    of(p: Player): Car | null;
+  };
+  /** With the cars kit: streets between places [x, z], and which of them are joined, by their numbers. */
+  streets(nodes: Point[], edges: Point[]): Streets;
   // With the credit kit:
   lastHitter(p: Player): Player | null;
 
@@ -930,11 +939,12 @@ interface GameDefinition {
   duration?: number;
   /** Two to four. Take names and colours from game.teams, not from here: a game night can have teams of its own. */
   teams?: { name: string; color?: Color }[];
-  /** In which ways it can be played, the usual one first. With both, the host chooses. 'alone' is everybody for
-   *  themselves: game.teams is empty then, and player.team -1. Without `teams`, 'teams' means red against blue.
+  /** In which ways it can be played, the usual one first. With several, the host chooses. 'alone' is everybody for
+   *  themselves: game.teams is empty then, and player.team -1. 'together' is the same for a game against the world: stop hits
+   *  between players in onHit. Without `teams`, 'teams' means red against blue.
    *  A game that only asks player.foes() and gives points to players needs nothing else: the points of a team count
    *  together, a weapon and a shove leave the own team alone, and the names have the colour of the team. */
-  modes?: ('alone' | 'teams')[];
+  modes?: ('alone' | 'together' | 'teams')[];
   /** Not a match but a place to meet, where people come and go: an admin can make it the lobby of the server.
    *  It has no countdown, no end and no bots. Give it rating: 'everyone', because children are there too. */
   lobby?: boolean;
@@ -1053,6 +1063,8 @@ interface GameDefinition {
   onThrough?(game: Game, e: { player: Player; place: number; secs: number }): void;
   /** With the collect and loot kits. Without it, collect gives points. false leaves the thing there. */
   onCollect?(game: Game, e: { player: Player; thing: Thing }): boolean | void;
+  /** With the cars kit: it has driven into something, at most once a second. */
+  onCrash?(game: Game, e: { car: Car; speed: number }): void;
   /** With the shove kit: by has shoved player. */
   onShove?(game: Game, e: { player: Player; by: Player; dir: Pos }): void;
   /** With the zone kit: somebody went in or out. Without it there is a tip. */
@@ -1190,6 +1202,67 @@ declare function parachutes(o?: { from?: number; color?: Color; when?: (p: Playe
 /** Trees and masts that fall over: call game.topple(f, dt) in each tick for as long as it says true, and then remove f.thing.
  *  Nothing else happens by itself: what is hit, and what is left of it, is up to the game. */
 declare function felling(): Kit;
+
+/** Cars for a whole crew, like a fire engine: who has the first seat steers, and the others stand on it, look around and use
+ *  what they have in their hands. const car = game.cars.add({ ... }), and in each tick
+ *  car.drive(who.isBot ? car.pilot(next, far, dt) : car.wants(who), dt). For one person in a car see player.ride. */
+declare function cars(): Kit;
+interface CarOptions {
+  pos: Point;
+  turn?: number;
+  /** The floor that they stand on: width, height, length. Nobody sees it; the looks come with car.add. */
+  size: [number, number, number];
+  /** Where they stand, seen from the middle of the car: x to the right, z to the back. The first one steers. */
+  seats?: Point[];
+  /** Metres a second (10.5). */
+  speed?: number;
+  /** How far the rear axle is behind the middle, and from the front one. */
+  axle?: number;
+  long?: number;
+  /** Four of them. at: how far to the side, and how high. A model of yours, with its axle along z: they roll and steer. */
+  wheels?: { at: [number, number]; model: ModelName; color?: Color; color2?: Color };
+  tag?: string;
+}
+interface Car {
+  /** The floor. Its data.car is the car. */
+  readonly base: Thing;
+  readonly at: Pos;
+  readonly turn: number;
+  /** How fast it is right now. Set it to give it a push. */
+  v: number;
+  speed: number;
+  /** The engine hums. */
+  on: boolean;
+  /** Who is where, or null. */
+  readonly seats: (Player | null)[];
+  /** Seconds since who steers has touched anything, from wants(p, dt). */
+  readonly idle: number;
+  /** Something that goes along, at a place seen from the middle of the car. */
+  add(o: ThingOptions & { pos: Point }): Thing;
+  /** Where a place on the car is in the world. */
+  spot(p: Point): Pos;
+  /** Gets on, to the best free seat; a person takes the wheel from a bot. The number of the seat, or -1. */
+  enter(p: Player): number;
+  put(p: Player, seat: number): void;
+  /** Gets off, beside the car. stay: stays where they are. */
+  leave(p: Player, stay?: boolean): void;
+  wants(p: Player, dt?: number): { go: number; side: number };
+  pilot(to: Point, far: number, dt: number, wait?: boolean): { go: number; side: number };
+  /** Drives into something: then onCrash is called. */
+  drive(o: { go?: number; side?: number }, dt: number, brake?: boolean): void;
+  place(pos: Point, turn?: number): void;
+  remove(): void;
+  [more: string]: any;
+}
+interface Streets {
+  readonly nodes: Pos[];
+  /** Numbers of streets where nobody gets through right now. */
+  readonly shut: Set<number>;
+  street(place: Place): { i: number; a: number; b: number; on: Pos; far: number };
+  /** All ways from a place. to: the corners up to the place on the street that is nearest to where one wants to go. */
+  from(at: Point, turn?: number): { to(place: Place): { way: Pos[]; long: number } };
+  along(at: Place, way: Point[], far: number): { at: Pos; turn: number; rest: number } | null;
+}
 interface Falling {
   /** It turns around the middle of its bottom, which is `foot` metres (0) above the ground at `at`. */
   thing: Thing;

@@ -1312,6 +1312,226 @@
       },
     };
   };
+  /** Cars for a whole crew: who sits in front steers, and the others stand on it and have their hands free. And streets, so
+   *  that bots find the way. */
+  kits.cars = () => {
+    const on = new Map();
+    /** A place that is given as seen from something with a turn. */
+    const from = (at, turn, [x, y, z]) => {
+      const [a, b] = [V.dir(turn), V.dir(turn - 90)];
+      return [at[0] + b[0] * x - a[0] * z, (at[1] ?? 0) + y, at[2] + b[2] * x - a[2] * z];
+    };
+    const flat = (v) => [v[0], 0, v[2]];
+    class Car {
+      constructor(game, o) {
+        const [, , deep] = o.size;
+        Object.assign(this, { game, at: flat(o.pos), turn: o.turn ?? 0, v: 0, on: false, speed: o.speed ?? 10.5, places: o.seats ?? [], idle: 0 });
+        Object.assign(this, { axle: o.axle ?? deep * 0.3, long: o.long ?? deep * 0.6, _steer: 0, _roll: 0, _stuck: 0, _back: 0, _hum: 0 });
+        this.seats = this.places.map(() => null);
+        this.base = game.spawn({ shape: 'none', pos: this.at, turn: this.turn, size: o.size, solid: true, tag: o.tag, data: { car: this } });
+        const { at: [x, y] = [], ...look } = o.wheels ?? {};
+        this.wheels = !x ? [] : [-1, 1].flatMap((k) => [this.axle - this.long, this.axle].map((z) => this.add({ turn: 90, ...look, pos: [k * x, y, z] })));
+      }
+      add(o) {
+        return this.game.spawn({ ...o, on: this.base, pos: from(this.at, this.turn, o.pos), turn: this.turn + (o.turn ?? 0) });
+      }
+      spot(p) {
+        return from(this.at, this.turn, p);
+      }
+      put(p, i) {
+        this.game.cars.of(p)?.leave(p, true);
+        this.seats[i] = p;
+        on.set(p, this);
+        p.speed = p.jump = 0;
+        p.teleport(this.spot(this.places[i]), this.turn);
+        p.sound('step');
+      }
+      /** A person gets the wheel before a bot does, and whoever comes gets the best free place. */
+      enter(p) {
+        if (on.get(p) === this) return this.seats.indexOf(p);
+        const driver = this.seats[0];
+        const free = this.seats.findIndex((o, i) => !o && (i || !p.isBot));
+        if (!p.isBot && driver?.isBot) {
+          if (free > 0) this.put(driver, free);
+          else this.leave(driver);
+          this.put(p, 0);
+          return 0;
+        }
+        const i = free < 0 ? this.seats.indexOf(null) : free;
+        if (i >= 0) this.put(p, i);
+        return i;
+      }
+      leave(p, stay) {
+        const i = this.seats.indexOf(p);
+        if (i < 0) return;
+        this.seats[i] = null;
+        on.delete(p);
+        p.speed = p.jump = 1;
+        if (stay) return;
+        const [w, , d] = this.base.size;
+        const [x, , z] = this.places[i];
+        const [side, end] = [w / 2 + 0.95, d / 2 + 1.1];
+        const free = (q) => (this.game.floorAt(q[0], q[2]) ?? 0) < 0.3;
+        const list = [z > d * 0.38 ? [x, 0.1, end] : [(Math.sign(x) || 1) * side, 0.1, z], [-(Math.sign(x) || 1) * side, 0.1, z], [x, 0.1, end + 0.2]];
+        const spots = list.map((q) => this.spot(q));
+        p.teleport(spots.find(free) ?? spots[2], this.turn);
+      }
+      /** What the keys of somebody mean for it, however they look around. */
+      wants(p, dt = 0) {
+        const { x, z } = p.input;
+        this.idle = x || z ? 0 : this.idle + dt;
+        const [d, r] = [V.dir(p.turn), V.dir(p.turn - 90)];
+        return { go: x * d[0] + z * d[2], side: x * r[0] + z * r[2] };
+      }
+      /** How a bot steers to a place. far: how far it still is to where it stops. wait: something is in the way for a moment. */
+      pilot(to, far, dt, wait = false) {
+        if (this._back > 0) {
+          this._back -= dt;
+          return { go: -1, side: this._side };
+        }
+        const bend = V.bend(this.turn, V.turn(this.spot([0, 0, this.axle]), to));
+        if (far < 3.4) return { go: 0, side: 0 };
+        const side = clamp(-bend / 24, -1, 1);
+        this._stuck = Math.abs(this.v) < 0.7 && !wait ? this._stuck + dt : 0;
+        if (this._stuck > 0.9) Object.assign(this, { _stuck: 0, _back: 1.3, _side: -side });
+        return { go: Math.abs(bend) > 50 ? 0.45 : far < 11 ? 0.5 : 0.92, side };
+      }
+      /** One step. go and side: -1 to 1. brake: it has to stop now. */
+      drive({ go = 0, side = 0 }, dt, brake = false) {
+        const { game, axle, long } = this;
+        const want = brake ? 0 : go > 0.1 ? go * this.speed : go < -0.1 ? go * this.speed * 0.38 : 0;
+        this.v += clamp(want - this.v, -(brake ? 16 : 11) * dt, 8 * dt);
+        if (Math.abs(this.v) < 0.05 && !want) this.v = 0;
+        this._steer += clamp(side * 36 - this._steer, -190 * dt, 190 * dt);
+        const rate = clamp((this.v / long) * Math.tan(this._steer / 57.3) * 57.3, -62, 62);
+        if (this.v) {
+          const turn = this.turn - rate * dt;
+          // It turns around the rear axle.
+          const rear = V.go(this.spot([0, 0, axle]), V.dir(turn), this.v * dt);
+          const to = V.go(rear, V.dir(turn), axle);
+          const at = this.base.slide(flat(to), turn);
+          const off = V.flat(at, to);
+          if (off > 0.02) {
+            const speed = Math.abs(this.v);
+            const hard = off > 0.09 && speed > 4 && !(game.time < this._crash);
+            if (hard) {
+              this._crash = game.time + 1;
+              game.fx('dust', this.spot([0, 0.6, (-this.base.size[2] / 2) * Math.sign(this.v)]), { size: 1.6, sound: 'punch' });
+              for (const p of this.seats) p?.shake(0.4);
+            }
+            this.v *= 1 - Math.min(0.6, off * 5);
+            if (hard) game.hook('onCrash', { car: this, speed });
+          }
+          Object.assign(this, { at: flat(at), turn });
+          this._roll = (this._roll - ((this.v * dt) / 0.5) * 57.3 * 0.55) % 360;
+          this.base.moveTo(this.at, dt, turn);
+        }
+        if (this.v || Math.abs(this._steer - (this._shown ?? 0)) > 1) {
+          this._shown = this._steer;
+          this.wheels.forEach((w, i) => (w.tilt = [0, i % 2 ? 0 : -this._steer, this._roll]));
+        }
+        // It hums, higher the faster it is.
+        if (!this.on || game.time < this._hum) return;
+        this._hum = game.time + 0.24;
+        const f = 62 + Math.abs(this.v) * 7;
+        game.synth([{ from: f, to: f * 1.04, secs: 0.3, type: 'sawtooth', volume: 0.1 }], this.base);
+      }
+      /** To another place at once, with everybody who is on it. */
+      place(pos, turn = this.turn) {
+        Object.assign(this, { at: flat(pos), turn, v: 0, _steer: 0, _stuck: 0, _back: 0 });
+        this.base.pos = this.at;
+        this.base.turn = turn;
+        this.seats.forEach((p, i) => p?.teleport(this.spot(this.places[i]), turn));
+      }
+      remove() {
+        for (const p of this.seats) if (p) this.leave(p);
+        this.game.cars.all = this.game.cars.all.filter((c) => c !== this);
+        this.base.remove();
+      }
+    }
+    /** nodes: [[x, z], ...]. edges: which of them are joined. */
+    const streets = (nodes, edges) => {
+      const p = nodes.map(([x, z]) => [x, 0, z]);
+      const shut = new Set();
+      /** The street that is nearest to a place, by its two ends, and the place on it. */
+      const street = (q) => {
+        let best = null;
+        edges.forEach(([a, b], i) => {
+          const d = V.sub(p[b], p[a]);
+          const on = V.lerp(p[a], p[b], clamp(V.dot(V.sub(flat(q.pos ?? q), p[a]), d) / V.dot(d, d), 0, 1));
+          const far = V.flat(on, q);
+          if (!best || far < best.far) best = { i, a, b, on, far };
+        });
+        return best;
+      };
+      const cost = (i, far) => far + (shut.has(i) ? 500 : 0);
+      return {
+        nodes: p,
+        shut,
+        street,
+        /** The ways from a place to everywhere. To turn around costs extra. */
+        from(at, turn) {
+          const A = street(at);
+          const back = (q) => (turn !== undefined && V.flat(at, q) > 3 && Math.abs(V.bend(turn, V.turn(at, q))) > 100 ? 45 : 0);
+          const long = p.map(() => Infinity);
+          const prev = [];
+          for (const i of [A.a, A.b]) long[i] = V.flat(A.on, p[i]) + back(p[i]);
+          const open = new Set(p.keys());
+          while (open.size) {
+            let i = -1;
+            for (const k of open) if (i < 0 || long[k] < long[i]) i = k;
+            open.delete(i);
+            edges.forEach(([a, b], e) => {
+              const j = a === i ? b : b === i ? a : -1;
+              const far = j < 0 ? 0 : long[i] + cost(e, V.flat(p[i], p[j]));
+              if (j >= 0 && far < long[j]) [long[j], prev[j]] = [far, i];
+            });
+          }
+          return {
+            to(place) {
+              const B = street(place);
+              if (A.i === B.i && !back(B.on)) return { way: [B.on], long: V.flat(at, B.on) };
+              const [x, y] = [B.a, B.b].map((i) => long[i] + V.flat(p[i], B.on));
+              const way = [B.on];
+              for (let i = x < y ? B.a : B.b; i !== undefined; i = prev[i]) way.unshift(p[i]);
+              return { way, long: Math.min(x, y) };
+            },
+          };
+        },
+        /** The place so far along a way: { at, turn, rest: how far the next corner is }. null behind its end. */
+        along(at, way, far) {
+          let a = flat(at.pos ?? at);
+          for (const b of way) {
+            const d = V.flat(a, b);
+            if (far <= d) return { at: V.lerp(a, b, far / d), turn: V.turn(a, b), rest: Math.min(far, d - far) };
+            far -= d;
+            a = b;
+          }
+          return null;
+        },
+      };
+    };
+    return {
+      setup(game) {
+        game.streets = streets;
+        game.cars = {
+          all: [],
+          add(o) {
+            const car = new Car(game, o);
+            this.all.push(car);
+            return car;
+          },
+          of: (p) => on.get(p) ?? null,
+        };
+      },
+      tick(game) {
+        for (const car of game.cars.all)
+          car.seats.forEach((p, i) => {
+            if (p && V.flat(p, car.spot(car.places[i])) > 0.7) p.teleport(car.spot(car.places[i]));
+          });
+      },
+    };
+  };
   Object.assign(globalThis, kits);
   globalThis.__brain = kits.brain();
 })();

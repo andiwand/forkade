@@ -220,13 +220,6 @@ const lob = (a, b, slow = 0.045) => {
   return { secs, v: V.add(V.scale(V.sub(b, a), 1 / secs), [0, (G * secs) / 2, 0]) };
 };
 const flown = (a, v, t) => [a[0] + v[0] * t, a[1] + v[1] * t - (G * t * t) / 2, a[2] + v[2] * t];
-/** The nearest place to p on the street from a to b, and how far along it is. */
-const onto = (p: Player, a, b) => {
-  const [dx, dz] = [b[0] - a[0], b[1] - a[1]];
-  const k = clamp(((p[0] - a[0]) * dx + (p[2] - a[1]) * dz) / (dx * dx + dz * dz), 0, 1);
-  return [a[0] + dx * k, 0, a[1] + dz * k];
-};
-
 defineGame({
   name: "Where's the Fire?",
   about:
@@ -237,7 +230,7 @@ defineGame({
   music: { style: 'bouncy', energy: 0.5 },
   players: { min: 1, max: 8, fill: 5 },
   duration: TIME,
-  use: [bounds({ size: [104, 84] })],
+  use: [bounds({ size: [104, 84] }), cars()],
   settings: { minutes: { type: 'number', label: 'Minutes', default: 5, min: 3, max: 8, step: 1 } },
   controls: [
     { key: 'W A S D', label: 'Walk, or drive the engine' },
@@ -265,7 +258,6 @@ defineGame({
     game.models(MODELS, { solid: (name) => (name === 'hydrant' ? 'cyl' : null) });
     game.state = {
       phase: 'wait', saved: 0, lost: 0, folk: 0, alarms: 0, fires: [], balls: [], people: [], ducks: null, high: 5.4,
-      seats: SEATS.map(() => null),
     }; // prettier-ignore
     this.town(game);
     this.engine(game);
@@ -357,24 +349,30 @@ defineGame({
 
   engine(game: Game) {
     const s = game.state;
-    const [at, turn] = [[-36.4, 0, 0], -90];
-    const base = game.spawn({ shape: 'none', pos: at, turn, size: [3.1, 0.57, 7.8], solid: true });
-    const add = (o) => game.spawn({ ...o, on: base, pos: from(at, turn, o.pos), turn: turn + (o.turn ?? 0) });
+    const at = [-36.4, 0, 0];
+    s.streets = game.streets(NODES, EDGES);
+    s.e = game.cars.add({
+      pos: at,
+      turn: -90,
+      size: [3.1, 0.57, 7.8],
+      seats: SEATS,
+      axle: AXLE,
+      long: LONG,
+      wheels: { at: [1.24, 0.5], model: 'wheel', color: '#c9564a', color2: '#fff0d6' },
+    });
+    const add = (o) => s.e.add(o);
     add({ model: 'engine', pos: [0, 0, 0], color: '#d93a2f', color2: '#fff0d6' });
     // Thin walls inside, for whoever stands beside it. The camera looks through them.
     for (const x of [-0.72, 0.72]) add({ shape: 'none', pos: [x, 0.5, 1], size: [0.3, 1.5, 3.9], solid: true });
     for (const z of [-0.95, 2.85]) add({ shape: 'none', pos: [0, 0.5, z], size: [1.7, 1.5, 0.3], solid: true });
     add({ shape: 'none', pos: [0, 0.5, -2.75], size: [2.2, 1, 0.4], solid: true });
-    const wheels = [-1, 1].flatMap((k) =>
-      [AXLE - LONG, AXLE].map((z) => add({ model: 'wheel', pos: [k * 1.24, 0.5, z], turn: 90, color: '#c9564a', color2: '#fff0d6' })),
-    );
-    s.e = {
-      base, wheels, at, turn, v: 0, steer: 0, roll: 0, stuck: 0, back: 0, still: 0,
+    Object.assign(s.e, {
+      still: 0,
       bell: add({ model: 'bell', pos: [0, 1.56, -3.1] }),
       beacons: add({ model: 'beacons', pos: [0, 2.16, -2.42], color: '#5ab4ff', light: { color: '#4a9cff', power: 0, range: 14 } }),
       pointer: add({ model: 'pointer', pos: [0, 3.1, -2.6], color: '#ffd23f', tilt: [38, 0, 0], bob: 0.2, hidden: true }),
       wheel: add({ shape: 'none', pos: [-0.6, 0.6, -1.9], size: [1.2, 0.2, 1], reach: 3 }),
-    }; // prettier-ignore
+    });
     const tool = (kind, use, pos, more?) => add({ shape: 'none', pos, size: [0.5, 0.3, 0.5], reach: 2.3, tag: 'tool', data: { kind, use }, ...more });
     s.tools = {
       feed: tool('feed', 'Pull out the big hose', [-0.6, 0.7, 3.7]),
@@ -395,48 +393,19 @@ defineGame({
   },
 
   /** Where something on the engine is, given as seen from its middle. */
-  spot: (s, p: Point) => from(s.e.at, s.e.turn, p),
+  spot: (s, p: Point) => s.e.spot(p),
 
-  board(game: Game, p: Player, i) {
-    const s = game.state;
-    this.drop(game, p);
-    this.leave(game, p, true);
-    s.seats[i] = p;
-    p.data.seat = i;
-    p.speed = p.jump = 0;
-    p.teleport(this.spot(s, SEATS[i]), s.e.turn);
-    p.sound('step');
-    if (!i && !p.isBot) p.tip('You drive! The arrow shows the way');
-  },
-  leave(game: Game, p: Player, stay) {
-    const s = game.state;
-    const i = p.data.seat;
-    if (i === null || i === undefined) return;
-    s.seats[i] = null;
+  leave(game: Game, p: Player) {
+    game.state.e.leave(p);
     p.data.seat = null;
-    p.speed = p.jump = 1;
-    if (stay) return;
-    const [x, , z] = SEATS[i];
-    const free = (q) => (game.floorAt(q[0], q[2]) ?? 0) < 0.3;
-    const list = [z > 3 ? [x, 0.1, 5] : [Math.sign(x) * 2.5, 0.1, z], [-Math.sign(x) * 2.5, 0.1, z], [x, 0.1, 5.2]].map((q) => this.spot(s, q));
-    p.teleport(list.find(free) ?? list[2], s.e.turn);
-  },
-  /** A person gets the wheel before a bot does, and whoever comes gets the best free place. */
-  seatFor(s, p: Player) {
-    const free = s.seats.findIndex((o, i) => !o && (i || !p.isBot));
-    if (!p.isBot && s.seats[0]?.isBot) {
-      const other = s.seats[0];
-      const to = s.seats.indexOf(null);
-      return { i: 0, move: to > 0 ? other : null, to };
-    }
-    return { i: free < 0 ? 0 : free };
   },
   hopOn(game: Game, p: Player) {
-    const s = game.state;
-    this.leave(game, p, true);
-    const { i, move, to } = this.seatFor(s, p);
-    if (move) this.board(game, move, to);
-    this.board(game, p, i);
+    const { e } = game.state;
+    this.drop(game, p);
+    p.data.seat = e.enter(p);
+    // Who had the wheel may have another place now.
+    e.seats.forEach((o, i) => o && (o.data.seat = i));
+    if (!p.data.seat && !p.isBot) p.tip('You drive! The arrow shows the way');
   },
 
   // --- Alarm ---
@@ -459,8 +428,8 @@ defineGame({
     const n = game.players.length;
     s.hard = (0.72 + s.alarms * 0.11) * (0.5 + n * 0.1);
     // Not next door, and not at the other end of the town.
-    const ways = this.ways(s.e.at, s.e.turn);
-    const all = s.houses.filter((h) => !h.spoilt && h !== s.house && (h.i || s.alarms > 3)).map((h) => ({ h, long: this.wayTo(ways, h.front).long }));
+    const ways = s.streets.from(s.e.at, s.e.turn);
+    const all = s.houses.filter((h) => !h.spoilt && h !== s.house && (h.i || s.alarms > 3)).map((h) => ({ h, long: ways.to(h.front).long }));
     const fit = all.filter((o) => o.long > 55 && o.long < 125);
     let { h } = pick(fit.length ? fit : all);
     if (s.alarms === 3) h = s.houses[0].spoilt ? h : s.houses[0];
@@ -492,20 +461,11 @@ defineGame({
     s.phase = 'drive';
     s.since = game.time;
     // Whoever has looked around while waiting looks ahead again.
-    s.seats.forEach((p, i) => p?.teleport(this.spot(s, SEATS[i]), s.e.turn));
+    s.e.place(s.e.at);
     game.music({ style: 'bouncy', energy: 0.85, tempo: 150 });
     // Something to do on the way: small fires beside the street, and ducks that cross it.
-    const { way, long } = this.wayTo(this.ways(s.e.at, s.e.turn), s.house.front);
-    const along = (far) => {
-      let a = s.e.at;
-      for (const b of way) {
-        const d = V.flat(a, b);
-        if (far <= d) return { at: V.lerp(a, b, far / d), turn: V.turn(a, b), rest: Math.min(far, d - far) };
-        far -= d;
-        a = b;
-      }
-      return null;
-    };
+    const { way, long } = s.streets.from(s.e.at, s.e.turn).to(s.house.front);
+    const along = (far) => s.streets.along(s.e.at, way, far);
     for (let k = 0; k < 3; k++) {
       const q = along(long * (0.25 + k * 0.22));
       if (q) this.blaze(game, V.go(q.at, q.turn + pick([-90, 90]), 5.4), 60);
@@ -529,63 +489,6 @@ defineGame({
 
   // --- The way ---
 
-  /** The ways through the streets from a place to all corners. To turn around costs extra. */
-  ways(at, turn) {
-    const p = NODES.map(([x, z]) => [x, 0, z]);
-    const A = this.street(at);
-    const back = (q) => (V.flat(at, q) > 3 && Math.abs(V.bend(turn, V.turn(at, q))) > 100 ? 45 : 0);
-    const cost = p.map(() => Infinity);
-    const prev = [];
-    for (const i of [A.a, A.b]) cost[i] = V.flat(A.on, p[i]) + back(p[i]);
-    const open = new Set(p.keys());
-    while (open.size) {
-      let i = -1;
-      for (const k of open) if (i < 0 || cost[k] < cost[i]) i = k;
-      open.delete(i);
-      for (const [a, b] of EDGES) {
-        const j = a === i ? b : b === i ? a : -1;
-        const far = j < 0 ? 0 : cost[i] + V.flat(p[i], p[j]);
-        if (j >= 0 && far < cost[j]) [cost[j], prev[j]] = [far, i];
-      }
-    }
-    return { at, p, A, back, cost, prev };
-  },
-  /** The street that is nearest to a place, by its two ends, and the place on it. */
-  street(q) {
-    let best = null;
-    for (const [a, b] of EDGES) {
-      const on = onto(q, NODES[a], NODES[b]);
-      const far = V.flat(on, q);
-      if (!best || far < best.far) best = { a, b, on, far };
-    }
-    return best;
-  },
-  /** One of them: its corners, and how long it is. */
-  wayTo({ at, p, A, back, cost, prev }, to) {
-    const B = this.street(to);
-    if (A.a === B.a && A.b === B.b && !back(B.on)) return { way: [B.on], long: V.flat(at, B.on) };
-    const [x, y] = [B.a, B.b].map((i) => cost[i] + V.flat(p[i], B.on));
-    const way = [B.on];
-    for (let i = x < y ? B.a : B.b; i !== undefined; i = prev[i]) way.unshift(p[i]);
-    return { way, long: Math.min(x, y) };
-  },
-  /** How a bot turns the wheel. */
-  pilot(game: Game, dt: number) {
-    const s = game.state;
-    const { e } = s;
-    if (e.back > 0) {
-      e.back -= dt;
-      return { go: -1, side: e.side };
-    }
-    const to = s.next ?? s.house.front;
-    const far = V.flat(e.at, s.stop ?? s.house.front);
-    const bend = V.bend(e.turn, V.turn(this.spot(s, [0, 0, AXLE]), to));
-    if (far < 3.4) return { go: 0, side: 0 };
-    const side = clamp(-bend / 24, -1, 1);
-    e.stuck = Math.abs(e.v) < 0.7 && !this.blocked(s) ? e.stuck + dt : 0;
-    if (e.stuck > 0.9) Object.assign(e, { stuck: 0, back: 1.3, side: -side });
-    return { go: Math.abs(bend) > 50 ? 0.45 : far < 11 ? 0.5 : 0.92, side };
-  },
   /** Ducks right in front: the engine waits, whoever drives. */
   blocked(s) {
     return !!s.ducks?.things.some((d, i) => {
@@ -599,17 +502,13 @@ defineGame({
   drive(game: Game, dt: number) {
     const s = game.state;
     const { e } = s;
-    const who = s.seats[0];
+    const who = e.seats[0];
+    e.on = s.phase === 'drive';
     let [go, side] = [0, 0];
-    if (s.phase === 'drive' && who) {
-      e.idle = who.isBot || who.input.x || who.input.z ? 0 : (e.idle ?? 0) + dt;
+    if (e.on && who) {
+      if (!who.isBot) ({ go, side } = e.wants(who, dt));
       // Who has put the tablet down keeps the wheel, but the others need not wait.
-      if (who.isBot || e.idle > 6) ({ go, side } = this.pilot(game, dt));
-      else {
-        const [d, r] = [V.dir(who.turn), V.dir(who.turn - 90)];
-        go = who.input.x * d[0] + who.input.z * d[2];
-        side = who.input.x * r[0] + who.input.z * r[2];
-      }
+      if (who.isBot || e.idle > 6) ({ go, side } = e.pilot(s.next ?? s.house.front, V.flat(e.at, s.stop ?? s.house.front), dt, this.blocked(s)));
     }
     const duck = go > 0 && this.blocked(s);
     if (duck && game.time > (s.quack ?? 0)) {
@@ -620,39 +519,7 @@ defineGame({
       );
       if (!who.isBot) who.tip('Ring the bell, and the ducks hurry');
     }
-    const want = duck ? 0 : go > 0.1 ? go * 10.5 : go < -0.1 ? go * 4 : 0;
-    e.v += clamp(want - e.v, -(duck ? 16 : 11) * dt, 8 * dt);
-    if (Math.abs(e.v) < 0.05 && !want) e.v = 0;
-    e.steer += clamp(side * 36 - e.steer, -190 * dt, 190 * dt);
-    const rate = clamp((e.v / LONG) * Math.tan(e.steer / 57.3) * 57.3, -62, 62);
-    if (e.v) {
-      const turn = e.turn - rate * dt;
-      // It turns around the rear axle.
-      const rear = V.go(this.spot(s, [0, 0, AXLE]), V.dir(turn), e.v * dt);
-      const to = V.go(rear, V.dir(turn), AXLE);
-      const at = e.base.slide([to[0], 0, to[2]], turn);
-      const off = V.flat(at, to);
-      if (off > 0.02) {
-        if (off > 0.09 && Math.abs(e.v) > 4 && who?.ready('crash', 1)) {
-          game.fx('dust', this.spot(s, [0, 0.6, -3.9 * Math.sign(e.v)]), { size: 1.6, sound: 'punch' });
-          for (const p of s.seats) p?.shake(0.4);
-        }
-        e.v *= 1 - Math.min(0.6, off * 5);
-      }
-      Object.assign(e, { at: [at[0], 0, at[2]], turn });
-      e.roll = (e.roll - ((e.v * dt) / 0.5) * 57.3 * 0.55) % 360;
-      e.base.moveTo(e.at, dt, turn);
-    }
-    if (e.v || Math.abs(e.steer - (e.shown ?? 0)) > 1) {
-      e.shown = e.steer;
-      e.wheels.forEach((w, i) => (w.tilt = [0, i % 2 ? 0 : -e.steer, e.roll]));
-    }
-    // The engine hums, higher the faster it is.
-    if (s.phase === 'drive' && game.time > (e.hum ?? 0)) {
-      e.hum = game.time + 0.24;
-      const f = 62 + Math.abs(e.v) * 7;
-      game.synth([{ from: f, to: f * 1.04, secs: 0.3, type: 'sawtooth', volume: 0.1 }], e.base);
-    }
+    e.drive({ go, side }, dt, duck);
     const lit = s.phase === 'drive' || s.phase === 'board';
     const flash = lit && Math.floor(game.time * 3) % 2 ? 26 : 5;
     if (e.flash !== flash) e.beacons.light = { color: '#4a9cff', power: (e.flash = flash), range: 15 };
@@ -660,9 +527,6 @@ defineGame({
   },
   riders(game: Game, dt: number) {
     const s = game.state;
-    s.seats.forEach((p, i) => {
-      if (p && V.flat(p, this.spot(s, SEATS[i])) > 0.7) p.teleport(this.spot(s, SEATS[i]));
-    });
     if (s.phase === 'board') {
       for (const p of game.players) if (p.data.seat === null && V.flat(p, s.e.at) < 5.4 && s.e.base.covers(p, 1.5)) this.hopOn(game, p);
       if (game.time > s.until || game.players.every((p) => p.data.seat !== null)) this.depart(game);
@@ -1287,7 +1151,7 @@ defineGame({
     this.tools(game);
     e.pointer.hidden = s.phase !== 'drive';
     if (s.phase === 'drive') {
-      const { way } = this.wayTo(this.ways(e.at, e.turn), s.house.front);
+      const { way } = s.streets.from(e.at, e.turn).to(s.house.front);
       s.stop = way.at(-1);
       s.next = way.find((q, i) => i === way.length - 1 || V.flat(q, this.spot(s, [0, 0, AXLE])) > 9);
       e.pointer.turn = V.turn(e.at, s.next);
@@ -1398,7 +1262,11 @@ defineGame({
     if (s.phase !== 'drive') return;
     if (!d.seat) return void (this.blocked(s) && p.ready('bell', 1.6) && chance(0.6) && this.ring(game, s.e.bell));
     // The wheel is free: somebody takes it.
-    if (!s.seats[0] && game.time - s.since > 3) return this.board(game, p, 0);
+    if (!s.e.seats[0] && game.time - s.since > 3) {
+      s.e.put(p, 0);
+      d.seat = 0;
+      return;
+    }
     const f = p.nearest(s.fires.filter((o) => !o.house).map((o) => o.thing));
     if (!f || p.distance(f) > 13 || !chance(0.3 * d.skill)) return;
     d.aim = { at: V.add(f.pos, V.scale(V.dir(s.e.turn), 0.5)) };
@@ -1409,7 +1277,7 @@ defineGame({
   /** Somebody takes over from a bot, or the other way around: a person has the wheel. */
   onSwap(game, { player: p }) {
     const s = game.state;
-    if (!p.isBot && p.data.seat > 0 && s.seats[0]?.isBot) this.hopOn(game, p);
+    if (!p.isBot && p.data.seat > 0 && s.e.seats[0]?.isBot) this.hopOn(game, p);
   },
 
   onTimeUp(game) {

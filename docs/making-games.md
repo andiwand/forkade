@@ -200,6 +200,7 @@ rule may depend on them.
 | `parachutes` | a parachute over everybody who glides, or who falls from high up |
 | `football` | a field with two goals, a ball that stays in it, and a board that counts |
 | `felling` | `game.topple`, a tree or a mast that falls over, step by step, and `game.woodSound` for the axe |
+| `cars` | cars for a whole crew: one steers, the others stand on it with their hands free; `game.streets` finds the way for bots |
 | `horses` | horses to ride, that go home when one leaves them |
 | `pets` | animals that walk around and come along, and the own pets of the people |
 | `bounds` | an invisible fence; with `high: 1.7` what is thrown flies over it |
@@ -232,7 +233,7 @@ Things that nearly every game needs, so you don't write them again:
 
 ### Teams
 
-`modes: ['alone', 'teams']` lets the host choose, and the first is the usual one. Without teams `game.teams` is empty. Many games need
+`modes: ['alone', 'teams']` lets the host choose, and the first is the usual one. `'together'` is for everybody against the world. Without teams `game.teams` is empty. Many games need
 nothing else for it, when they
 
 - give points to players: the points of a team count together, and bots make the teams the same size,
