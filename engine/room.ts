@@ -723,7 +723,9 @@ export class Room {
         for (let i = 0; i < 2; i++) step({ mx: 0, mz: 0, jump: false, sprint: false });
       }
     } else {
-      const i = this.think(a, dt);
+      const i = { ...this.think(a, dt) };
+      // Also for whoever stands, or walks somewhere.
+      if (a.buttons & BTN.jump && !a.dead && this.phase !== 'countdown') i.jump = true;
       a.cursor = null;
       if (!p.frozen) this.moves(a, i.mx || i.mz);
       step(i);
@@ -2379,7 +2381,7 @@ function cleanHud(v: unknown): Hud {
     }));
   if (Array.isArray(o.slots))
     h.slots = o.slots.slice(0, 9).map((s) => ({
-      key: words(s?.key, 8),
+      key: words(s?.key, 12),
       label: words(s?.label, 20),
       active: !!s?.active,
       ...(isColor(s?.color) ? { color: s.color } : {}),

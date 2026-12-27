@@ -8,6 +8,9 @@ const MINIS = [
   ['space-mop', 'Space Mop'],
 ];
 const R = 12;
+/** How far the walk around the deck goes, and the colour of all paths. */
+const WALK = 17;
+const PATH = '#d8b98a';
 const LIGHTS = ['#ffd23f', '#ff7a59', '#5fe0ff', '#ff8ad1', '#9be37a'];
 
 // The sign over the doors, seven rows of five lamps for each letter.
@@ -117,7 +120,7 @@ defineGame({
   setup(game) {
     game.spawnPoints = Array.from({ length: 10 }, (_, i) => V.circle(3, i, 10, 0.2).map((v, k) => (k === 2 ? v * 0.6 + 5.4 : v)));
     // A round deck with a rug in the middle.
-    game.spawn({ shape: 'cyl', pos: [0, -0.06, 0], size: [28.6, 0.12, 28.6], color: '#f0dcc0', pattern: 'tiles', solid: true });
+    game.spawn({ shape: 'cyl', pos: [0, -0.06, 0], size: [28.6, 0.17, 28.6], color: '#f0dcc0', pattern: 'tiles', solid: true });
     game.spawn({ shape: 'cyl', pos: [0, -0.02, 0], size: [27, 0.16, 27], color: '#cf9d6c', pattern: 'planks', solid: true });
     [
       [11, '#f5ead8'],
@@ -190,7 +193,7 @@ defineGame({
           game.spawn({ pos: [DANCE[0] + (x - 1.5) * 1.1, 0.14, DANCE[2] + (z - 1.5) * 1.1], size: [1.05, 0.05, 1.05], color: '#30343f', mat: 'glow' }),
         );
 
-    game.state.board = game.spawn({ model: 'sign', pos: V.add(FIELD, [-5.6, 0, 0]), turn: 90, label: 'Red 0 : 0 Blue', solid: false });
+    game.state.board = game.spawn({ model: 'sign', pos: V.add(FIELD, [-5.6, 0, 2.4]), turn: 90, label: 'Red 0 : 0 Blue', solid: false });
     game.state.mark = game.spawn({ shape: 'none', pos: V.add(JUMP, [0, 2.2, 0]), size: [0.1, 0.1, 0.1], label: 'Jump when you land' });
     this.range(game);
     this.balloon(game);
@@ -226,7 +229,7 @@ defineGame({
       game.scatter(color > '#e' ? ['tree'] : ['tree', 'tree', 'pine'], color > '#e' ? 5 : 13, { radius: 50, inner: 31, gap: 4, avoid: keep, color });
     game.scatter(['bush', 'rock', 'mushroom', 'flower', 'flower', 'flower'], 55, {
       radius: 38,
-      inner: 15.8,
+      inner: WALK + 1,
       gap: 1.4,
       avoid: keep,
     });
@@ -234,28 +237,31 @@ defineGame({
     this.machines(game);
   },
 
-  /** From the deck to each place, so that one sees where there is something. */
+  /** A walk around the deck, and from there a path to the front of each place. Most end under its floor. */
   paths(game, keep) {
-    for (const [x, , z] of [
-      DOCK,
-      V.add(STABLE, [3, 0, 4]),
-      V.add(FIELD, [-5, 0, 0]),
-      V.add(LIFT[0], V.scale(LEFT, 6)),
-      V.add(RANGE, [1, 0, -2]),
-      V.add(ROUND, [0, 0, -4]),
-      JUMP,
-    ]) {
-      const from = V.scale(V.norm([x, 0, z]), 13.5);
-      this.path(game, keep, from, [x, 0, z]);
-    }
-    this.path(game, keep, DOCK, V.add(PAD, [4, 0, 1]));
-    this.path(game, keep, V.add(JUMP, [1, 0, 1.5]), V.add(CASTLE, [-5, 0, 0]));
+    game.spawn({ shape: 'cyl', pos: [0, 0.015, 0], size: [WALK * 2, 0.04, WALK * 2], color: PATH });
+    const from = (to) => V.scale(V.norm([to[0], 0, to[2]]), WALK - 1);
+    for (const to of [DOCK, ROUND, JUMP, V.add(FIELD, [-4.6, 0, 0])]) this.path(game, keep, from(to), to);
+    this.path(game, keep, DOCK, PAD);
+    this.path(game, keep, ROUND, CASTLE);
+    this.path(game, keep, [RANGE[0], 0, 11], V.add(RANGE, [0, 0, -1.4]));
+    // Along the front of the stable.
+    this.path(game, keep, [-14, 0, 7.4], [-20.5, 0, STABLE[2] + 3.4], V.add(STABLE, [-3.7, 0, 3.4]));
+    // Straight at the open side of the platform.
+    const car = V.add(LIFT[0], V.scale(LEFT, 4.43));
+    this.path(game, keep, V.add(car, V.scale(AHEAD, -14.5)), V.add(car, V.scale(AHEAD, -3)));
   },
-  path(game, keep, from, to) {
-    const long = V.flat(from, to);
-    game.spawn({ pos: V.lerp([from[0], 0.01, from[2]], [to[0], 0.01, to[2]], 0.5), turn: V.turn(from, to), size: [2.2, 0.04, long], color: '#d8b98a' });
-    game.spawn({ shape: 'cyl', pos: [to[0], 0.012, to[2]], size: [2.2, 0.04, 2.2], color: '#d8b98a' });
-    for (let k = 0; k <= long; k += 1.5) keep.push(V.lerp(from, to, k / long));
+  /** Through all the points, with round corners. */
+  path(game, keep, ...points) {
+    const flat = points.map(([x, , z]) => [x, 0.01, z]);
+    for (const [i, to] of flat.entries()) {
+      if (flat.length > 2) game.spawn({ shape: 'cyl', pos: to, size: [2.2, 0.04, 2.2], color: PATH });
+      if (!i) continue;
+      const a = flat[i - 1];
+      const long = V.flat(a, to);
+      game.spawn({ pos: V.lerp(a, to, 0.5), turn: V.turn(a, to), size: [2.2, 0.04, long], color: PATH });
+      for (let k = 0; k <= long; k += 1.5) keep.push(V.lerp(a, to, k / long));
+    }
   },
 
   /** Low boards around the field to step over. Above them, only the ball is stopped. */
@@ -326,7 +332,8 @@ defineGame({
     }
     game.model('bulbs', { parts });
     for (let i = 0; i < n; i++) {
-      const p = V.circle(r, i, n);
+      // No post stands where a path begins.
+      const p = V.circle(r, i + 0.5, n);
       game.spawn({ shape: 'cyl', pos: p, size: [0.16, 3.6, 0.16], color: '#4a3b5c', solid: true });
       game.spawn({
         shape: 'sphere',
@@ -336,7 +343,7 @@ defineGame({
         mat: 'glow',
         light: i % 2 ? null : { color: '#ffd9a0', power: 9, range: 10 },
       });
-      const mid = V.circle(r * Math.cos(Math.PI / n), i + 0.5, n);
+      const mid = V.circle(r * Math.cos(Math.PI / n), i, n);
       game.spawn({ model: 'bulbs', pos: mid, turn: V.turn(mid, [0, 0, 0]) });
     }
   },
@@ -1031,7 +1038,7 @@ defineGame({
       game.spawn({ model: 'horse', pos: home, turn: 180, ...coat, use: 'Ride', reach: 2, tag: 'steed', data: { home, coat, by: null, leave: null } });
     });
     game.spawn({ shape: 'none', pos: at(0, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Horses' });
-    game.spawn({ model: 'sign', pos: at(6, 0, 2.6), turn: 180, use: 'Your own horse', tag: 'groom' });
+    game.spawn({ model: 'sign', pos: at(5.9, 0, 1.5), turn: 180, use: 'Your own horse', tag: 'groom' });
     PETS.forEach((look, i) => this.dog(game, V.circle(9 + i * 3, i + 0.4, PETS.length, 0.2), look));
   },
   /** An animal is somebody who can't be seen, with a dog on them: so it finds its way like everybody. */

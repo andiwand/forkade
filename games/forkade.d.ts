@@ -408,6 +408,8 @@ interface Player {
   speed: number;
   jump: number;
   scale: number;
+  /** Can't walk, jump, click or use anything. Who only has to stay in place gets `speed` and `jump` 0 instead.
+   *  `input` still says which way they push. */
   frozen: boolean;
   /** Nobody sees the character, and no weapon hits it. What is attached to it still shows and looks where it goes: so
    *  an NPC can walk for a cart, and a player can be a dog. */

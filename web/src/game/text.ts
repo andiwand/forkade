@@ -21,6 +21,8 @@ export class TextSprite {
   );
   /** Not shown, because a nearer one is in front of it. */
   away = false;
+  /** How far it has moved up from its place, in its own heights, so that it covers no other one. */
+  lift = 0;
   private key = '';
   private w = 1;
   private h = 1;

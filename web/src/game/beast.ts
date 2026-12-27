@@ -141,7 +141,8 @@ const dog = ({ ears, tail, wears }: Style): Shape => ({
         { upright: true, corners: 14 },
       ),
       ['s', DARK, [0, 0.21, -0.4], [0.07, 0.05, 0.05]],
-      ['r', '#ff7a8a', [0, 0.095, -0.34], [0.06, 0.022, 0.13], [16, 0, 0]],
+      // It begins inside the mouth, and hangs over the lip.
+      ['r', '#ff7a8a', [0, 0.114, -0.38], [0.06, 0.022, 0.11], [-35, 0, 0]],
       ...eyes(0.085, 0.275, -0.228, 0.05),
       ...[-1, 1].flatMap((k): Part[] =>
         ears === 'pointed'

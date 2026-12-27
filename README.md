@@ -25,6 +25,11 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Night Shift | a dark museum | A ghost that nobody sees carries the treasures away. The others have torches. |
 | Moving Day | a house from above | Everything into the truck, together. Two carry a sofa fast, one only drags it, and the vases stand in the way. |
 | Copycat | a stage over the water | Walls with figures cut into them come nearer. Take the pose in time, or go for a swim. |
+| Hands Off the Cake | a garden from above | Geese, tomatoes, snails and gnomes want the cake. The towers shoot by themselves, but you carry, turn and feed them. |
+| Wrong Floor | a lift | Behind the doors is always another tiny rule: stand on red, two by two, don't move. Follow it before they shut. |
+| The House Wins | a manor with trapdoors | One player is the house and sets the traps. The others carry keys to the front door. |
+| High Noon | a sunny town square | Vampires run from shadow to shadow, while one of you steers the sun. |
+| Same Again | a duck museum | Bring the ducks home, over and over, while copies of you repeat your last runs. |
 | Quiver River | a raft on a river | Everybody has a bow, and the targets drift by. Hit after hit counts more, and a miss begins again. |
 | Last Circle | a meadow | A small battle royale, with supplies that come down by parachute. |
 | Long Worm, Brick Brunch, Saucer Season | the screen of an old machine, 2D | Three small ones for one or two, all about the best score. |

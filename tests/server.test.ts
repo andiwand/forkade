@@ -523,7 +523,7 @@ describe('settings that count at once', () => {
 
     // A machine shows the best of the people one can meet there, not of a child in another lobby.
     const row = (p: Player, score: number) => ({ id: 1, name: p.me.name, score, user: p.me.id });
-    const db = new DatabaseSync(join(data, 'forkade.db'));
+    const db = new DatabaseSync(join(data, 'forkade.db'), { timeout: 5000 });
     db.prepare('INSERT INTO results (game, version, at, rows, secs) VALUES (?, 1, 1, ?, 30)').run('long-worm', JSON.stringify([row(olaf, 40), row(kid, 90)]));
     db.close();
     const seen = async (p: Player) => JSON.stringify((await p.api('records/long-worm')).v.best);
@@ -781,7 +781,7 @@ test('pictures on the cards', async () => {
 });
 
 test('records count people, and tell nobody about games they do not see', async () => {
-  const db = new DatabaseSync(join(data, 'forkade.db'));
+  const db = new DatabaseSync(join(data, 'forkade.db'), { timeout: 5000 });
   const add = (game: string, rows: unknown[]) =>
     db.prepare('INSERT INTO results (game, version, at, rows, secs) VALUES (?, 1, 1, ?, 60)').run(game, JSON.stringify(rows));
   const row = (p: Player | null, score: number, won: boolean) => ({ user: p?.me.id ?? null, name: 'x', score, won });

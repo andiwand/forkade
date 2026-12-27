@@ -684,6 +684,7 @@ export class View {
     const at = { p: [0, 0, 0] as Vec3, r: 0 };
     const floor = { p: [0, 0, 0] as Vec3, r: 0 };
     const now = performance.now();
+    const names: Actor[] = [];
     for (const a of this.actors.values()) {
       let old = a.p;
       const me = a === own && this.params;
@@ -782,6 +783,7 @@ export class View {
         a.tag.sprite.visible = true;
         a.tag.sprite.position.set(at.p[0], at.p[1] + high, at.p[2]);
         a.tag.fit(d, 0.8);
+        names.push(a);
       } else if (a.tag) a.tag.sprite.visible = false;
       if (a.said && a.said.until < now) a.said = null;
       const say = hidden ? null : (a.v.say ?? a.said?.text);
@@ -792,6 +794,31 @@ export class View {
         a.bubble.sprite.position.set(at.p[0], at.p[1] + high + (name ? 0.35 * Math.max(0.75, d / 9) : 0.05), at.p[2]);
         a.bubble.fit(d, 0.9);
       } else if (a.bubble) a.bubble.sprite.visible = false;
+    }
+    this.stack(names, dt);
+  }
+
+  /** Where names would lie over each other, one of them moves up. */
+  private stack(names: Actor[], dt: number) {
+    const cam = this.camera;
+    const high = Math.tan((cam.fov * Math.PI) / 360);
+    const shown: number[][] = [];
+    for (const { tag, bubble } of names) {
+      const s = tag!.sprite;
+      const d = cam.position.distanceTo(s.position);
+      const p = this.spot.copy(s.position).project(cam);
+      if (p.z > 1) continue;
+      const w = s.scale.x / 2 / (d * high * cam.aspect);
+      const h = (s.scale.y / (d * high)) * 0.85;
+      // One that has moved needs a little more room to come back, so that nothing jumps.
+      const room = tag!.lift > 0.3 ? 1.12 : 0.95;
+      let y = p.y;
+      for (const [x, low, wide, tall] of shown.sort((a, b) => a[1]! - b[1]!))
+        if (Math.abs(x! - p.x) < (wide! + w) * room && y < low! + tall! && y + h > low!) y = low! + tall!;
+      shown.push([p.x, y, w, h]);
+      tag!.lift += (Math.min(4, ((y - p.y) / h) * 0.85) - tag!.lift) * (1 - Math.exp(-dt * 9));
+      s.center.y = -tag!.lift;
+      if (bubble) bubble.sprite.center.y = (-tag!.lift * s.scale.y) / bubble.sprite.scale.y;
     }
   }
 
