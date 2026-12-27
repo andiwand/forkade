@@ -6,18 +6,19 @@ import { join, resolve } from 'node:path';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { isMini } from '../shared/minis.ts';
 import type { Role } from '../shared/protocol.ts';
+import { adminRoutes } from './admin.ts';
 import { Ai } from './ai.ts';
-import { Auth, isRole, rank, type User } from './auth.ts';
+import { Auth, rank, type User } from './auth.ts';
 import { Db } from './db.ts';
 import { Games } from './games.ts';
-import { HttpError, asset, body, cookie, json, origin } from './http.ts';
+import { HttpError, asset, body, cookie, json, origin, text } from './http.ts';
 import { Hub } from './hub.ts';
 import { Conflict, Library, MAX_CODE, TOO_LONG } from './library.ts';
 import { Lobbies } from './lobbies.ts';
 import { Records } from './records.ts';
 import { Mcp } from './mcp.ts';
-import { Resources, advised } from './resources.ts';
-import { playtestOf, tests } from './rooms.ts';
+import { Resources } from './resources.ts';
+import { playtestOf } from './rooms.ts';
 import { Sync } from './sync.ts';
 
 const ROOT = join(import.meta.dirname, '..');
@@ -32,7 +33,7 @@ const SAFE = '__Host-' + COOKIE;
 mkdirSync(DATA, { recursive: true });
 const db = new Db(join(DATA, 'forkade.db'));
 /** Behind a reverse proxy: believe its X-Forwarded-* headers. An admin can change it in the game. */
-let proxy = db.config('proxy', process.env.FORKADE_TRUST_PROXY === '1');
+const proxy = { on: db.config('proxy', process.env.FORKADE_TRUST_PROXY === '1') };
 const auth = new Auth(db);
 const games = new Games(db, new Library(join(DATA, 'games')));
 await games.open(join(ROOT, 'games'));
@@ -58,7 +59,6 @@ await hub.checkLobbies();
 const sync = new Sync(db, games, join(DATA, 'sync'));
 sync.onNews = (t) => hub.toast(t);
 
-const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const code = (v: unknown) => {
   if (typeof v !== 'string' || v.length < 10 || v.length > 2 * MAX_CODE) throw new HttpError(400, 'That is not a script');
   if (v.length > MAX_CODE) throw new HttpError(400, TOO_LONG);
@@ -67,15 +67,15 @@ const code = (v: unknown) => {
 let warned = false;
 const ip = (req: IncomingMessage) => {
   const by = String(req.headers['x-forwarded-for'] ?? '');
-  if (by && !proxy && !warned) {
+  if (by && !proxy.on && !warned) {
     warned = true;
     console.warn('Requests come through a proxy that is not trusted, so all players count as one address. An admin can change it in the admin panel.');
   }
-  return origin((proxy && by.split(',').at(-1)!.trim()) || req.socket.remoteAddress || '');
+  return origin((proxy.on && by.split(',').at(-1)!.trim()) || req.socket.remoteAddress || '');
 };
 
 /** Requests that change something must come from this very site. */
-function sameSite(req: IncomingMessage, trust = proxy): boolean {
+function sameSite(req: IncomingMessage, trust = proxy.on): boolean {
   const origin = req.headers.origin;
   if (!origin) return req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'same-origin';
   const host = (trust && req.headers['x-forwarded-host']) || req.headers.host;
@@ -87,7 +87,7 @@ function sameSite(req: IncomingMessage, trust = proxy): boolean {
 }
 
 function signIn(req: IncomingMessage, res: ServerResponse, token: string) {
-  const secure = proxy && req.headers['x-forwarded-proto'] === 'https';
+  const secure = proxy.on && req.headers['x-forwarded-proto'] === 'https';
   const rest = '; Path=/; HttpOnly; SameSite=Lax; Max-Age=';
   // The browser takes the safe one only from this very host, so no other page on the same domain can put in its own.
   res.setHeader('set-cookie', [
@@ -109,6 +109,7 @@ async function exclusive<T>(u: User, f: () => Promise<T>): Promise<T> {
   }
 }
 
+const admin = adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, proxy, sameSite });
 const mcp = new Mcp(games, ai, exclusive);
 /** For programs with a key of a player. No cookie counts here, so no other page can use somebody's session. */
 async function programs(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -281,103 +282,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
 
   if (path[0] === 'admin') {
     need('admin');
-    if (!post && path[1] === 'resources')
-      return {
-        computer: await resources.computer(),
-        running: hub.running(),
-        tests: { running: tests.running, waiting: tests.waiting },
-        limits: resources.limits(),
-        advised: advised(),
-      };
-    if (route === 'GET admin')
-      return {
-        users: db.all('SELECT id, name, role, kid, blocked, stars, created, lobbies FROM users ORDER BY created'),
-        invites: db.all('SELECT code, role, kid, uses, expires, lobby FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
-        ai: { ...ai.settings(), models: ai.models, spent: ai.spent(), ready: ai.ready, source: ai.source },
-        lobbies: lobbies.list().map((l) => {
-          const w = hub.watch.link(l.id);
-          return { ...l, watch: w ? { code: w.code, until: w.until, count: hub.watch.of(l.id).length } : null };
-        }),
-        proxy,
-        sync: sync.state,
-      };
-    if (!post) throw new HttpError(405, 'POST');
-    if (path[1] === 'limits') {
-      resources.configure(o);
-      return { ok: true };
-    }
-    if (path[1] === 'sync') {
-      if (typeof o.url === 'string') sync.set(text(o.url, 300));
-      await sync.now();
-      return { ok: true };
-    }
-    if (path[1] === 'lobby') {
-      const id = await lobbies.save(u, text(o.id, 20), text(o.name, 24), o.game);
-      hub.lobbiesChanged();
-      return { id };
-    }
-    if (path[1] === 'watch') {
-      const id = text(o.id, 20);
-      if (!lobbies.get(id)) throw new HttpError(404, 'This lobby is gone');
-      if (o.on === true) hub.openLink(id, u.id, o.week === true);
-      else hub.watch.end(id);
-      return { ok: true };
-    }
-    if (path[1] === 'unlobby') {
-      lobbies.remove(text(o.id, 20));
-      hub.lobbiesChanged();
-      return { ok: true };
-    }
-    if (path[1] === 'lobbies') {
-      lobbies.assign(text(o.id, 40), o.lobbies);
-      hub.lobbiesChanged();
-      return { ok: true };
-    }
-    if (path[1] === 'invite') {
-      if (!isRole(o.role)) throw new HttpError(400, 'Which role?');
-      const lobby = text(o.lobby, 20);
-      // Somebody may have removed it a moment ago: the invite must not lead to another one.
-      if (lobby && !lobbies.get(lobby)) throw new HttpError(404, 'This lobby is gone');
-      return { code: auth.invite(u, o.role, o.kid === true, Math.max(1, Math.min(50, Number(o.uses) || 1)), 14, lobby || undefined) };
-    }
-    if (path[1] === 'uninvite') return { ok: db.run('DELETE FROM invites WHERE code = ?', text(o.code, 40)) > 0 };
-    if (path[1] === 'reset') return { code: auth.resetCode(text(o.id, 40)) };
-    if (path[1] === 'role') {
-      if (!isRole(o.role)) throw new HttpError(400, 'Which role?');
-      if (o.id === u.id) throw new HttpError(400, 'Somebody else has to change your role');
-      auth.setRole(text(o.id, 40), o.role, o.kid === true);
-      hub.userChanged(text(o.id, 40));
-      return { ok: true };
-    }
-    if (path[1] === 'block') {
-      const id = text(o.id, 40);
-      // So there is always an admin left.
-      if (id === u.id) throw new HttpError(400, 'You can’t block yourself');
-      auth.block(id, o.on === true);
-      if (o.on === true) {
-        ai.stopAll(id);
-        hub.putOut(id);
-      }
-      return { ok: true };
-    }
-    if (path[1] === 'ai') {
-      ai.configure(o);
-      return { ok: true };
-    }
-    if (path[1] === 'key') {
-      await ai.setKey(String(o.key ?? '').trim());
-      hub.power(ai.ready);
-      return { ok: true };
-    }
-    if (path[1] === 'proxy') {
-      const on = o.on === true;
-      // Without a proxy anybody could write these headers, and with a wrong answer nobody could save anything.
-      if (on && !req.headers['x-forwarded-for'])
-        throw new HttpError(409, 'You are not here through a proxy: it sends no X-Forwarded-For. Open the game by its public address.');
-      if (!sameSite(req, on)) throw new HttpError(409, 'This would lock you out, because the proxy changes the name of the host');
-      db.setConfig('proxy', (proxy = on));
-      return { ok: true };
-    }
+    return admin(u, req, path[1] ?? '', post, o);
   }
   throw new HttpError(404, 'Not found');
 }

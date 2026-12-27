@@ -67,6 +67,9 @@ export async function body(req: IncomingMessage, max = 600_000): Promise<Record<
   throw new HttpError(400, 'Expected a JSON object');
 }
 
+/** A field of a request, cut to a sensible length. */
+export const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
+
 export function json(res: ServerResponse, status: number, v: unknown) {
   const text = JSON.stringify(v);
   res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store', 'content-length': Buffer.byteLength(text) });
