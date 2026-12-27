@@ -11,7 +11,7 @@
 // walks up steps of 0.45 m. Models and characters look to -z at turn 0.
 //
 // Keep a game small: first see whether a kit already does it (rounds, credit, shove, floor, collect, loot,
-// zone, bounds, archery, parachutes, arcade, race; see KITS below). Everything a kit does, a game can also do itself with this API.
+// zone, bounds, archery, parachutes, arcade, race, football, horses, pets; see KITS below). Everything a kit does, a game can also do itself with this API.
 
 type Pos = [number, number, number];
 type Color = string; // "#rrggbb" and nothing else
@@ -605,6 +605,10 @@ interface Game {
     floorPattern?: Pattern;
     openings?: { side: 'n' | 'e' | 's' | 'w'; at?: number; width?: number; height?: number }[];
   }): Thing[];
+  /** A path on the ground through all the points, with round corners; wide: 2.2. Returns places along it, for `avoid`. */
+  path(points: Pos[], o?: { color?: Color; wide?: number }): Pos[];
+  /** A wooden fence from one place to another. It is solid. */
+  fence(from: Pos, to: Pos, o?: { color?: Color }): void;
   /** Models at random places in a circle, not nearer than gap to each other and to avoid, and not inside solid things. */
   scatter(
     model: ModelName | ModelName[],
@@ -723,6 +727,23 @@ interface Game {
     /** The best score so far of somebody who may come to this lobby. */
     best: { name: string; score: number } | null;
   }[];
+
+  // With the horses kit:
+  readonly horses: {
+    add(pos: Pos, turn: number, coat?: { color?: Color; color2?: Color; color3?: Color }, more?: ThingOptions): Thing;
+    /** The horse that somebody rides. */
+    of(p: Player): Thing | null;
+    getOff(p: Player): void;
+  };
+  // With the pets kit:
+  readonly pets: {
+    /** Each animal: the hidden character that walks, and the thing that one sees. */
+    readonly all: { npc: Player; pet: Thing }[];
+    /** look: { model: 'dog' | 'cat' | 'husky' | 'sheep', color, ... }. With area it lives there and follows nobody. */
+    add(pos: Pos, look: ThingOptions, area?: { at: Pos; radius: number }): void;
+    /** Hearts, its voice, and now and then a trick. */
+    happy(pet: Thing): void;
+  };
 
   // With the rounds kit:
   readonly round: number;
@@ -878,6 +899,12 @@ interface GameDefinition {
   onShot?(game: Game, e: { player: Player; pos: Pos; target: Player | null; thing: Thing | null }): void;
   /** Somebody has let go of the string of a bow. pull: how far it was drawn, 0.2 to 1. player.aim() says where to. */
   onLoose?(game: Game, e: { player: Player; pull: number }): void;
+  /** With the pets kit, about twice a second for each animal. when: 'first', 'busy' when it fetches nothing, 'follows' next
+   *  to its friend, 'alone' when it would walk around; and 'use' when player strokes it. Return true when it does something
+   *  of yours instead. */
+  onPet?(game: Game, e: { npc: Player; pet: Thing; when: 'first' | 'busy' | 'follows' | 'alone' | 'use'; player?: Player }): boolean | void;
+  /** With the horses kit: somebody wants to ride. Return false when they can't. */
+  onMount?(game: Game, e: { player: Player; horse: Thing }): boolean | void;
   /** With the archery kit: an arrow has met a thing. ring: 5 is the middle of a target, 1 its edge, 0 anything else.
    *  off: metres from its middle. false: it doesn't count, and the arrow flies on. */
   onArrow?(game: Game, e: { player: Player; thing: Thing; pos: Pos; off: number; ring: number }): boolean | void;
@@ -1052,6 +1079,17 @@ declare function archery(o?: { hits?: string[]; walls?: boolean; floor?: number 
 /** A parachute to see over everybody whose ride is 'glide'. With from it also opens by itself for who falls
  *  from so many metres. when says who may have one. */
 declare function parachutes(o?: { from?: number; color?: Color; when?: (p: Player, game: Game) => boolean }): Kit;
+
+/** A small football field with two goals, a ball that stays in it, and a board that counts. size: [width, length]. */
+declare function football(o: { at: Pos; size?: [number, number]; ball?: ThingOptions }): Kit;
+
+/** Horses to ride: E gets on and off. game.horses.add puts one there. A horse that was left goes home after `back`
+ *  seconds (60). speed: 2.3. tip: what one reads on it, or null. */
+declare function horses(o?: { speed?: number; back?: number; tip?: string | null }): Kit;
+
+/** Animals that walk around, come along and like to be petted, and the own pets of the people who are here. They run
+ *  within radius (24) of at, and bring back a loose thing with the tag 'throw'. game.pets.add puts one there. */
+declare function pets(o?: { at?: Pos; radius?: number }): Kit;
 
 /** A cup of races, one on each track: the road, the line, laps, places, points, a map, and the way back for who is
  *  lost. Players have player.race = { at, lap, place, near, out, help, end }: how far on the road they are, how far from

@@ -129,7 +129,13 @@ defineGame({
   players: { min: 1, max: 32, fill: 0 },
   duration: 0,
   // A parachute for everybody who falls from high above, but not on the trampoline.
-  use: [parachutes({ from: 3, when: (p, game) => p.pos[1] > 3.6 && game.time - (p.data.jumped ?? -9) >= 4 }), archery({ hits: ['target', 'toy'] })],
+  use: [
+    parachutes({ from: 3, when: (p, game) => p.pos[1] > 3.6 && game.time - (p.data.jumped ?? -9) >= 4 }),
+    archery({ hits: ['target', 'toy'] }),
+    football({ at: FIELD }),
+    horses(),
+    pets(),
+  ],
   controls: [
     { key: 'E', label: 'Doors, computer, wardrobe' },
     { key: 'Click', label: 'Kick, throw, shoot the bow' },
@@ -203,17 +209,8 @@ defineGame({
       const d = V.dir(180 + t);
       game.spawn({ model: 'log', pos: [d[0] * 2.3, 0.14, 10 + d[2] * 2.3], turn: t, use: 'Sit', reach: 1.6, tag: 'seat' });
     }
-    // A ball, two goals and a trampoline.
-    game.state = { goals: [0, 0], dance: [], best: 0, high: 0, fly: null, dogs: [] };
-    game.state.ball = game.spawn({ model: 'ball', pos: [FIELD[0], 1, FIELD[2]], loose: true, stay: 10, bounce: 0.82, color: '#f5efe6', color2: '#ff5d5d' });
-    game.spawn({ pos: [FIELD[0], 0.01, FIELD[2]], size: [9, 0.03, 15], color: '#6fa866', pattern: 'stripes' });
-    this.boards(game);
-    for (const k of [-1, 1]) {
-      const c = k < 0 ? '#ff5d5d' : '#3f8cff';
-      for (const x of [-1.6, 1.6]) game.block([FIELD[0] + x, 0, FIELD[2] + k * 7.6], [0.18, 2, 0.18], c);
-      game.block([FIELD[0], 2, FIELD[2] + k * 7.6], [3.4, 0.18, 0.18], c);
-      game.spawn({ pos: [FIELD[0], 0, FIELD[2] + k * 8.1], size: [3.2, 2, 0.5], color: c, mat: 'ghost' });
-    }
+    // A trampoline.
+    game.state = { dance: [], best: 0, high: 0, fly: null };
     game.spawn({ shape: 'cyl', pos: JUMP, size: [3.4, 0.4, 3.4], color: '#7a5cff', solid: true });
     game.spawn({ shape: 'cyl', pos: [JUMP[0], 0.4, JUMP[2]], size: [2.9, 0.06, 2.9], color: '#30343f', touch: true, tag: 'trampoline' });
     for (let x = 0; x < 4; x++)
@@ -222,7 +219,6 @@ defineGame({
           game.spawn({ pos: [DANCE[0] + (x - 1.5) * 1.1, 0.14, DANCE[2] + (z - 1.5) * 1.1], size: [1.05, 0.05, 1.05], color: '#30343f', mat: 'glow' }),
         );
 
-    game.state.board = game.spawn({ model: 'sign', pos: V.add(FIELD, [-5.6, 0, 2.4]), turn: 90, label: 'Red 0 : 0 Blue', solid: false });
     game.state.mark = game.spawn({ shape: 'none', pos: V.add(JUMP, [0, 2.2, 0]), size: [0.1, 0.1, 0.1], label: 'Jump when you land' });
     this.range(game);
     this.balloon(game);
@@ -272,50 +268,18 @@ defineGame({
   paths(game, keep) {
     game.spawn({ shape: 'cyl', pos: [0, 0.015, 0], size: [WALK * 2, 0.04, WALK * 2], color: PATH });
     const from = (to) => V.scale(V.norm([to[0], 0, to[2]]), WALK - 1);
-    for (const to of [DOCK, ROUND, JUMP, V.add(FIELD, [-4.6, 0, 0])]) this.path(game, keep, from(to), to);
-    this.path(game, keep, DOCK, PAD);
+    for (const to of [DOCK, ROUND, JUMP, V.add(FIELD, [-4.6, 0, 0])]) keep.push(...game.path([from(to), to], { color: PATH }));
+    keep.push(...game.path([DOCK, PAD], { color: PATH }));
     // Up to the steps of the wheel.
-    this.path(game, keep, ROUND, V.add(WHEEL.pos, [-5, 0, 0]));
-    this.path(game, keep, [RANGE[0], 0, 11], V.add(RANGE, [0, 0, -1.4]));
+    keep.push(...game.path([ROUND, V.add(WHEEL.pos, [-5, 0, 0])], { color: PATH }));
+    keep.push(...game.path([[RANGE[0], 0, 11], V.add(RANGE, [0, 0, -1.4])], { color: PATH }));
     // Along the front of the stable.
-    this.path(game, keep, [-14, 0, 7.4], [-20.5, 0, STABLE[2] + 3.4], V.add(STABLE, [-3.7, 0, 3.4]));
-    this.path(game, keep, [-20.5, 0, STABLE[2] + 3.4], [-22.5, 0, 17], FOREST);
+    keep.push(...game.path([[-14, 0, 7.4], [-20.5, 0, STABLE[2] + 3.4], V.add(STABLE, [-3.7, 0, 3.4])], { color: PATH }));
+    keep.push(...game.path([[-20.5, 0, STABLE[2] + 3.4], [-22.5, 0, 17], FOREST], { color: PATH }));
     // Straight at the open side of the platform.
     const car = V.go(LIFT[0], LEFT, 4.43);
-    this.path(game, keep, V.go(car, AHEAD, -14.5), V.go(car, AHEAD, -3));
+    keep.push(...game.path([V.go(car, AHEAD, -14.5), V.go(car, AHEAD, -3)], { color: PATH }));
   },
-  /** Through all the points, with round corners. */
-  path(game, keep, ...points) {
-    const flat = points.map(([x, , z]) => [x, 0.01, z]);
-    for (const [i, to] of flat.entries()) {
-      if (flat.length > 2) game.spawn({ shape: 'cyl', pos: to, size: [2.2, 0.04, 2.2], color: PATH });
-      if (!i) continue;
-      const a = flat[i - 1];
-      const long = V.flat(a, to);
-      game.spawn({ pos: V.lerp(a, to, 0.5), turn: V.turn(a, to), size: [2.2, 0.04, long], color: PATH });
-      for (let k = 0; k <= long; k += 1.5) keep.push(V.lerp(a, to, k / long));
-    }
-  },
-
-  /** Low boards around the field to step over. Above them, only the ball is stopped. */
-  boards(game) {
-    const [w, l] = [4.6, 7.6];
-    const side = (x, z, dx, dz) => {
-      game.block(V.add(FIELD, [x, 0, z]), [dx, 0.3, dz], '#f5ead8');
-      fence(x, z, dx, dz);
-    };
-    const fence = (x, z, dx, dz, y = 0) => game.spawn({ shape: 'none', pos: V.add(FIELD, [x, y, z]), size: [dx, 14 - y, dz], solid: 'things' });
-    for (const k of [-1, 1]) {
-      side(k * w, 0, 0.2, 2 * l + 0.2);
-      for (const x of [-1, 1]) {
-        side(x * 3.1, k * l, 2.8, 0.2);
-        fence(x * 1.75, k * 8.2, 0.2, 1.4);
-      }
-      fence(0, k * 8.9, 3.6, 0.2);
-      fence(0, k * l, 3.4, 0.2, 2.1);
-    }
-  },
-
   /** The name of the place, in lamps on a frame behind the doors. */
   sign(game) {
     const [k, z, y] = [0.34, -17.5, 4.6];
@@ -750,7 +714,7 @@ defineGame({
       ],
     });
     game.spawn({ model: 'shelter', pos: here(4.5, 0.06, 0), turn, color: '#e8604c' });
-    this.fence(game, here(1.7, 0.06, 3), here(7.3, 0.06, 3));
+    game.fence(here(1.7, 0.06, 3), here(7.3, 0.06, 3));
     const seat = { model: 'bench', turn: turn + 180, use: 'Sit', reach: 1.6, tag: 'seat' };
     game.spawn({ ...seat, pos: here(4.5, 0.06, 2.4) });
     const lamp = { model: 'lantern', light: { color: '#ffb454', power: 4, range: 6 } };
@@ -759,9 +723,9 @@ defineGame({
     // Up there the deck is as wide as the house, on a shoulder of the mountain.
     this.mountain(game, V.add(there(4.75, 0, 0), [0, -b[1], 0]), b[1]);
     game.spawn({ ...planks, pos: there(4.43, -0.3, 0), size: [6, 0.42, 6.6] });
-    this.fence(game, there(7.3, 0.12, 3.2), there(7.3, 0.12, -3.15));
-    this.fence(game, there(7.3, 0.12, -3.15), there(5.5, 0.12, -3.15));
-    this.fence(game, there(4, 0.12, -3.15), there(1.6, 0.12, -3.15));
+    game.fence(there(7.3, 0.12, 3.2), there(7.3, 0.12, -3.15));
+    game.fence(there(7.3, 0.12, -3.15), there(5.5, 0.12, -3.15));
+    game.fence(there(4, 0.12, -3.15), there(1.6, 0.12, -3.15));
     game.spawn({ ...seat, pos: there(5.7, 0.12, 2.75) });
     game.spawn({ ...lamp, pos: there(2.1, 0.12, 2.9) });
     game.spawn({ model: 'flag', pos: there(6.9, 0.12, -2.7), color: '#ffd23f', solid: false });
@@ -769,17 +733,6 @@ defineGame({
     game.spawn({ pos: there(4.75, 0, -4.7), turn, size: [1.2, 0.13, 3.2], color: '#e8604c', solid: true });
     game.spawn({ shape: 'none', pos: there(4.75, 2, -4.4), size: [0.1, 0.1, 0.1], label: 'Jump! You have a parachute' });
   },
-  /** A white fence from one place to another. */
-  fence(game, from, to) {
-    const long = V.dist(from, to);
-    const turn = V.turn(from, to);
-    const mid = V.lerp(from, to, 0.5);
-    for (const y of [0.45, 0.9]) game.spawn({ pos: V.add(mid, [0, y, 0]), turn, size: [0.09, 0.09, long], color: '#fff3e0' });
-    const n = Math.round(long / 1.4);
-    for (let i = 0; i <= n; i++) game.spawn({ pos: V.lerp(from, to, i / n), turn, size: [0.13, 1.05, 0.13], color: '#fff3e0' });
-    game.spawn({ shape: 'none', pos: mid, turn, size: [0.14, 1.05, long], solid: true });
-  },
-
   /** The house at an end of the rope, with its wheel in a tower. k: 1 behind the car, -1 ahead of it. rope: how high it
    *  comes in. Returns the place of the wheel. */
   station(game, at, k, rope) {
@@ -939,11 +892,11 @@ defineGame({
     game.block(at(-3, 0, 0), [3.6, 0.34, 4], '#cf9d6c', { pattern: 'planks' });
     game.block(at(-5.1, 0, 0), [0.7, 0.17, 2.6], '#b98352');
     for (const k of [-1, 1]) {
-      this.fence(game, at(-2.4, 0, k * 2.1), at(-2.4, 0, k * 8));
-      this.fence(game, at(-2.4, 0, k * 8), at(2.4, 0, k * 8));
-      this.fence(game, at(-1.3, 0.34, k * 1.9), at(-4.7, 0.34, k * 1.9));
+      game.fence(at(-2.4, 0, k * 2.1), at(-2.4, 0, k * 8));
+      game.fence(at(-2.4, 0, k * 8), at(2.4, 0, k * 8));
+      game.fence(at(-1.3, 0.34, k * 1.9), at(-4.7, 0.34, k * 1.9));
     }
-    this.fence(game, at(2.4, 0, -8), at(2.4, 0, 8));
+    game.fence(at(2.4, 0, -8), at(2.4, 0, 8));
     const wheel = game.spawn({ model: 'wheel', pos: at(0, hub, 0), solid: false, light: { color: '#ffd98a', power: 4, range: 9 } });
     game.spawn({ shape: 'none', pos: at(-2.2, 3.2, 0), size: [0.1, 0.1, 0.1], label: 'Ferris wheel' });
     const cabins = CABINS.map((color, i) => {
@@ -1056,7 +1009,7 @@ defineGame({
   /** The nearest that frightens it. A cat that creeps gets close. */
   scare(game, at, far) {
     const all = [
-      ...game.state.dogs.map(({ n, dog }) => [V.flat(n, at), dog.data.creeps ? 1.4 : far, n]),
+      ...game.pets.all.map(({ npc, pet }) => [V.flat(npc, at), pet.data.creeps ? 1.4 : far, npc]),
       ...game.players.map((p) => [V.flat(p, at) + (p.pos[1] > 3 ? 99 : 0), far * 0.5, p]),
     ].filter(([d, reach]) => d < reach);
     return all.sort((a, b) => a[0] - b[0])[0]?.[2] ?? null;
@@ -1305,97 +1258,50 @@ defineGame({
     game.block(at(0, 0, -2.1), [8.6, 1.1, 0.16], '#8a5a3c', { pattern: 'planks' });
     game.block(at(3, 0, -1.5), [2, 0.6, 0.7], '#8a5a3c');
     game.spawn({ pos: at(3, 0.55, -1.5), size: [1.8, 0.08, 0.5], color: '#4db8ff', mat: 'glow' });
-    HORSE.forEach(([color, color2], i) => {
-      const coat = { color, color2, color3: color2 };
-      const home = at((i - 1) * 2.7 - 0.2, 0.06, 0.3);
-      game.spawn({ model: 'horse', pos: home, turn: 180, ...coat, use: 'Ride', reach: 2, tag: 'steed', data: { home, coat, by: null, leave: null } });
-    });
+    HORSE.forEach(([color, color2], i) => game.horses.add(at((i - 1) * 2.7 - 0.2, 0.06, 0.3), 180, { color, color2, color3: color2 }));
     // Whoever comes to its head can stroke it.
     for (const horse of game.find('steed')) {
-      horse.data.head = game.spawn({ shape: 'none', size: [0.5, 0.5, 0.5], reach: 1.5, tag: 'head', data: { horse, says: 'Pet' }, use: 'Pet' });
-      this.head(horse);
+      horse.data.head = game.spawn({ shape: 'none', size: [0.5, 0.5, 0.5], reach: 1.5, tag: 'head', data: { horse }, use: 'Pet' });
     }
     this.baskets(game, [at(-6, 0, 1.9), [3.4, 0.1, 12.4], V.add(FOREST, [8, 0, -13.4])]);
     game.spawn({ shape: 'none', pos: at(0, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Horses' });
     game.spawn({ model: 'sign', pos: at(5.9, 0, 1.5), turn: 180, use: 'Your own horse', tag: 'groom' });
-    PETS.forEach((look, i) => this.dog(game, V.circle(9 + i * 3, i + 0.4, PETS.length, 0.2), look));
+    PETS.forEach((look, i) => game.pets.add(V.circle(9 + i * 3, i + 0.4, PETS.length, 0.2), look));
   },
-  /** An animal is somebody who can't be seen, with a dog on them: so it finds its way like everybody. */
-  dog(game, pos, look, owner = null) {
-    const n = game.npc({ pos, name: ' ' });
-    n.hidden = n.ghost = n.nameHidden = true;
-    const use = owner ? 'Pet ' + owner.pet.name : 'Pet';
-    const dog = game.spawn({
-      ...look,
-      use,
-      reach: 1.6,
-      tag: 'dog',
-      data: { owner, friend: owner, until: owner ? Infinity : 0, says: use },
-    });
-    dog.attach(n);
-    game.state.dogs.push({ n, dog });
-  },
-  /** Somebody has thrown the small ball: the animal that is with them brings it back. */
-  onDrop(game, { player, thing, thrown }) {
-    if (thing.tag !== 'throw' || !thrown) return;
-    const { dogs } = game.state;
-    const near = player.nearest(dogs.filter(({ dog }) => dog.data.friend === player || !dog.data.friend).map((o) => o.n));
-    const o = dogs.find(({ dog }) => dog.data.owner === player) ?? dogs.find(({ n }) => n === near);
-    if (!o || player.distance(o.n) > 25) return;
-    // Only one goes for it: another would take it out of the mouth of this one, or out of a hand.
-    for (const { dog } of dogs) if (dog.data.fetch?.ball === thing) dog.data.fetch = null;
-    o.dog.data.fetch = { ball: thing, to: player, end: game.time + 25 };
-    game.sound(o.dog.model === 'cat' ? 'meow' : 'bark', o.dog);
-  },
-  /** true while an animal runs for the ball, or comes back with it. */
-  fetch(game, n, dog) {
-    const f = dog.data.fetch;
-    if (!f) return false;
-    const { ball, to, has } = f;
-    const over = game.time > f.end || !game.players.includes(to);
-    if (over || ball.holder || (has && V.flat(n, to) < 2.3)) {
-      if (has) this.letGo(ball, n);
-      if (has && !over) game.fx('hearts', n);
-      dog.data.fetch = null;
-      return false;
-    }
-    n.goTo(has ? to : ball, { run: true, near: has ? 1.6 : 0.3 });
-    if (has || V.flat(n, ball) > 1.2 || Math.abs(ball.pos[1] - n.pos[1]) > 1) return true;
-    f.has = true;
-    ball.carry = false;
-    ball.attach(n, [0, dog.model === 'cat' ? 0.55 : 0.72, -0.62]);
+  /** What the dogs and cats do besides: they hunt, and like to be in the forest, where there is something to run after. */
+  onPet(game, { npc, pet, when, player }) {
+    if (when === 'use') return this.feed(game, player, pet);
+    if (when === 'first') return this.nibble(game, npc, pet);
+    if (when === 'busy') return this.hunt(game, npc, pet);
+    if (this.chase(game, npc, pet, when === 'follows' ? 8 : 14)) return true;
+    if (when === 'follows' || !chance(0.35)) return false;
+    npc.goTo(this.spot(game) ?? FOREST, { near: 1 });
     return true;
   },
-  letGo(ball, n) {
-    ball.pos = V.add(n.pos, V.add(V.scale(V.dir(n.turn), 0.8), [0, 0.4, 0]));
-    ball.carry = true;
-  },
-  /** It can do something when one strokes it. */
-  trick(game, n, dog) {
-    if (dog.data.fetch || !n.ready('trick', 1.2)) return;
-    if (chance(0.5)) n.press('jump');
-    else dog.during(0.8, { spin: 1.25 });
+  /** A horse eats what one has in the hand, instead of being ridden. */
+  onMount(game, { player, horse }) {
+    return !this.feed(game, player, horse);
   },
 
-  /** The place to stroke a horse. */
-  head(horse) {
-    horse.data.head.hidden = !!horse.data.by;
-    horse.data.head.pos = V.go(V.add(horse.pos, [0, 1.1, 0]), horse.turn, 1.15);
+  /** The place to stroke a horse is where its head is. */
+  heads(game) {
+    for (const horse of game.find('steed')) {
+      const { head, by } = horse.data;
+      head.hidden = !!by;
+      if (!by) head.pos = V.go(V.add(horse.pos, [0, 1.1, 0]), horse.turn, 1.15);
+    }
   },
-  /** An animal that has just been stroked is content, and nobody is asked to do it again at once. */
-  stroke(game, player, thing) {
-    const it = thing.data.horse ?? thing;
-    if (!thing.data.owner && !thing.data.horse) Object.assign(thing.data, { friend: player, until: game.time + 60 });
+  /** A horse that has just been stroked is content, and nobody is asked to do it again at once. */
+  stroke(game, player, head) {
     player.emote('wave', 1);
-    thing.use = null;
-    game.after(CONTENT, () => (thing.use = thing.data.says));
-    this.happy(game, it);
+    head.use = null;
+    game.after(CONTENT, () => (head.use = 'Pet'));
+    this.happy(game, head.data.horse);
   },
   happy(game, it) {
-    const o = game.state.dogs.find(({ dog }) => dog === it);
-    if (o) this.trick(game, o.n, it);
-    const voice = { horse: 'neigh', cat: 'meow', dog: 'bark' }[it.model] ?? 'chirp';
-    game.fx('hearts', V.add(it.pos, [0, it.model === 'horse' ? 1.6 : 0.3, 0]), { sound: voice, volume: 0.6 });
+    if (it.tag === 'pet') return game.pets.happy(it);
+    const horse = it.model === 'horse';
+    game.fx('hearts', V.add(it.pos, [0, horse ? 1.6 : 0.3, 0]), { sound: horse ? 'neigh' : 'chirp', volume: 0.6 });
   },
 
   // --- Snacks: one gives them to an animal, or throws them and looks who comes ---
@@ -1436,26 +1342,32 @@ defineGame({
     p.tip('Give it to an animal, or throw it and see who comes');
     game.sound('pop', p);
   },
+  /** true when somebody had something for this animal. */
+  feed(game, p, it) {
+    if (p.holding?.tag !== 'snack') return false;
+    this.eat(game, p.holding, it);
+    return true;
+  },
   eat(game, snack, it) {
     const { by } = snack.data;
     game.fx('paint', V.add(it.pos, [0, 0.3, 0]), { color: snack.color, size: 0.4 });
     snack.remove();
-    if (it.tag === 'dog' && !it.data.owner) Object.assign(it.data, { friend: by, until: game.time + 120 });
+    if (it.tag === 'pet' && !it.data.owner) Object.assign(it.data, { friend: by, until: game.time + 120 });
     this.happy(game, it);
   },
   /** What lies there and can be eaten. */
   crumbs: (game) => game.find('snack').filter((t) => !t.holder),
   /** true while a dog or a cat runs for a snack. */
-  nibble(game, n, dog) {
-    const d = dog.data;
+  nibble(game, n, pet) {
+    const d = pet.data;
     if (d.fetch?.has) return false;
-    const all = this.crumbs(game).filter((t) => !game.state.dogs.some((o) => o.dog !== dog && o.dog.data.snack === t));
+    const all = this.crumbs(game).filter((t) => !game.pets.all.some((o) => o.pet !== pet && o.pet.data.snack === t));
     const t = (d.snack = all.includes(d.snack) ? d.snack : n.nearest(all.filter((t) => V.flat(t, n) < 14)));
     if (!t) return false;
     if (V.flat(t, n) < 1.1) {
       n.stop();
       n.lookAt(t);
-      this.eat(game, t, dog);
+      this.eat(game, t, pet);
     } else n.goTo(t, { run: true, near: 0.6 });
     return true;
   },
@@ -1477,103 +1389,7 @@ defineGame({
     }
   },
 
-  /** The pet that somebody has chosen comes along with them, if they want that. */
-  ownPet(game, p, pet = p.pet?.follows ? p.pet : null) {
-    const s = game.state;
-    const old = s.dogs.find(({ dog }) => dog.data.owner === p);
-    if (old && pet) return void Object.assign(old.dog, { ...pet.look, use: (old.dog.data.says = 'Pet ' + pet.name) });
-    if (pet) return this.dog(game, V.go(p.pos, p.turn + 90, 1.6), pet.look, p);
-    if (!old) return;
-    s.dogs = s.dogs.filter((d) => d !== old);
-    if (old.dog.data.fetch?.has) this.letGo(old.dog.data.fetch.ball, old.n);
-    old.dog.remove();
-    old.n.removeNpc();
-  },
-  dogs(game) {
-    for (const { n, dog } of game.state.dogs) {
-      if (!n.ready('think', 0.5)) continue;
-      const d = dog.data;
-      if (d.friend && (game.time > d.until || !game.players.includes(d.friend))) d.friend = null;
-      if (this.nibble(game, n, dog) || this.fetch(game, n, dog) || this.hunt(game, n, dog)) continue;
-      const close = n.nearest(game.players);
-      const far = d.friend ? V.flat(n, d.friend) : 0;
-      // Nobody's pet is left behind.
-      if (d.owner && far > 22 && d.owner.onGround && !d.owner.ride && d.owner.pos[1] < 1.5) {
-        n.teleport(V.go(d.owner.pos, d.owner.turn + 150, 1.8), d.owner.turn);
-        continue;
-      }
-      if (close && V.flat(n, close) < 1.1) {
-        // Never in the way of somebody.
-        const away = V.flat(n, close) > 0.1 ? V.norm(V.sub(n.pos, close.pos)) : V.dir(rand(360));
-        n.goTo(V.go(close.pos, [away[0], 0, away[2]], 1.8), { near: 0.3 });
-      } else if (d.friend) {
-        if (far < 7 && n.ready('chase', 6) && this.chase(game, n, dog, 8)) continue;
-        if (far > 2.6) n.goTo(d.friend, { near: 1.7, run: far > 4 });
-        else if (!n.moving) n.lookAt(d.friend);
-      } else if (n.ready('walk', 11)) {
-        // Now and then into the forest, where there is something to run after.
-        if (this.chase(game, n, dog, 14)) continue;
-        if (chance(0.35)) n.goTo(this.spot(game) ?? FOREST, { near: 1 });
-        else n.wander({ around: [0, 0, 0], radius: 24, run: chance(0.4) });
-      }
-      if (chance(0.008)) game.sound(dog.model === 'cat' ? 'meow' : 'bark', dog, { volume: 0.5 });
-    }
-  },
-  mount(game, p, horse) {
-    if (horse.data.by || p.data.bow) return;
-    Object.assign(horse.data, { by: p, leave: null });
-    p.data.steed = horse;
-    p.teleport(horse.pos, horse.turn);
-    p.ride = 'gallop';
-    p.speed = 2.3;
-    horse.turn = 0;
-    horse.attach(p);
-    this.head(horse);
-    // Whoever has a horse of their own rides that one.
-    Object.assign(horse, { use: 'Get off', reach: 0.8, ...horse.data.coat, ...p.horse?.look });
-    p.tip('Jump over whatever is in the way');
-    game.sound('neigh', p);
-  },
-  /** The horse waits where one leaves it, and after a while it is back in the stable. */
-  getOff(game, p) {
-    const horse = p.data.steed;
-    const { pos, turn } = p;
-    p.data.steed = null;
-    p.ride = null;
-    p.speed = 1;
-    p.teleport(V.go(pos, turn + 90, 1.2), turn);
-    horse.pos = [pos[0], p.onGround ? pos[1] : Math.min(pos[1], game.floorAt(pos[0], pos[2]) ?? 0), pos[2]];
-    horse.turn = turn;
-    Object.assign(horse, { use: 'Ride', reach: 2 });
-    const leave = (horse.data.leave = game.time + 60);
-    horse.data.by = null;
-    this.head(horse);
-    game.after(60, () => {
-      if (horse.data.leave !== leave) return;
-      Object.assign(horse, horse.data.coat);
-      if (V.flat(horse, horse.data.home) < 2) return;
-      game.fx('dust', horse, { size: 1.6 });
-      horse.pos = horse.data.home;
-      horse.turn = 180;
-      this.head(horse);
-      game.fx('dust', horse, { size: 1.6 });
-    });
-  },
-
-  /** One's own pet is there, or a dog comes to say hello. */
-  onJoin(game, { player }) {
-    if (player.pet) return this.ownPet(game, player);
-    const free = game.state.dogs.filter(({ dog }) => !dog.data.friend);
-    if (free.length) Object.assign(pick(free).dog.data, { friend: player, until: game.time + 25 });
-  },
-  onDress(game, { player }) {
-    this.ownPet(game, player);
-    const horse = player.data.steed;
-    if (horse) Object.assign(horse, horse.data.coat, player.horse?.look);
-  },
   onPart(game, { player }) {
-    this.ownPet(game, player, null);
-    if (player.data.steed) this.getOff(game, player);
     if (game.state.heli.pilot === player) this.getOut(game);
   },
 
@@ -1649,13 +1465,9 @@ defineGame({
 
   onUse(game, { player, thing }) {
     if (game.state.heli.pilot === player) return thing.tag === 'helicopter' && this.getOut(game);
-    if (player.data.steed) return thing === player.data.steed && this.getOff(game, player);
-    const snack = player.holding?.tag === 'snack' && player.holding;
-    if (snack && ['dog', 'steed', 'head'].includes(thing.tag)) return this.eat(game, snack, thing.data.horse ?? thing);
     if (thing.tag === 'basket') return this.takeSnack(game, player, thing.data);
+    if (thing.tag === 'head') return this.feed(game, player, thing.data.horse) || this.stroke(game, player, thing);
     if (thing.tag === 'helicopter') return this.takeOff(game, player);
-    if (thing.tag === 'steed') this.mount(game, player, thing);
-    if (thing.tag === 'dog' || thing.tag === 'head') this.stroke(game, player, thing);
     if (thing.tag === 'door') player.open(thing.data.id ? 'game' : 'games', thing.data.id);
     if (thing.tag === 'bow') this.takeBow(game, player);
     if (thing.tag === 'machine') {
@@ -1743,13 +1555,6 @@ defineGame({
     }
   },
 
-  onAction(game, { player, action }) {
-    const b = game.state.ball;
-    if (action !== 'primary' || player.data.bow || V.flat(player, b) > 1.9 || Math.abs(player.pos[1] - b.pos[1]) > 1.6) return;
-    b.push(V.add(V.scale(V.dir(player.turn), 11), [0, 4.5, 0]));
-    game.fx('dust', b, { sound: 'punch' });
-  },
-
   /** Who jumps the highest today? */
   jumpers(game) {
     for (const p of game.players) {
@@ -1774,32 +1579,13 @@ defineGame({
     this.turnWheel(game, dt);
     this.wildlife(game);
     this.flight(game, dt);
-    this.dogs(game);
+    this.heads(game);
     this.graze(game);
     for (const p of game.players) {
       if (!p.moving || V.flat(p, DANCE) > 3.2) continue;
       const t = p.nearest(game.state.dance);
       if (V.flat(p, t) < 0.6) t.color = p.look.shirt;
     }
-    this.football(game);
-  },
-
-  football(game) {
-    const s = game.state;
-    const b = s.ball;
-    const z = b.pos[2] - FIELD[2];
-    if (s.scored || Math.abs(z) < 7.9 || Math.abs(z) > 10) return;
-    s.scored = true;
-    s.goals[z > 0 ? 0 : 1]++;
-    const text = 'Red ' + s.goals[0] + ' : ' + s.goals[1] + ' Blue';
-    s.board.label = text;
-    game.feed('Goal! ' + text);
-    game.fx('confetti', b, { sound: 'fanfare' });
-    // The ball stays in the net for a moment, then the next kick-off.
-    game.after(1.5, () => {
-      b.pos = V.add(FIELD, [0, 1.5, 0]);
-      s.scored = false;
-    });
   },
 
   onFall(game, { player }) {

@@ -996,6 +996,272 @@
       },
     };
   };
+  /** A field with low boards, a goal on each side, a ball and the score. */
+  kits.football = (o = {}) => {
+    const at = (x, y, z) => V.add(o.at ?? [0, 0, 0], [x, y, z]);
+    const [w, l] = (o.size ?? [9.2, 15.2]).map((v) => v / 2);
+    const goals = [0, 0];
+    const text = () => 'Red ' + goals[0] + ' : ' + goals[1] + ' Blue';
+    let ball, board, scored;
+    /** Above the boards, only the ball is stopped. */
+    const fence = (game, x, z, dx, dz, y = 0) => game.spawn({ shape: 'none', pos: at(x, y, z), size: [dx, 14 - y, dz], solid: 'things' });
+    const side = (game, x, z, dx, dz) => {
+      game.block(at(x, 0, z), [dx, 0.3, dz], '#f5ead8');
+      fence(game, x, z, dx, dz);
+    };
+    return {
+      setup(game) {
+        ball = game.spawn({ model: 'ball', pos: at(0, 1, 0), loose: true, stay: l + 2.4, bounce: 0.82, color: '#f5efe6', color2: '#ff5d5d', ...o.ball });
+        game.spawn({ pos: at(0, 0.01, 0), size: [2 * w - 0.2, 0.03, 2 * l - 0.2], color: '#6fa866', pattern: 'stripes' });
+        const end = w - 1.8;
+        for (const k of [-1, 1]) {
+          side(game, k * w, 0, 0.2, 2 * l + 0.2);
+          for (const x of [-1, 1]) {
+            side(game, x * (1.7 + end / 2), k * l, end, 0.2);
+            fence(game, x * 1.75, k * (l + 0.6), 0.2, 1.4);
+          }
+          fence(game, 0, k * (l + 1.3), 3.6, 0.2);
+          fence(game, 0, k * l, 3.4, 0.2, 2.1);
+          const color = k < 0 ? '#ff5d5d' : '#3f8cff';
+          for (const x of [-1.6, 1.6]) game.block(at(x, 0, k * l), [0.18, 2, 0.18], color);
+          game.block(at(0, 2, k * l), [3.4, 0.18, 0.18], color);
+          game.spawn({ pos: at(0, 0, k * (l + 0.5)), size: [3.2, 2, 0.5], color, mat: 'ghost' });
+        }
+        board = game.spawn({ model: 'sign', pos: at(-w - 1, 0, 2.4), turn: 90, label: text(), solid: false });
+      },
+      onAction(game, { player, action }) {
+        if (action !== 'primary' || player.weapon || V.flat(player, ball) > 1.9 || Math.abs(player.pos[1] - ball.pos[1]) > 1.6) return;
+        ball.push(V.add(V.scale(V.dir(player.turn), 11), [0, 4.5, 0]));
+        game.fx('dust', ball, { sound: 'punch' });
+      },
+      tick(game) {
+        const z = ball.pos[2] - at(0, 0, 0)[2];
+        if (scored || Math.abs(z) < l + 0.3 || Math.abs(z) > l + 2.4) return;
+        scored = true;
+        goals[z > 0 ? 0 : 1]++;
+        board.label = text();
+        game.feed('Goal! ' + text());
+        game.fx('confetti', ball, { sound: 'fanfare' });
+        // The ball stays in the net for a moment, then the next kick-off.
+        game.after(1.5, () => {
+          ball.pos = at(0, 1.5, 0);
+          scored = false;
+        });
+      },
+    };
+  };
+  /** Horses to ride. Each waits where one leaves it, and is back at its place after a while. */
+  kits.horses = (o = {}) => {
+    const riders = new Map();
+    const getOff = (game, p) => {
+      const horse = riders.get(p);
+      if (!horse) return;
+      const { pos, turn } = p;
+      riders.delete(p);
+      p.ride = null;
+      p.speed = 1;
+      p.teleport(V.go(pos, turn + 90, 1.2), turn);
+      horse.pos = [pos[0], p.onGround ? pos[1] : Math.min(pos[1], game.floorAt(pos[0], pos[2]) ?? 0), pos[2]];
+      horse.turn = turn;
+      Object.assign(horse, { use: 'Ride', reach: 2 });
+      const secs = o.back ?? 60;
+      const leave = (horse.data.leave = game.time + secs);
+      horse.data.by = null;
+      game.after(secs, () => {
+        if (horse.data.leave !== leave) return;
+        Object.assign(horse, horse.data.coat);
+        if (V.flat(horse, horse.data.home) < 2) return;
+        game.fx('dust', horse, { size: 1.6 });
+        horse.pos = horse.data.home;
+        horse.turn = horse.data.turn;
+        game.fx('dust', horse, { size: 1.6 });
+      });
+    };
+    const mount = (game, p, horse) => {
+      if (horse.data.by || p.weapon || p.ride || game.hook('onMount', { player: p, horse }) === false) return;
+      Object.assign(horse.data, { by: p, leave: null });
+      riders.set(p, horse);
+      p.teleport(horse.pos, horse.turn);
+      p.ride = 'gallop';
+      p.speed = o.speed ?? 2.3;
+      horse.turn = 0;
+      horse.attach(p);
+      // Whoever has a horse of their own rides that one.
+      Object.assign(horse, { use: 'Get off', reach: 0.8, ...horse.data.coat, ...p.horse?.look });
+      if (o.tip !== null) p.tip(o.tip ?? 'Jump over whatever is in the way');
+      game.sound('neigh', p);
+    };
+    return {
+      setup(game) {
+        game.horses = {
+          add: (pos, turn, coat = {}, more = {}) =>
+            game.spawn({
+              model: 'horse',
+              pos,
+              turn,
+              ...coat,
+              ...more,
+              use: 'Ride',
+              reach: 2,
+              tag: 'steed',
+              data: { home: pos, turn, coat, by: null, leave: null },
+            }),
+          of: (p) => riders.get(p) ?? null,
+          getOff: (p) => getOff(game, p),
+        };
+      },
+      onUse(game, { player, thing }) {
+        const own = riders.get(player);
+        if (own === thing) getOff(game, player);
+        if (own) return false;
+        if (thing.tag === 'steed') mount(game, player, thing);
+      },
+      onDress(game, { player }) {
+        const horse = riders.get(player);
+        if (horse) Object.assign(horse, horse.data.coat, player.horse?.look);
+      },
+      onPart: (game, { player }) => getOff(game, player),
+    };
+  };
+  /** Dogs and cats that run around, and the pets of the people who are here. */
+  kits.pets = (o = {}) => {
+    let all = [];
+    /** An animal is somebody who can't be seen, with a dog on them: so it finds its way like everybody. */
+    const add = (game, pos, look, owner = null, area = null) => {
+      const use = owner ? 'Pet ' + owner.pet.name : 'Pet';
+      const npc = game.npc({ pos, name: ' ' });
+      npc.hidden = npc.ghost = npc.nameHidden = true;
+      const pet = game.spawn({
+        ...look,
+        use,
+        reach: 1.6,
+        tag: 'pet',
+        data: { owner, area, friend: owner, until: owner ? Infinity : 0, says: use },
+      });
+      pet.attach(npc);
+      all.push({ npc, pet });
+    };
+    const idle = ({ data }) => !data.friend && !data.area;
+    const voice = (game, pet, volume) => {
+      if (pet.model !== 'sheep') return game.sound(pet.model === 'cat' ? 'meow' : 'bark', pet, { volume });
+      const tones = [0, 1, 2, 3, 4].map((i) => ({ from: i % 2 ? 330 : 370, secs: 0.09, at: i * 0.08, type: 'sawtooth', volume: 0.25 }));
+      game.synth(tones, pet, { volume });
+    };
+    /** Hearts, its voice, and now and then a trick. */
+    const happy = (game, pet) => {
+      const { npc } = all.find((a) => a.pet === pet);
+      if (!pet.data.fetch && npc.ready('trick', 1.2)) {
+        if (chance(0.5)) npc.press('jump');
+        else pet.during(0.8, { spin: 1.25 });
+      }
+      game.fx('hearts', V.add(pet.pos, [0, 0.3, 0]));
+      voice(game, pet, 0.6);
+    };
+    const letGo = (ball, npc) => {
+      ball.pos = V.add(V.go(npc.pos, npc.turn, 0.8), [0, 0.4, 0]);
+      ball.carry = true;
+    };
+    /** The one that somebody has chosen comes along with them, if they want that. */
+    const own = (game, p, pet = p.pet?.follows ? p.pet : null) => {
+      const old = all.find((a) => a.pet.data.owner === p);
+      if (old && pet) return void Object.assign(old.pet, { ...pet.look, use: (old.pet.data.says = 'Pet ' + pet.name) });
+      if (pet) return add(game, V.go(p.pos, p.turn + 90, 1.6), pet.look, p);
+      if (!old) return;
+      all = all.filter((a) => a !== old);
+      if (old.pet.data.fetch?.has) letGo(old.pet.data.fetch.ball, old.npc);
+      old.pet.remove();
+      old.npc.removeNpc();
+    };
+    /** true while an animal runs for the ball, or comes back with it. */
+    const fetch = (game, npc, pet) => {
+      const f = pet.data.fetch;
+      if (!f) return false;
+      const { ball, to, has } = f;
+      const over = game.time > f.end || !game.players.includes(to);
+      if (over || ball.holder || (has && V.flat(npc, to) < 2.3)) {
+        if (has) letGo(ball, npc);
+        if (has && !over) game.fx('hearts', npc);
+        pet.data.fetch = null;
+        return false;
+      }
+      npc.goTo(has ? to : ball, { run: true, near: has ? 1.6 : 0.3 });
+      if (has || V.flat(npc, ball) > 1.2 || Math.abs(ball.pos[1] - npc.pos[1]) > 1) return true;
+      f.has = true;
+      ball.carry = false;
+      ball.attach(npc, [0, pet.model === 'cat' ? 0.55 : 0.72, -0.62]);
+      return true;
+    };
+    const live = (game, { npc, pet }) => {
+      const d = pet.data;
+      const other = (when) => game.hook('onPet', { npc, pet, when });
+      if (d.friend && (game.time > d.until || !game.players.includes(d.friend))) d.friend = null;
+      if (other('first') || fetch(game, npc, pet) || other('busy')) return;
+      const close = npc.nearest(game.players);
+      const far = d.friend ? V.flat(npc, d.friend) : 0;
+      // Nobody's pet is left behind.
+      if (d.owner && far > 22 && d.owner.onGround && !d.owner.ride && d.owner.pos[1] < 1.5)
+        return npc.teleport(V.go(d.owner.pos, d.owner.turn + 150, 1.8), d.owner.turn);
+      if (close && V.flat(npc, close) < 1.1) {
+        // Never in the way of somebody.
+        const away = V.flat(npc, close) > 0.1 ? V.norm(V.sub(npc.pos, close.pos)) : V.dir(rand(360));
+        npc.goTo(V.go(close.pos, [away[0], 0, away[2]], 1.8), { near: 0.3 });
+      } else if (d.friend) {
+        if (far < 7 && npc.ready('chase', 6) && other('follows')) return;
+        if (far > 2.6) npc.goTo(d.friend, { near: 1.7, run: far > 4 });
+        else if (!npc.moving) npc.lookAt(d.friend);
+      } else if (npc.ready('walk', 11)) {
+        if (other('alone')) return;
+        const { at = [0, 0, 0], radius = 24 } = d.area ?? o;
+        npc.wander({ around: at, radius, run: !d.area && chance(0.4) });
+      }
+      if (chance(0.008)) voice(game, pet, 0.5);
+    };
+    return {
+      setup(game) {
+        game.pets = {
+          get all() {
+            return all;
+          },
+          add: (pos, look, area) => add(game, pos, look, null, area),
+          happy: (pet) => happy(game, pet),
+        };
+      },
+      tick(game) {
+        for (const a of all) if (a.npc.ready('think', 0.5)) live(game, a);
+      },
+      onUse(game, { player, thing }) {
+        if (thing.tag !== 'pet' || (player.ride && player.ride !== 'glide')) return;
+        const { npc } = all.find((a) => a.pet === thing);
+        if (game.hook('onPet', { npc, pet: thing, when: 'use', player })) return;
+        // It comes along for a while.
+        if (!thing.data.owner && !thing.data.area) Object.assign(thing.data, { friend: player, until: game.time + 60 });
+        player.emote('wave', 1);
+        // It is content now, and nobody is asked to do it again at once.
+        thing.use = null;
+        game.after(10, () => (thing.use = thing.data.says));
+        happy(game, thing);
+      },
+      /** Somebody has thrown the small ball: the animal that is with them brings it back. */
+      onDrop(game, { player, thing, thrown }) {
+        if (thing.tag !== 'throw' || !thrown) return;
+        const near = player.nearest(all.filter(({ pet }) => pet.data.friend === player || idle(pet)).map((a) => a.npc));
+        const a = all.find(({ pet }) => pet.data.owner === player) ?? all.find(({ npc }) => npc === near);
+        if (!a || player.distance(a.npc) > 25) return;
+        // Only one goes for it: another would take it out of the mouth of this one, or out of a hand.
+        for (const { pet } of all) if (pet.data.fetch?.ball === thing) pet.data.fetch = null;
+        a.pet.data.fetch = { ball: thing, to: player, end: game.time + 25 };
+        voice(game, a.pet);
+      },
+      /** One's own pet is there, or another comes to say hello. */
+      onJoin(game, { player }) {
+        if (player.pet) return own(game, player);
+        const free = all.filter(({ pet }) => idle(pet));
+        if (free.length) Object.assign(pick(free).pet.data, { friend: player, until: game.time + 25 });
+      },
+      onDress: (game, { player }) => own(game, player),
+      onPart: (game, { player }) => own(game, player, null),
+    };
+  };
   Object.assign(globalThis, kits);
   globalThis.__brain = kits.brain();
 })();

@@ -979,6 +979,32 @@
       }
       return made;
     },
+    /** A path on the ground through all the points, with round corners. Returns places along it, for `avoid`. */
+    path(points, o = {}) {
+      const [color, wide] = [o.color ?? '#d8b98a', num(o.wide, 2.2)];
+      const flat = points.map((p) => [vec(p)[0], 0.01, vec(p)[2]]);
+      const along = [];
+      flat.forEach((to, i) => {
+        if (flat.length > 2) game.spawn({ shape: 'cyl', pos: to, size: [wide, 0.04, wide], color });
+        if (!i) return;
+        const a = flat[i - 1];
+        const long = V.flat(a, to);
+        game.spawn({ pos: V.lerp(a, to, 0.5), turn: V.turn(a, to), size: [wide, 0.04, long], color });
+        for (let k = 0; k <= long; k += 1.5) along.push(V.lerp(a, to, k / long));
+      });
+      return along;
+    },
+    /** A wooden fence from one place to another. */
+    fence(from, to, o = {}) {
+      const color = o.color ?? '#fff3e0';
+      const long = V.dist(from, to);
+      const turn = V.turn(from, to);
+      const mid = V.lerp(vec(from), vec(to), 0.5);
+      for (const y of [0.45, 0.9]) game.spawn({ pos: V.add(mid, [0, y, 0]), turn, size: [0.09, 0.09, long], color });
+      const n = Math.round(long / 1.4);
+      for (let i = 0; i <= n; i++) game.spawn({ pos: V.lerp(vec(from), vec(to), i / n), turn, size: [0.13, 1.05, 0.13], color });
+      game.spawn({ shape: 'none', pos: mid, turn, size: [0.14, 1.05, long], solid: true });
+    },
     /** Puts models around at random places, not nearer than `gap` to each other or the avoided points. */
     scatter(model, count, o = {}) {
       const made = [];

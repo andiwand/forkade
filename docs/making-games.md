@@ -182,6 +182,9 @@ rule may depend on them.
 | `zone` | a circle that hurts outside; it shrinks, or your game moves it |
 | `race` | a cup of races: the road, laps, places, points, a map, and the way back for who is lost |
 | `parachutes` | a parachute over everybody who glides, or who falls from high up |
+| `football` | a field with two goals, a ball that stays in it, and a board that counts |
+| `horses` | horses to ride, that go home when one leaves them |
+| `pets` | animals that walk around and come along, and the own pets of the people |
 | `bounds` | an invisible fence |
 
 A kit only uses the public API. When one is in your way, leave it out and write the rule yourself, or
@@ -409,6 +412,7 @@ each part is proven.
 - `ride`, `player.slip` and the kit `race`, with four games and the lobby. A track can be written flat: `way: [x, z, x, z, ...]`
 - `counts`, for a game that counts down by itself instead of the engine
 - the kit `archery`, with Quiver River and the lobby
+- the kits `football`, `horses` and `pets`, `game.path` and `game.fence`, with the lobby
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
