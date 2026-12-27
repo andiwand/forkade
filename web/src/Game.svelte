@@ -142,21 +142,19 @@
     i.onEmote = (n) => app.send({ t: 'emote', n });
     i.onKey = key;
     const wake = () => v.sound.wake();
-    addEventListener('pointerdown', wake);
-    addEventListener('keydown', wake);
+    for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, wake);
     const size = new ResizeObserver(() => v.resize(innerWidth, innerHeight));
     size.observe(document.body);
     v.resize(innerWidth, innerHeight);
     app.connect();
     const beat = setInterval(() => {
       clock = Date.now();
-      app.send({ t: 'ping', n: performance.now() });
+      app.beat();
     }, 1000);
     return () => {
       clearInterval(beat);
       size.disconnect();
-      removeEventListener('pointerdown', wake);
-      removeEventListener('keydown', wake);
+      for (const e of ['pointerdown', 'pointerup', 'keydown']) removeEventListener(e, wake);
       i.dispose();
       v.dispose();
     };
@@ -346,11 +344,11 @@
   {#each app.hud.draw ?? [] as d, i (i)}
     <div
       class="draw {d.kind}"
-      style:left="calc(50vw + {d.x}vh)"
-      style:top="{d.y}vh"
-      style:width={d.w ? d.w + 'vh' : null}
-      style:height={d.h ? d.h + 'vh' : null}
-      style:font-size="{d.size ?? 3}vh"
+      style:left="calc(50vw + {d.x}dvh)"
+      style:top="{d.y}dvh"
+      style:width={d.w ? d.w + 'dvh' : null}
+      style:height={d.h ? d.h + 'dvh' : null}
+      style:font-size="{d.size ?? 3}dvh"
       style:color={d.color}
       style:background={d.kind === 'text' ? null : (d.color ?? '#ffffff')}
       style:translate={d.align === 'left' ? '0 0' : d.align === 'right' ? '-100% 0' : '-50% 0'}
@@ -444,7 +442,7 @@
   {#if showStats}<div class="stats">{stats.fps} fps · {stats.ping} ms · {stats.calls} draws</div>{/if}
 </div>
 
-{#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}vw" style:top="{(1 - point.y) * 50}vh"></div>{/if}
+{#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}vw" style:top="{(1 - point.y) * 50}dvh"></div>{/if}
 {#if app.watching && app.connected && !app.panel}<Watching name={followed} {above} {next} onabove={rise} />{/if}
 {#if touch && !app.guest && input && !app.panel && app.connected && !app.typing}
   {#if !app.watching}<Touch {input} {mode} {stick} {jumps} use={prompt?.text ?? null} />{/if}
@@ -636,7 +634,7 @@
     right: 20px;
     top: 16px;
     max-width: min(320px, 27vw);
-    max-height: calc(100vh - 60px);
+    max-height: calc(100dvh - 60px);
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -753,7 +751,7 @@
     border-radius: 50%;
   }
   .draw.box {
-    border-radius: 0.6vh;
+    border-radius: 0.6dvh;
   }
   .feed {
     text-align: right;
@@ -944,7 +942,7 @@
     pointer-events: auto;
   }
   .chat.open .lines {
-    max-height: 44vh;
+    max-height: 44dvh;
     overflow: auto;
     background: #1b1531cc;
     border-radius: 12px;
@@ -964,7 +962,7 @@
     inset: 0;
     display: grid;
     place-items: end center;
-    padding-bottom: 21vh;
+    padding-bottom: 21dvh;
     pointer-events: none;
     background: #140a2822;
   }
@@ -1118,7 +1116,7 @@
       z-index: 2;
     }
     .chat.open .lines {
-      max-height: 24vh;
+      max-height: 24dvh;
     }
     .stats {
       bottom: 2px;

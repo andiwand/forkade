@@ -32,7 +32,8 @@ export class Sound {
       this.music.begin(this.ctx, this.noise);
       this.ambience(this.air);
     }
-    if (this.ctx.state === 'suspended') void this.ctx.resume();
+    // Also after a call: a phone has more words for it than 'suspended'.
+    if (this.ctx.state !== 'running') void this.ctx.resume();
   }
 
   dispose() {

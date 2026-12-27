@@ -143,6 +143,9 @@ class Store {
     .filter((f) => f.startsWith('/assets/'))
     .join();
   private waited = 0;
+  /** When the server has said something, and when somebody last looked. */
+  private heard = 0;
+  private looked = 0;
 
   async load() {
     const s = await api<{ me: Me | null; setup?: boolean }>('session');
@@ -162,13 +165,19 @@ class Store {
     if (this.ws) return;
     const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + (this.guest ? '/watch' : '/ws'));
     this.ws = ws;
+    this.heard = performance.now();
     ws.onopen = () => {
+      this.heard = performance.now();
       this.connected = true;
       this.waited = 0;
       if (this.guest) ws.send(JSON.stringify({ t: 'watch', code: this.guest }));
     };
-    ws.onmessage = (e) => this.message(JSON.parse(e.data as string) as ServerMsg);
+    ws.onmessage = (e) => {
+      this.heard = performance.now();
+      this.message(JSON.parse(e.data as string) as ServerMsg);
+    };
     ws.onclose = (e) => {
+      if (this.ws !== ws) return;
       this.ws = null;
       this.connected = false;
       if (e.code === 4001) this.replaced = true;
@@ -191,6 +200,21 @@ class Store {
     };
   }
 
+  /** Once a second. The server answers each time, so silence means that the way to it is gone, long before the browser
+   *  says so. */
+  beat() {
+    const now = performance.now();
+    // A page that was asleep or busy has not listened.
+    const awake = now - this.looked < 2500;
+    this.looked = now;
+    if (!awake) this.heard = Math.max(this.heard, now - 3000);
+    const ws = this.ws;
+    if (this.connected && ws && awake && now - this.heard > 7000) {
+      ws.close();
+      ws.onclose?.(new CloseEvent('close'));
+    } else this.send({ t: 'ping', n: now });
+  }
+
   send(m: ClientMsg) {
     if (this.guest && m.t !== 'see' && m.t !== 'ping') return;
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m));
@@ -211,7 +235,7 @@ class Store {
     else if (e.e === 'tip') {
       this.tip = { id, text: e.text };
       setTimeout(() => this.tip?.id === id && (this.tip = null), 3000 + e.text.length * 45);
-    } else if (e.e === 'ui' && !this.guest) {
+    } else if (e.e === 'ui' && !this.guest && !this.panel) {
       if (e.panel === 'game') this.panel = { kind: 'game', id: String(e.arg) };
       else if (e.panel === 'mini' && isMini(e.arg)) this.panel = { kind: 'mini', id: e.arg };
       else if (e.panel === 'games') this.panel = { kind: 'computer', tab: 'games' };

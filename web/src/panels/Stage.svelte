@@ -90,7 +90,7 @@
   .show :global(canvas) {
     display: block;
     width: 300px;
-    height: max(170px, min(var(--high), 100vh - 330px));
+    height: max(170px, min(var(--high), 100dvh - 330px));
     object-fit: contain;
     background: radial-gradient(circle at 50% 80%, #8a6bc4, #3a2f63 70%);
     border-radius: 18px;

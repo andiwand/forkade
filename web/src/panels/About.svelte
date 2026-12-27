@@ -47,7 +47,7 @@
   .large {
     width: 100%;
     aspect-ratio: 16 / 9;
-    max-height: 42vh;
+    max-height: 42dvh;
     object-fit: cover;
     border-radius: 14px;
     background: var(--bg2);
