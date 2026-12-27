@@ -235,8 +235,8 @@ defineGame({
     this.forest(game, keep);
     for (let k = -0.2; k <= 1.2; k += 0.08) keep.push(V.lerp(...LIFT, k));
     for (const [at, radius] of [
-      [V.add(LIFT[0], V.scale(LEFT, 4.7)), 4.5],
-      [V.add(LIFT[0], V.scale(AHEAD, -5)), 3.5],
+      [V.go(LIFT[0], LEFT, 4.7), 4.5],
+      [V.go(LIFT[0], AHEAD, -5), 3.5],
       [PAD, 5.5],
       [STABLE, 7],
       [WHEEL.pos, 9.5],
@@ -273,8 +273,8 @@ defineGame({
     this.path(game, keep, [-14, 0, 7.4], [-20.5, 0, STABLE[2] + 3.4], V.add(STABLE, [-3.7, 0, 3.4]));
     this.path(game, keep, [-20.5, 0, STABLE[2] + 3.4], [-22.5, 0, 17], FOREST);
     // Straight at the open side of the platform.
-    const car = V.add(LIFT[0], V.scale(LEFT, 4.43));
-    this.path(game, keep, V.add(car, V.scale(AHEAD, -14.5)), V.add(car, V.scale(AHEAD, -3)));
+    const car = V.go(LIFT[0], LEFT, 4.43);
+    this.path(game, keep, V.go(car, AHEAD, -14.5), V.go(car, AHEAD, -3));
   },
   /** Through all the points, with round corners. */
   path(game, keep, ...points) {
@@ -719,7 +719,7 @@ defineGame({
     const car = game.spawn({ model: 'cabin', pos: a, turn, color: '#e8604c', color2: '#fff3e0', solid: false, label: 'Cable car' });
     const right = V.scale(LEFT, -1);
     const wall = (x, y, z, size, o) =>
-      game.spawn({ shape: 'none', on: car, pos: V.add(V.add(a, V.scale(right, x)), V.add([0, y, 0], V.scale(AHEAD, z))), turn, size, solid: true, ...o });
+      game.spawn({ shape: 'none', on: car, pos: V.add(V.go(a, right, x), V.go([0, y, 0], AHEAD, z)), turn, size, solid: true, ...o });
     wall(0, 0, 0, [2.7, 0.16, 2.7]);
     wall(0, 0.16, 1.3, [2.7, 0.95, 0.14]);
     wall(0, 0.16, -1.3, [2.7, 0.95, 0.14]);
@@ -730,7 +730,7 @@ defineGame({
     Object.assign(game.state, { car, bar, lift: { at: 0, k: 0, wait: 0, going: 0 } });
 
     // Planks to step in from, seen from the floor of the car: to the left, up, and ahead.
-    const by = (p) => (left, y, ahead) => V.add(V.add(p, V.scale(LEFT, left)), V.add([0, y, 0], V.scale(AHEAD, ahead)));
+    const by = (p) => (left, y, ahead) => V.add(V.go(p, LEFT, left), V.go([0, y, 0], AHEAD, ahead));
     const [here, there] = [by(a), by(b)];
     const planks = { turn, color: '#cf9d6c', pattern: 'planks', solid: true };
     game.spawn({ ...planks, pos: here(4.43, -0.1, 0), size: [6, 0.16, 6.4] });
@@ -825,7 +825,7 @@ defineGame({
       ],
     });
     game.spawn({ model: name, pos: at, turn });
-    const to = (x, y, z) => V.add(V.add(at, V.scale(LEFT, -x)), V.add([0, y, 0], V.scale(AHEAD, -z)));
+    const to = (x, y, z) => V.add(V.go(at, LEFT, -x), V.go([0, y, 0], AHEAD, -z));
     game.spawn({ shape: 'none', pos: to(k > 0 ? 0 : -3, 0, z), turn, size: [k > 0 ? 3 : 9, 3.2, 3.2], solid: true });
     return to(0, rope, front);
   },
@@ -851,7 +851,7 @@ defineGame({
     const { car, bar, lift } = game.state;
     if (!lift.going) {
       const here = LIFT[lift.at];
-      const there = V.add(LIFT[1 - lift.at], V.scale(LEFT, 3));
+      const there = V.go(LIFT[1 - lift.at], LEFT, 3);
       const inside = game.players.some((p) => V.flat(p, here) < 1.5 && Math.abs(p.pos[1] - here[1]) < 1);
       const called = !inside && game.players.some((p) => V.flat(p, there) < 4 && Math.abs(p.pos[1] - there[1]) < 1);
       lift.wait = inside || called ? lift.wait + dt : 0;
@@ -1030,7 +1030,7 @@ defineGame({
   /** Somewhere on the ground of the forest, in reach of a place, with no tree on the way there. */
   spot(game, from = null, far = 9) {
     for (let i = 0; i < 12; i++) {
-      const a = V.add(from ?? FOREST, V.scale(V.dir(rand(360)), rand(from ? 0.8 : 0, far)));
+      const a = V.go(from ?? FOREST, rand(360), rand(from ? 0.8 : 0, far));
       const to = [a[0], 0, a[2]];
       if (V.flat(to, FOREST) < 10 && this.free(game, from ?? to, to)) return to;
     }
@@ -1086,7 +1086,7 @@ defineGame({
       const trees = climbs ? [o.tree] : game.state.trees.filter((x) => this.free(game, here, x.pos, x));
       const tree = trees.sort((a, b) => V.flat(a, t) - V.flat(a, from) * 0.6 - V.flat(b, t) + V.flat(b, from) * 0.6)[0];
       if (tree) {
-        const foot = climbs ? here : V.add(tree.pos, V.scale(V.norm(V.sub(here, tree.pos)), 0.2 * (tree.size[0] / 2.6)));
+        const foot = climbs ? here : V.go(tree.pos, V.norm(V.sub(here, tree.pos)), 0.2 * (tree.size[0] / 2.6));
         const top = tree.size[1] * 0.36;
         const up = [V.add(foot, [0, top, 0]), Math.max(0.1, (top - t.pos[1]) / 3.2), 90];
         Object.assign(o, { up: true, tree, until: 0, way: climbs ? [up] : [[foot, V.flat(here, foot) / 7.5 + 0.05], up] });
@@ -1098,7 +1098,7 @@ defineGame({
       if (this.scare(game, t, 6)) return void (o.until = game.time + rand(1.5, 3));
       o.up = false;
       const foot = [t.pos[0], 0, t.pos[2]];
-      const out = V.add(foot, V.scale(V.norm(V.sub(foot, o.tree.pos)), 0.7));
+      const out = V.go(foot, V.norm(V.sub(foot, o.tree.pos)), 0.7);
       o.way = [
         [foot, 0.8, 90],
         [out, 0.3],
@@ -1232,7 +1232,7 @@ defineGame({
     h.pilot = null;
     p.ride = null;
     p.speed = 1;
-    p.teleport(V.add(pos, V.scale(V.dir(turn + 90), 2)));
+    p.teleport(V.go(pos, turn + 90, 2));
     if (!landed) return this.flyHome(game, pos);
     const at = [pos[0], floor + 0.02, pos[2]];
     h.heli.moveTo(at, 0.3, turn);
@@ -1366,7 +1366,7 @@ defineGame({
     const s = game.state;
     const old = s.dogs.find(({ dog }) => dog.data.owner === p);
     if (old && pet) return void Object.assign(old.dog, { ...pet.look, use: 'Pet ' + pet.name });
-    if (pet) return this.dog(game, V.add(p.pos, V.scale(V.dir(p.turn + 90), 1.6)), pet.look, p);
+    if (pet) return this.dog(game, V.go(p.pos, p.turn + 90, 1.6), pet.look, p);
     if (!old) return;
     s.dogs = s.dogs.filter((d) => d !== old);
     if (old.dog.data.fetch?.has) this.letGo(old.dog.data.fetch.ball, old.n);
@@ -1383,13 +1383,13 @@ defineGame({
       const far = d.friend ? V.flat(n, d.friend) : 0;
       // Nobody's pet is left behind.
       if (d.owner && far > 22 && d.owner.onGround && !d.owner.ride && d.owner.pos[1] < 1.5) {
-        n.teleport(V.add(d.owner.pos, V.scale(V.dir(d.owner.turn + 150), 1.8)), d.owner.turn);
+        n.teleport(V.go(d.owner.pos, d.owner.turn + 150, 1.8), d.owner.turn);
         continue;
       }
       if (close && V.flat(n, close) < 1.1) {
         // Never in the way of somebody.
         const away = V.flat(n, close) > 0.1 ? V.norm(V.sub(n.pos, close.pos)) : V.dir(rand(360));
-        n.goTo(V.add(close.pos, V.scale([away[0], 0, away[2]], 1.8)), { near: 0.3 });
+        n.goTo(V.go(close.pos, [away[0], 0, away[2]], 1.8), { near: 0.3 });
       } else if (d.friend) {
         if (far < 7 && n.ready('chase', 6) && this.chase(game, n, dog, 8)) continue;
         if (far > 2.6) n.goTo(d.friend, { near: 1.7, run: far > 4 });
@@ -1424,7 +1424,7 @@ defineGame({
     p.data.steed = null;
     p.ride = null;
     p.speed = 1;
-    p.teleport(V.add(pos, V.scale(V.dir(turn + 90), 1.2)), turn);
+    p.teleport(V.go(pos, turn + 90, 1.2), turn);
     horse.pos = [pos[0], p.onGround ? pos[1] : Math.min(pos[1], game.floorAt(pos[0], pos[2]) ?? 0), pos[2]];
     horse.turn = turn;
     Object.assign(horse, { use: 'Ride', reach: 2 });

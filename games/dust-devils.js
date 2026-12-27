@@ -101,12 +101,12 @@ defineGame({
       // Kerbs on the outside of the curves, and a line in the middle.
       const long = V.dist(p, race.at(i + 1));
       const turn = race.heading(i);
-      const mid = V.add(p, V.scale(V.dir(turn), long / 2));
+      const mid = V.go(p, turn, long / 2);
       const bend = race.bend(i);
       const side = V.dir(turn - 90);
       if (Math.abs(bend) > 14)
         add({
-          pos: V.add(mid, V.scale(side, (Math.sign(bend) * race.wide) / 2)),
+          pos: V.go(mid, side, (Math.sign(bend) * race.wide) / 2),
           turn,
           size: [0.7, 0.14, long + 0.5],
           color: i % 2 ? '#e4572e' : '#fff3e0',

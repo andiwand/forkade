@@ -352,7 +352,7 @@ defineGame({
     }
     const t = game.state.traps.find((o) => !o.sill && o.at);
     if (!t || !inPit(bot.pos, t, 1.1) || !this.sees(game, bot, t)) return false;
-    const later = (secs) => V.add(bot.pos, V.scale(bot.vel, secs));
+    const later = (secs) => V.go(bot.pos, bot.vel, secs);
     // Fast enough to be over it in time, or to jump?
     if (inPit(bot.pos, t, 0.3) || (bot.pace > 4 && !inPit(later(t.at - game.time), t, 0.1))) return false;
     if (bot.pace > 6 && inPit(later(0.15), t)) return bot.press('jump');
@@ -367,7 +367,7 @@ defineGame({
     const list = s.runners.filter((p) => p.pos[1] > -0.5 && !p.wait('safe')).sort((a, b) => !!b.data.key - !!a.data.key || V.flat(a, MAT) - V.flat(b, MAT));
     for (const p of list) {
       if (!p.data.key && s.energy <= 6) continue;
-      const later = (secs) => V.add(p.pos, V.scale(p.vel, secs));
+      const later = (secs) => V.go(p.pos, p.vel, secs);
       // Who stands or lies on the floor doesn't get away.
       const slow = p.stunned || p.pace < 1.5;
       const under = s.traps.find((t) => !t.sill && inPit(slow ? p.pos : later(WARN.carpet + 0.1), t, -0.3));

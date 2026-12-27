@@ -124,9 +124,8 @@ const MODELS = {
   ],
 };
 /** The way from a turn to another one, -180 to 180. */
-const bend = (from, to) => ((((to - from) % 360) + 540) % 360) - 180;
 /** 180: right behind the back of a grump. */
-const round = (e, p) => bend(e.turn, V.turn(e, p));
+const round = (e, p) => V.bend(e.turn, V.turn(e, p));
 
 defineGame({
   name: 'Grumpy Woods',
@@ -413,7 +412,7 @@ defineGame({
     const s = game.state;
     const { color, [which]: m } = ROLES[p.role];
     if (p.data.down || s.over || s.flame.data.by === p || !p.ready(which, m.every)) return;
-    const ahead = (far, up = 0) => V.add([p.pos[0], up, p.pos[2]], V.scale(V.dir(p.turn), far));
+    const ahead = (far, up = 0) => V.go([p.pos[0], up, p.pos[2]], p.turn, far);
     if (which === 'extra') game.fx('ring', p, { color, size: Math.min(m.far, 4) });
     if (m.fire) {
       const fire = game.spawn({ model: 'grumpy-blaze', pos: ahead(3), size: [2.6, 1.2, 2.6], tag: 'fire', light: { color: '#ff9a4a', power: 4, range: 6 } });
@@ -528,7 +527,7 @@ defineGame({
     const goal = near && (f.data.by || far(near) < far(f) + 5) ? near : f;
     if (d.strike) return d.strike < now && this.strike(game, e, goal);
     const want = V.turn(e, goal);
-    const by = bend(e.turn, want);
+    const by = V.bend(e.turn, want);
     if (far(goal) < d.reach && d.next < now && Math.abs(by) < 50) {
       Object.assign(d, { strike: now + d.wind, low: now + 1.6 });
       e.during(d.wind, { shake: 0.5 });
@@ -536,7 +535,7 @@ defineGame({
     let to = e.pos;
     // They come from different sides. Around everything, never through it.
     const side = d.big ? 0 : ((e.id % 7) - 3) * 9 * Math.min(1, far(goal) / 5);
-    if (far(goal) > d.reach * 0.85) to = V.add(to, V.scale(V.dir(want + side), d.speed * dt));
+    if (far(goal) > d.reach * 0.85) to = V.go(to, want + side, d.speed * dt);
     for (const o of s.foes) if (o !== e) to = this.outside(to, o.pos, (o.size[0] + e.size[0]) * 0.55);
     for (const p of up) to = this.outside(to, p.pos, 0.35 + e.size[0] * 0.45);
     for (const [pos, r] of s.round) to = this.outside(to, pos, r + e.size[0] * 0.3);
@@ -546,7 +545,7 @@ defineGame({
     const s = game.state;
     const d = e.data;
     Object.assign(d, { strike: 0, next: game.time + d.rest });
-    if (d.big) game.fx('dust', V.add(e.pos, V.scale(V.dir(e.turn), 1.8)), { size: 2.5, sound: 'hammer' });
+    if (d.big) game.fx('dust', V.go(e.pos, e.turn, 1.8), { size: 2.5, sound: 'hammer' });
     if (V.flat(e, goal) > d.reach + 0.5) return;
     if (goal !== s.flame) return this.ouch(game, goal, d.hurt);
     s.flame.data.fuel -= 1.5 * d.hurt * s.hard.burns;
@@ -641,7 +640,7 @@ defineGame({
     const behind = Math.abs(at) > 105;
     // Around the big one, not through him.
     if (e.data.big && b.role !== 'shield') {
-      b.goTo(V.add(e.pos, V.scale(V.dir(e.turn + (behind ? 180 : at < 0 ? -110 : 110)), main.arrow ? 6 : behind ? 2.4 : 4.5)), { near: 0.5 });
+      b.goTo(V.go(e.pos, e.turn + (behind ? 180 : at < 0 ? -110 : 110), main.arrow ? 6 : behind ? 2.4 : 4.5), { near: 0.5 });
       if (!behind) return;
     } else if (main.far > 5 && far(b.nearest(foes)) < 3) b.flee(b.nearest(foes));
     else if (far(e) > main.far * 0.7) b.goTo(e, { near: main.far * 0.6 });

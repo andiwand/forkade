@@ -731,3 +731,15 @@ test('a model with too many parts says so', async () => {
   const { errors } = await play(`setup(g) { g.model('m', { parts: Array.from({ length: 41 }, () => ({ at: [1, 0, 0], size: [1, 1, 1], both: true })) }); }`);
   expect(errors.join()).toContain('at most 80 parts');
 });
+
+test('V: going, turning and leaning', async () => {
+  const t = await play(`setup(game) {
+    const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 0.001);
+    if (!near(V.go([1, 2, 3], 0, 2), [1, 2, 1])) throw new Error('go by turn');
+    if (!near(V.go([1, 2, 3], [0, 1, 0], 2), [1, 4, 3])) throw new Error('go by direction');
+    if (V.bend(170, -170) !== 20 || V.bend(-170, 170) !== -20 || V.bend(0, 725) !== 5) throw new Error('bend');
+    if (!near(V.lean(0, 30), [-30, 0, 0])) throw new Error('lean ' + V.lean(0, 30));
+  }`);
+  t.tick();
+  expect(t.errors).toEqual([]);
+});

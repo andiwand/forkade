@@ -295,7 +295,7 @@ defineGame({
     const look = d.load.pop();
     d.full = false;
     this.seats(other);
-    this.wait(game, V.add(other.pos, V.scale(V.dir(rand(360)), 1.6)), look);
+    this.wait(game, V.go(other.pos, rand(360), 1.6), look);
     game.feed(player.name + ' shook somebody out of ' + other.name + "'s helicopter");
   },
 

@@ -191,8 +191,7 @@ defineGame({
         c.long = long;
         for (const t of c.parts) t.remove();
         const [x, , z] = c.foot.pos;
-        const part = (o, far) =>
-          game.spawn({ color: SHADE, mat: 'glow', on: c.foot, turn: c.foot.turn, pos: V.add([x, 0, z], V.scale(V.dir(c.foot.turn), far)), ...o });
+        const part = (o, far) => game.spawn({ color: SHADE, mat: 'glow', on: c.foot, turn: c.foot.turn, pos: V.go([x, 0, z], c.foot.turn, far), ...o });
         c.parts = [part({ size: [2 * c.r, 0.03, long] }, long / 2), part({ shape: 'cyl', size: [2 * c.r, 0.03, 2 * c.r] }, long)];
       }
       c.foot.moveTo([c.pos[0], 0, c.pos[2]], 0.1, s.az);
@@ -385,7 +384,7 @@ defineGame({
     const d = V.dir(s.az + s.vel * 0.5);
     return s.casters
       .slice(0, PLACES.length)
-      .flatMap((c) => [c.r + 0.7, Math.max(c.r + 0.7, c.h / s.slope)].map((far) => V.add(c.pos, V.scale(d, far))))
+      .flatMap((c) => [c.r + 0.7, Math.max(c.r + 0.7, c.h / s.slope)].map((far) => V.go(c.pos, d, far)))
       .filter((q) => Math.abs(q[2]) < DEEP + 1);
   },
   bot(game, bot) {
@@ -396,7 +395,7 @@ defineGame({
     const lit = this.lit(game, bot.pos);
     // Somebody next to it in the shade, and sun behind them.
     const foe = !lit && !bot.wait('shy') && bot.nearest(bot.foes().filter((p) => !p.hidden && bot.distance(p) < 1.7));
-    if (foe && this.lit(game, V.add(foe.pos, V.scale(V.norm(V.sub(foe.pos, bot.pos)), 2)))) {
+    if (foe && this.lit(game, V.go(foe.pos, V.norm(V.sub(foe.pos, bot.pos)), 2))) {
       if (bot.facing(foe) < 0.8) return bot.lookAt(foe);
       bot.ready('shy', rand(3, 8));
       return bot.press('primary');

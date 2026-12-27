@@ -160,7 +160,7 @@ defineGame({
     const size = rand(1.5, 2.1);
     const t = game.spawn({ model: 'target', pos, turn: V.turn(pos, [0, 0, z + 9]), size: [size, size, 0.24], tag: 'target' });
     for (const x of [-0.5, 0.5]) {
-      const leg = V.add(pos, V.scale(V.dir(t.turn + 90), x));
+      const leg = V.go(pos, t.turn + 90, x);
       game.spawn({ on: t, pos: [leg[0], -0.1, leg[2]], size: [0.12, pos[1] + size / 2, 0.12], color: '#6b4630' });
     }
     if (round > 1 && chance(0.4)) game.state.wait.push({ z: z + 45, go: () => this.walk(game, t, pos, k) });
@@ -218,7 +218,7 @@ defineGame({
     const turn = V.turn(at, [0, 0, z + 12]);
     game.spawn({ shape: 'cyl', pos: V.add(at, [0, 1.6, 0]), size: [1.9, 0.16, 1.9], tilt: [90, 0, 0], turn, color: '#e0a92e', mat: 'metal', tag: 'course' });
     const side = V.dir(turn + 90);
-    for (const x of [-1.2, 1.2]) game.spawn({ shape: 'cyl', pos: V.add(at, V.scale(side, x)), size: [0.18, 3.4, 0.18], color: '#b5402f', tag: 'course' });
+    for (const x of [-1.2, 1.2]) game.spawn({ shape: 'cyl', pos: V.go(at, side, x), size: [0.18, 3.4, 0.18], color: '#b5402f', tag: 'course' });
     game.spawn({ pos: V.add(at, [0, 3.3, 0]), size: [2.9, 0.2, 0.24], turn, color: '#b5402f', tag: 'course' });
     // What the arrow has to meet.
     game.spawn({ shape: 'none', pos: V.add(at, [0, 1.65, 0]), size: [1.8, 1.8, 1.8], tag: 'gong' });

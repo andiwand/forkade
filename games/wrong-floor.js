@@ -91,7 +91,7 @@ const FLOORS = {
       const at = k.duck.pos;
       const foe = game.players.filter((p) => !k.done.has(p)).sort((a, b) => V.flat(a, at) - V.flat(b, at))[0];
       const away = foe ? V.norm(V.sub(at, foe.pos)) : [0, 0, 0];
-      const [x, , z] = V.norm(V.add(V.add(away, V.scale(at, -0.16)), V.scale(V.dir((k.way += rand(-20, 20))), 0.7)));
+      const [x, , z] = V.norm(V.go(V.go(away, at, -0.16), (k.way += rand(-20, 20)), 0.7));
       k.duck.moveTo(inside(V.add(at, [x * 4.4 * dt, 0, z * 4.4 * dt])), dt, V.turn([0, 0, 0], [x, 0, z]));
     },
     tick(game, k, p) {

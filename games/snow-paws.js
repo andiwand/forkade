@@ -185,7 +185,7 @@ defineGame({
     if (d.dogs.length < 2 || !p.ready('lose', 2.5)) return;
     d.dogs.pop().remove();
     this.harness(game, p);
-    this.stray(game, V.add(p.pos, V.scale(V.dir(p.turn + pick([-90, 90])), 3)), rand(360));
+    this.stray(game, V.go(p.pos, p.turn + pick([-90, 90]), 3), rand(360));
     game.fx('dust', p, { size: 1.6, sound: 'bark' });
     p.tip('One of your dogs has run off');
   },

@@ -83,9 +83,8 @@ const ROBOT = {
   ],
 };
 const COLORS = ['#ff7a2f', '#2f9bf0'];
-const wrap = (a) => ((((a + 180) % 360) + 360) % 360) - 180;
 /** A place on a robot: to its right, up, and ahead of it. */
-const on = (g, [side, up, ahead], turn = g.look) => V.add([g.pos[0], up, g.pos[2]], V.add(V.scale(V.dir(turn - 90), side), V.scale(V.dir(turn), ahead)));
+const on = (g, [side, up, ahead], turn = g.look) => V.add([g.pos[0], up, g.pos[2]], V.go(V.scale(V.dir(turn - 90), side), turn, ahead));
 /** Up and down again, from 0 to 1. */
 const hop = (k) => Math.sin(k * Math.PI);
 
@@ -217,7 +216,7 @@ defineGame({
     s.beat++;
     game.synth([{ from: s.beat % 2 ? 110 : 165, to: 55, secs: 0.12, volume: 0.5 }]);
     for (const g of s.giants) {
-      const err = wrap(g.look - g.turn);
+      const err = V.bend(g.turn, g.look);
       const rests = g.sit > 0 || g.swing > 0 || game.time < s.hold || game.time - g.honk < 1;
       g.lit = rests ? -1 : Math.abs(err) > 24 ? +(err > 0) : 1 - g.last;
       g.who[g.lit]?.sound('click');
@@ -248,10 +247,10 @@ defineGame({
     g.row = part === g.lit && game.time - s.lit < 0.32 ? Math.min(5, g.row + 1) : 0;
     const long = 0.9 + g.row * 0.11;
     const same = g.last === part;
-    const by = same ? foot.side * 26 : clamp(wrap(g.look - g.turn), -10, 10);
+    const by = same ? foot.side * 26 : clamp(V.bend(g.turn, g.look), -10, 10);
     // The same foot again: the robot turns around the one that stands.
-    const pivot = V.add(other.pos, V.scale(V.dir(V.turn(other.pos, g.pos) + by), V.flat(other.pos, g.pos)));
-    const to = this.around(game, g, same ? pivot : V.add(g.pos, V.scale(V.dir(g.turn + by), long)), 2.75);
+    const pivot = V.go(other.pos, V.turn(other.pos, g.pos) + by, V.flat(other.pos, g.pos));
+    const to = this.around(game, g, same ? pivot : V.go(g.pos, g.turn + by, long), 2.75);
     const goal = this.around(game, g, on({ pos: to }, [foot.side * 0.68, 0, same ? 0 : long / 2], g.turn + by), 2.1);
     Object.assign(foot, { k: 0, from: g.pos, to, start: foot.pos, goal, turns: [g.turn, g.turn + by], same });
     Object.assign(g, { last: part, lit: -1 });
@@ -260,7 +259,7 @@ defineGame({
   around(game, g, to, gap) {
     const s = game.state;
     for (const [at, r] of [[s.giants[1 - g.team].pos, gap + 0.6], ...s.toys.filter((t) => !t.hidden).map((t) => [t.data.home, gap])])
-      if (V.flat(to, at) < r) to = V.add(at, V.scale(V.norm(V.sub(to, at)), r));
+      if (V.flat(to, at) < r) to = V.go(at, V.norm(V.sub(to, at)), r);
     return [clamp(to[0], -FIELD[0], FIELD[0]), 0, clamp(to[2], -FIELD[1], FIELD[1])];
   },
   fall(game, g, text) {
@@ -275,7 +274,7 @@ defineGame({
   strike(game, g) {
     const s = game.state;
     g.hit = true;
-    const ahead = (at) => V.flat(g.pos, at) < REACH && Math.abs(wrap(V.turn(g.pos, at) - g.look)) < 32;
+    const ahead = (at) => V.flat(g.pos, at) < REACH && Math.abs(V.bend(g.look, V.turn(g.pos, at))) < 32;
     const foe = s.giants[1 - g.team];
     if (!foe.sit && ahead(foe.pos)) {
       // No points for that, only time. And who has just stood up can't be hit again at once.
@@ -358,7 +357,7 @@ defineGame({
     if (jump && !was) this.act(game, g, !parts.includes(1) || !parts.includes(0) ? parts[0] : g.lit < 0 ? 1 - g.last : g.lit);
   },
   /** Towards a turn, but nobody can look at the own back. */
-  turnEyes: (g, to, by) => (g.look = g.turn + clamp(wrap(g.look + clamp(wrap(to - g.look), -by, by) - g.turn), -100, 100)),
+  turnEyes: (g, to, by) => (g.look = g.turn + clamp(V.bend(g.turn, g.look + clamp(V.bend(g.look, to), -by, by)), -100, 100)),
 
   tick(game, dt) {
     const s = game.state;
@@ -406,7 +405,7 @@ defineGame({
     const chain = (beads, from, to, out) =>
       beads.forEach((b, i) => {
         const k = (i + 0.5) / beads.length;
-        b.moveTo(V.add(V.lerp(from, to, k), V.scale(out, hop(k))), dt);
+        b.moveTo(V.go(V.lerp(from, to, k), out, hop(k)), dt);
       });
     for (const f of g.feet) {
       if (g.sit > 0 || g.joy) f.pos = V.lerp(f.pos, on(g, sits ? [f.side * 0.8, 0, 1.3] : [f.side * 0.68, joy * 0.6, 0], g.turn), 0.5);
@@ -468,9 +467,9 @@ defineGame({
     const side = (t) => (t.data.home[0] - g.pos[0]) * way[2] - (t.data.home[2] - g.pos[2]) * way[0];
     const along = (t) => (t.data.home[0] - g.pos[0]) * way[0] + (t.data.home[2] - g.pos[2]) * way[2];
     const rock = s.toys.find((t) => t !== s.want && !t.hidden && along(t) > 0.3 && along(t) < Math.min(6, V.flat(g.pos, at) - 1) && Math.abs(side(t)) < 2.6);
-    if (rock) at = V.add(rock.data.home, V.scale([-way[2], 0, way[0]], side(rock) > 0 ? 3.1 : -3.1));
+    if (rock) at = V.go(rock.data.home, [-way[2], 0, way[0]], side(rock) > 0 ? 3.1 : -3.1);
     this.turnEyes(g, V.turn(g.pos, at), 150 * dt);
-    const aimed = Math.abs(wrap(V.turn(g.pos, at) - g.look)) < 14 && V.flat(g.pos, at) < REACH - 0.15;
+    const aimed = Math.abs(V.bend(g.look, V.turn(g.pos, at))) < 14 && V.flat(g.pos, at) < REACH - 0.15;
     if (!rock && aimed && honked > 1.4 && chance(dt * 2.5)) this.act(game, g, 3);
   },
 });

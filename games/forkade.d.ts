@@ -1103,6 +1103,14 @@ declare const V: {
   /** The turn that looks from a to b. */
   turn(a: Pos | Thing | Player, b: Pos | Thing | Player): number;
   dir(turn: number): Pos;
+  /** So far from a place: in a direction, or to where a turn looks. V.go(p, p.turn, 2) is two metres in front of p. */
+  go(from: Pos | Thing | Player, to: Pos | number, far: number): Pos;
+  /** How far one has to turn to get from one turn to another, -180 to 180. */
+  bend(from: number, to: number): number;
+  /** How much two directions agree, without the height: 1 is the same, 0 is across, -1 is against. */
+  dot(a: Pos, b: Pos): number;
+  /** The tilt of a thing that leans so many degrees to where the turn `to` looks. turn: its own. */
+  lean(to: number, degrees: number, turn?: number): Pos;
   /** Point i of n on a circle. */
   circle(radius: number, i: number, n: number, y?: number): Pos;
   /** All n points of a circle. from: which part of a step it begins with. */

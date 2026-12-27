@@ -385,7 +385,7 @@ defineGame({
     return PARTS.reduce((sum, part, i) => {
       const at = V.add(p.pos, [0, [1.2, 0.7, 0.22][i], 0]);
       const dir = V.sub(at, eye);
-      const r = game.raycast(V.add(at, V.scale(V.norm(dir), 0.6)), dir, 30);
+      const r = game.raycast(V.go(at, V.norm(dir), 0.6), dir, 30);
       return sum + differs(p.paint?.[part] ?? BLANK, r?.thing ? r.thing.color : '#e0d4c3') / 3;
     }, 0);
   },

@@ -61,7 +61,7 @@ defineGame({
         turn: rand(150, 210),
         bob: royal ? 0 : 0.05,
       });
-      if (royal) game.spawn({ model: 'crown', pos: V.add(V.add(pos, V.scale(V.dir(thing.turn), 0.18)), [0, 0.86, 0]), turn: thing.turn, on: thing });
+      if (royal) game.spawn({ model: 'crown', pos: V.add(V.go(pos, thing.turn, 0.18), [0, 0.86, 0]), turn: thing.turn, on: thing });
       s.ducks.push({ home: pos, worth: royal ? 3 : 1, thing, turn: thing.turn });
     }
     game.players.forEach((p, i) => {
@@ -123,7 +123,7 @@ defineGame({
       prop('bush', 18, -1);
     }
     // Around the pond, wide enough for the names.
-    game.spawnPoints = Array.from({ length: 14 }, (_, i) => V.add(POND, V.scale(V.dir(100 - i * 15.4), i % 2 ? 5.9 : 4.4)));
+    game.spawnPoints = Array.from({ length: 14 }, (_, i) => V.go(POND, 100 - i * 15.4, i % 2 ? 5.9 : 4.4));
   },
 
   /** Each time from another place, so nobody starts inside a copy, and in every match somebody else has the best ones. */

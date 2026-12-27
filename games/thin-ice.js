@@ -228,7 +228,7 @@ defineGame({
       if (!b.v) continue;
       b.age += dt;
       b.v = V.scale(b.v, 1 - dt * 0.35);
-      const at = V.add([b.thing.pos[0], 0, b.thing.pos[2]], V.scale(b.v, dt));
+      const at = V.go([b.thing.pos[0], 0, b.thing.pos[2]], b.v, dt);
       b.thing.pos = at;
       if (!game.floor.at(at)) {
         game.fx('splash', at, { size: 0.6 + b.r });
@@ -287,7 +287,7 @@ defineGame({
     if (game.floor.at(bot)?.data.hurt && safe.length) return bot.goTo(top(bot.nearest(safe)), { run: true });
     const foe = bot.foes()[0];
     if (d.ball && d.ball.r > (d.want ??= rand(0.45, 1)) && foe) {
-      const ahead = V.add(bot.pos, V.scale(d.dir, 1.8));
+      const ahead = V.go(bot.pos, d.dir, 1.8);
       if (bot.distance(foe) < 9 && bot.facing(foe) > 0.96) {
         d.want = rand(0.45, 1.05);
         return bot.press('primary');

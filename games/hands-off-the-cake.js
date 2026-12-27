@@ -22,9 +22,9 @@ const patch = () => V.add(pick(BEDS), V.circle(1.6, randInt(0, 7), 8)); // where
 const MID = [0, 0, 0];
 const SIGNS = ['▲ ', '▶ ', '▼ ', '◀ '];
 /** A place on the way from a side to the cake: so far from the cake, and so far beside the way. The sides go around from the top. */
-const way = (side, far, off = 0) => V.add(V.scale(V.dir(side * -90), far), V.scale(V.dir(side * -90 - 90), off));
+const way = (side, far, off = 0) => V.go(V.scale(V.dir(side * -90), far), side * -90 - 90, off);
 /** How many degrees a place is away from where something looks. */
-const angle = (from, turn, to) => Math.abs(((V.turn(from, to) - turn + 900) % 360) - 180);
+const angle = (from, turn, to) => Math.abs(V.bend(turn, V.turn(from, to)));
 
 // Models in short: shape, colour, place, size, and maybe a turn. A big letter makes two, left and right.
 const SHAPES = { s: 'sphere', c: 'cyl', k: 'cone', b: 'box' };
@@ -91,7 +91,7 @@ defineGame({
     const t = game.spawn({ model: kind, color, pos, turn, use: name, reach: 2.1, tag: 'tower' });
     // Each fan lies a little higher than the last one, so that two of them don't flicker.
     const fan = game.spawn({ model: 'fan', color, mat: 'ghost', pos: V.add(pos, [0, 0.07 + i * 0.006, 0]), turn, on: t });
-    const bead = (a) => game.spawn({ shape: 'sphere', pos: V.add(pos, V.scale(V.dir(turn + a), 0.62)), size: [0.22, 0.22, 0.22], color, on: t });
+    const bead = (a) => game.spawn({ shape: 'sphere', pos: V.go(pos, turn + a, 0.62), size: [0.22, 0.22, 0.22], color, on: t });
     t.data = { ...TOWERS[kind], kind, full: ammo, wait: 0, rider: null, hand: null, by: null, home: null, fan, beads: [130, 155, 180, 205, 230].map(bead) };
     return t;
   },
@@ -176,7 +176,7 @@ defineGame({
       const near = (t) => V.flat(t, e.pos);
       const t = s.towers.filter((t) => !t.data.hand && !t.data.rider).sort((a, b) => near(a) - near(b))[0];
       if (!t) return;
-      e.pos = V.add(e.pos, V.scale(V.dir(V.turn(e.pos, t)), step));
+      e.pos = V.go(e.pos, V.turn(e.pos, t), step);
       if (!s.beat) e.thing.moveTo(e.pos, 0.2, V.turn(e.pos, t));
       if (near(t) > 0.8) return;
       s.foes = s.foes.filter((o) => o !== e);
@@ -274,7 +274,7 @@ defineGame({
     let pos = [off(x, z), 0, off(z, x)];
     for (const o of game.things.filter((o) => ['cake', 'barrel', 'tower'].includes(o.tag) && o !== t && !o.data?.hand)) {
       const gap = o.tag === 'cake' ? 2 : 1.15;
-      if (V.flat(pos, o) < gap) pos = V.add([o.pos[0], 0, o.pos[2]], V.scale(V.dir(V.turn(o, pos)), gap));
+      if (V.flat(pos, o) < gap) pos = V.go([o.pos[0], 0, o.pos[2]], V.turn(o, pos), gap);
     }
     return pos;
   },
@@ -303,7 +303,7 @@ defineGame({
     p.say('Shoo!', 0.8);
     game.sound('whoosh', p);
     for (const e of game.state.foes.filter((e) => e.kind !== 'boss' && V.flat(p, e.pos) < 2.4)) {
-      if (e.kind === 'gnome') e.pos = V.add(e.pos, V.scale(V.dir(V.turn(p, e.pos)), 1.5));
+      if (e.kind === 'gnome') e.pos = V.go(e.pos, V.turn(p, e.pos), 1.5);
       Object.assign(e, { sit: 0.6, r: Math.min(FAR, e.r + 1.6) });
       this.hurt(game, e, 1, p.pos, p);
     }

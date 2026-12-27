@@ -305,7 +305,7 @@ defineGame({
       const keep = b.long / 2 + 0.5;
       b.bad = b.stuck ? b.bad + dt : 0;
       if (b.bad > 0.7) return this.slip(game, b);
-      to = far > keep ? V.add(one.pos, V.scale([line[0], 0, line[2]], keep / far)) : t.pos;
+      to = far > keep ? V.go(one.pos, [line[0], 0, line[2]], keep / far) : t.pos;
       turn = V.turn(one.pos, to) + 90;
     }
     t.solid = false;

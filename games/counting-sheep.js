@@ -187,7 +187,7 @@ defineGame({
     const old = s.t.turn;
     s.x = nx;
     s.z = nz;
-    s.t.moveTo([nx, 0, nz], dt, old + (((((turn - old) % 360) + 540) % 360) - 180) * (1 - Math.exp(-dt * 9)));
+    s.t.moveTo([nx, 0, nz], dt, old + V.bend(old, turn) * (1 - Math.exp(-dt * 9)));
   },
   /** One more in a pen: it goes to who has driven it there last. */
   count(game, s) {
@@ -257,7 +257,7 @@ defineGame({
     if (action !== 'primary' || !p.ready('bark', 1.3)) return;
     const dir = V.dir(p.turn);
     const at = (s) => [s.x, 0, s.z];
-    game.fx('ring', V.add(p.pos, V.scale(dir, 1.2)), { size: 1.6, color: game.teams[p.team].color, sound: 'bark' });
+    game.fx('ring', V.go(p.pos, dir, 1.2), { size: 1.6, color: game.teams[p.team].color, sound: 'bark' });
     const heard = (pos) => {
       const far = V.flat(p, pos);
       return far < BARK && (far < 2 || p.facing(pos) > 0.55) ? 1 - far / BARK / 2 : 0;

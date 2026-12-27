@@ -69,6 +69,17 @@
     },
     /** The direction that a turn looks to. */
     dir: (turn) => [-Math.sin(turn / DEG), 0, -Math.cos(turn / DEG)],
+    /** So far from a place, in a direction or to where a turn looks. */
+    go: (from, to, far) => V.add(vec(from), V.scale(typeof to === 'number' ? V.dir(to) : to, far)),
+    /** How far one has to turn, -180 to 180. */
+    bend: (from, to) => ((((to - from) % 360) + 540) % 360) - 180,
+    dot: (a, b) => a[0] * b[0] + a[2] * b[2],
+    /** The tilt of a thing with this turn that leans so many degrees to where another turn looks. */
+    lean(to, by, turn = 0) {
+      const [x, , z] = V.dir(to - turn);
+      const [s, c] = [Math.sin(by / DEG), Math.cos(by / DEG)];
+      return [Math.atan2(z * s, c + x * x * (1 - c)), Math.asin(x * z * (c - 1)), Math.atan2(-x * s, c + z * z * (1 - c))].map((a) => a * DEG);
+    },
     /** A point on the smooth way through all the points: 1.5 is halfway between the second and the third. */
     curve(points, at, closed = true) {
       const n = points.length;

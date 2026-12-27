@@ -164,7 +164,7 @@ defineGame({
     if (kind === 'wall') return [add({ model: 'stones', pos: at })];
     if (kind === 'brook') {
       add({ pos: V.add(at, [0, 0.03, 0]), size: [9.4, 0.09, 3.2], color: '#3fa9d6', mat: 'glow' });
-      for (const k of [-1, 1]) add({ pos: V.add(at, V.scale(V.dir(turn), k * 1.7)), size: [9.4, 0.18, 0.3], color: '#a7a3b3' });
+      for (const k of [-1, 1]) add({ pos: V.go(at, turn, k * 1.7), size: [9.4, 0.18, 0.3], color: '#a7a3b3' });
       return [];
     }
     for (const k of [-1, 1]) add({ pos: race.beside(i, k * 4.1), size: [0.24, 1.3, 0.4], color: '#ffffff' });
@@ -202,7 +202,7 @@ defineGame({
     if (!f || Math.abs(f.i - here) > 6) return [null, 99];
     const dir = V.dir(game.race.heading(f.i));
     const to = V.sub(game.race.at(f.i), p.pos);
-    return [f, to[0] * dir[0] + to[2] * dir[2]];
+    return [f, V.dot(to, dir)];
   },
 
   over(game, p, f) {
