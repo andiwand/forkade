@@ -286,7 +286,8 @@ defineGame({
     }
     if (!d.target) {
       const near = game.everyone.filter((o) => o !== p && o.alive && !o.hidden && !o.data.hunts && p.canSee(o, 18));
-      const hint = d.hint && d.hint.until > game.time ? near.filter((o) => o.distance(d.hint.at) < 3.2) : [];
+      if (d.hint?.until < game.time) d.hint = null;
+      const hint = d.hint ? near.filter((o) => o.distance(d.hint.at) < 3.2) : [];
       if (chance(0.01)) p.press('ability');
       if (hint.length && chance(0.05)) d.target = pick(hint);
       else if (near.length && chance(0.003)) d.target = pick(near);

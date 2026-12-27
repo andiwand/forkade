@@ -52,7 +52,7 @@ defineGame({
       const j = Math.floor((k - near) / 3);
       const pos = k < near ? SEATS[k] : [room.x + [-3, 0, 3, -1.5, 1.5][j % 5], 0.12, j % 5 > 2 ? -6.8 : -9.4];
       const royal = k >= near;
-      game.spawn({ shape: 'cyl', pos: [pos[0], 0, pos[2]], size: [1.2, 0.1, 1.2], color: royal ? '#ffd76a' : '#ffffff' });
+      game.spawn({ shape: 'cyl', pos: V.at(pos), size: [1.2, 0.1, 1.2], color: royal ? '#ffd76a' : '#ffffff' });
       const thing = game.spawn({
         model: 'duck',
         pos,
@@ -79,7 +79,6 @@ defineGame({
     const spikes = V.ring(0.14, 5, 0.12).map((p) => ({ shape: 'cone', at: p, size: [0.09, 0.16, 0.09], ...gold }));
     game.model('crown', {
       size: [0.4, 0.3, 0.4],
-      solid: null,
       parts: [{ shape: 'ring', at: [0, 0.06, 0], size: [0.34, 0.34, 0.16], turn: [90, 0, 0], ...gold }, ...spikes],
     });
     const wall = (x, z, w, d) => {
@@ -275,7 +274,7 @@ defineGame({
       d.by = null;
       p.data.carry = null;
       p.speed = 1;
-      d.thing.pos = [p.pos[0], 0.12, p.pos[2]];
+      d.thing.pos = V.at(p, 0.12);
     }
     if (c.owner === p) return p.tip('That was you!');
     // Nobody owes anything.

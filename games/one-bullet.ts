@@ -70,7 +70,7 @@ defineGame({
       const h = rand(14, 38);
       game.spawn({ pos: p, size: [rand(5, 10), h, rand(5, 10)], color: '#1a1233', turn: rand(90) });
       if (chance(0.7))
-        game.spawn({ pos: [p[0], p[1] + h, p[2]], size: [rand(1, 4), 0.5, 0.4], turn: rand(90), color: pick(['#00e5ff', '#ff2e88', '#ffe14d']), mat: 'glow' });
+        game.spawn({ pos: V.at(p, p[1] + h), size: [rand(1, 4), 0.5, 0.4], turn: rand(90), color: pick(['#00e5ff', '#ff2e88', '#ffe14d']), mat: 'glow' });
     }
   },
 
@@ -99,25 +99,27 @@ defineGame({
       const i = (team.indexOf(p) + game.round) % team.length;
       return Math.floor(missing / team.length) + (i < missing % team.length ? 1 : 0);
     };
-    for (const p of game.players)
+    for (const p of game.players) {
+      p.data.most = game.settings.bullets + extra(p);
       p.give({
         kind: 'gun',
         model: 'pistol',
         damage: 100,
-        ammo: game.settings.bullets + extra(p),
+        ammo: p.data.most,
         range: 90,
         cooldown: 0.45,
         spread: 0.05,
         push: 9,
         color: game.teams[p.team]?.color ?? p.look.shirt,
       });
+    }
     game.sound('reload');
   },
 
   /** A bullet on the floor under a point, a little nearer to the shooter. */
   leave(game: Game, pos, from) {
     const back = V.norm(V.sub(from, pos));
-    let p = V.go(pos, [back[0], 0, back[2]], 0.5);
+    let p = V.go(pos, V.at(back), 0.5);
     // Not into a wall, and not behind one.
     const flat = V.norm([from[0] - pos[0], 0, from[2] - pos[2]]);
     for (let i = 0; i < 12 && (game.floorAt(clamp(p[0], -17, 17), clamp(p[2], -12, 12)) ?? 0) > p[1]; i++) p = V.go(p, flat, 0.35);
@@ -126,7 +128,7 @@ defineGame({
     game.spawn({
       model: 'bullet',
       shape: 'cyl',
-      pos: [p[0], floor ? floor.pos[1] + 0.25 : 0.25, p[2]],
+      pos: V.at(p, floor ? floor.pos[1] + 0.25 : 0.25),
       size: [0.22, 0.6, 0.22],
       color: '#ffe14d',
       mat: 'glow',
@@ -146,7 +148,7 @@ defineGame({
   onTouch(game, { player, thing }) {
     if (thing.tag !== 'bullet' || !player.alive) return;
     // Whoever stands on it when they have fired gets it then.
-    if (player.ammo >= game.settings.bullets) return false;
+    if (player.ammo >= (player.data.most ?? game.settings.bullets)) return false;
     thing.remove();
     player.setAmmo(player.ammo + 1);
     game.sound('reload', player);
@@ -161,9 +163,7 @@ defineGame({
     player.tip('You dropped your bullet!');
   },
 
-  onHit(game, { player, by }) {
-    return (player.team < 0 || player.team !== by.team) && game.live;
-  },
+  onHit: (game) => game.live,
 
   onDeath(game, { player }) {
     for (let i = 0; i < player.ammo; i++) this.leave(game, V.add(player.pos, [rand(-0.5, 0.5), 0, rand(-0.5, 0.5)]), player.pos);

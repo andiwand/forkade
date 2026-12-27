@@ -180,7 +180,7 @@ defineGame({
       n.attack(prey, { error: 5 });
     } else {
       const c = game.state.lamp.pos;
-      n.wander({ around: V.add([c[0], 0, c[2]], V.circle(game.zone.radius + 4, rand(1), 1)), radius: 2 });
+      n.wander({ around: V.add(V.at(c), V.circle(game.zone.radius + 4, rand(1), 1)), radius: 2 });
     }
   },
 

@@ -156,7 +156,7 @@ defineGame({
     const [color, color2] = pick(COATS);
     return game.spawn({
       model: 'husky',
-      pos: [at[0], 0, at[2]],
+      pos: V.at(at),
       turn,
       color,
       color2,

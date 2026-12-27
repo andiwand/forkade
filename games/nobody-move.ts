@@ -85,7 +85,7 @@ defineGame({
 
   models(game: Game) {
     const model = (name, w, h, d, parts) =>
-      game.model(name, { size: [w, h, d], solid: null, parts: parts.map(([shape, color, at, size, turn, mat]) => ({ shape, color, at, size, turn, mat })) });
+      game.model(name, { size: [w, h, d], parts: parts.map(([shape, color, at, size, turn, mat]) => ({ shape, color, at, size, turn, mat })) });
     const ring = (n, r, y, part) => V.ring(r, n, y).map((at, i) => part(at, i));
     model('pie', 1.1, 0.62, 1.1, [
       ['cyl', '#c98242', [0, 0.1, 0], [0.86, 0.2, 0.86]],

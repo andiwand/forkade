@@ -557,13 +557,13 @@ defineGame({
     t.stump.size = [0.8 * k, 1.6 * k, 0.8 * k];
     t.stump.solid = size === 1 && 'cyl';
     t.top.size = [2.5 * k, (TALL - CUT) * k, 2.5 * k];
-    t.top.pos = [t.p[0], CUT * k, t.p[2]];
+    t.top.pos = V.at(t.p, CUT * k);
   },
   notch(game: Game, t, n, d) {
     t.dmg += n;
     t.cut ??= game.spawn({ model: 'omn-notch' });
     const tall = 0.1 + t.dmg * 0.05;
-    Object.assign(t.cut, { size: [0.5 * t.k, tall, 0.5 * t.k], pos: [t.p[0], CUT * t.k - tall / 2, t.p[2]] });
+    Object.assign(t.cut, { size: [0.5 * t.k, tall, 0.5 * t.k], pos: V.at(t.p, CUT * t.k - tall / 2) });
     t.top.tilt = V.lean(V.turn(FIRE, d), 1.5 * t.dmg, t.top.turn);
     t.top.during(0.2, { shake: 0.8 });
     game.woodSound('chop', t.p, { volume: 0.6 });
@@ -653,9 +653,9 @@ defineGame({
   pay: (s, plan) => (!plan.bad && s.wood < plan.cost ? { ...plan, bad: 'It takes ' + plan.cost + ' wood', poor: true } : plan),
   /** Where one points, but not farther than one can reach. */
   aim(p: Player) {
-    const v = p.cursor ? V.sub(p.cursor, [p.pos[0], 0, p.pos[2]]) : V.scale(V.dir(p.turn), 2);
+    const v = p.cursor ? V.sub(p.cursor, V.at(p)) : V.scale(V.dir(p.turn), 2);
     const far = Math.hypot(v[0], v[2]);
-    return V.add([p.pos[0], 0, p.pos[2]], V.scale(far > 0.1 ? [v[0] / far, 0, v[2] / far] : V.dir(p.turn), clamp(far, 1.3, REACH)));
+    return V.add(V.at(p), V.scale(far > 0.1 ? [v[0] / far, 0, v[2] / far] : V.dir(p.turn), clamp(far, 1.3, REACH)));
   },
   build(game: Game, p: Player, at, kind) {
     const s = game.state;
@@ -680,7 +680,7 @@ defineGame({
       return this.show(game, o);
     }
     // Bots go out of the way.
-    for (const b of game.bots) if (V.flat(b, to) < 1.2) b.teleport(V.go([b.pos[0], 0, b.pos[2]], V.norm(V.sub(FIRE, to)), 1.1));
+    for (const b of game.bots) if (V.flat(b, to) < 1.2) b.teleport(V.go(V.at(b), V.norm(V.sub(FIRE, to)), 1.1));
     this.raise(game, { kind: k, p: to, level: 1, hp: hp * nails, max: hp * nails, by: p, out: false });
   },
   raise(game: Game, o) {
@@ -822,7 +822,7 @@ defineGame({
       const worth = (t) => p.facing(t.p) - V.flat(p, t.p);
       const [t] = s.trees.filter((t) => t.state === 'up' && V.flat(p, t.p) < 2.1 && p.facing(t.p) > 0.4).sort((a, b) => worth(b) - worth(a));
       if (!t) return;
-      const d = V.norm(V.sub(t.p, [p.pos[0], 0, p.pos[2]]));
+      const d = V.norm(V.sub(t.p, V.at(p)));
       game.fx('paint', V.add(V.lerp(t.p, p.pos, 0.2), [0, 0.5, 0]), { color: PALE, size: 0.5 });
       this.notch(game, t, n, d);
       if (t.dmg >= t.need) this.fell(game, t, d, p);
@@ -830,9 +830,7 @@ defineGame({
   },
   throwCone(game: Game, p: Player) {
     const aim = this.target(game, p, 13, 0.8);
-    const to = aim
-      ? V.go(aim.thing.pos, aim.thing.turn, aim.speed * 0.4)
-      : V.go([p.pos[0], 0, p.pos[2]], p.turn, p.cursor ? clamp(V.flat(p, p.cursor), 2, 13) : 7);
+    const to = aim ? V.go(aim.thing.pos, aim.thing.turn, aim.speed * 0.4) : V.go(V.at(p), p.turn, p.cursor ? clamp(V.flat(p, p.cursor), 2, 13) : 7);
     this.toss(game, 'cone', V.add(p.pos, [0, 1.2, 0]), V.add(to, [0, 0.4, 0]), (at) => {
       game.fx('dust', at, { size: 0.9, sound: 'punch', volume: 0.5 });
       for (const e of game.state.foes) if (V.flat(e.thing, at) - e.wide < 1.1) this.hit(game, e, p, game.state.has.axes ? 3 : 2);
@@ -840,7 +838,10 @@ defineGame({
   },
   /** The nearest foe in front of somebody. */
   target: (game: Game, p: Player, far, wide) =>
-    game.state.foes.filter((e) => V.flat(p, e.thing) < far && p.facing(e.thing) > wide).sort((a, b) => V.flat(p, a.thing) - V.flat(p, b.thing))[0],
+    best(
+      game.state.foes.filter((e) => V.flat(p, e.thing) < far && p.facing(e.thing) > wide),
+      (e) => -V.flat(p, e.thing),
+    ),
   toss(game: Game, model, from, to, done) {
     const secs = 0.25 + V.flat(from, to) / 16;
     game.state.shots.push({ from, to, secs, t: 0, done, thing: game.spawn({ model: 'omn-' + model, pos: from, spin: 2 }) });
@@ -860,7 +861,7 @@ defineGame({
     p.shake(0.4);
     if (p.hp > 0.1) return;
     for (let i = 0; i < d.load; i += 2)
-      game.state.loose.push(game.spawn({ model: 'omn-log', pos: V.add([p.pos[0], 0, p.pos[2]], V.circle(1, i, 8)), touch: true, tag: 'wood' }));
+      game.state.loose.push(game.spawn({ model: 'omn-log', pos: V.add(V.at(p), V.circle(1, i, 8)), touch: true, tag: 'wood' }));
     this.carry(game, p, 0);
     d.down = 0.01;
     Object.assign(p, { frozen: true, pose: 'sit' });
@@ -923,7 +924,7 @@ defineGame({
     s.foes.push({ ...kindOf, kind, hp, max: hp, thing, id: thing.id, high: !!flies, next: 0, strike: 0, slip: rand(-1, 1) });
     game.fx('paint', V.add(pos, [0, 0.8, 0]), { color: '#4f8f68', size: 1.2 });
   },
-  /** The first piece between two places, seen in steps of a quarter of a metre. */
+  /** The first piece between two places, seen in steps of a third of a metre. */
   between(game: Game, a, b, wide = 0) {
     const { pieces } = game.state;
     if (!pieces.size) return null;
@@ -987,12 +988,12 @@ defineGame({
   walk(game: Game, e, dt: number) {
     const s = game.state;
     const now = game.time;
-    const at: Pos = [e.thing.pos[0], 0, e.thing.pos[2]];
+    const at: Pos = V.at(e.thing);
     if (e.strike) return e.strike < now && this.strike(game, e);
     if (e.flies) e.high = e.next < now;
     const lit = [...s.pieces.values()].filter((o) => o.kind === 'torch' && !o.out && V.flat(o.p, at) < (e.flies ? 30 : 4.5));
     let goal = FIRE;
-    if (e.flies && lit.length) goal = lit.reduce((a, b) => (V.flat(b.p, at) < V.flat(a.p, at) ? b : a)).p;
+    if (e.flies && lit.length) goal = best(lit, (o) => -V.flat(o.p, at)).p;
     const far = (p) => V.flat(p, at);
     const near = game.players
       .filter((p) => !p.data.down && far(p) < (e.throws ? e.reach : 5) && !this.between(game, at, p.pos))
@@ -1018,7 +1019,7 @@ defineGame({
       for (const t of s.trees) if (t.state === 'up' && Math.abs(t.p[0] - step[0]) < 1.6) next = V.around(next, t.p, 0.3 + e.wide);
       if (this.between(game, at, next)) next = this.between(game, at, step) ? at : step;
     }
-    e.thing.moveTo([next[0], e.flies ? (e.high ? 1.3 : 0.5) : 0, next[2]], dt, e.thing.turn + clamp(V.bend(e.thing.turn, V.turn(at, to)), -260 * dt, 260 * dt));
+    e.thing.moveTo(V.at(next, e.flies ? (e.high ? 1.3 : 0.5) : 0), dt, e.thing.turn + clamp(V.bend(e.thing.turn, V.turn(at, to)), -260 * dt, 260 * dt));
   },
   strike(game: Game, e) {
     const s = game.state;
@@ -1067,8 +1068,8 @@ defineGame({
       game.fx('dust', at, { size: 0.6, sound: 'punch', volume: 0.5 });
       e.thing.during(0.15, { shake: 0.6 });
       if (e.big > 1) return;
-      const back = V.go([e.thing.pos[0], 0, e.thing.pos[2]], V.turn(p, e.thing), 0.5);
-      if (!this.between(game, e.thing.pos, back)) e.thing.moveTo([back[0], e.thing.pos[1], back[2]], 0.1);
+      const back = V.go(V.at(e.thing), V.turn(p, e.thing), 0.5);
+      if (!this.between(game, e.thing.pos, back)) e.thing.moveTo(V.at(back, e.thing.pos[1]), 0.1);
       return;
     }
     // Nobody bleeds: it was only leaves.
@@ -1261,9 +1262,9 @@ defineGame({
     this.swingAt(b, t.pos, 1.5);
   },
   swingAt(b, at, far) {
-    if (V.flat(b, at) > far) return b.goTo([at[0], 0, at[2]], { near: far - 0.15 });
+    if (V.flat(b, at) > far) return b.goTo(V.at(at), { near: far - 0.15 });
     b.stop();
-    b.lookAt(V.add([at[0], 0, at[2]], [0, 0.8, 0]));
+    b.lookAt(V.add(V.at(at), [0, 0.8, 0]));
     if (b.facing(at) > 0.8 && b.ready('swing', 0.75)) b.press('primary');
   },
   defend(game: Game, b) {
@@ -1286,7 +1287,10 @@ defineGame({
     if (b.hp < 1.3 && V.flat(b, FIRE) > 3.5) return b.goTo(FIRE, { near: 2.6 });
     if (lean === 1 && s.wood > 3 && seen.length < 4 && this.mend(game, b)) return;
     const worth = (e) => -V.flat(b, e.thing) - V.flat(e.thing, FIRE) * 0.7;
-    const e = seen.filter((e) => !(e.flies && e.high)).sort((x, y) => worth(y) - worth(x))[0];
+    const e = best(
+      seen.filter((e) => !(e.flies && e.high)),
+      worth,
+    );
     if (!e) return V.flat(b, FIRE) > 5.5 ? b.goTo(V.circle(3.6, b.id % 8, 8), { near: 1 }) : b.stop();
     this.swingAt(b, e.thing.pos, 1.3 + e.wide);
   },

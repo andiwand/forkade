@@ -123,7 +123,10 @@ defineGame({
   },
 
   bot(game, bot) {
-    const e = game.state.eggs.filter((q) => q.data.dir[1] < 0).sort((a, b) => a.pos[1] - b.pos[1])[0];
+    const e = best(
+      game.state.eggs.filter((q) => q.data.dir[1] < 0),
+      (q) => -q.pos[1],
+    );
     if (!e) return;
     const { at, dir } = e.data;
     // Where it comes down, with a mistake now and then.

@@ -189,7 +189,7 @@ defineGame({
     p.effect('spun', 1.2);
     p.effect('boost', 0);
     p.data.kart.during(1.2, { shake: 0.8 });
-    p.push(V.scale([p.vel[0], 0, p.vel[2]], -0.6));
+    p.push(V.scale(V.at(p.vel), -0.6));
     game.fx('sparks', V.add(p.pos, [0, 1.6, 0]), { sound: 'punch' });
     if (by && by !== p) game.feed(by.name + ' got ' + p.name);
   },
@@ -224,7 +224,7 @@ defineGame({
       const pos = V.add(V.sub(p.pos, V.scale(V.dir(p.turn), 2)), [0, 0.03, 0]);
       const t = game.spawn({
         shape: 'cyl',
-        pos: [pos[0], 0.05, pos[2]],
+        pos: V.at(pos, 0.05),
         size: [2.6, 0.06, 2.6],
         color: '#241c2e',
         mat: 'metal',

@@ -125,7 +125,6 @@ const MODELS = {
     cone([0, 0.72, 0], [0.3, 0.5, 0.3], '#ff8a2c', GLOW),
     cone([0.2, 0.6, 0.1], [0.2, 0.34, 0.2], '#ffd65a', GLOW),
   ],
-  arrow: [[0.9, 1, 0.3], box([0, 0.75, 0], [0.32, 0.5, 0.2], 'A', GLOW), cone([0, 0.28, 0], [0.86, 0.56, 0.4], 'A', { turn: [180, 0, 0], mat: 'glow' })],
   pointer: [
     [1.5, 0.5, 2],
     box([0, 0.25, 0.45], [0.5, 0.44, 1], 'A', GLOW),
@@ -209,11 +208,7 @@ const ROOFS = ['#a8483f', '#8a4a5c', '#6a4a6e', '#b4623c', '#4f6078'];
 const SPOTS = [[-2.2, 1.1, -3.35], [2.2, 1.1, -3.35], [-2.2, 3.3, -3.3], [0, 3.3, -3.3], [2.2, 3.3, -3.3], [-1.6, 6.1, -2.6], [1.2, 6.1, -2.6]]; // prettier-ignore
 const NEXT = [[2], [4], [0, 3, 5], [2, 4, 5, 6], [1, 3, 6], [2, 3, 6], [4, 3, 5]];
 
-/** A place that is given as seen from something with a turn. */
-const from = (at: Point, turn: number, [x, y, z]: Point) => {
-  const [a, b] = [V.dir(turn), V.dir(turn - 90)];
-  return [at[0] + b[0] * x - a[0] * z, (at[1] ?? 0) + y, at[2] + b[2] * x - a[2] * z];
-};
+const { from } = V;
 /** The speed that brings something from one place to another in a curve, and how long it takes. */
 const lob = (a, b, slow = 0.045) => {
   const secs = 0.22 + V.dist(a, b) * slow;
@@ -415,8 +410,7 @@ defineGame({
     game.setTimer(game.settings.minutes * 60);
     const kinds = shuffle([0, 1, 2, 3, 4, 5, 6, 7]);
     game.players.forEach((p, i) => {
-      p.data = { seat: null, tool: null, line: null, thing: null, skill: 0.75 + (kinds[i] % 4) * 0.12, arrow: null };
-      p.data.arrow = game.spawn({ model: 'arrow', size: [0.6, 0.7, 0.2], color: '#ffd23f', bob: 0.35, spin: 0.4, hidden: true, only: p });
+      p.data = { seat: null, tool: null, line: null, thing: null, skill: 0.75 + (kinds[i] % 4) * 0.12 };
     });
     this.alarm(game);
     game.every(0.2, () => this.guide(game));
@@ -588,7 +582,7 @@ defineGame({
   /** A small fire on the ground. */
   blaze(game: Game, at, heat = 40) {
     if (game.state.fires.filter((f) => !f.house).length < 8)
-      this.flame(game, { house: null, at: [at[0], 0.05, at[2]], turn: rand(360), heat, until: game.time + 40 });
+      this.flame(game, { house: null, at: V.at(at, 0.05), turn: rand(360), heat, until: game.time + 40 });
   },
   flame(game: Game, f) {
     const color = pick(['#ff5a1f', '#ff6a24', '#f9481c']);
@@ -651,7 +645,7 @@ defineGame({
       h.oven = rand(3.2, 5) / Math.sqrt(s.hard);
       const near = game.players.filter((p) => p.data.seat === null && V.flat(p, h.front) < 13);
       const to = near.length && chance(0.6) ? V.add(pick(near).pos, [rand(-1, 1), 0, rand(-1, 1)]) : from(h.front, h.turn, [rand(-9, 9), 0, rand(-2, 3)]);
-      this.throwIt(game, 'bun', from(h.pos, h.turn, [0, 1.6, -3.6]), [to[0], 0.1, to[2]], 0.14);
+      this.throwIt(game, 'bun', from(h.pos, h.turn, [0, 1.6, -3.6]), V.at(to, 0.1), 0.14);
       game.sound('pop', h.pos);
     }
     if (h.hp > 0) return;
@@ -738,7 +732,7 @@ defineGame({
         f.t = Math.min(1, f.t + dt / secs);
         const high = f.hop ? 2.3 : 0.9;
         const at = V.lerp(f.a, f.b, f.t);
-        n.teleport([at[0], at[1] + high * 4 * f.t * (1 - f.t), at[2]]);
+        n.teleport(V.at(at, at[1] + high * 4 * f.t * (1 - f.t)));
         if (f.t < 1) continue;
         if (f.by && !f.hop) {
           Object.assign(f, { t: 0, a: f.b, b: from(d.spot, d.house.turn, [pick([-2.4, 2.4]), 0, -0.6]), hop: 1 });
@@ -894,7 +888,7 @@ defineGame({
   lay(game: Game, l, dt: number) {
     const s = game.state;
     const { pts, by } = l;
-    const end = by ? V.go([by.pos[0], by.pos[1] + 0.8, by.pos[2]], by.turn, 0.3) : (l.plug ?? l.head.pos);
+    const end = by ? V.go(V.at(by, by.pos[1] + 0.8), by.turn, 0.3) : (l.plug ?? l.head.pos);
     const n = () => pts.length - 1;
     const pull = (i, k) => {
       const far = V.dist(pts[i], pts[k]);
@@ -944,16 +938,15 @@ defineGame({
     let to = null;
     if (p.isBot) to = d.aim && V.add(d.aim.at, d.off ?? [0, 0, 0]);
     else {
-      const look = V.add(V.scale(V.dir(p.turn), Math.cos(p.pitch / 57.3)), [0, Math.sin(p.pitch / 57.3), 0]);
+      const look = V.dir(p.turn, p.pitch);
       const eye = V.add(p.pos, [0, 1.6, 0]);
       to = d.seat === null ? p.aim(30).pos : V.add(eye, V.scale(look, look[1] < -0.05 ? Math.min(24, eye[1] / -look[1]) : 24));
-      let best = d.seat === null ? 9 : 25;
-      const high = (v) => Math.atan2(v[1], Math.hypot(v[0], v[2])) * 57.3;
+      let near = d.seat === null ? 9 : 25;
       const way = V.sub(to, eye);
       for (const at of [...s.fires.map((f) => V.add(f.at, [0, 0.4, 0])), ...s.balls.filter((b) => b.kind !== 'drop').map((b) => b.at)]) {
         const v = V.sub(at, eye);
-        const off = Math.hypot(V.bend(V.turn([0, 0, 0], way), V.turn([0, 0, 0], v)), (high(way) - high(v)) * 0.8);
-        if (V.dist(at, hand) < reach + 1 && off < best) [best, to] = [off, at];
+        const off = Math.hypot(V.bend(V.turn(way), V.turn(v)), (V.pitch(way) - V.pitch(v)) * 0.8);
+        if (V.dist(at, hand) < reach + 1 && off < near) [near, to] = [off, at];
       }
     }
     if (!to) return null;
@@ -989,7 +982,7 @@ defineGame({
     for (const o of game.players) {
       if (o === p || o.data.seat !== null) continue;
       const near = [0.5, 0.75, 1].some((k) => V.dist(flown(hand, v, secs * k), V.add(o.pos, [0, 0.8, 0])) < 1.1);
-      if (near) o.push(V.scale(V.norm([v[0], 0, v[2]]), 42 * dt));
+      if (near) o.push(V.scale(V.norm(V.at(v)), 42 * dt));
       if (near && !o.isBot && o.ready('soaked', 6)) o.tip('Splish, splash!');
     }
     for (const b of s.balls)
@@ -1029,8 +1022,7 @@ defineGame({
         : { model: kind, pos: a, spin: kind === 'bun' ? 1 : 0 },
     );
     // One sees where it comes down.
-    const mark =
-      kind === 'drop' ? null : game.spawn({ shape: 'ring', pos: b[1] < 1 ? [b[0], 0.1, b[2]] : b, size: [1.7, 0.1, 1.7], color: '#ff8a3c', mat: 'glow' });
+    const mark = kind === 'drop' ? null : game.spawn({ shape: 'ring', pos: b[1] < 1 ? V.at(b, 0.1) : b, size: [1.7, 0.1, 1.7], color: '#ff8a3c', mat: 'glow' });
     game.state.balls.push({ kind, thing, mark, a, b, v, secs, t: 0, at: a, by });
   },
   fizzle(game: Game, b, by) {
@@ -1062,7 +1054,7 @@ defineGame({
       if (b.kind === 'drop') {
         this.wet(game, b.b, 1.9, 22, b.by);
         game.fx('splash', b.b, { size: 0.9, sound: 'splash', volume: 0.6 });
-        for (const o of game.players) if (o !== b.by && o.data.seat === null && V.flat(o, b.b) < 1.4) o.push(V.scale(V.norm([b.v[0], 0, b.v[2]]), 6));
+        for (const o of game.players) if (o !== b.by && o.data.seat === null && V.flat(o, b.b) < 1.4) o.push(V.scale(V.norm(V.at(b.v)), 6));
         continue;
       }
       game.fx('sparks', b.b, { color: '#ff8a3c', sound: 'crack' });
@@ -1076,7 +1068,7 @@ defineGame({
       }
       const hit = game.players.filter((p) => p.data.seat === null && V.flat(p, b.b) < 1.2);
       for (const p of hit) {
-        p.hit({ dir: V.norm([b.v[0], 0, b.v[2]]), push: 6, up: 3, stun: 0.7, sound: 'squish' });
+        p.hit({ dir: V.norm(V.at(b.v)), push: 6, up: 3, stun: 0.7, sound: 'squish' });
         p.paint = { head: '#4a444c', top: '#5a5058' };
         p.say(pick(['Hot!', 'Fresh from the oven!', 'Ow, bread!']));
         game.after(7, () => (p.paint = null));
@@ -1157,24 +1149,17 @@ defineGame({
       e.pointer.turn = V.turn(e.at, s.next);
     }
     for (const p of game.players) {
-      const a = p.data.arrow;
       const job = (p.data.job = s.phase === 'fight' && !p.isBot ? this.job(game, p) : null);
-      const at = job?.at
-        ? V.add(job.at, [0, job.up, 0])
-        : s.phase === 'board' && p.data.seat === null
-          ? V.add(e.at, [0, 3.2, 0])
-          : s.phase === 'drive'
-            ? V.add(s.house.pos, [0, 9.4, 0])
-            : null;
-      if (a.hidden === !!at) a.hidden = !at;
-      if (at && V.dist(a, at) > 0.05) a.pos = at;
+      if (s.phase === 'board' && p.data.seat === null) p.point(e.at, { up: 3.2 });
+      else if (s.phase === 'drive') p.point(s.house.pos, { up: 9.4 });
+      else p.point(job?.at ?? null, { up: job?.up });
     }
   },
   hud(game, p) {
     const s = game.state;
     if (!s.house) return { objective: 'Save the town from the fire, together' };
     const d = p.data;
-    const h = this.burning(s).sort((a, b) => a.hp - b.hp)[0] ?? s.house;
+    const h = best(this.burning(s), (h) => -h.hp) ?? s.house;
     return {
       objective:
         s.phase === 'board' ? (d.seat === null ? 'Run to the engine!' : 'Wait for the others')
@@ -1230,20 +1215,7 @@ defineGame({
     }
     if (!job.fire) return p.wander({ around: s.e.at, radius: 5 });
     // Not all at the same flame.
-    const mine =
-      d.fire && !d.fire.dead && game.time < d.keep
-        ? d.fire
-        : (p.claim(
-            job.hot.map((f) => f.thing),
-            (t) =>
-              this.worth(
-                s,
-                job.hot.find((f) => f.thing === t),
-              ) -
-              p.distance(t) * 2,
-          ) &&
-            job.hot.find((f) => f.thing === (p as any)._claim)) ||
-          job.fire;
+    const mine = d.fire && !d.fire.dead && game.time < d.keep ? d.fire : (p.claim(job.hot, (f) => this.worth(s, f) - p.distance(f.thing) * 2) ?? job.fire);
     if (mine !== d.fire) Object.assign(d, { fire: mine, keep: game.time + 4 });
     const range = d.tool === 'jet' ? 9 : 6;
     const stand = mine.house ? from(mine.house.pos, mine.house.turn, [SPOTS[mine.i][0] * 1.5, 0, -3 - range * 0.75]) : V.go(mine.at, V.sub(p.pos, mine.at), 4);

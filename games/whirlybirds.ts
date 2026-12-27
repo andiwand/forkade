@@ -50,7 +50,7 @@ defineGame({
     for (const p of game.players) {
       const i = game.players.indexOf(p);
       const at = V.circle(5.4, i, game.players.length, 0.9);
-      p.data = { start: [...at, V.turn([0, 0, 0], at)], load: [], hoist: null };
+      p.data = { start: [...at, V.turn(at)], load: [], hoist: null };
       p.speed = p.isBot ? 0.72 : 1;
       const color = p.look.shirt;
       p.data.heli = p.mount('fly', { model: 'helicopter', color, color2: '#fff3e0' }, [0, 0, 0], { lean: [1.1, 1.1] });
@@ -185,7 +185,7 @@ defineGame({
     const d = p.data;
     // Beyond the town the wind turns everybody around.
     const far = V.flat(p, [0, 0, 0]);
-    if (far > 54) p.push(V.scale([p.pos[0], 0, p.pos[2]], (-(far - 54) * 3 * dt) / far));
+    if (far > 54) p.push(V.scale(V.at(p), (-(far - 54) * 3 * dt) / far));
 
     if (d.load.length) d.mark.hidden = true;
     // Whoever is on the rope comes up first.
@@ -230,7 +230,7 @@ defineGame({
       return false;
     }
     const at = V.lerp(n.pos, p.pos, Math.min(1, dt * 5));
-    n.teleport([at[0], Math.min(h.y, p.pos[1]), at[2]]);
+    n.teleport(V.at(at, Math.min(h.y, p.pos[1])));
     const len = Math.max(0.2, p.pos[1] - h.y - 1.2);
     d.rope.hidden = false;
     d.rope.size = [0.07, len, 0.07];
@@ -308,11 +308,11 @@ defineGame({
     if (d.goal && (!game.npcs.includes(d.goal) || (d.goal.data.by && d.goal.data.by !== bot))) d.goal = null;
     d.goal ??= bot.claim(game.npcs.filter((n) => !n.data.by && n.onGround));
     const home = d.load.length >= SEATS || !d.goal || (d.load.length && (game.timeLeft < 25 || V.flat(bot, [0, 0, 0]) * 1.6 < V.flat(bot, d.goal)));
-    if (home && !d.load.length) return bot.goTo([bot.pos[0], cruise, bot.pos[2]]);
-    const to = home ? [d.start[0], level + 3, d.start[2]] : V.add(d.goal.pos, [0, 4.5, 0]);
+    if (home && !d.load.length) return bot.goTo(V.at(bot, cruise));
+    const to = home ? V.at(d.start, level + 3) : V.add(d.goal.pos, [0, 4.5, 0]);
     // High on the way, and down only over the place.
     const near = V.flat(bot, to) < 5;
-    bot.goTo(near ? to : [to[0], cruise, to[2]], { near: 0.4 });
+    bot.goTo(near ? to : V.at(to, cruise), { near: 0.4 });
   },
 
   /** Somebody takes over from a bot, or the other way around. */

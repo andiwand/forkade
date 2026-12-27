@@ -288,13 +288,11 @@ defineGame({
     let { pos, thing } = p.aim(45);
     // Over the own wall, right in front.
     if (thing?.tag === 'wall' && p.distance(thing) < 2.6) {
-      const flat = Math.cos(p.pitch / 57.3);
-      const dir = V.add(V.scale(V.dir(p.turn), flat), [0, Math.sin(p.pitch / 57.3), 0]);
+      const dir = V.dir(p.turn, p.pitch);
       const behind = V.add(pos, V.scale(dir, 1.3));
       pos = game.raycast(behind, dir, 40, { solid: true })?.pos ?? V.add(behind, V.scale(dir, 40));
     }
     const reach = reachOf(pull);
-    const up = (v) => Math.atan2(v[1], Math.hypot(v[0], v[2])) * 57.3;
     const way = V.sub(pos, from);
     let best = 6;
     let who = null;
@@ -302,13 +300,13 @@ defineGame({
       if (o === p || o.wait('fresh') || (p.mate(o) ? !o.data.frozen : o.data.frozen)) continue;
       const v = V.sub(V.add(o.pos, [0, 0.95, 0]), from);
       const far = V.len(v);
-      const off = Math.abs(V.bend(V.turn([0, 0, 0], way), V.turn([0, 0, 0], v)));
-      if (far > reach + 1 || off > best || Math.abs(up(way) - up(v)) > 9) continue;
+      const off = Math.abs(V.bend(V.turn(way), V.turn(v)));
+      if (far > reach + 1 || off > best || Math.abs(V.pitch(way) - V.pitch(v)) > 9) continue;
       [best, who] = [off, o];
     }
     if (who) {
       const at = V.add(who.pos, [0, 0.95, 0]);
-      return { from, to: V.add(at, V.scale([who.vel[0], 0, who.vel[2]], (0.26 + V.dist(from, at) * 0.037) * 0.6)), who };
+      return { from, to: V.add(at, V.scale(V.at(who.vel), (0.26 + V.dist(from, at) * 0.037) * 0.6)), who };
     }
     const far = V.len(way);
     return { from, to: far > reach ? V.add(from, V.scale(way, reach / far)) : pos, who };
@@ -358,8 +356,8 @@ defineGame({
     b.v = V.add(b.v, [0, -G * dt, 0]);
     const to = (b.at = V.add(from, V.scale(b.v, dt)));
     b.thing.pos = V.sub(to, [0, 0.2, 0]);
-    b.thing.turn = V.turn([0, 0, 0], [b.v[0], 0, b.v[2]]);
-    b.thing.tilt = [Math.atan2(b.v[1], Math.hypot(b.v[0], b.v[2])) * 57.3, 0, 0];
+    b.thing.turn = V.turn(b.v);
+    b.thing.tilt = [V.pitch(b.v), 0, 0];
     const [dx, dz] = [to[0] - from[0], to[2] - from[2]];
     let first = null;
     for (const p of game.players) {
@@ -391,7 +389,7 @@ defineGame({
     if (d.frozen) return void (p.mate(b.by) && this.free(game, p, b.by));
     d.hits++;
     d.melt = game.time + 9;
-    p.push(V.scale(V.norm([b.v[0], 0, b.v[2]]), 3));
+    p.push(V.scale(V.norm(V.at(b.v)), 3));
     p.shake(0.3);
     game.sound('punch', p, { volume: 0.7 });
     b.by.sound('ding');
@@ -502,7 +500,7 @@ defineGame({
     const d = p.data;
     if (d.frozen || !p.onGround || !p.ready('build', 0.3)) return;
     if (d.snow < 1) return void (p.isBot || p.tip('No snow: stand still to scoop some up'));
-    const at = V.go([p.pos[0], 0, p.pos[2]], p.turn, 1.35);
+    const at = V.go(V.at(p), p.turn, 1.35);
     const old = p.nearest(game.state.walls.filter((t) => V.flat(t, at) < 1.15));
     if (old) {
       if (old.data.level > 2) return void (p.isBot || p.tip('This wall is high enough'));
@@ -610,7 +608,7 @@ defineGame({
         this.dress(game, p);
       }
       // Over the fence from the top of a wall.
-      if (V.flat(p, [0, 0, 0]) > SQUARE + 0.3) p.teleport(V.scale(V.norm([p.pos[0], 0, p.pos[2]]), SQUARE - 1));
+      if (V.flat(p, [0, 0, 0]) > SQUARE + 0.3) p.teleport(V.scale(V.norm(V.at(p)), SQUARE - 1));
       p.speed = (winds ? 0.6 : 1) * (1 - 0.08 * d.hits);
     }
     const left = game.timeLeft ?? 999;
@@ -656,7 +654,7 @@ defineGame({
     const to = at ?? V.add(who.pos, [0, 0.95, 0]);
     const far = V.dist(from, to);
     const off = () => (rand(-1, 1) + rand(-1, 1)) * far * 0.035 * p.data.wild;
-    const run = who ? V.scale([who.vel[0], 0, who.vel[2]], (0.26 + far * 0.037) * rand(0.35, 1.05)) : [0, 0, 0];
+    const run = who ? V.scale(V.at(who.vel), (0.26 + far * 0.037) * rand(0.35, 1.05)) : [0, 0, 0];
     return { from, to: V.add(V.add(to, run), at ? [0, 0, 0] : [off(), off() * 0.5, off()]) };
   },
   shoot(game: Game, p: Player, shot) {
@@ -690,7 +688,7 @@ defineGame({
       d.dodge = t + 1.4;
       if (chance(0.5 / d.wild)) {
         d.walk = t + 0.7;
-        return p.goTo(V.go(p, V.turn([0, 0, 0], comes.v) + pick([90, -90]), 2.6), { run: true, near: 0.3 });
+        return p.goTo(V.go(p, V.turn(comes.v) + pick([90, -90]), 2.6), { run: true, near: 0.3 });
       }
     }
     if (t < (d.walk ?? 0) && !p.arrived) return;
@@ -740,14 +738,14 @@ defineGame({
     const to = V.go(foe, deg, d.near + rand(-1, 2));
     d.walk = t + rand(1, 2.2);
     const spot = V.len(to) > SQUARE - 1.5 ? V.scale(V.norm(to), SQUARE - 2) : to;
-    if (V.len(spot) > 2 && (d.brave || !s.houses.some((h) => h.ready && this.under(h, spot)))) p.goTo([spot[0], 0, spot[2]], { run: chance(0.4), near: 0.5 });
+    if (V.len(spot) > 2 && (d.brave || !s.houses.some((h) => h.ready && this.under(h, spot)))) p.goTo(V.at(spot), { run: chance(0.4), near: 0.5 });
   },
   /** Near ones and snowy ones first, but not all for the same. */
   choose(game: Game, p: Player, foes) {
     if (p.data.foe && foes.includes(p.data.foe) && game.time < (p.data.keep ?? 0)) return p.data.foe;
     p.data.keep = game.time + rand(2.5, 5);
     const cost = (o) => p.distance(o) + 5 * game.bots.filter((b) => b !== p && b.data.foe === o).length - 2 * o.data.hits + rand(4);
-    return foes.map((o) => [cost(o), o]).sort((a, b) => a[0] - b[0])[0]?.[1] ?? null;
+    return best(foes, (o) => -cost(o));
   },
   /** Whether a throw gets there: over low walls, but not through the tree or a high wall right in front of them. */
   clear: (game: Game, p: Player, foe) =>

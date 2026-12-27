@@ -496,7 +496,7 @@ defineGame({
     for (let i = 0; i < parts; i++) {
       const to = V.add(V.go(o.pos, p.pos, 1.2), V.circle(rand(1.6, 2.6) + k, i + rand(0.5), parts));
       const at = V.len(to) > 30 ? V.scale(V.norm(to), 30) : to;
-      this.toss(game, 'berries', V.add(o.pos, [0, k * 1.6, 0]), [at[0], 0, at[2]], 0.7, 1 + k, Math.ceil(lost / parts));
+      this.toss(game, 'berries', V.add(o.pos, [0, k * 1.6, 0]), V.at(at), 0.7, 1 + k, Math.ceil(lost / parts));
     }
     p.sound('ding');
     return true;

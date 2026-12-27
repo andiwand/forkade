@@ -46,13 +46,12 @@ const LEAVES = {
 };
 
 const high = (z) => clamp(FOOT - z, 0, FOOT - TOP) * STEEP;
-const on = (p: Place, up = 0) => [p[0], high(p[2]) + up, p[2]];
+const on = (p: Place, up = 0) => V.at(p, high(p[2]) + up);
 const right = (d) => [-d[2], 0, d[0]];
 const way = (a, b) => V.norm([b[0] - a[0], 0, b[2] - a[2]]);
-const turn = (d) => V.turn([0, 0, 0], d);
-const swing = (d, by) => V.dir(turn(d) + by);
+const swing = (d, by) => V.dir(V.turn(d) + by);
 /** From one direction to another, -180 to 180. */
-const between = (a, b) => V.bend(turn(a), turn(b));
+const between = (a, b) => V.bend(V.turn(a), V.turn(b));
 /** How far a place is from a log, and which point of the log is the nearest. */
 const near = (log, p: Point): [number, Pos] => {
   const at = V.go(log.at, log.d, clamp(V.dot(V.sub(p, log.at), log.d), -log.long / 2, log.long / 2));
@@ -273,7 +272,7 @@ defineGame({
     const tall = (0.12 + Math.min(0.2, t.dmg * 0.04)) * t.k;
     t.cut.size = [0.68 * t.k, tall, 0.68 * t.k];
     t.cut.pos = on(t.p, CUT * t.k - tall / 2);
-    t.top.tilt = V.lean(turn(d), (4 * t.dmg) / t.need, t.top.turn);
+    t.top.tilt = V.lean(V.turn(d), (4 * t.dmg) / t.need, t.top.turn);
     t.top.during(0.25, { shake: 1 });
     game.woodSound('chop', on(t.p), { volume: 0.5 + power / 3 });
     if (t.old) t.top.label = t.need > t.dmg ? 'The old giant: ' + (t.need - t.dmg) : null;
@@ -359,7 +358,7 @@ defineGame({
   log(game: Game, o, run, { v = 0, hop = 0, n }: { v?: number; hop?: number; n?: Pos } = {}) {
     n ??= V.scale(right(o.d), right(o.d)[2] < 0 ? -1 : 1);
     const log = { ...o, run, n, v, hop, up: 0, roll: rand(360), rest: false, parts: [], old: game.time + 28 };
-    log.thing = game.spawn({ model: o.wood + '-log', size: [2 * o.r, 2 * o.r, o.long], turn: turn(o.d), pos: on(o.at) });
+    log.thing = game.spawn({ model: o.wood + '-log', size: [2 * o.r, 2 * o.r, o.long], turn: V.turn(o.d), pos: on(o.at) });
     log.thing.pos = this.lie(log);
     game.state.logs.push(log);
     this.press(game, log);
@@ -368,7 +367,7 @@ defineGame({
   lie(o) {
     const [a, b] = ends(o).map((e) => high(e[2]));
     o.thing.tilt = [Math.atan((b - a) / o.long) * DEG, 0, o.roll];
-    return [o.at[0], (a + b) / 2 + o.r + o.up, o.at[2]];
+    return V.at(o.at, (a + b) / 2 + o.r + o.up);
   },
   /** Old stumps and small trees under it are gone, and wood goes aside. */
   press(game: Game, o) {
@@ -435,7 +434,7 @@ defineGame({
       );
   },
   /** A long one becomes two that roll away from who hits it, and a short one becomes wood. */
-  split(game: Game, o, p: Player) {
+  split(game: Game, o, p?: Player) {
     const s = game.state;
     s.logs = s.logs.filter((l) => l !== o);
     for (const t of [o.thing, ...o.parts]) t.remove();
@@ -517,7 +516,10 @@ defineGame({
       list.push({ log, at, far: far + 0.3 });
     }
     const worth = (o) => p.facing(o.at) - o.far;
-    return list.filter((o) => o.far < 2.1 && p.facing(o.at) > 0.5).sort((a, b) => worth(b) - worth(a))[0];
+    return best(
+      list.filter((o) => o.far < 2.1 && p.facing(o.at) > 0.5),
+      worth,
+    );
   },
   onThrowHit: () => false,
   /** Every swing, also at a log that still rolls and is not solid yet. */

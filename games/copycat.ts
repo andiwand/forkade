@@ -51,7 +51,6 @@ defineGame({
     for (const [pose, , parts] of POSES)
       game.model('figure-' + pose, {
         size: [1.5, 1.6, 0.4],
-        solid: null,
         parts: parts.map(([at, size, turn, shape]) => ({ shape: shape ?? 'box', at, size, turn: [0, 0, turn], color: 'A', mat: 'glow' })),
       });
     // A wooden stage with a lane for each figure.
@@ -145,7 +144,7 @@ defineGame({
     }
   },
   onFall(game, { player: p }) {
-    game.fx('splash', [p.pos[0], -1, p.pos[2]], { size: 1.6, sound: 'splash' });
+    game.fx('splash', V.at(p, -1), { size: 1.6, sound: 'splash' });
     p.data.row = 0;
     p.revive([laneX(randInt(0, LANES - 1)), 0.1, 2]);
     this.strike(p, p.data.pose);
@@ -179,7 +178,7 @@ defineGame({
       const lanes = Object.keys(wall.open).map(Number);
       const cost = (i) => Math.abs(laneX(i) - bot.pos[0]) + 3 * game.bots.filter((b) => b.data.wall === wall && b.data.lane === i).length + rand(2);
       const costs = new Map(lanes.map((i) => [i, cost(i)]));
-      const lane = lanes.sort((a, b) => costs.get(a) - costs.get(b))[0];
+      const lane = best(lanes, (i) => -costs.get(i));
       const wrong = chance(0.08 + (wall.blind ? 0.12 : 0) + wall.speed * 0.008);
       Object.assign(d, { wall, lane, want: wrong ? randInt(0, POSES.length - 1) : wall.open[lane], at: game.time + rand(0.4, 1.6) });
     }

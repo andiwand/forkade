@@ -456,7 +456,7 @@ defineGame({
   },
   splash(game: Game, p: Player, at, r, color = p.data.blanket) {
     this.paint(game, p, at, r);
-    const at2 = [at[0], 0.1, at[2]];
+    const at2 = V.at(at, 0.1);
     game.fx('ring', at2, { color, size: r * game.state.wide });
     game.fx('paint', at2, { color, size: 1 + r / 8 });
   },
@@ -657,10 +657,10 @@ defineGame({
     let next = gap > 0.1 ? V.lerp(c.at, to, step / gap) : c.at;
     // Around the rainbows, not through them.
     for (const g of s.gates) if (V.flat(next, g.at) < 7.5) next = V.go(next, V.sub(next, g.at), Math.min(7.5 - V.flat(next, g.at), 4 * dt));
-    c.at = [next[0], c.at[1] + clamp(up - c.at[1], -4 * dt, 2.4 * dt), next[2]];
+    c.at = V.at(next, c.at[1] + clamp(up - c.at[1], -4 * dt, 2.4 * dt));
     c.thing.moveTo(c.at, dt, c.happy ? c.turn + Math.sin(game.time * 14) * 7 : c.turn);
     if (c.happy || c.at[1] > 4.6) return;
-    const under = [c.at[0], 0, c.at[2]];
+    const under = V.at(c.at);
     c.drops = (c.drops ?? 0) + 1;
     for (let i = c.drops % 2; i < 2; i++) {
       const a = V.add(under, [rand(-2.3, 2.3), c.at[1] + 0.4, rand(-1.4, 1.4)]);
@@ -679,7 +679,7 @@ defineGame({
     p.data.laughs++;
     p.score += 8;
     this.star(game, p, 'made the cloud laugh!');
-    const under = [c.at[0], 0, c.at[2]];
+    const under = V.at(c.at);
     this.splash(game, p, under, 8.5);
     game.synth(
       [0, 0.13, 0.26, 0.45, 0.58, 0.71].map((at, i) => ({ at, from: 620 + (i % 3) * 90, to: 860 + (i % 3) * 90, secs: 0.1, type: 'triangle', volume: 0.35 })),
@@ -806,7 +806,7 @@ defineGame({
     const c = s.clouds.find((c) => !c.happy && c.at[1] < 5 && c.until && game.time - (c.met ??= game.time) > 9);
     if (c && V.flat(bot, c.at) < 24) {
       game.after(V.flat(bot, c.at) / 9, () => V.flat(bot, c.at) < 6 && bot.press('jump'));
-      return [[c.at[0], 0, c.at[2]]];
+      return [V.at(c.at)];
     }
     if (chance(0.3)) {
       const l = bot.nearest(s.lights.map((l) => l.things[2]));

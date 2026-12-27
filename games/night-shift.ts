@@ -54,7 +54,6 @@ defineGame({
     });
     game.model('ghost', {
       size: [0.9, 1.7, 0.9],
-      solid: null,
       parts: [
         { shape: 'sphere', at: [0, 1.25, 0], size: [0.82, 0.9, 0.78], color: 'A' },
         { shape: 'cone', at: [0, 0.72, 0.06], size: [1.05, 1.3, 0.95], color: 'A' },
@@ -291,7 +290,7 @@ defineGame({
     if (d.loot) return bot.goTo(game.state.mirror, { run: true, near: 0.9 });
     const safe = (t) => Math.min(9, ...guards.map((p) => V.flat(p, t))) * 1.4 - bot.distance(t) * 0.6;
     const list = game.find('grab');
-    if (!list.includes(d.goal) || chance(0.04)) d.goal = list.sort((a, b) => safe(b) - safe(a))[0];
+    if (!list.includes(d.goal) || chance(0.04)) d.goal = best(list, safe);
     if (d.goal) bot.useThing(d.goal, { run: chance(0.3) });
   },
 });

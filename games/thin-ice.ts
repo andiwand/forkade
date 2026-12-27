@@ -196,8 +196,8 @@ defineGame({
     });
     game.after(1, () => {
       if (!floe.exists) return;
-      floe.moveTo([at[0], -1, at[2]], 0.6);
-      game.fx('splash', [at[0], -0.9, at[2]], { size: 0.8 });
+      floe.moveTo(V.at(at, -1), 0.6);
+      game.fx('splash', V.at(at, -0.9), { size: 0.8 });
     });
     if (player.data.ball) this.burst(game, { ...player.data.ball, r: 0.3 });
     game.state.balls = game.state.balls.filter((b) => b.thing.exists);
@@ -226,10 +226,11 @@ defineGame({
       if (b.r * 2 - b.thing.size[0] > 0.03) this.push(b);
     }
     for (const b of [...s.balls]) {
-      if (!b.v) continue;
+      // Another one may have burst it in this very step.
+      if (!b.v || !b.thing.exists) continue;
       b.age += dt;
       b.v = V.scale(b.v, 1 - dt * 0.35);
-      const at = V.go([b.thing.pos[0], 0, b.thing.pos[2]], b.v, dt);
+      const at = V.go(V.at(b.thing), b.v, dt);
       b.thing.pos = at;
       if (!game.floor.at(at)) {
         game.fx('splash', at, { size: 0.6 + b.r });

@@ -54,7 +54,7 @@ defineGame({
       for (const k of [-10, -3.4, 3.4, 10]) {
         const p = [d[0] * edge + side[0] * k, -3, d[2] * edge + side[2] * k];
         game.spawn({ shape: 'cyl', pos: p, size: [1, 10, 1], color: '#f3e9d8' });
-        game.spawn({ shape: 'box', pos: [p[0], 7, p[2]], size: [1.5, 0.5, 1.5], color: '#c9a227', mat: 'metal' });
+        game.spawn({ shape: 'box', pos: V.at(p, 7), size: [1.5, 0.5, 1.5], color: '#c9a227', mat: 'metal' });
       }
       const wide = i % 2 ? [0.7, 0.7, 26] : [26, 0.7, 0.7];
       game.spawn({ pos: [d[0] * edge, 7.5, d[2] * edge], size: wide, color: '#7b2d3b' });

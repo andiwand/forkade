@@ -250,7 +250,7 @@ defineGame({
     // Out of the earth at the edge, where nobody stands.
     const free = (a) => Math.min(...game.players.map((p) => V.flat(a, p)));
     const spots = Array.from({ length: 6 }, (_, i) => [(i % 2 ? 1 : -1) * rand(8.6, 11.5), 0, z + rand(-6, 6)]);
-    const pos = big ? [0, 0, z] : spots.sort((a, b) => free(b) - free(a))[0];
+    const pos = big ? [0, 0, z] : best(spots, free);
     const e = game.spawn({ model: 'grumpy-' + kind, pos: V.add(pos, [0, flies ? 6 : -1.4, 0]), color });
     e.data = { ...GRUMPS[kind], parts: [], off: 0, by: null, strike: 0, next: 0, low: 0, burn: 0 };
     e.data.hp = hp * (big ? n ** 1.3 * game.state.hard.foes : 0.15 + n * 0.3);
@@ -354,7 +354,7 @@ defineGame({
     if (!p) return;
     flame.data.by = null;
     flame.attach(null);
-    Object.assign(flame, { pos: [p.pos[0], 0, p.pos[2]], use: 'Take the flame' });
+    Object.assign(flame, { pos: V.at(p), use: 'Take the flame' });
     grip.remove();
     p.speed = 1;
   },
@@ -423,7 +423,7 @@ defineGame({
     const s = game.state;
     const { color, [which]: m } = ROLES[p.role];
     if (p.data.down || s.over || s.flame.data.by === p || !p.ready(which, m.every)) return;
-    const ahead = (far, up = 0) => V.go([p.pos[0], up, p.pos[2]], p.turn, far);
+    const ahead = (far, up = 0) => V.go(V.at(p, up), p.turn, far);
     if (which === 'extra') game.fx('ring', p, { color, size: Math.min(m.far, 4) });
     if (m.fire) {
       const fire = game.spawn({ model: 'grumpy-blaze', pos: ahead(3), size: [2.6, 1.2, 2.6], tag: 'fire', light: { color: '#ff9a4a', power: 4, range: 6 } });
@@ -452,7 +452,7 @@ defineGame({
     const color = burn ? '#ff8a2a' : ROLES.archer.color;
     const arrow = game.spawn({ size: [m.arrow, m.arrow, 1.1], color, mat: 'glow', pos: ahead(0.6, 1), turn: V.turn(p, to) });
     const secs = (x) => V.flat(p, x) / 30;
-    arrow.moveTo([to[0], 0.7, to[2]], secs(to)).remove(secs(to));
+    arrow.moveTo(V.at(to, 0.7), secs(to)).remove(secs(to));
     game.sound('swing', p);
     for (const e of list) game.after(secs(e), () => this.hit(game, e, p, { ...m, burn }));
   },
@@ -506,7 +506,7 @@ defineGame({
   },
   /** Nobody is hurt: it is not grumpy any more, and leaves a flower. */
   cheer(game: Game, e) {
-    const pos = [e.pos[0], 0, e.pos[2]];
+    const pos = V.at(e);
     this.free(e);
     e.data.hp = 0;
     game.fx('confetti', V.add(pos, [0, 0.8, 0]), { sound: 'pop' });
@@ -550,7 +550,7 @@ defineGame({
     for (const o of s.foes) if (o !== e) to = V.around(to, o.pos, (o.size[0] + e.size[0]) * 0.55);
     for (const p of up) to = V.around(to, p.pos, 0.35 + e.size[0] * 0.45);
     for (const [pos, r] of s.round) to = V.around(to, pos, r + e.size[0] * 0.3);
-    e.moveTo([to[0], d.flies && d.low < now ? 1.4 : 0, to[2]], dt, e.turn + clamp(by, -d.turns * dt, d.turns * dt));
+    e.moveTo(V.at(to, d.flies && d.low < now ? 1.4 : 0), dt, e.turn + clamp(by, -d.turns * dt, d.turns * dt));
   },
   strike(game: Game, e, goal) {
     const s = game.state;
@@ -639,7 +639,7 @@ defineGame({
       const { off, by, big, flies } = e.data;
       return (off < game.time + 0.3 ? 0 : by === b ? -5 : 7) - (main.low && flies && !off ? 4 : 0) - (big ? 3 : 0) - far(e);
     };
-    const e = foes.reduce((a, o) => (worth(o) > worth(a) ? o : a));
+    const e = best(foes, worth);
     if (this.inside(game, b, extra).length > 2 || (extra.call && foes.some((o) => o.data.big && far(o) < 6))) b.press('secondary');
     const at = round(e, b);
     const behind = Math.abs(at) > 105;

@@ -79,7 +79,6 @@ defineGame({
     const part = (shape, at, size, color, more?) => ({ shape, at, size, color, ...more });
     game.model('sunny', {
       size: [6, 6, 2],
-      solid: null,
       parts: [
         part('sphere', [0, 3, 0], [4, 4, 2], '#ffc933', { mat: 'glow' }),
         ...V.ring(2.55, 12).map(([x, , z], i) => part('cone', [x, 3 + z, 0.2], [0.8, 1, 0.4], '#ff9f2e', { mat: 'glow', turn: [0, 0, i * -30 + 180] })),
@@ -90,7 +89,6 @@ defineGame({
     });
     game.model('bat', {
       size: [1.8, 0.8, 0.6],
-      solid: null,
       parts: [
         part('sphere', [0, 0.4, 0], [0.6, 0.6, 0.55], '#4a3b66'),
         part('cone', [0.18, 0.74, 0], [0.2, 0.3, 0.12], '#4a3b66', { both: true }),
@@ -102,7 +100,6 @@ defineGame({
     });
     game.model('parasol', {
       size: [1.8, 2.3, 1.8],
-      solid: null,
       parts: [
         part('cyl', [0, 1.1, 0], [0.07, 2.2, 0.07], '#fff3e0'),
         part('cone', [0, 2, 0], [1.8, 0.5, 1.8], 'A'),
@@ -166,7 +163,7 @@ defineGame({
     r,
     h,
     long: 0,
-    foot: game.spawn({ shape: 'cyl', pos: [pos[0], 0, pos[2]], size: [2 * r, 0.03, 2 * r], color: SHADE, mat: 'glow' }),
+    foot: game.spawn({ shape: 'cyl', pos: V.at(pos), size: [2 * r, 0.03, 2 * r], color: SHADE, mat: 'glow' }),
     parts: [],
   }),
   /** Is a place in the sun? az: another direction of the light than now. */
@@ -194,7 +191,7 @@ defineGame({
         const part = (o, far) => game.spawn({ color: SHADE, mat: 'glow', on: c.foot, turn: c.foot.turn, pos: V.go([x, 0, z], c.foot.turn, far), ...o });
         c.parts = [part({ size: [2 * c.r, 0.03, long] }, long / 2), part({ shape: 'cyl', size: [2 * c.r, 0.03, 2 * c.r] }, long)];
       }
-      c.foot.moveTo([c.pos[0], 0, c.pos[2]], 0.1, s.az);
+      c.foot.moveTo(V.at(c), 0.1, s.az);
     }
     s.ball.moveTo([-d[0] * 22.5, 3.5 + d[2] * 1.5, -d[2] * 13.4], 0.1);
     // The sun of the world stands steep: its own small shadows stay inside of ours.
@@ -427,7 +424,9 @@ defineGame({
       const list = game.players.filter((p) => !p.hidden);
       return rand(25) + list.reduce((a, p) => a + [0.5, 1].filter((k) => this.lit(game, p.pos, s.az + turn * k)).length * (20 + p.data.heat), 0);
     };
-    const turns = [-1, -0.5, 0, 0.5, 1].map((k) => [worth(k * SPIN), k * SPIN]);
-    s.want = turns.sort((a, b) => b[0] - a[0])[0][1];
+    s.want = best(
+      [-1, -0.5, 0, 0.5, 1].map((k) => k * SPIN),
+      worth,
+    );
   },
 });

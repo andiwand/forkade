@@ -89,10 +89,13 @@ const FLOORS = {
     step(game, k, dt) {
       // It runs from the nearest one, and from the wall.
       const at = k.duck.pos;
-      const foe = game.players.filter((p) => !k.done.has(p)).sort((a, b) => V.flat(a, at) - V.flat(b, at))[0];
+      const foe = best(
+        game.players.filter((p) => !k.done.has(p)),
+        (p) => -V.flat(p, at),
+      );
       const away = foe ? V.norm(V.sub(at, foe.pos)) : [0, 0, 0];
       const [x, , z] = V.norm(V.go(V.go(away, at, -0.16), (k.way += rand(-20, 20)), 0.7));
-      k.duck.moveTo(inside(V.add(at, [x * 4.4 * dt, 0, z * 4.4 * dt])), dt, V.turn([0, 0, 0], [x, 0, z]));
+      k.duck.moveTo(inside(V.add(at, [x * 4.4 * dt, 0, z * 4.4 * dt])), dt, V.turn([x, 0, z]));
     },
     tick(game, k, p) {
       if (k.done.has(p) || V.flat(p, k.duck) > 1.15) return;
@@ -165,7 +168,7 @@ const FLOORS = {
       const far = Math.hypot(b.pos[0], b.pos[2]);
       if (far < 2.5 || far > 5) return b.goTo(V.scale(V.norm([b.pos[0] || 1, 0, b.pos[2]]), 3.8), { near: 0.4 });
       b.stop();
-      const wait = ((((V.turn([0, 0, 0], b) - k.turn) % 180) + 180) % 180) / (k.pace || 1);
+      const wait = ((((V.turn(b) - k.turn) % 180) + 180) % 180) / (k.pace || 1);
       if (k.pace && wait < 0.36) b.press('jump');
       else if (wait > 1) push(game, b);
     },
@@ -295,7 +298,7 @@ defineGame({
   /** First the size of all of it, then its parts: [shape, at, size, colour, turn]. */
   models(game: Game) {
     const model = (name, [size, ...parts]) =>
-      game.model(name, { size, solid: null, parts: parts.map(([shape, at, size, color, turn = [0, 0, 0]]) => ({ shape, at, size, color, turn })) });
+      game.model(name, { size, parts: parts.map(([shape, at, size, color, turn = [0, 0, 0]]) => ({ shape, at, size, color, turn })) });
     const both = (f) => [-1, 1].map(f);
     const [yellow, white, flat] = ['#ffd23f', '#fffbe8', [90, 0, 0]];
     model('person', [

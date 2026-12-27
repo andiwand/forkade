@@ -466,7 +466,10 @@ defineGame({
       } else if (game.time > d.until) d.job = null;
       return;
     }
-    const mess = s.crates.filter((c) => c.team === p.team).sort((a, b) => p.distance(a.thing) - p.distance(b.thing))[0];
+    const mess = best(
+      s.crates.filter((c) => c.team === p.team),
+      (c) => -p.distance(c.thing),
+    );
     if (mess && !game.team(p.team).some((o) => o !== p && o.isBot && o.distance(mess.thing) < p.distance(mess.thing)))
       return p.useThing(mess.thing, { run: true });
     const taken = game.team(p.team).map((o) => o !== p && o.data.job && key(o.data.job.x, o.data.job.z));
@@ -479,7 +482,7 @@ defineGame({
       const d = off ? 2 : c.d;
       return b?.d === d ? [] : [{ ...c, d }];
     });
-    if (todo.length) d.job = todo.sort((a, b) => V.flat(p, at(a.x, a.z)) - V.flat(p, at(b.x, b.z)))[0];
+    if (todo.length) d.job = best(todo, (o) => -V.flat(p, at(o.x, o.z)));
     else if (game.settings.sabotage && chance(0.02)) {
       const b = pick([...s.belts.values()].filter((x) => x.team !== p.team));
       if (b) d.job = { x: b.x, z: b.z, d: randInt(0, 3) };

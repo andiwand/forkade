@@ -200,7 +200,7 @@ defineGame({
     game.sound(t.sill ? 'tick' : 'crack', t.pos);
     // A door looks out of the floor already.
     if (t.sill) t.sill.color = RED;
-    if (t.sill) Object.assign(t.t, { hidden: false, pos: [t.pos[0], 0.25 - H, t.pos[2]] });
+    if (t.sill) Object.assign(t.t, { hidden: false, pos: V.at(t, 0.25 - H) });
   },
   rest(t) {
     Object.assign(t, { at: 0, until: 0 });

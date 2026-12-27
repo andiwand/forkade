@@ -329,7 +329,10 @@ defineGame({
   look(game: Game, p: Player) {
     const d = p.data;
     const worth = (o) => p.facing(o) - p.distance(o) * 0.012 + (o === d.eye ? 0.06 : 0);
-    d.eye = game.players.filter((o) => o !== p && !o.data.found && p.facing(o) > 0.55 && p.distance(o) < 18).sort((a, b) => worth(b) - worth(a))[0];
+    d.eye = best(
+      game.players.filter((o) => o !== p && !o.data.found && p.facing(o) > 0.55 && p.distance(o) < 18),
+      worth,
+    );
     // Bots stay on the ground, and don't climb on a snail.
     p.jump = p.isBot ? 0 : 1;
     if (p.isBot) return;
@@ -439,8 +442,8 @@ defineGame({
   guess(game: Game, o, blur = 0) {
     const w = game.state.snails.map((t) => [t, o.data.not.includes(t) ? 0 : 1 + rand(-blur, blur)]);
     for (const [t, n] of this.fed(game, o)) w.find((x) => x[0] === t)[1] *= 2.1 ** n;
-    const [t, best] = w.sort((a, b) => b[1] - a[1])[0];
-    return [t, best / w.reduce((a, x) => a + x[1], 0)];
+    const [t, sure] = best(w, (o) => o[1]);
+    return [t, sure / w.reduce((a, x) => a + x[1], 0)];
   },
   bot(game, bot) {
     const d = bot.data;

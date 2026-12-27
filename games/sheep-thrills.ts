@@ -203,7 +203,7 @@ defineGame({
       if (at[2] < -45 && Math.abs(at[0]) < 40) continue;
       game.spawn({
         shape: 'sphere',
-        pos: [at[0], -9, at[2]],
+        pos: V.at(at, -9),
         size: [rand(34, 44), rand(20, 32), rand(34, 44)],
         color: pick(['#7db25c', '#86bb64', '#73a857']),
         solid: false,
@@ -243,7 +243,7 @@ defineGame({
     game.scatter(['bush', 'flower', 'flower', 'mushroom'], 40, { radius: 38, gap: 2, avoid: free, solid: false });
   },
   nest(game: Game, { name, color, who }, at) {
-    game.spawn({ model: 'perch', pos: [at[0], 0, at[2]], size: [6.4, HIGH, 6.4], turn: rand(360) });
+    game.spawn({ model: 'perch', pos: V.at(at), size: [6.4, HIGH, 6.4], turn: rand(360) });
     const t = game.spawn({ model: 'nest', pos: at });
     // At the side, so that it is in nobody's way at the start.
     const flag = game.spawn({
@@ -301,7 +301,7 @@ defineGame({
     if (far > 27) go = V.add(go, V.scale([x / far, 0, z / far], -2));
     s.v = V.lerp(s.v, go, 1 - Math.exp(-dt * 4));
     if (V.len(s.v) < 0.15) return;
-    const turn = V.turn([0, 0, 0], s.v);
+    const turn = V.turn(s.v);
     s.t.moveTo([x + s.v[0] * dt, 0, z + s.v[2] * dt], dt, s.t.turn + V.bend(s.t.turn, turn) * (1 - Math.exp(-dt * 6)));
   },
   /** Under a parachute, from where somebody let go of it. */
@@ -458,7 +458,7 @@ defineGame({
   },
   choose(game: Game, not) {
     const { old, nests } = game.state;
-    const nest = shuffle(nests.filter((n) => n !== not && n.sheep.length)).sort((a, b) => b.sheep.length - a.sheep.length)[0];
+    const nest = best(shuffle(nests.filter((n) => n !== not && n.sheep.length)), (n) => n.sheep.length);
     Object.assign(old, { nest: nest ?? null, tossed: 0, next: 1.6, angry: Math.min(4, 1 + Math.ceil(game.players.length / 3)) });
     if (!nest || game.timeLeft < 9) Object.assign(old, { nest: null, angry: 0 });
     else if (not) game.feed('Old Grumble goes to the nest of ' + nest.name);
@@ -591,7 +591,7 @@ defineGame({
     const over = (at, up) => {
       // High on the way, and down only over the place.
       const far = V.flat(bot, at);
-      bot.goTo([at[0], far > 13 ? Math.max(at[1] + up, 8) : at[1] + up, at[2]], { near: 0.5 });
+      bot.goTo(V.at(at, far > 13 ? Math.max(at[1] + up, 8) : at[1] + up), { near: 0.5 });
     };
     if (d.sheep) return over(d.nest.at, 2);
     if (old?.nest === d.nest && V.flat(old.t, d.nest.at) < 12 && d.breath >= 0.5) return over(V.go(old.t.pos, bot.pos, 5), 0.5);
@@ -605,13 +605,9 @@ defineGame({
       return s.on === 'nest' ? near + 34 - d.sly * 20 - s.nest.sheep.length * 2 : near;
     };
     const list = sheep.filter((s) => (s.on === 'nest' ? s.nest !== d.nest && s === s.nest.sheep.at(-1) : s.on !== 'claws'));
-    const goal = bot.claim(
-      list.map((s) => s.t),
-      (t) => -price(list.find((s) => s.t === t)),
-    );
-    if (!goal) return over([0, 0, 0], 9);
-    const s = list.find((o) => o.t === goal);
-    over(goal.pos, s.on === 'nest' ? 2.2 : 1.4);
+    const s = bot.claim(list, (s) => -price(s));
+    if (!s) return over([0, 0, 0], 9);
+    over(s.t.pos, s.on === 'nest' ? 2.2 : 1.4);
   },
 
   onSwap(game, { player }) {

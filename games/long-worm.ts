@@ -140,6 +140,6 @@ defineGame({
       const c = [x + a, y + b];
       return !(a === -d.dir[0] && b === -d.dir[1]) && c[0] >= 0 && c[1] >= 0 && c[0] < W && c[1] < H && !this.taken(game, c);
     });
-    if (free.length) d.want = free.sort((a, b) => Math.hypot(x + a[0] - goal[0], y + a[1] - goal[1]) - Math.hypot(x + b[0] - goal[0], y + b[1] - goal[1]))[0];
+    if (free.length) d.want = best(free, (d) => -Math.hypot(x + d[0] - goal[0], y + d[1] - goal[1]));
   },
 });

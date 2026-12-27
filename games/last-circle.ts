@@ -89,7 +89,7 @@ defineGame({
   onDeath(game, { player }) {
     if (!game.live) return;
     const at = V.add(player.pos, V.circle(0.9, rand(1), 1));
-    game.spawn({ model: 'aidkit', pos: [at[0], 0.25, at[2]], bob: 0.12, spin: 0.2, touch: true, solid: false, tag: 'aid' });
+    game.spawn({ model: 'aidkit', pos: V.at(at, 0.25), bob: 0.12, spin: 0.2, touch: true, solid: false, tag: 'aid' });
   },
 
   onRound(game) {
@@ -121,7 +121,7 @@ defineGame({
     const far = foe ? p.distance(foe) : 99;
     if (foe && (far < (armed ? 11 : 2.5) || (gun && far < 24 && p.canSee(foe)))) return p.fight(foe, { error: 13, delay: 0.9 });
     p.attack(null);
-    const go = (t) => p.goTo(V.flat(p, t) < 2 || t.touch ? t : [t.pos[0], 0, t.pos[2]], { run: true, near: 0.3 });
+    const go = (t) => p.goTo(V.flat(p, t) < 2 || t.touch ? t : V.at(t), { run: true, near: 0.3 });
     const aid = p.hp < p.maxHp * 0.6 && p.nearest(game.find('aid').filter(inside));
     if (aid && p.distance(aid) < 14) return go(aid);
     // Only who is near goes for the supplies, and now and then somebody greedy. The others know who will be there.

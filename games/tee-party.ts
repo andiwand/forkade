@@ -652,7 +652,7 @@ defineGame({
         const high = Math.max(ya, yb) + 0.46;
         const lean = Math.atan2(yb - ya, long);
         const mid = V.lerp(a, b, 0.5);
-        const pos = V.go([mid[0], (ya + yb) / 2 + 0.26 - high * Math.cos(lean), mid[2]], V.turn(a, b), high * Math.sin(lean));
+        const pos = V.go(V.at(mid, (ya + yb) / 2 + 0.26 - high * Math.cos(lean)), V.turn(a, b), high * Math.sin(lean));
         game.spawn({ pos, turn: V.turn(a, b), tilt: [lean * 57.3, 0, 0], size: [BOARD * 2, high, long / Math.cos(lean)], color: wood, tag });
         for (const [p, y] of [
           [a, ya],
@@ -661,7 +661,7 @@ defineGame({
           const key = p[0].toFixed(1) + ',' + p[2].toFixed(1);
           if (posts.has(key) || (def.bowl && l.length > 30 && i % 8)) continue;
           posts.add(key);
-          game.spawn({ shape: 'cyl', pos: [p[0], -0.75, p[2]], size: [0.4, y + 1.08, 0.4], color: accent, tag });
+          game.spawn({ shape: 'cyl', pos: V.at(p, -0.75), size: [0.4, y + 1.08, 0.4], color: accent, tag });
         }
       }
     }
@@ -1063,7 +1063,7 @@ defineGame({
     // Around the mill and the loop, not through them.
     const { tall } = game.state.h.def;
     if (tall && (from[2] - tall[0]) * (to[2] - tall[0]) < 0) Object.assign(d.hop, { side: from[0] + to[0] < 0 ? -tall[1] : tall[1], secs: d.hop.secs + 0.35 });
-    d.base.pos = [to[0], -3, to[2]];
+    d.base.pos = V.at(to, -3);
     p.pose = 'stand';
     game.sound('jump', p, { volume: 0.35 });
   },
@@ -1082,7 +1082,7 @@ defineGame({
       d.hop = null;
       if (hop.then === 'aim' && !b.in && !b.gone) return this.stand(game, p);
       d.mode = hop.then === 'aim' ? 'watch' : hop.then;
-      d.base.pos = [hop.to[0], hop.to[1] - 0.1, hop.to[2]];
+      d.base.pos = V.at(hop.to, hop.to[1] - 0.1);
       p.teleport(hop.to);
       if (d.mode === 'done') {
         p.give(null);
@@ -1192,11 +1192,11 @@ defineGame({
     if (!s.h) return {};
     const twice = s.big ? 2 : 1;
     const mates = game.teams.length ? game.team(p.team).filter((o) => o !== p && o.data.done) : [];
-    const best = mates.sort((a, b) => a.data.putts - b.data.putts)[0];
+    const first = best(mates, (p) => -p.data.putts);
     const next = d.putts + 1;
     let objective = 'Hold to draw back, let go to putt';
     if (d.done) objective = 'In with ' + d.putts + (d.putts > 1 ? ' putts' : ' putt') + '. Wait for the others';
-    else if (best && best.data.putts <= next) objective = best.name + "'s ball counts for your team. Get in the way of the others!";
+    else if (first && first.data.putts <= next) objective = first.name + "'s ball counts for your team. Get in the way of the others!";
     else if (d.putts) objective = 'Putt ' + next + ': ' + worth(next) * twice + ' points when it goes in';
     return { objective, crosshair: false };
   },

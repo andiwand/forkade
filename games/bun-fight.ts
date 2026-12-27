@@ -363,7 +363,7 @@ defineGame({
     for (const o of s.posts[side]) if (o.data.hp > 0) to = V.around(to, o, o.data.r + d.r);
     to = V.around(to, OVEN, 1.7 + d.r);
     if (to[2] > -5) to[2] = clamp(to[2], -LANE - 0.4, LANE + 1);
-    t.moveTo([to[0], 0, to[2]], dt, t.turn + V.bend(t.turn, turn));
+    t.moveTo(V.at(to), dt, t.turn + V.bend(t.turn, turn));
   },
   /** Cherries: at buns first, so nobody has to go in alone. */
   shoot(game: Game, t, dt: number) {
@@ -380,7 +380,7 @@ defineGame({
   },
   /** Something that flies to somebody and then does something. */
   fly(game: Game, from, to, thing, then) {
-    const goal = V.add([to.pos[0], 0, to.pos[2]], [0, 0.7, 0]);
+    const goal = V.add(V.at(to), [0, 0.7, 0]);
     const secs = Math.max(0.08, V.dist(from, goal) / 22);
     const t = game.spawn({ ...thing, pos: from, turn: V.turn(from, goal), mat: 'glow' });
     t.moveTo(goal, secs).remove(secs);
@@ -617,7 +617,7 @@ defineGame({
     const to = V.go(this.inside(game, p, { far: 9.5 * p.data.reach, wide: 0.85, most: 1 })[0] ?? V.go(p, p.turn, 6), 0, 0);
     this.fly(game, V.add(p.pos, [0, 1.2, 0]), { pos: to }, { shape: 'sphere', size: [0.8, 0.8, 0.8], color }, () => {
       game.fx('splash', to, { color, size: 1.2, sound: 'squish' });
-      game.spawn({ shape: 'cyl', pos: [to[0], 0.06, to[2]], size: [4.6, 0.04, 4.6], color }).remove(2.5);
+      game.spawn({ shape: 'cyl', pos: V.at(to, 0.06), size: [4.6, 0.04, 4.6], color }).remove(2.5);
       for (const x of game.state.foes[p.data.side].filter((x) => V.flat(x, to) < 2.3 + x.data.r)) {
         this.hurt(game, x, 22, p);
         if (x.data.role) x.effect('slow', 2.5);
@@ -781,7 +781,10 @@ defineGame({
     const brawl = foe && far < 9 && !risky(foe) && might(near(mine, b, 7)) >= might(near(theirs, foe, 6)) * (0.7 + d.brave);
     const list = this.inside(game, b, { far: role.main.far * d.reach });
     const giant = list.find((x) => x.data.kind === 'ginger');
-    const small = list.filter((x) => !x.data.role).sort((x, y) => x.data.hp - y.data.hp)[0];
+    const small = best(
+      list.filter((x) => !x.data.role),
+      (x) => -x.data.hp,
+    );
     const target = giant ?? (brawl && list.includes(foe) ? foe : (small ?? list[0]));
     this.trick(game, b, foe, far, false);
     if (target) this.strike(b, target);

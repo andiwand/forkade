@@ -117,7 +117,6 @@ const MODELS = {
     box([1.2, 0.5, 0], [0.12, 1, 0.12], '#4d4660', BOTH),
     box([1.2, 0.06, 0], [0.16, 0.12, 0.6], '#4d4660', BOTH),
   ],
-  arrow: [[0.9, 1, 0.3], box([0, 0.75, 0], [0.32, 0.5, 0.2], 'A', GLOW), cone([0, 0.28, 0], [0.86, 0.56, 0.4], 'A', { turn: [180, 0, 0], mat: 'glow' })],
   pointer: [
     [1.1, 0.24, 1.7],
     box([0, 0.12, 0.42], [0.42, 0.22, 0.9], 'A', GLOW),
@@ -245,13 +244,12 @@ defineGame({
       air: 'none',
       height: 5,
     });
-    game.models(MODELS, { solid: () => null });
+    game.models(MODELS);
     game.state = { heist: 0, crook: 0, phase: 'wait', haul: [0, 0], all: 0, streets: game.streets(NODES, EDGES), patrols: [], bags: [], blocks: [] };
     this.town(game);
     this.bank(game);
     for (const p of game.players) {
       p.data = { own: { ...p.look }, gun: 0, skill: rand(0.7, 1.2) };
-      p.data.arrow = game.spawn({ model: 'arrow', size: [0.6, 0.7, 0.2], color: '#ffd23f', bob: 0.3, spin: 0.4, hidden: true, only: p });
     }
     this.heist(game);
   },
@@ -634,13 +632,16 @@ defineGame({
     s.van.place(s.van.at);
     // To the ferry that is farthest away, and not by the shortest way.
     const far = (q) => s.streets.from(s.van.at).to(q).long;
-    s.goal = [...FERRIES].filter((q) => s.heist % 2 === (q[0]! > 0 ? 1 : 0) || far(q) > 100).sort((a, b) => far(b) + rand(40) - far(a))[0];
+    s.goal = best(
+      FERRIES.filter((q) => s.heist % 2 === (q[0]! > 0 ? 1 : 0) || far(q) > 100),
+      (q) => far(q) + rand(40),
+    );
     const out = Math.sign(s.goal[0]);
     game.spawn({ model: 'ferry', pos: [s.goal[0] + out * 14, 0, s.goal[2]], turn: 0, tag: 'goal' });
-    game.spawn({ shape: 'cyl', pos: [s.goal[0], 0.05, s.goal[2]], size: [9, 0.06, 9], color: '#ffd23f', mat: 'glow', tag: 'goal' });
+    game.spawn({ shape: 'cyl', pos: V.at(s.goal, 0.05), size: [9, 0.06, 9], color: '#ffd23f', mat: 'glow', tag: 'goal' });
     game.spawn({
       shape: 'none',
-      pos: [s.goal[0], 6, s.goal[2]],
+      pos: V.at(s.goal, 6),
       size: [0.1, 0.1, 0.1],
       label: 'Ferry',
       light: { color: '#ffd23f', power: 12, range: 16 },
@@ -886,7 +887,7 @@ defineGame({
       }
       const aim = { error: 11 - 2.5 * s.hard * n.data.skill, delay: 0.7 };
       if (game.cars.of(n)) n.attack(n.distance(foe) < 26 ? foe : null, aim);
-      else n.fight(crew.filter((p) => n.canSee(p, 24)).sort((a, b) => n.distance(a) - n.distance(b))[0] ?? foe, aim);
+      else n.fight(n.nearest(crew.filter((p) => n.canSee(p, 24))) ?? foe, aim);
     }
   },
   waves(game: Game) {
@@ -933,18 +934,20 @@ defineGame({
   onPickup(game, { player: p, thing }) {
     const s = game.state;
     if (thing.tag !== 'bag') return;
+    const thief = thing.data.thrown;
     thing.data.thrown = null;
     if (this.crook(game, p)) {
       p.speed = thing.data.gold ? 0.72 : 0.88;
       if (!p.isBot) p.tip('To the truck! You can throw it');
       return;
     }
-    // The police send it back to where it belongs.
+    // The police send it back to where it belongs, which counts when somebody had it.
+    const back = thing.data.out || thief;
     p.drop();
     game.fx('hearts', thing, { sound: 'coin' });
     thing.data.out = false;
     thing.pos = [rand(-3, 3), 0.05, rand(-43, -41.6)];
-    p.gain(3, 'for the bank');
+    if (back) p.gain(3, 'for the bank');
   },
   onDrop(game, { player: p, thing }) {
     if (thing.tag !== 'bag') return;
@@ -1048,12 +1051,10 @@ defineGame({
       c.next = way.find((q, i) => i === way.length - 1 || V.flat(q, c.at) > 8);
     }
     for (const p of game.players) {
-      const a = p.data.arrow;
       const job = !p.isBot && s.phase === 'bank' && this.crook(game, p) && p.alive && s.crack?.by !== p ? this.job(game, p) : null;
       p.data.job = job;
-      const at = job?.at ? V.add(job.at, [0, job.up ?? 0, 0]) : !p.isBot && !this.crook(game, p) && s.phase === 'run' ? V.add(van.at, [0, 4, 0]) : null;
-      if (a.hidden === !!at) a.hidden = !at;
-      if (at && V.dist(a, at) > 0.05) a.moveTo(at, 0.2);
+      if (!job && !this.crook(game, p) && s.phase === 'run') p.point(van.at, { up: 4 });
+      else p.point(job?.at ?? null, { up: job?.up });
     }
     // Nothing is left to wait for.
     if (s.phase !== 'bank' || s.last || !s.stash.length) return;

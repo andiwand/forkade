@@ -73,11 +73,11 @@ defineGame({
         const [x, y, z, w, h, d, a = 0, b = 0, c = 0] = n.map(Number);
         return { shape: SHAPES[shape.toLowerCase()], color, at: [x, y, z], size: [w, h, d], turn: [a, b, c], both: !SHAPES[shape] };
       });
-      game.model(name, { size: FOES[name]?.size ?? SIZES[name] ?? [0.9, 1.3, 1], solid: null, parts });
+      game.model(name, { size: FOES[name]?.size ?? SIZES[name] ?? [0.9, 1.3, 1], parts });
     }
     // What a tower sees is five narrow triangles side by side, flat on the floor.
     const ray = (a) => ({ shape: 'cone', color: 'A', at: V.scale(V.dir(a), 0.5), size: [0.46, 1, 0.01], turn: [90, 0, -a] });
-    game.model('fan', { size: [1, 0.02, 1], solid: null, parts: [-0.8, -0.4, 0, 0.4, 0.8].map((k) => ray(k * VIEW)) });
+    game.model('fan', { size: [1, 0.02, 1], parts: [-0.8, -0.4, 0, 0.4, 0.8].map((k) => ray(k * VIEW)) });
     const s: any = (game.state = { foes: [], queue: [], gates: [], next: [], clock: 0, wave: 0, cake: CAKE, fruit: 0, beat: 0 });
     this.garden(game, s);
     const n = game.players.length + 2;
@@ -174,7 +174,10 @@ defineGame({
     const step = e.sit > 0 ? 0 : speed * dt * (e.slow <= 0 ? 1 : boss ? 0.75 : 0.4);
     if (e.kind === 'gnome') {
       const near = (t) => V.flat(t, e.pos);
-      const t = s.towers.filter((t) => !t.data.hand && !t.data.rider).sort((a, b) => near(a) - near(b))[0];
+      const t = best(
+        s.towers.filter((t) => !t.data.hand && !t.data.rider),
+        (t) => -near(t),
+      );
       if (!t) return;
       e.pos = V.go(e.pos, V.turn(e.pos, t), step);
       if (!s.beat) e.thing.moveTo(e.pos, 0.2, V.turn(e.pos, t));
@@ -264,7 +267,7 @@ defineGame({
     p.data.tower = t.data.hand = null;
     p.speed = 1;
     t.attach(null);
-    Object.assign(t, { use: t.data.name, turn: p.turn, pos: this.room(game, t, V.add([p.pos[0], 0, p.pos[2]], V.dir(p.turn))) });
+    Object.assign(t, { use: t.data.name, turn: p.turn, pos: this.room(game, t, V.add(V.at(p), V.dir(p.turn))) });
     this.pop(game, t, 'hammer', 'dust', { size: 0.6 });
     this.show(t);
   },
@@ -274,7 +277,7 @@ defineGame({
     let pos = [off(x, z), 0, off(z, x)];
     for (const o of game.things.filter((o) => ['cake', 'barrel', 'tower'].includes(o.tag) && o !== t && !o.data?.hand)) {
       const gap = o.tag === 'cake' ? 2 : 1.15;
-      if (V.flat(pos, o) < gap) pos = V.go([o.pos[0], 0, o.pos[2]], V.turn(o, pos), gap);
+      if (V.flat(pos, o) < gap) pos = V.go(V.at(o), V.turn(o, pos), gap);
     }
     return pos;
   },
@@ -295,7 +298,10 @@ defineGame({
     this.pop(game, t, 'reload', 'hearts');
     this.show(t);
   },
-  onDrop: (game, { thing }) => game.after(12, () => thing.holder || thing.remove()),
+  onDrop(game, { thing }) {
+    const drop = (thing.data.drop = game.time);
+    game.after(12, () => thing.holder || thing.data.drop !== drop || thing.remove());
+  },
   onAction(game, { player: p, action }) {
     if (action !== 'primary' || p.holding) return;
     if (p.data.tower) return this.put(game, p);
@@ -368,7 +374,7 @@ defineGame({
       if (rider) add('move', t, 5 + hot, home ?? slot);
       else if (spare && miss[gate] >= 0.7) add('move', t, 6 + Math.min(3, miss[gate]), slot);
     }
-    return list.sort((a, c) => c.worth - a.worth)[0];
+    return best(list, (o) => o.worth);
   },
   bot(game, b) {
     const d = b.data;

@@ -83,7 +83,7 @@ const ROBOT: Record<string, any[]> = {
   ],
 };
 /** A place on a robot: to its right, up, and ahead of it. */
-const on = (g, [side, up, ahead], turn = g.look) => V.add([g.pos[0], up, g.pos[2]], V.go(V.scale(V.dir(turn - 90), side), turn, ahead));
+const on = (g, [side, up, ahead], turn = g.look) => V.add(V.at(g, up), V.go(V.scale(V.dir(turn - 90), side), turn, ahead));
 /** Up and down again, from 0 to 1. */
 const hop = (k) => Math.sin(k * Math.PI);
 
@@ -111,7 +111,7 @@ defineGame({
 
   setup(game) {
     for (const [name, [size, ...parts]] of Object.entries(ROBOT)) {
-      game.model(name, { size, solid: null, parts: parts.map(([shape, color, at, size, turn]) => ({ shape, color, at, size, turn, both: at[0] !== 0 })) });
+      game.model(name, { size, parts: parts.map(([shape, color, at, size, turn]) => ({ shape, color, at, size, turn, both: at[0] !== 0 })) });
     }
     this.town(game);
     const spots = shuffle(SPOTS);
@@ -203,7 +203,7 @@ defineGame({
     const lead = clamp((game.teamScore(0) - game.teamScore(1)) * 3, -7, 7);
     const far = (t) => Math.abs(V.flat(t, s.giants[0].pos) - V.flat(t, s.giants[1].pos) - lead);
     const open = shuffle(s.toys.filter((t) => t !== s.want && !t.data.down)).slice(0, 6);
-    s.want = open.sort((a, b) => far(a) - far(b))[0];
+    s.want = best(open, (o) => -far(o));
     s.star?.remove();
     const pos = V.add(s.want.data.home, [0, s.want.size[1] + 0.5, 0]);
     s.star = game.spawn({ model: 'star', pos, size: [1.9, 1.9, 0.6], color: GOLD, mat: 'glow', bob: 0.5, only: this.eyes(game) });
@@ -282,7 +282,10 @@ defineGame({
       foe.safe = game.time + 10;
       return this.fall(game, foe, 'Ouch!');
     }
-    const toy = s.toys.filter((t) => !t.data.down && ahead(t.pos)).sort((a, b) => V.flat(g.pos, a) - V.flat(g.pos, b))[0];
+    const toy = best(
+      s.toys.filter((t) => !t.data.down && ahead(t.pos)),
+      (t) => -V.flat(g.pos, t),
+    );
     if (!toy) return;
     const right = toy === s.want;
     game.banner((right ? 'The ' : 'Not the ') + toy.model + '!', { color: game.teams[g.team].color, secs: 1.2 });
@@ -352,7 +355,7 @@ defineGame({
     if (x || z || jump || primary) p.data.awake = game.time;
     // With somebody who does nothing the whole robot would stand still, so their parts go on by themselves.
     if (game.time > p.data.awake + 10) return this.move(game, g, p, dt);
-    if (parts.includes(3) && Math.hypot(x, z) > 0.3) this.turnEyes(g, V.turn([0, 0, 0], [x, 0, z]), 170 * dt);
+    if (parts.includes(3) && Math.hypot(x, z) > 0.3) this.turnEyes(g, V.turn([x, 0, z]), 170 * dt);
     p.data.was = jump;
     if (jump && !was) this.act(game, g, !parts.includes(1) || !parts.includes(0) ? parts[0] : g.lit < 0 ? 1 - g.last : g.lit);
   },
@@ -411,7 +414,7 @@ defineGame({
       if (g.sit > 0 || g.joy) f.pos = V.lerp(f.pos, on(g, sits ? [f.side * 0.8, 0, 1.3] : [f.side * 0.68, joy * 0.6, 0], g.turn), 0.5);
       if (sits || g.joy) f.turn = g.turn;
       f.shoe.moveTo(f.pos, dt, f.turn);
-      f.ring.moveTo([f.pos[0], 0.16, f.pos[2]], dt);
+      f.ring.moveTo(V.at(f, 0.16), dt);
       f.ring.hidden = g.feet[g.lit] !== f;
       chain(f.leg, on(g, [f.side * 0.55, up + 0.15, 0], g.turn), V.add(f.pos, [0, 0.55, 0]), V.scale(V.dir(g.turn), 0.12));
     }

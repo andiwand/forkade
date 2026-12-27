@@ -162,7 +162,7 @@ defineGame({
     const t = game.spawn({ model: 'target', pos, turn: V.turn(pos, [0, 0, z + 9]), size: [size, size, 0.24], tag: 'target' });
     for (const x of [-0.5, 0.5]) {
       const leg = V.go(pos, t.turn + 90, x);
-      game.spawn({ on: t, pos: [leg[0], -0.1, leg[2]], size: [0.12, pos[1] + size / 2, 0.12], color: '#6b4630' });
+      game.spawn({ on: t, pos: V.at(leg, -0.1), size: [0.12, pos[1] + size / 2, 0.12], color: '#6b4630' });
     }
     if (round > 1 && chance(0.4)) game.state.wait.push({ z: z + 45, go: () => this.walk(game, t, pos, k) });
   },
@@ -261,7 +261,7 @@ defineGame({
     t.tag = 'course';
     // Ducks fall over, and coconuts fall down.
     if (t.model === 'duck') t.tilt = [0, 0, 100];
-    t.moveTo([t.pos[0], t.model === 'duck' ? -2 : 0.2, t.pos[2]], t.model === 'duck' ? 0.9 : 0.7);
+    t.moveTo(V.at(t, t.model === 'duck' ? -2 : 0.2), t.model === 'duck' ? 0.9 : 0.7);
     if (t.model === 'duck') game.fx('splash', t);
     t.remove(1.2);
   },

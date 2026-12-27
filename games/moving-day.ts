@@ -43,7 +43,6 @@ const wheel = (x, z) => [
 /** An old truck with wooden sides. It looks to +z, and its bed is in the middle. */
 const TRUCK_MODEL = {
   size: [4.4, 2.8, 14],
-  solid: null,
   parts: [
     { at: [0, 0.5, 1.9], size: [1.5, 0.24, 10.6], color: '#3a3d49' },
     { at: [0, HIGH - 0.06, 0], size: [4.3, 0.12, 6.6], color: '#c08a55' },
@@ -94,7 +93,6 @@ defineGame({
     game.world({ ground: { on: true, color: '#8cc474', pattern: 'grass' }, height: 15 });
     game.model('vase', {
       size: [0.5, 0.95, 0.5],
-      solid: null,
       parts: [
         { shape: 'cyl', at: [0, 0.05, 0], size: [0.28, 0.1, 0.28], color: 'B' },
         { shape: 'sphere', at: [0, 0.38, 0], size: [0.5, 0.6, 0.5], color: 'A' },
@@ -305,7 +303,7 @@ defineGame({
       const keep = b.long / 2 + 0.5;
       b.bad = b.stuck ? b.bad + dt : 0;
       if (b.bad > 0.7) return this.slip(game, b);
-      to = far > keep ? V.go(one.pos, [line[0], 0, line[2]], keep / far) : t.pos;
+      to = far > keep ? V.go(one.pos, V.at(line), keep / far) : t.pos;
       turn = V.turn(one.pos, to) + 90;
     }
     t.solid = false;
@@ -313,7 +311,7 @@ defineGame({
     const by = ((((turn - t.turn) % 180) + 270) % 180) - 90;
     turn = t.turn + by * Math.min(1, dt * 14);
     // On its way it is on the floor, so that it doesn't float over a bed.
-    const at = t.slide([to[0], 0.06, to[2]], turn);
+    const at = t.slide(V.at(to, 0.06), turn);
     if (p && q) at[1] = 0.35;
     b.stuck = V.flat(at, to) > 0.9;
     t.moveTo(at, dt * 2, turn);
@@ -370,7 +368,7 @@ defineGame({
   /** On the floor again, and solid as soon as nobody stands in it. */
   settle(game: Game, b) {
     const { t } = b;
-    if (t.pos[1] > 0.05) t.moveTo([t.pos[0], 0.04, t.pos[2]], 0.15, t.turn);
+    if (t.pos[1] > 0.05) t.moveTo(V.at(t, 0.04), 0.15, t.turn);
     if (game.players.every((p) => V.flat(p, t) > Math.max(t.size[0], t.size[2]) / 2 + 0.45)) t.solid = true;
   },
   hud(game, p) {

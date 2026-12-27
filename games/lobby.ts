@@ -213,7 +213,7 @@ defineGame({
     // A trampoline.
     game.state = { dance: [], best: 0, high: 0, fly: null };
     game.spawn({ shape: 'cyl', pos: JUMP, size: [3.4, 0.4, 3.4], color: '#7a5cff', solid: true });
-    game.spawn({ shape: 'cyl', pos: [JUMP[0], 0.4, JUMP[2]], size: [2.9, 0.06, 2.9], color: '#30343f', touch: true, tag: 'trampoline' });
+    game.spawn({ shape: 'cyl', pos: V.at(JUMP, 0.4), size: [2.9, 0.06, 2.9], color: '#30343f', touch: true, tag: 'trampoline' });
     for (let x = 0; x < 4; x++)
       for (let z = 0; z < 4; z++)
         game.state.dance.push(
@@ -268,7 +268,7 @@ defineGame({
   /** A walk around the deck, and from there a path to the front of each place. Most end under its floor. */
   paths(game: Game, keep) {
     game.spawn({ shape: 'cyl', pos: [0, 0.015, 0], size: [WALK * 2, 0.04, WALK * 2], color: PATH });
-    const from = (to) => V.scale(V.norm([to[0], 0, to[2]]), WALK - 1);
+    const from = (to) => V.scale(V.norm(V.at(to)), WALK - 1);
     for (const to of [DOCK, ROUND, JUMP, V.add(FIELD, [-4.6, 0, 0])]) keep.push(...game.path([from(to), to], { color: PATH }));
     keep.push(...game.path([DOCK, PAD], { color: PATH }));
     // Up to the steps of the wheel.
@@ -335,7 +335,7 @@ defineGame({
       game.spawn({ shape: 'cyl', pos: p, size: [0.16, 3.6, 0.16], color: '#4a3b5c', solid: true });
       game.spawn({
         shape: 'sphere',
-        pos: [p[0], 3.55, p[2]],
+        pos: V.at(p, 3.55),
         size: [0.36, 0.36, 0.36],
         color: '#fff0c4',
         mat: 'glow',
@@ -353,7 +353,7 @@ defineGame({
       // Far enough that nobody can walk or fall into one.
       const p = V.circle(w / 2 + rand(66, 78), i, 13);
       if (V.flat(p, PEAK) < w / 2 + 26) continue;
-      game.spawn({ shape: 'sphere', pos: [p[0], -h * 0.45, p[2]], size: [w, h, w], color: ['#6aa583', '#7db58a', '#8f9fc0', '#a795bf'][i % 4] });
+      game.spawn({ shape: 'sphere', pos: V.at(p, -h * 0.45), size: [w, h, w], color: ['#6aa583', '#7db58a', '#8f9fc0', '#a795bf'][i % 4] });
     }
     game.model('balloon', {
       size: [2.6, 4.6, 2.6],
@@ -513,10 +513,10 @@ defineGame({
         { shape: 'cyl', at: [0, 3.65, 0], size: [8, 0.35, 8], color: '#ffd23f' },
         { shape: 'cone', at: [0, 4.6, 0], size: [8, 1.6, 8], color: '#e8604c' },
         { shape: 'sphere', at: [0, 5.45, 0], size: [0.4, 0.4, 0.4], color: '#ffd23f', mat: 'glow' },
-        ...poles.map((p) => ({ shape: 'cyl', at: [p[0], 1.9, p[2]], size: [0.07, 3.4, 0.07], color: '#ffd23f' })),
+        ...poles.map((p) => ({ shape: 'cyl', at: V.at(p, 1.9), size: [0.07, 3.4, 0.07], color: '#ffd23f' })),
         ...Array.from({ length: 16 }, (_, i) => V.circle(4, i, 16)).map((p, i) => ({
           shape: 'sphere',
-          at: [p[0], 3.65, p[2]],
+          at: V.at(p, 3.65),
           size: [0.2, 0.2, 0.2],
           color: LIGHTS[i % 5],
           mat: 'glow',
@@ -546,8 +546,8 @@ defineGame({
       game.spawn({
         on: s.round,
         model: 'pony',
-        pos: V.add(ROUND, [p[0], 0.24, p[2]]),
-        turn: V.turn([0, 0, 0], [p[2], 0, -p[0]]),
+        pos: V.add(ROUND, V.at(p, 0.24)),
+        turn: V.turn([p[2], 0, -p[0]]),
         color,
         solid: true,
         use: 'Ride',
@@ -993,7 +993,7 @@ defineGame({
   spot(game: Game, from = null, far = 9) {
     for (let i = 0; i < 12; i++) {
       const a = V.go(from ?? FOREST, rand(360), rand(from ? 0.8 : 0, far));
-      const to = [a[0], 0, a[2]];
+      const to = V.at(a);
       if (V.flat(to, FOREST) < 10 && this.free(game, from ?? to, to)) return to;
     }
     return null;
@@ -1043,10 +1043,10 @@ defineGame({
     const from = this.startled(game, o, 5);
     if (from) {
       // Up the nearest tree that is not behind who comes. On a trunk already, it turns around.
-      const here = [t.pos[0], 0, t.pos[2]];
+      const here = V.at(t);
       const climbs = t.pos[1] > 0.05;
       const trees = climbs ? [o.tree] : game.state.trees.filter((x) => this.free(game, here, x.pos, x));
-      const tree = trees.sort((a, b) => V.flat(a, t) - V.flat(a, from) * 0.6 - V.flat(b, t) + V.flat(b, from) * 0.6)[0];
+      const tree = best(trees, (o) => V.flat(o, from) * 0.6 - V.flat(o, t));
       if (tree) {
         const foot = climbs ? here : V.go(tree.pos, V.norm(V.sub(here, tree.pos)), 0.2 * (tree.size[0] / 2.6));
         const top = tree.size[1] * 0.36;
@@ -1059,7 +1059,7 @@ defineGame({
       // It looks down until they have gone.
       if (this.scare(game, t, 6)) return void (o.until = game.time + rand(1.5, 3));
       o.up = false;
-      const foot = [t.pos[0], 0, t.pos[2]];
+      const foot = V.at(t);
       const out = V.go(foot, V.norm(V.sub(foot, o.tree.pos)), 0.7);
       o.way = [
         [foot, 0.8, 90],
@@ -1148,7 +1148,7 @@ defineGame({
   // --- The helicopter ---
 
   helicopter(game: Game) {
-    game.spawn({ shape: 'cyl', pos: [PAD[0], -0.05, PAD[2]], size: [8, 0.15, 8], color: '#4d4a6b', solid: true });
+    game.spawn({ shape: 'cyl', pos: V.at(PAD, -0.05), size: [8, 0.15, 8], color: '#4d4a6b', solid: true });
     game.spawn({ shape: 'ring', pos: PAD, size: [7, 0.06, 7], color: '#ffd23f' });
     for (const [x, w, d] of [
       [-1, 0.5, 3],
@@ -1199,7 +1199,7 @@ defineGame({
     p.speed = 1;
     p.teleport(V.go(pos, turn + 90, 2));
     if (!landed) return this.flyHome(game, pos);
-    const at = [pos[0], floor + 0.02, pos[2]];
+    const at = V.at(pos, floor + 0.02);
     h.heli.moveTo(at, 0.3, turn);
     game.fx('dust', at, { size: 1.6 });
     this.park(game, V.flat(at, PAD) > 5);
@@ -1221,8 +1221,8 @@ defineGame({
     const y = Math.max(pos[1], 13);
     const way = [
       [pos, 0.1],
-      [[pos[0], y, pos[2]], (y - pos[1]) / 6 + 0.1],
-      [[PAD[0], y, PAD[2]], V.flat(pos, PAD) / 11 + 0.1],
+      [V.at(pos, y), (y - pos[1]) / 6 + 0.1],
+      [V.at(PAD, y), V.flat(pos, PAD) / 11 + 0.1],
       [PAD, y / 6],
     ];
     let at = 0;
@@ -1378,7 +1378,7 @@ defineGame({
     const t = this.crumbs(game).find((t) => V.flat(t, o.t) < 7 && this.free(game, o.t.pos, t.pos));
     if (!t) return false;
     if (V.flat(t, o.t) < 0.35) this.eat(game, t, o.t);
-    else o.way = [[[t.pos[0], 0, t.pos[2]], V.flat(t, o.t) / 2.6]];
+    else o.way = [[V.at(t), V.flat(t, o.t) / 2.6]];
     return true;
   },
   graze(game: Game) {
@@ -1489,7 +1489,7 @@ defineGame({
       player.emote('sit', 3600);
     }
     if (thing.tag === 'seat') {
-      player.teleport([thing.pos[0], thing.pos[1] + 0.5, thing.pos[2]], thing.turn);
+      player.teleport(V.at(thing, thing.pos[1] + 0.5), thing.turn);
       player.emote('sit', 3600);
     }
   },

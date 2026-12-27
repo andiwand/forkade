@@ -312,7 +312,7 @@ defineGame({
       game.spawn({ pos: V.lerp(p, q, 0.5), turn: V.turn(p, q), size: [0.1, 0.1, V.dist(p, q)], tilt: [steep(p, q), 0, 0], color: CREAM });
       for (const k of [0.02, 0.5]) {
         const at = V.lerp(p, q, k);
-        game.spawn({ shape: 'cyl', pos: [at[0], 0, at[2]], size: [0.1, at[1], 0.1], color: CREAM });
+        game.spawn({ shape: 'cyl', pos: V.at(at), size: [0.1, at[1], 0.1], color: CREAM });
       }
       game.spawn({ shape: 'none', pos: [(low[0] + up[0]) / 2, 0, z + b], size: [n * 0.6, high + 1, 0.1], solid: true });
     }
@@ -326,8 +326,8 @@ defineGame({
       // Its body is a little lower than the mats.
       const y = Math.max(0.05, b[1] - 0.1);
       const thick = Math.min(0.3, y);
-      game.spawn({ shape: 'none', pos: [b[0], y - thick, b[2]], turn: V.turn(a, c), size: [1.5, thick, V.dist(a, c)], solid: true });
-      if (i % 12 === 6) game.spawn({ shape: 'cyl', pos: [mid[0], 0, mid[2]], size: [0.18, mid[1] - 0.1, 0.18], color: BLUE, solid: mid[1] > 0.6 });
+      game.spawn({ shape: 'none', pos: V.at(b, y - thick), turn: V.turn(a, c), size: [1.5, thick, V.dist(a, c)], solid: true });
+      if (i % 12 === 6) game.spawn({ shape: 'cyl', pos: V.at(mid), size: [0.18, mid[1] - 0.1, 0.18], color: BLUE, solid: mid[1] > 0.6 });
     }
     game.spawn({ shape: 'cyl', pos: [-22.9, 0, 2.5], size: [2.4, 0.06, 2.4], color: BLUE });
   },
@@ -550,7 +550,7 @@ defineGame({
       const u = s.swim - (i ? 0.12 + i * 0.3 : 0);
       const [pos, to] = [V.curve(DUCKWAY, u), V.curve(DUCKWAY, u + 0.05)];
       const wet = V.flat(pos, POND) < 2.3;
-      t.moveTo([pos[0], wet ? -0.1 * t.size[1] * 1.6 : 0, pos[2]], dt, near(t.turn, V.turn(pos, to)));
+      t.moveTo(V.at(pos, wet ? -0.1 * t.size[1] * 1.6 : 0), dt, near(t.turn, V.turn(pos, to)));
       t.tilt = [0, 0, wet ? 0 : Math.sin(game.time * 9 + i) * 6];
     });
     const quack: Tone = { from: 520, to: 380, secs: 0.13, type: 'sawtooth', volume: 0.12 };

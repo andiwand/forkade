@@ -183,7 +183,7 @@ defineGame({
       if (penOf(nx, s.z) !== penOf(s.x, s.z)) nx = s.x;
       if (penOf(nx, nz) !== penOf(s.x, s.z)) nz = s.z;
     }
-    const turn = V.turn([0, 0, 0], [s.vx, 0, s.vz]);
+    const turn = V.turn([s.vx, 0, s.vz]);
     const old = s.t.turn;
     s.x = nx;
     s.z = nz;
@@ -241,7 +241,10 @@ defineGame({
     if (!w) return;
     const { pos } = w.t;
     if (game.time > w.until) w.off = true;
-    const free = game.state.sheep.filter((s) => !s.home).sort((a, b) => V.flat([a.x, 0, a.z], pos) - V.flat([b.x, 0, b.z], pos))[0];
+    const free = best(
+      game.state.sheep.filter((s) => !s.home),
+      (s) => -V.flat([s.x, 0, s.z], pos),
+    );
     const to = w.off || !free ? w.home : [free.x, 0, free.z];
     const far = V.flat(pos, to);
     if (far < 0.8 && (w.off || !free)) {
@@ -312,7 +315,7 @@ defineGame({
     if (!free.includes(d.goal) || chance(0.02)) {
       const taken = game.bots.filter((b) => b !== bot && b.team === bot.team).map((b) => b.data.goal);
       const cost = (s) => V.flat([s.x, 0, s.z], gate) + bot.distance([s.x, 0, s.z]) * 0.7 - s.worth * 3 + (taken.includes(s) ? 9 : 0);
-      d.goal = free.sort((a, b) => cost(a) - cost(b))[0] ?? null;
+      d.goal = best(free, (s) => -cost(s));
     }
     if (!d.goal) return bot.wander({ radius: 10 });
     const at = [d.goal.x, 0, d.goal.z];

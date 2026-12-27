@@ -287,7 +287,7 @@ defineGame({
       const at = V.go(V.add(p.pos, [0, 1.05, 0]), p.turn, 0.8);
       this.pop(game, p, at);
       if (p.input.jump && p.tank > 0 && p.ready('puff', 0.14)) game.fx('smoke', V.go(at, p.turn, -3), { color: '#ffffff', size: 0.5 });
-      if (p.pos[1] < 1.6 && p.ready('spray', 0.2) && Math.abs(p.pos[0]) + Math.abs(p.pos[2]) > 26) game.fx('splash', [at[0], 0, at[2]], { size: 0.6 });
+      if (p.pos[1] < 1.6 && p.ready('spray', 0.2) && Math.abs(p.pos[0]) + Math.abs(p.pos[2]) > 26) game.fx('splash', V.at(at), { size: 0.6 });
       if (p.stunned) continue;
       for (const o of game.players) if (o !== p && !p.mate(o) && !o.wait('safe')) this.cut(game, p, at, o);
       if (s.ship && game.time > s.ship.safe) this.cutGold(game, p, at, s.ship);
