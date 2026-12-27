@@ -1,7 +1,7 @@
 // Shapes that boxes can't make: the hull of a ship, its deck, a sail in the wind and a breaking wave. Each is
 // a small outline that changes on its way from one end to the other.
 import * as THREE from 'three';
-import type { Mat, Part } from './models.ts';
+import type { Mat, Part } from './shapes.ts';
 
 type P = [number, number, number];
 

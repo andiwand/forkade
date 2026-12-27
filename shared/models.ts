@@ -1,5 +1,5 @@
 // The models that games can spawn, with their normal size in metres (width, height, depth) and
-// whether one bumps into them. The shapes themselves are in web/src/game/models.ts.
+// whether one bumps into them. The shapes themselves are in web/src/game/shapes.ts.
 
 export type ModelDef = { size: [number, number, number]; solid?: 'box' | 'cyl'; group: string };
 const m = (group: string, w: number, h: number, d: number, solid?: 'box' | 'cyl'): ModelDef =>

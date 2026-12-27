@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { styleOf, type Style } from '../../../shared/animals.ts';
 import { skin } from './loft.ts';
 import { material } from './materials.ts';
-import { build, type Part } from './models.ts';
+import { build } from './models.ts';
+import type { Part } from './shapes.ts';
 import { Shelf } from './shelf.ts';
 import { moved } from './soft.ts';
 

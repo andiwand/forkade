@@ -1,6 +1,6 @@
 // What animals out of soft shapes have in common: parts for both sides, bones, colours, and movements that ease.
 import * as THREE from 'three';
-import type { Part } from './models.ts';
+import type { Part } from './shapes.ts';
 
 export type P3 = [number, number, number];
 /** The same on both sides: k is -1 and 1. */

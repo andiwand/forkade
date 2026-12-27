@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { skin, type Ring } from './loft.ts';
 import { material } from './materials.ts';
-import { build, type Part } from './models.ts';
+import { build } from './models.ts';
+import type { Part } from './shapes.ts';
 import { Shelf } from './shelf.ts';
 import { bone, mix, moved, own, pair, soft, within, type P3 } from './soft.ts';
 

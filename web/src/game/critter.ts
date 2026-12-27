@@ -1,7 +1,8 @@
 // Small animals of the forest: a squirrel that hops and climbs, and a bird that pecks and flies.
 import * as THREE from 'three';
 import { material } from './materials.ts';
-import { build, type Part } from './models.ts';
+import { build } from './models.ts';
+import type { Part } from './shapes.ts';
 import { Shelf } from './shelf.ts';
 import { moved, pair, type P3 } from './soft.ts';
 
