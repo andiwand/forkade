@@ -7,9 +7,16 @@
   let code = $state(invite);
   let name = $state('');
   let password = $state('');
+  let again = $state('');
   let error = $state('');
   let busy = $state(false);
   let shown = $state(false);
+  /** A new password is typed twice, unless one can read it. */
+  const twice = $derived((fresh || !!reset) && !shown);
+  function turn() {
+    fresh = !fresh;
+    password = again = error = '';
+  }
   // With the name in the form, a password manager replaces the old password instead of keeping it.
   if (reset)
     api<{ name: string }>('reset/name', { code: reset }).then(
@@ -19,6 +26,7 @@
 
   async function go(e: SubmitEvent) {
     e.preventDefault();
+    if (twice && password !== again) return void (error = 'The two passwords are not the same');
     busy = true;
     error = '';
     try {
@@ -45,10 +53,16 @@
     </div>
     {#if reset}<p>Choose a new password. Then you are signed in here, and signed out everywhere else.</p>
     {:else if fresh}
+      <h2>{app.setup ? 'Create the first account' : 'Create your account'}</h2>
+      <p>
+        {app.setup
+          ? 'It will be the admin of this server. Choose a name and a password for it.'
+          : 'You are new here, so choose a name and a password. Next time you sign in with them.'}
+      </p>
       <label>{app.setup ? 'Setup code (from the log of the server)' : 'Invite'}<input bind:value={code} required autocomplete="off" /></label>
-    {/if}
+    {:else}<h2>Sign in</h2>{/if}
     <label>
-      Name<input
+      {fresh && !reset ? 'Choose a name' : 'Name'}<input
         bind:value={name}
         required
         readonly={!!reset}
@@ -61,7 +75,7 @@
       />
     </label>
     <label>
-      {reset ? 'New password' : 'Password'}<input
+      {reset ? 'New password, at least 8 characters' : fresh ? 'Choose a password, at least 8 characters' : 'Password'}<input
         type={shown ? 'text' : 'password'}
         autocapitalize="none"
         spellcheck="false"
@@ -72,10 +86,13 @@
         autocomplete={fresh || reset ? 'new-password' : 'current-password'}
       />
     </label>
+    {#if twice}<label>
+        The same password again<input type="password" bind:value={again} required minlength="8" autocomplete="new-password" />
+      </label>{/if}
     <label class="row small show"><input type="checkbox" bind:checked={shown} />Show the password</label>
     {#if error}<p class="error" role="alert">{error}</p>{/if}
-    <button disabled={busy || (!!reset && !name)}>{reset ? 'Save and sign in' : fresh ? 'Come in' : 'Sign in'}</button>
-    {#if !reset}<button type="button" class="plain" onclick={() => (fresh = !fresh)}>{fresh ? 'I have an account' : 'I have an invite'}</button>
+    <button disabled={busy || (!!reset && !name)}>{reset ? 'Save and sign in' : fresh ? 'Create account' : 'Sign in'}</button>
+    {#if !reset}<button type="button" class="plain" onclick={turn}>{fresh ? 'I already have an account: sign in' : 'I am new: create an account'}</button>
       {#if !fresh}<p class="small dim">Password forgotten? An admin can make you a link for a new one.</p>{/if}
     {:else if error && !name}<a href="/">To the game</a>{/if}
   </form>
