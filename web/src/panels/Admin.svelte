@@ -32,6 +32,10 @@
       el.value = u.kid ? 'child' : u.role;
     }
   }
+  /** A child begins in a lobby for children when there is one. */
+  function forChild() {
+    into = role === 'child' ? (d!.lobbies.find((l) => l.id !== 'main' && l.game === 'kids-lobby')?.id ?? into) : '';
+  }
   async function invite() {
     try {
       const { code } = await api<{ code: string }>('admin/invite', { ...who(role), uses, lobby: into });
@@ -113,7 +117,7 @@
         <h3>Invite somebody</h3>
         <p class="small dim">Their role, and how many people can use the link</p>
         <div class="row">
-          <select bind:value={role} aria-label="Role">
+          <select bind:value={role} onchange={forChild} aria-label="Role">
             {#each PEOPLE as r (r)}<option>{r}</option>{/each}
           </select><input
             {...NO_FILL}

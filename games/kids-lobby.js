@@ -23,12 +23,11 @@ const WIDE = [2.4, 1.4, 1.4, 1.4, 1.4, 2, 1.9, 2, 1.9, 1.4, 2.4];
 const SQUARE = [0, 5, 7, 8, 10];
 const STONES = spots([0, 0, 2.5, 0.4, 4.3, -0.5, 6.1, 0.4, 7.9, -0.5, 10.1, 0, 13.9, 0, 13.9, -5.6, 5, -5.6, 2.5, -5.6, 0, -5.6]).map((p) => V.add(COURSE, p));
 /** What stands over the door of a game, so that one sees what is behind it. The first four that are here get a door. */
-const DOORS = 'dust-devils kart, counting-sheep sheep, giddy-up horse, snow-paws husky, hands-off-the-cake cake, whirlybirds helicopter'
+const DOORS = 'neigh-more-grey unicorn, growl-up trex, dust-devils kart, counting-sheep sheep, giddy-up horse, snow-paws husky, hands-off-the-cake cake'
   .split(', ')
   .map((s) => s.split(' '));
-/** A part of a model. */
-const part = (shape) => (at, size, color, more) => ({ shape, at, size, color, ...more });
-const [box, cyl, ball, cone] = ['box', 'cyl', 'sphere', 'cone'].map(part);
+/** Parts of a model. */
+const { box, cyl, ball, cone } = PART;
 const [LIES, BOTH] = [{ turn: [0, 0, 90] }, { both: true }];
 /** Notes of the bars, and a tune that one can walk. */
 const NOTES = [262, 294, 330, 349, 392, 440, 494, 523];
@@ -620,7 +619,8 @@ defineGame({
   doors(game) {
     const list = DOORS.flatMap(([id, model]) => {
       const g = game.games.find((o) => o.id === id && o.status === 'published');
-      return g ? [{ id, model, label: g.title, use: 'Play' }] : [];
+      const look = model === 'unicorn' && { model: 'horse', color: '#fff6fb', color2: '#fffaf2', style: { horn: 'gold', mane: 'rainbow' } };
+      return g ? [{ id, model, label: g.title, use: 'Play', look }] : [];
     }).slice(0, 4);
     list.splice(Math.ceil(list.length / 2), 0, { id: null, model: 'star', label: 'All games', use: 'All games', look: { color: YELLOW } });
     // Not again when only something else about the games has changed.
@@ -633,7 +633,7 @@ defineGame({
       const color = id ? [RED, GREEN, ORANGE, BLUE, PINK][i] : PURPLE;
       game.spawn({ ...door, model: 'portal', size: [2.7, 3.4, 0.7], color, color2: YELLOW, solid: true, use, reach: 3, data: { id } });
       this.zone(game, door.pos, [1.6, 2, 2.2], 'door', { id });
-      const sign = game.spawn({ ...door, ...look, model, pos: V.add(door.pos, [0, 3.5, 0]), turn: door.turn + (id ? 40 : 0), label, solid: false });
+      const sign = game.spawn({ ...door, model, ...look, pos: V.add(door.pos, [0, 3.5, 0]), turn: door.turn + (id ? 40 : 0), label, solid: false });
       sign.size = V.scale(sign.size, 1.7 / Math.max(...sign.size));
     });
   },

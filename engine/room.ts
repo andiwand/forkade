@@ -1139,7 +1139,8 @@ export class Room {
       const dx = e.pos[0] - a.c.x;
       const dz = e.pos[2] - a.c.z;
       const d = Math.hypot(dx, dz);
-      const s = d - ((dx * f[0] + dz * f[2]) / (d || 1)) * 0.8;
+      // An animal that runs around with somebody lets everything else go first: the horse beside it, a door.
+      const s = d - ((dx * f[0] + dz * f[2]) / (d || 1)) * 0.8 + (e.stuck?.a.npc ? 1.5 : 0);
       if (s < bestD) {
         bestD = s;
         best = e;
