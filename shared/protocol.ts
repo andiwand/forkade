@@ -173,6 +173,7 @@ export type GameEvent =
 
 export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 'ground' | 'water' | 'air' | 'exposure' | 'style'>> & {
   rock?: number;
+  wind?: Vec3;
   camera?: CameraMode;
   height?: number;
   music?: MusicWish | null;

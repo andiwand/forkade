@@ -2233,7 +2233,7 @@ export class Room {
     const { camera, ...clean } = cleanWorld(rest, (text) => this.error('world', text));
     for (const [k, v] of Object.entries(clean)) {
       const base = (this.view as Record<string, unknown>)[k] ?? (this.realm as unknown as Record<string, unknown>)[k];
-      this.show(k, v && typeof v === 'object' && base && typeof base === 'object' ? { ...base, ...v } : v);
+      this.show(k, v && typeof v === 'object' && !Array.isArray(v) && base && typeof base === 'object' ? { ...base, ...v } : v);
     }
     if (camera) this.show('camera', (this.camera = camera));
   }

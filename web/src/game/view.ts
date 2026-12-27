@@ -293,6 +293,7 @@ export class View {
     forgetCritters();
     this.info = s;
     this.wv = {};
+    this.env.wind.set(0, 0, 0);
     this.setMode(s.camera);
     this.offset = Infinity;
     this.k = 0;
@@ -335,7 +336,9 @@ export class View {
     this.uneven = Math.min(MOST_BEHIND, Math.max(this.uneven - 0.02, (o - this.offset) * TICK_HZ + 1.5));
     if (m.w) {
       this.wv = { ...this.wv, ...m.w };
-      this.realm();
+      this.env.wind.set(...(this.wv.wind ?? [0, 0, 0]));
+      // The wind alone changes nothing else.
+      if (Object.keys(m.w).some((k) => k !== 'wind')) this.realm();
     }
     for (const [id, v] of Object.entries(m.a ?? {})) {
       let a = this.actors.get(id);

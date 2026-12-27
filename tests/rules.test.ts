@@ -732,6 +732,15 @@ test('a model with too many parts says so', async () => {
   expect(errors.join()).toContain('at most 80 parts');
 });
 
+test('the wind can change again and again, and stays a direction', async () => {
+  const t = await play(`setup(game) { game.world({ wind: [1, 0, 2] }); game.every(0.1, () => game.world({ wind: [rand(-5, 5), 0, 3] })); }`);
+  t.tick(30);
+  expect(t.errors).toEqual([]);
+  const winds = t.got.get('p')!.flatMap((m) => (m.w?.wind ? [m.w.wind] : []));
+  expect(winds.length).toBeGreaterThan(3);
+  for (const w of winds) expect(Array.isArray(w) && w.length === 3).toBe(true);
+});
+
 test('V: going, turning and leaning', async () => {
   const t = await play(`setup(game) {
     const near = (a, b) => a.every((x, i) => Math.abs(x - b[i]) < 0.001);

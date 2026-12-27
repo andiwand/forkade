@@ -95,6 +95,7 @@ const WORLD: Record<string, Check | Record<string, Check>> = {
   style: oneOf(STYLES),
   camera: isMode,
   exposure: num,
+  wind: place,
   rock: num,
   height: num,
 };

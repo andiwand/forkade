@@ -661,6 +661,8 @@ interface Game {
     ambient?: { sky?: Color; ground?: Color; intensity?: number };
     water?: { on?: boolean; color?: Color; level?: number; waves?: number; flow?: number };
     air?: 'none' | 'dust' | 'fireflies' | 'rain' | 'snow' | 'leaves';
+    /** Metres a second. It carries what floats in the air along, and pushes nobody: that is up to the game. */
+    wind?: Pos;
     exposure?: number;
     /** How the picture is drawn: soft (round and calm), ink (a comic), paint (a painting), grid (shining
      *  edges on dark), pixel (an old console). Every realm has its own. */

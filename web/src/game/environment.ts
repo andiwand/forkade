@@ -36,6 +36,9 @@ export class Environment {
   private envMap: THREE.WebGLRenderTarget | null = null;
   private envKey = '';
   private time = 0;
+  /** What blows now, and what it is going to be. */
+  private blows = new THREE.Vector3();
+  wind = new THREE.Vector3();
   realm: Realm = REALMS.arcade;
   private scene: THREE.Scene;
 
@@ -300,9 +303,12 @@ export class Environment {
       .multiplyScalar(45)
       .add(this.sun.target.position);
     const kind = this.realm.air;
+    this.blows.lerp(this.wind, 1 - Math.exp(-dt));
     for (let i = 0; i < this.air.count; i++) {
       const f = this.flakes[i]!;
       const t = this.time * (0.3 + f.s) + f.t;
+      f.x = (f.x + this.blows.x * dt * (0.6 + f.s * 0.4)) % 40;
+      f.z = (f.z + this.blows.z * dt * (0.6 + f.s * 0.4)) % 40;
       if (kind === 'rain') f.y -= dt * 17;
       else if (kind === 'snow') f.y -= dt * (1.1 + f.s);
       else if (kind === 'leaves') f.y -= dt * (0.4 + f.s * 0.5);

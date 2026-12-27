@@ -134,6 +134,7 @@ What it shows:
 
 - `V` does the sums with places and directions: `V.go(p, p.turn, 2)` is two metres in front of somebody,
   `V.bend(a, b)` how far one has to turn, and `V.lean(turn, 20)` the tilt of something that leans that way.
+- `game.world({ wind: [4, 0, 1] })` carries leaves, snow and dust along. What it does to the game is up to you.
 - Units are metres, seconds and degrees. A position is `[x, y, z]` with y up, and means the middle of
   the *bottom* of a thing. Turn 0 looks to -z.
 - A character is 1.6 m tall. In most realms it walks 4.6 m/s and jumps about 1.5 m high.
