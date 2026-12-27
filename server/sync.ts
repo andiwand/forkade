@@ -8,7 +8,7 @@ import { promisify } from 'node:util';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
 import { HttpError } from './http.ts';
-import { MAX_CODE, isSlug } from './library.ts';
+import { MAX_CODE, gameOf } from './library.ts';
 import { playtestOf } from './rooms.ts';
 
 const exec = promisify(execFile);
@@ -114,14 +114,14 @@ export class Sync {
     const tree = (await this.git('ls-tree', '-l', commit, 'games/')).split('\n').slice(0, MAX_GAMES);
     for (const line of tree) {
       if (era !== this.era) return;
-      const m = /^100\d{3} blob [0-9a-f]+ +(\d+)\tgames\/([^/]+)\.js$/.exec(line);
-      if (!m || !isSlug(m[2])) continue;
-      const id = m[2];
+      const m = /^100\d{3} blob [0-9a-f]+ +(\d+)\tgames\/([^/]+)$/.exec(line);
+      const id = m && gameOf(m[2]!);
+      if (!id) continue;
       if (Number(m[1]) > MAX_CODE) {
         notes.push(id + ': too long');
         continue;
       }
-      const note = await this.offer(id, await this.git('show', commit + ':games/' + id + '.js'), commit);
+      const note = await this.offer(id, await this.git('show', commit + ':games/' + m[2]), commit);
       if (note) notes.push(id + ': ' + note);
     }
     this.state.notes = notes;

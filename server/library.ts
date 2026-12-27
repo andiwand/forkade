@@ -1,7 +1,9 @@
-// The games, as a git repository in the data folder: one folder per game with its game.js.
+// The games, as a git repository in the data folder: one folder per game with its game.ts.
 //
-//   <data>/games/bad-manners/game.js     the newest version
+//   <data>/games/bad-manners/game.ts     the newest version
 //   tag bad-manners/v3                   version 3
+//
+// Games were JavaScript once: versions from then are a game.js, and stay as they are.
 //
 // Each saved version is a commit by the person who made it, and a tag. Where a game comes from is in
 // the trailers of the commit ("Forked-From: bad-manners/v3"). So one can clone the repository, look at
@@ -18,6 +20,13 @@ const SLUG = /^[a-z0-9][a-z0-9-]{0,47}$/;
 /** Letters in a script. The longest one that comes with Forkade has a third of it. */
 export const MAX_CODE = 200_000;
 export const TOO_LONG = 'A game has at most ' + MAX_CODE / 1000 + ',000 letters';
+const FILE = 'game.ts';
+const OLD = 'game.js';
+/** The id of a game from the name of its file in games/, or null when it is none. */
+export const gameOf = (file: string): string | null => {
+  const id = /^([^.]+)\.[tj]s$/.exec(file)?.[1];
+  return isSlug(id) ? id : null;
+};
 export const isSlug = (v: unknown): v is string => typeof v === 'string' && SLUG.test(v);
 
 export interface Version {
@@ -102,9 +111,10 @@ export class Library {
     await this.reload();
     // What was changed with git from outside (a pull, a commit) becomes a version too.
     for (const e of readdirSync(this.dir, { withFileTypes: true })) {
-      if (!e.isDirectory() || !isSlug(e.name) || !existsSync(join(this.dir, e.name, 'game.js'))) continue;
+      const file = e.isDirectory() && isSlug(e.name) && [FILE, OLD].map((f) => join(this.dir, e.name, f)).find((f) => existsSync(f));
+      if (!file) continue;
       try {
-        const code = readFileSync(join(this.dir, e.name, 'game.js'), 'utf8');
+        const code = readFileSync(file, 'utf8');
         const last = this.latest(e.name);
         if (last && (await this.code(e.name, last)) === code) continue;
         await this.save(e.name, code, { author: 'git', note: 'Changed outside of Forkade' });
@@ -159,7 +169,8 @@ export class Library {
   async code(id: string, version?: number): Promise<string> {
     const n = version ?? this.latest(id);
     if (!isSlug(id) || !this.history(id).some((v) => v.n === n)) throw new Error('There is no ' + id + '/v' + n);
-    return this.git('show', 'refs/tags/' + id + '/v' + n + ':' + id + '/game.js');
+    const show = (f: string) => this.git('show', 'refs/tags/' + id + '/v' + n + ':' + id + '/' + f);
+    return show(FILE).catch(() => show(OLD));
   }
 
   /** Saves a new version. The same code again makes none. */
@@ -187,7 +198,10 @@ export class Library {
     if (last && (await this.code(id, last)) === code) return last;
     const n = last + 1;
     mkdirSync(join(this.dir, id), { recursive: true });
-    writeFileSync(join(this.dir, id, 'game.js'), code);
+    writeFileSync(join(this.dir, id, FILE), code);
+    const old = existsSync(join(this.dir, id, OLD)) ? [id + '/' + OLD] : [];
+    if (old.length) rmSync(join(this.dir, id, OLD));
+    const files = [id + '/' + FILE, ...old];
     const who = line(o.author.replace(/[<>]/g, ''), 60) || 'somebody';
     const note = line(o.note, 200) || (last ? 'Change' : 'First version');
     const ideas = (o.ideas ?? []).map((i) => line(i, 60));
@@ -197,7 +211,7 @@ export class Library {
       ...(o.builtin ? ['Builtin: ' + o.builtin] : []),
       ...(o.synced ? ['Synced: ' + o.synced] : []),
     ];
-    await this.git('add', '--', id + '/game.js');
+    await this.git('add', '-A', '--', ...files);
     await this.git(
       'commit',
       '-q',
@@ -207,7 +221,7 @@ export class Library {
       '-m',
       id + ': ' + note + (trailers.length ? '\n\n' + trailers.join('\n') : ''),
       '--',
-      id + '/game.js',
+      ...files,
     );
     await this.git('tag', id + '/v' + n);
     const list = this.versions.get(id) ?? [];
@@ -243,8 +257,8 @@ export class Library {
   /** The versions that are the same as the files that come with Forkade. */
   shipped(from: string): { id: string; n: number }[] {
     return this.list().flatMap((id) => {
-      const f = join(from, id + '.js');
-      if (!existsSync(f)) return [];
+      const f = [id + '.ts', id + '.js'].map((x) => join(from, x)).find((x) => existsSync(x));
+      if (!f) return [];
       const hash = this.hash(readFileSync(f, 'utf8'));
       const v = this.history(id).find((h) => h.builtin === hash);
       return v ? [{ id, n: v.n }] : [];
@@ -253,8 +267,9 @@ export class Library {
 
   /** Copies the games that come with Forkade. A newer one replaces the old, unless somebody has changed it here. */
   async seed(from: string) {
-    for (const f of readdirSync(from).filter((f) => f.endsWith('.js'))) {
-      const id = f.slice(0, -3);
+    for (const f of readdirSync(from)) {
+      const id = gameOf(f);
+      if (!id) continue;
       const code = readFileSync(join(from, f), 'utf8');
       if (this.compare(id, code) !== 'new') continue;
       await this.save(id, code, {

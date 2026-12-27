@@ -1,12 +1,15 @@
 // The sandbox of a game's script: QuickJS in WebAssembly. A script sees only the prelude's objects.
 // It has no files, no network, no timers, a memory limit and a time limit per call.
 import { readFileSync } from 'node:fs';
+import { withoutTypes } from './types.ts';
 import { getQuickJS, type QuickJSContext, type QuickJSRuntime } from 'quickjs-emscripten';
 
 const PRELUDE = readFileSync(new URL('./prelude.js', import.meta.url), 'utf8');
 const KITS = readFileSync(new URL('./kits.js', import.meta.url), 'utf8');
 
 export const MAX_ERROR = 2000;
+/** What a script is called in its errors. */
+const GAME = 'game.ts';
 
 export class ScriptError extends Error {
   where: string;
@@ -49,12 +52,23 @@ export class Sandbox {
       box.run('globalThis.__ask = ((h) => (w, a) => JSON.parse(h(w, JSON.stringify(a))))(__askHost); delete globalThis.__askHost;', 'bridge.js', 1000);
       box.run(PRELUDE, 'prelude.js', 1000);
       box.run(KITS, 'kits.js', 1000);
-      box.run(code, 'game.js', 1500);
+      box.game(code);
     } catch (e) {
       box.close();
       throw e;
     }
     return box;
+  }
+
+  private game(text: string) {
+    const { code, wrong } = withoutTypes(text);
+    try {
+      this.run(code, GAME, 1500);
+    } catch (e) {
+      // What JavaScript says about a type helps nobody.
+      if (wrong && e instanceof ScriptError && e.message.startsWith('SyntaxError')) throw new ScriptError('SyntaxError: ' + wrong, e.where);
+      throw e;
+    }
   }
 
   /** Runs source text and drops its value. */
@@ -106,7 +120,7 @@ export class Sandbox {
 export function place(stack: string): string {
   return stack
     .split('\n')
-    .filter((l) => l.includes('game.js'))
+    .filter((l) => l.includes(GAME))
     .map((l) => l.trim())
     .slice(0, 4)
     .join(' ');
