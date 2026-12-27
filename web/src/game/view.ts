@@ -163,6 +163,8 @@ export interface ViewEvents {
   onMode(m: CameraMode): void;
   onPrompt(p: { text: string; using: number; at: { x: number; y: number } | null } | null): void;
   onStats(s: { fps: number; ping: number; calls: number }): void;
+  /** Whom one watches now: empty when they have no name, and null when nobody is there. */
+  onFollow(name: string | null): void;
 }
 
 export class View {
@@ -217,6 +219,10 @@ export class View {
   private shot: CameraShot | null = null;
   private tuneSeed = 7;
   private watching: string | null = null;
+  /** For who only watches: everybody at once, from above. */
+  above = false;
+  private middle: Vec3 = [0, 0, 0];
+  private high = 20;
 
   private focus = new THREE.Vector3();
   private back = CAMERA_BACK;
@@ -304,6 +310,7 @@ export class View {
     this.input.wheels = null;
     this.me = null;
     this.watching = null;
+    this.on.onFollow(null);
     this.deadSince = 0;
     this.shaking = 0;
     this.shot = null;
@@ -1007,10 +1014,20 @@ export class View {
     }
     if (!this.deadSince) this.deadSince = now;
     if (own && now - this.deadSince < 2.2) return own;
-    const others = [...this.actors.values()].filter((a) => !((a.v.f ?? 1) & 4) && !a.v.hidden && a !== own && (this.anonymous || a.v.name));
-    if (!others.length) return own;
+    const alive = [...this.actors.values()].filter((a) => !((a.v.f ?? 1) & 4) && !a.v.hidden && a !== own);
+    const named = alive.filter((a) => a.v.name);
+    const others = this.anonymous || (this.input.guest && !named.length) ? alive : named;
+    if (!others.length) {
+      if (this.watching) this.on.onFollow(null);
+      this.watching = null;
+      return own;
+    }
     const i = others.findIndex((a) => a.id === this.watching);
-    if (i < 0 || this.input.clicked()) this.watching = others[(i + 1) % others.length]!.id;
+    if (i < 0 || this.input.clicked()) {
+      const next = others[(i + 1) % others.length]!;
+      this.watching = next.id;
+      this.on.onFollow(next.v.name ?? '');
+    }
     return this.actors.get(this.watching!) ?? own;
   }
 
@@ -1025,6 +1042,12 @@ export class View {
     // Steps and small bumps should not shake the picture.
     this.focus.y += (p[1] - this.focus.y) * (jump ? 1 : 1 - Math.exp(-dt * 16));
     const c = { x: this.focus.x, y: this.focus.y, z: this.focus.z };
+    // Behind whom one watches, until one looks around by oneself.
+    if (this.input.guest && f && this.input.needsLock && now * 1000 - this.input.turned > 5000) {
+      const k = 1 - Math.exp(-dt * 1.6);
+      this.input.yaw += angle((f.v.r ?? 0) - this.input.yaw) * k;
+      this.input.pitch += (-0.16 - this.input.pitch) * k;
+    }
     const { pitch } = this.input;
     const yaw = f === own && own ? this.yaw : this.input.yaw;
     this.hold(this.mode === 'first' && f && f === own && !this.shot?.at ? (own.v.weapon ?? null) : null);
@@ -1072,6 +1095,20 @@ export class View {
       cam.rotation.set(Math.asin(d[1]), this.trail, 0, 'YXZ');
       if (own && f === own) own.ch.root.visible &&= this.back > 0.9;
       if (own && this.input.buttons & BTN.sprint && own.speed > 5.5) fov = 67;
+    }
+    if (this.above) {
+      const all = [...this.actors.values()].filter((a) => !((a.v.f ?? 1) & 4) && !a.v.hidden);
+      const [xs, zs] = [all.map((a) => a.p[0]), all.map((a) => a.p[2])];
+      const [w, e, n, s] = all.length ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] : [-6, 6, -6, 6];
+      const k = jump ? 1 : 1 - Math.exp(-dt * 1.5);
+      const to: Vec3 = [(w + e) / 2, all.length ? Math.max(...all.map((a) => a.p[1])) : 0, (n + s) / 2];
+      this.middle = this.middle.map((v, i) => v + (to[i]! - v) * k) as Vec3;
+      this.high += (Math.min(60, 13 + Math.max((e - w) / Math.max(1, cam.aspect), s - n) * 0.95) - this.high) * k;
+      const [x, y, z] = this.middle;
+      cam.position.set(x, y + this.high, z + this.high * 0.7);
+      cam.lookAt(x, y, z);
+      wide = Math.max(24, this.high * 1.6);
+      fov = 50;
     }
     if (this.shot?.at) {
       cam.position.set(...this.shot.at);

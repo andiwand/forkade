@@ -14,6 +14,7 @@ import type {
   SceneInfo,
   ScoreRow,
   ServerMsg,
+  Watching,
 } from '../../../shared/protocol.ts';
 
 export async function api<T = { ok: boolean }>(path: string, data?: unknown): Promise<T> {
@@ -27,7 +28,7 @@ export async function api<T = { ok: boolean }>(path: string, data?: unknown): Pr
 }
 
 /** What a link brings along. It stands behind the #, so that no log on the way sees it. Older links have it before. */
-export const linked = (what: 'invite' | 'reset') =>
+export const linked = (what: 'invite' | 'reset' | 'watch') =>
   new URLSearchParams(location.hash.slice(1)).get(what) ?? new URLSearchParams(location.search).get(what) ?? '';
 
 export type Panel =
@@ -37,6 +38,7 @@ export type Panel =
   /** One's own, or with an id what somebody else proposes. */
   | { kind: 'party'; id?: string }
   | { kind: 'night' }
+  | { kind: 'watch' }
   | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string }
   | { kind: 'story'; id: string }
   | { kind: 'code'; id: string | null }
@@ -58,6 +60,22 @@ export interface ChatLine {
 
 class Store {
   me = $state<Me | null>(null);
+  /** The link of a spectator: then there is no account, and nothing but watching. */
+  readonly guest = linked('watch');
+  /** With an account, but only watching for now. */
+  private resting = $state(false);
+  watching = $derived(!!this.guest || this.resting);
+  seen = $state.raw<Watching>({ now: null, games: [], night: null, last: null });
+  /** Why there is nothing to see any more. */
+  ended = $state('');
+  /** Who watches this lobby, and as whom they see oneself. */
+  watched = $state.raw<{ on: boolean; count: number; nick: string; code: string | null; until: number }>({
+    on: false,
+    count: 0,
+    nick: '',
+    code: null,
+    until: 0,
+  });
   setup = $state(false);
   loaded = $state(false);
   connected = $state(false);
@@ -142,18 +160,23 @@ class Store {
 
   connect() {
     if (this.ws) return;
-    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws');
+    const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + (this.guest ? '/watch' : '/ws'));
     this.ws = ws;
     ws.onopen = () => {
       this.connected = true;
       this.waited = 0;
+      if (this.guest) ws.send(JSON.stringify({ t: 'watch', code: this.guest }));
     };
     ws.onmessage = (e) => this.message(JSON.parse(e.data as string) as ServerMsg);
     ws.onclose = (e) => {
       this.ws = null;
       this.connected = false;
       if (e.code === 4001) this.replaced = true;
-      else if (this.me) {
+      else if (e.code === 4010 || e.code === 4011) this.ended = e.reason;
+      else if (this.guest) {
+        this.waited = Math.min(8000, this.waited * 1.7 + 400);
+        setTimeout(() => this.connect(), this.waited);
+      } else if (this.me) {
         this.waited = Math.min(8000, this.waited * 1.7 + 400);
         // The session may have ended in the meantime.
         setTimeout(
@@ -169,6 +192,7 @@ class Store {
   }
 
   send(m: ClientMsg) {
+    if (this.guest && m.t !== 'see' && m.t !== 'ping') return;
     if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(m));
   }
 
@@ -187,7 +211,7 @@ class Store {
     else if (e.e === 'tip') {
       this.tip = { id, text: e.text };
       setTimeout(() => this.tip?.id === id && (this.tip = null), 3000 + e.text.length * 45);
-    } else if (e.e === 'ui') {
+    } else if (e.e === 'ui' && !this.guest) {
       if (e.panel === 'game') this.panel = { kind: 'game', id: String(e.arg) };
       else if (e.panel === 'mini' && isMini(e.arg)) this.panel = { kind: 'mini', id: e.arg };
       else if (e.panel === 'games') this.panel = { kind: 'computer', tab: 'games' };
@@ -203,6 +227,18 @@ class Store {
         if (this.build && m.build && m.build !== this.build && old.once(m.build)) return location.reload();
         this.me = m.me;
         this.ai = m.ai;
+        this.resting = false;
+        break;
+      case 'watch':
+        if (this.build && m.build && m.build !== this.build && old.once(m.build)) return location.reload();
+        this.seen = m;
+        this.resting = !this.guest;
+        break;
+      case 'play':
+        this.resting = false;
+        break;
+      case 'watched':
+        this.watched = m;
         break;
       case 'me':
         this.me = m.me;

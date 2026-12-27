@@ -602,6 +602,136 @@ describe('accounts', () => {
   });
 });
 
+describe('spectators', () => {
+  class Guest {
+    ws = new WebSocket(BASE.replace('http', 'ws') + '/watch', { headers: { origin: BASE } });
+    text = '';
+    got: ServerMsg[] = [];
+    closed = 0;
+    constructor(code: string) {
+      this.ws.on('open', () => this.ws.send(JSON.stringify({ t: 'watch', code })));
+      this.ws.on('message', (d) => {
+        this.text += String(d);
+        this.got.push(JSON.parse(String(d)) as ServerMsg);
+      });
+      this.ws.on('close', (c) => (this.closed = c));
+    }
+    async until(fits: (g: Guest) => boolean, ms = 15_000) {
+      for (const end = Date.now() + ms; !fits(this); await pause(20)) if (Date.now() > end) throw new Error('the spectator waits in vain');
+    }
+    at = () => this.got.findLast((m) => m.t === 'watch')?.now;
+  }
+  const scenes = (g: Guest) => g.got.filter((m) => m.t === 'scene').length;
+
+  test('watch a lobby and its games with a link, and learn no name', { timeout: 60_000 }, async () => {
+    for (const p of [admin, user, kid]) if (p.ws.readyState !== 1) await p.connect();
+    // Only grown-ups make a link, and a child does not get it.
+    kid.fresh();
+    kid.send({ t: 'watch.link', on: true });
+    await kid.wait('toast', (m) => m.text.includes('grown-up'));
+    admin.fresh();
+    admin.send({ t: 'watch.link', on: true });
+    const { code } = await admin.wait('watched', (m) => m.on);
+    expect(code!.length).toBeGreaterThan(30);
+    const forKid = await kid.wait('watched', (m) => m.on);
+    expect(forKid.code).toBe(null);
+    expect(forKid.nick).toMatch(/\w/);
+
+    const wrong = new Guest('x'.repeat(32));
+    await wrong.until((g) => g.closed > 0);
+    expect([wrong.closed, wrong.got]).toEqual([4010, []]);
+
+    const g = new Guest(code!);
+    await g.until((x) => scenes(x) === 1 && x.text.includes('"a":{'));
+    await user.wait('watched', (m) => m.count === 1);
+    expect(g.at()).toBe(null);
+
+    // They come along into a game, and back.
+    admin.send({ t: 'match.create', game: 'thin-ice', settings: {}, bots: 4 });
+    const mine = (await admin.wait('matches', (m) => !!m.mine)).mine!;
+    user.send({ t: 'match.join', id: mine });
+    await admin.wait('matches', (m) => m.matches.find((x) => x.id === mine)?.members.length === 2);
+    admin.send({ t: 'chat', text: 'the secret plan' });
+    admin.send({ t: 'match.start' });
+    await g.until((x) => x.at() === mine && scenes(x) === 2 && x.text.includes('"scores":[{'));
+    expect(g.got.findLast((m) => m.t === 'scene')!.scene.you).toBe(null);
+
+    // Nothing that they send does anything.
+    for (const m of [
+      { t: 'chat', text: 'hello from outside' },
+      { t: 'match.join', id: mine },
+      { t: 'emote', n: 'wave' },
+      { t: 'watch.link', on: false },
+      null,
+      7,
+    ])
+      g.ws.send(JSON.stringify(m));
+    // The lobby, although there is a game.
+    g.ws.send(JSON.stringify({ t: 'see', id: null }));
+    await g.until((x) => x.at() === null && scenes(x) === 3);
+    expect(admin.got.some((m) => m.t === 'chat' && m.text.includes('outside'))).toBe(false);
+    expect((await admin.wait('online')).users.map((u) => u.id)).not.toContain(expect.stringContaining('watch'));
+    expect((await admin.wait('online')).users.every((u) => /\w/.test(u.name))).toBe(true);
+    expect((await admin.wait('matches', (m) => !!m.mine)).matches.find((x) => x.id === mine)!.members.length).toBe(2);
+    g.ws.send(JSON.stringify({ t: 'see', id: mine }));
+    await g.until((x) => x.at() === mine && scenes(x) === 4);
+    for (const p of [admin, user]) p.send({ t: 'match.leave' });
+    await g.until((x) => x.at() === null && scenes(x) === 5);
+
+    for (const word of ['Ada', 'Uwe', 'Kim', 'secret plan', admin.me.id, user.me.id, kid.me.id]) expect(g.text).not.toMatch(new RegExp('\\b' + word + '\\b'));
+    for (const t of ['me', 'hello', 'games', 'online', 'matches', 'chat', 'chats', 'ai', 'lobbies']) expect(g.got.some((m) => m.t === t)).toBe(false);
+
+    // The end of the link is the end for everybody who has it.
+    admin.send({ t: 'watch.link', on: false });
+    await g.until((x) => x.closed === 4010);
+    const late = new Guest(code!);
+    await late.until((x) => x.closed === 4010);
+    await kid.wait('watched', (m) => !m.on && m.count === 0);
+  });
+
+  test('an admin makes a link without a game night, also for a week', async () => {
+    expect((await user.api('admin/watch', { id: 'main', on: true })).status).toBe(403);
+    expect((await admin.api('admin/watch', { id: 'nowhere', on: true })).status).toBe(404);
+    const link = async () => (await admin.api('admin')).v.lobbies[0].watch as { code: string; until: number } | null;
+    await admin.api('admin/watch', { id: 'main', on: true, week: true });
+    const l = await link();
+    expect(l!.until - Date.now()).toBeGreaterThan(6 * 86_400_000);
+    const g = new Guest(l!.code);
+    await g.until((x) => scenes(x) === 1);
+    await admin.api('admin/watch', { id: 'main', on: false });
+    await g.until((x) => x.closed === 4010);
+    expect(await link()).toBe(null);
+  });
+
+  test('a player can only watch for a while, and play again', { timeout: 60_000 }, async () => {
+    for (const p of [admin, user]) p.fresh();
+    admin.send({ t: 'match.create', game: 'thin-ice', settings: {}, bots: 4 });
+    const id = (await admin.wait('matches', (m) => !!m.mine)).mine!;
+    admin.send({ t: 'match.start' });
+    await admin.wait('scene', (m) => m.scene.match === id);
+    user.send({ t: 'see', id });
+    const scene = await user.wait('scene', (m) => m.scene.match === id);
+    expect(scene.scene.you).toBe(null);
+    expect((await user.wait('watch', (m) => m.now === id)).games).toEqual([{ id, title: 'Thin Ice' }]);
+    expect((await admin.wait('online', (m) => m.users.some((u) => u.where === 'Watching'))).users.find((u) => u.where === 'Watching')!.id).toBe(user.me.id);
+    // They hold no place in the match, and with the end of it they are back in the lobby.
+    expect((await admin.wait('matches', (m) => !!m.mine)).matches.find((m) => m.id === id)!.members.length).toBe(1);
+    user.fresh();
+    user.send({ t: 'match.join', id });
+    await user.wait('play');
+    expect((await user.wait('scene', (m) => m.scene.match === id)).scene.you).not.toBe(null);
+    user.fresh();
+    user.send({ t: 'see', id: null });
+    expect((await user.wait('scene', (m) => !m.scene.match)).scene.you).toBe(null);
+    await admin.wait('matches', (m) => m.matches.find((x) => x.id === id)?.members.length === 1);
+    user.fresh();
+    user.send({ t: 'play' });
+    expect((await user.wait('scene', (m) => !m.scene.match)).scene.you).not.toBe(null);
+    admin.send({ t: 'match.leave' });
+    await admin.wait('matches', (m) => !m.mine);
+  });
+});
+
 describe('teams', () => {
   beforeAll(async () => {
     await admin.api('admin/role', { id: user.me.id, role: 'user', kid: false });

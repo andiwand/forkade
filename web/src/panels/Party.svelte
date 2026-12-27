@@ -169,6 +169,15 @@
         </details>{/if}
       {#if !inside}<div class="row wrap actions">
           <button onclick={() => app.send({ t: 'match.join', id: p.id })}>{p.state === 'playing' ? 'Join the match' : 'Join'}</button>
+          {#if p.state === 'playing'}<button
+              class="soft"
+              onclick={() => {
+                app.send({ t: 'see', id: p.id });
+                app.panel = null;
+              }}
+            >
+              Watch
+            </button>{/if}
           {#if app.match}<span class="small dim">You leave {app.match.title} then.</span>{/if}
           <span class="grow"></span>
           <button class="soft" onclick={() => (app.panel = null)}>Not now</button>

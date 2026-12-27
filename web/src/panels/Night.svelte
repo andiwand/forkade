@@ -42,6 +42,16 @@
     {:else if !host}
       <p class="card">You are together with {name(p!)}. Only {name(p!)} can make a game night of it.</p>
     {/if}
+    <div class="card row wrap">
+      <span class="grow">
+        <b>Spectators</b><br /><span class="small dim">
+          {app.watched.on
+            ? 'The link is open. ' + (app.watched.count || 'Nobody') + (app.watched.count > 1 ? ' are' : ' is') + ' watching'
+            : 'Let others watch without an account'}
+        </span>
+      </span>
+      <button class="soft" onclick={() => (app.panel = { kind: 'watch' })}>{app.watched.on ? 'Show the link' : 'Open'}</button>
+    </div>
     {#if (host && !p?.night?.played && p?.state !== 'playing') || (host && over)}
       <div class="card col">
         <h3>How many games?</h3>

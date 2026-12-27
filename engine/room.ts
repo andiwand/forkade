@@ -492,10 +492,11 @@ export class Room {
     return this.players.filter((p) => p.pid).length;
   }
 
-  /** Lets somebody in: into the place of a bot, or as a spectator. In the lobby always as a new character. */
+  /** Lets somebody in: into the place of a bot, or in the lobby as a new character. Who only watches gets none, and no
+   *  script hears of them. */
   connect(pid: string, name: string, look: Look, saved: Record<string, unknown> = {}, watch = false, animals: Animals | null = null) {
     let a = this.players.find((p) => p.pid === pid) ?? null;
-    if (!a && this.o.lobby) {
+    if (!a && this.o.lobby && !watch) {
       a = this.makeActor(this.nextSeat++, { pid, name, look });
       this.players.push(a);
       this.events.push(['join', { ...this.row(a, saved, animals), at: this.spot(pid) }]);

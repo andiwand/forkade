@@ -37,6 +37,9 @@ README.md for what it is, PLAN.md for what comes next.
 - **Children.** What a child may see is decided on the server, in `games.forKids` and `hub.ts`: only
   the version that an admin published, only rating `everyone`, only phrases. A new route is closed for
   children unless it is let through in `main.ts`. New message types need the same thought.
+- **Spectators with a link have no account** (`watch.ts`). They get only what `Watch.write` sends: it puts nicknames in place of
+  names and takes out the ids of accounts. They have no character, so nothing with `only` reaches them. No script hears of
+  them, and what they send never gets to a game.
 - Movement (`stepChar`) runs in the browser and on the server and must give the same result in both.
 - Node runs the TypeScript as it is: only syntax that can be erased, and imports end in `.ts`.
 - Models look to -z at turn 0. Units are metres, seconds and degrees in games, radians inside.

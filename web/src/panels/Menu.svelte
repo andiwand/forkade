@@ -62,7 +62,7 @@
 
 <Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name}>
   <div class="col">
-    {#if inMatch}<div class="row wrap">
+    {#if inMatch && !app.watching}<div class="row wrap">
         <button
           class="grow"
           onclick={() => {
@@ -79,7 +79,16 @@
           <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke={color}><path d={PATH[icon]} /></svg>{name}
         </button>{/each}
     </nav>
-    {#if inMatch && app.scene?.controls.length}<div class="card">
+    <button
+      class="soft"
+      onclick={() => {
+        app.send(app.watching ? { t: 'play' } : { t: 'see', id: app.mine && inMatch ? app.mine : null });
+        app.panel = null;
+      }}
+    >
+      {app.watching ? 'Play again' : inMatch ? 'Stop playing and only watch' : 'Only watch'}
+    </button>
+    {#if inMatch && !app.watching && app.scene?.controls.length}<div class="card">
         <h3>In this game</h3>
         <dl class="keylist">
           {#each app.scene.controls as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>

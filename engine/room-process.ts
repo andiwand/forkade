@@ -10,7 +10,7 @@ import { Raw, Room, type Seat } from './room.ts';
 
 export type ToRoom =
   | { t: 'open'; code: string; match: string | null; settings: unknown; seats: Seat[]; lobby: boolean; games?: unknown }
-  | { t: 'connect'; pid: string; name: string; look: Look; animals: Animals; saved: Record<string, unknown> }
+  | { t: 'connect'; pid: string; name: string; look: Look; animals: Animals; saved: Record<string, unknown>; watch?: boolean }
   | { t: 'disconnect'; pid: string }
   | { t: 'look'; pid: string; look: Look; name: string; animals: Animals }
   | { t: 'msg'; pid: string; m: ClientMsg }
@@ -58,7 +58,7 @@ function handle(m: ToRoom) {
     early.push(m);
     return;
   }
-  if (m.t === 'connect') room.connect(m.pid, m.name, m.look, m.saved, false, m.animals);
+  if (m.t === 'connect') room.connect(m.pid, m.name, m.look, m.saved, !!m.watch, m.animals);
   else if (m.t === 'disconnect') room.disconnect(m.pid);
   else if (m.t === 'look') room.setLook(m.pid, m.look, m.name, m.animals);
   else if (m.t === 'msg') room.message(m.pid, m.m);

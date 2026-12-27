@@ -4,7 +4,7 @@
   import Panel from './Panel.svelte';
   interface Data {
     users: { id: string; name: string; role: Role; kid: number; stars: number; lobbies: string }[];
-    lobbies: { id: string; name: string; game: string }[];
+    lobbies: { id: string; name: string; game: string; watch: { code: string; until: number; count: number } | null }[];
     invites: { code: string; role: Role; kid: number; uses: number; expires: number; lobby: string }[];
     ai: { budget: number; role: Role; spent: number; ready: boolean; source: 'game' | 'server' | null; model: string; effort: string; models: string[] };
     proxy: boolean;
@@ -134,6 +134,37 @@
               ).toLocaleDateString()}
             </span><button class="plain" onclick={() => run('admin/uninvite', { code: i.code }, 'invites')}> Take back </button>
           </div>{/each}
+      </section>
+      <section class="card col">
+        <h3>Let somebody watch</h3>
+        <p class="small dim">
+          With such a link one sees a lobby and the games in it, without an account. Players have nicknames there, and there is no chat. Who is in that lobby
+          sees how many are watching.
+        </p>
+        {#each d.lobbies as l (l.id)}<div class="row wrap">
+            <span class="grow">
+              {l.name}
+              <span class="dim small">
+                {l.watch
+                  ? 'until ' + new Date(l.watch.until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + l.watch.count + ' watching'
+                  : ''}
+              </span>
+            </span>{#if l.watch}<button class="plain small" onclick={() => void run('admin/watch', { id: l.id, on: false }, 'lobbies')}>
+                End it
+              </button>{:else}<button class="soft small" onclick={() => void run('admin/watch', { id: l.id, on: true }, 'lobbies')}>For 12 hours</button><button
+                class="soft small"
+                onclick={() => void run('admin/watch', { id: l.id, on: true, week: true }, 'lobbies')}
+              >
+                For a week
+              </button>{/if}
+          </div>
+          {#if l.watch}<input
+              {...NO_FILL}
+              readonly
+              value={location.origin + '/#watch=' + l.watch.code}
+              onfocus={(e) => e.currentTarget.select()}
+              aria-label="Link to watch {l.name}"
+            />{/if}{/each}
       </section>
       <section class="card col">
         <h3>Lobbies</h3>

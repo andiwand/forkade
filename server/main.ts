@@ -284,7 +284,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         users: db.all('SELECT id, name, role, kid, stars, created, lobbies FROM users ORDER BY created'),
         invites: db.all('SELECT code, role, kid, uses, expires, lobby FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
         ai: { ...ai.settings(), models: ai.models, spent: ai.spent(), ready: ai.ready, source: ai.source },
-        lobbies: lobbies.list(),
+        lobbies: lobbies.list().map((l) => {
+          const w = hub.watch.link(l.id);
+          return { ...l, watch: w ? { code: w.code, until: w.until, count: hub.watch.of(l.id).length } : null };
+        }),
         proxy,
         sync: sync.state,
       };
@@ -298,6 +301,13 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       const id = await lobbies.save(u, text(o.id, 20), text(o.name, 24), o.game);
       hub.lobbiesChanged();
       return { id };
+    }
+    if (path[1] === 'watch') {
+      const id = text(o.id, 20);
+      if (!lobbies.get(id)) throw new HttpError(404, 'This lobby is gone');
+      if (o.on === true) hub.openLink(id, u.id, o.week === true);
+      else hub.watch.end(id);
+      return { ok: true };
     }
     if (path[1] === 'unlobby') {
       lobbies.remove(text(o.id, 20));
@@ -377,6 +387,8 @@ const sockets = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
 server.on('upgrade', (req, socket, head) => {
   // Without this, a connection that breaks here takes the server down.
   socket.on('error', () => socket.destroy());
+  // Spectators have no account. Their link comes with the first message, so that no log on the way sees it.
+  if (req.url === '/watch' && sameSite(req)) return void sockets.handleUpgrade(req, socket, head, (ws) => hub.watch.connect(ws, ip(req)));
   const u = auth.bySession(session(req));
   if (req.url !== '/ws' || !u || !sameSite(req)) {
     socket.end('HTTP/1.1 ' + (u ? '403 Forbidden' : '401 Unauthorized') + '\r\nConnection: close\r\n\r\n');

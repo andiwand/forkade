@@ -6,13 +6,13 @@
   /** A link for a new password counts also when somebody is signed in. */
   const reset = !!linked('reset');
   let failed = $state('');
-  app.load().catch((e: Error) => (failed = e.message));
+  if (!app.guest) app.load().catch((e: Error) => (failed = e.message));
 </script>
 
 <!-- In a tab that is open already, such a link only changes the end of the address. -->
-<svelte:window onhashchange={() => (linked('reset') || linked('invite')) && location.reload()} />
+<svelte:window onhashchange={() => (linked('reset') || linked('invite') || linked('watch')) && location.reload()} />
 
-{#if app.me && !reset}
+{#if app.guest || (app.me && !reset)}
   <Game />
 {:else if app.loaded}
   <Login />

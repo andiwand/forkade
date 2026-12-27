@@ -104,7 +104,7 @@ export class Input {
       (e) => {
         if (this.touch.recent()) return;
         this.uses('keys');
-        if (this.blocked) return;
+        if (this.blocked || this.guest) return;
         e.preventDefault();
         if (this.needsLock && !this.locked) {
           this.lock();
@@ -123,7 +123,7 @@ export class Input {
       'mousemove',
       (e) => {
         if (this.touch.recent()) return;
-        if (this.locked) {
+        if (this.locked || (this.guest && e.buttons && e.target === el)) {
           this.turn(-e.movementX * 0.0022, -e.movementY * 0.0022);
         } else {
           const r = el.getBoundingClientRect();
@@ -161,6 +161,7 @@ export class Input {
   /** Looks around, by an angle that fits the mouse at its normal speed. */
   turn(yaw: number, pitch: number) {
     if (this.wheels !== null) return;
+    if (yaw || pitch) this.turned = performance.now();
     const k = this.speed * this.zoom;
     this.yaw += yaw * k;
     this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch + pitch * k));
@@ -177,6 +178,10 @@ export class Input {
     if (bit & BTN.primary) this.clicks = true;
   }
 
+  /** Who only watches keeps the cursor for the buttons, and looks around by dragging. */
+  guest = false;
+  /** When somebody has looked around last. */
+  turned = 0;
   watchNext() {
     this.clicks = true;
   }

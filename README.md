@@ -53,6 +53,8 @@ helicopter to ride, a cable car up to a lookout, a parachute for whoever jumps, 
 where the dogs run after the squirrels and the cats creep up on the birds, a
 trampoline that sends you higher when you jump at the right moment, a carousel, a dance floor, a table where you
 plan a game night, and arcade machines that show the best score. Who comes back from a game stands where they left.
+A link or a QR code lets others watch without an account, on a television or from far away: they see nicknames and no chat. Who has an
+account can also only watch for a while.
 
 There can be several lobbies. An admin says who may go where, so children can have one of their own.
 

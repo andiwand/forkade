@@ -300,6 +300,16 @@ export interface Night {
   rows: { id: string; name: string; points: number; wins: number }[];
 }
 
+/** What a spectator knows besides the world. */
+export interface Watching {
+  /** The match on the screen, or null for the lobby. */
+  now: string | null;
+  games: { id: string; title: string }[];
+  night: Night | null;
+  /** The last match, until the next one begins. */
+  last: { title: string; result: MatchResult } | null;
+}
+
 export interface MatchResult {
   rows: (ScoreRow & { won: boolean })[];
   reason: string;
@@ -426,6 +436,13 @@ export type ClientMsg =
   /** So many games in a row. 0: only this one. Without a match it proposes one. */
   | { t: 'match.night'; of: number }
   | { t: 'match.start' }
+  /** Makes or ends the link for spectators of this lobby. */
+  | { t: 'watch.link'; on: boolean }
+  /** A spectator says which link it is. */
+  | { t: 'watch'; code: string }
+  /** What a spectator wants to see. null: the lobby. Who plays becomes a spectator with it, until they play again. */
+  | { t: 'see'; id: string | null }
+  | { t: 'play' }
   | { t: 'ping'; n: number };
 
 export interface Online {
@@ -463,5 +480,12 @@ export type ServerMsg =
   | { t: 'chat'; from: string; text: string; at: number }
   | { t: 'chats'; list: { from: string; text: string; at: number }[] }
   | { t: 'toast'; text: string; match?: string }
+  /** Whether this lobby has a link for spectators, how many of them are there, and who one is for them. The code is
+   *  not for children. */
+  | { t: 'watched'; on: boolean; count: number; nick: string; code: string | null; until: number }
+  /** For a spectator: what there is to see. With a link, all names are nicknames. */
+  | ({ t: 'watch'; build: string } & Watching)
+  /** No spectator any more. */
+  | { t: 'play' }
   | { t: 'ai'; jobs: AiJob[]; ideas: Idea[]; role: Role }
   | { t: 'pong'; n: number };
