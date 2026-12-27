@@ -24,30 +24,23 @@ import {
   type CameraMode,
   type CharInput,
   type CharParams,
-  type CharState,
-  type PropState,
   type Solid,
   type Vec3,
   STEP,
   STEER,
   RIDES,
-  PLANE,
   RUNNERS,
   SADDLE,
   rideSize,
   steers,
-  type Ride,
 } from '../shared/physics.ts';
 import {
   BTN,
-  type ActorView,
-  type CameraShot,
   type ClientMsg,
   type EntView,
   type GameEvent,
   type GreyView,
   type Hud,
-  type InputStep,
   type OwnModel,
   type Manifest,
   type MatchResult,
@@ -62,7 +55,9 @@ import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/lo
 import { EMOTES, FX, MODELS, PATTERNS, SOUNDS, bodyKind, type ModelDef } from '../shared/models.ts';
 import { fillTeams } from '../shared/teams.ts';
 import { REALMS, type Realm } from '../shared/realms.ts';
-import { cleanEvent, cleanGrey, cleanWorld, count, finite, vec, words } from './clean.ts';
+import { POSE_ROOM, rideOf, turnTo, yawOf, type Actor, type Ent, type Place, type Viewer, type Weapon } from './actors.ts';
+import { arrive, idle, think, where } from './bots.ts';
+import { cleanEvent, cleanGrey, cleanHud, cleanWeapon, cleanWorld, count, finite, r2, r3, r4, vec, words } from './clean.ts';
 import { aboutModel, cleanManifest, cleanSettings, teamsOf } from './manifest.ts';
 import { Nav } from './nav.ts';
 import { MAX_ERROR, Sandbox, ScriptError, place } from './sandbox.ts';
@@ -89,19 +84,12 @@ function apart([a, b]: [Point, Point], [c, d]: [Point, Point]): Point | null {
 }
 const MAX_NPCS = 80;
 const REWIND = 12;
-const r2 = (v: number) => Math.round(v * 100) / 100;
-const r3 = (v: number) => Math.round(v * 1000) / 1000;
-const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
-/** Where a thing looks, also when it is fixed to somebody who turns. */
-const yawOf = (e: Ent) => e.yaw + (e.stuck?.a.yaw ?? 0);
 /** Turns a place around the upright axis. */
 const rot = (p: Vec3, by: number): Vec3 => [p[0] * Math.cos(by) + p[2] * Math.sin(by), p[1], p[2] * Math.cos(by) - p[0] * Math.sin(by)];
 /** Gestures that go together with walking. */
 const ON_THE_WAY = new Set(['wave', 'laugh', 'point', 'clap', 'cry']);
 const LOTS = 3e6;
 
-/** A place, and the turn there in degrees. */
-type Place = [x: number, y: number, z: number, turn: number];
 /** For so many steps a lobby knows where somebody was: three hours. */
 const STAYS = 3 * 3600 * 30;
 
@@ -113,177 +101,6 @@ export interface Seat {
   /** The team that was chosen before the match. */
   team?: number | null;
   saved?: Record<string, unknown>;
-}
-
-interface Weapon {
-  kind: 'melee' | 'gun' | 'bow';
-  model: string | null;
-  damage: number;
-  range: number;
-  cooldown: number;
-  spread: number;
-  pellets: number;
-  push: number;
-  stun: number;
-  auto: boolean;
-  [k: string]: unknown;
-}
-
-interface Go {
-  a?: number;
-  e?: number;
-  p?: Vec3;
-  run: boolean;
-  near: number;
-}
-
-interface Actor {
-  id: number;
-  /** The number others see. It doesn't tell players from NPCs. */
-  pub: number;
-  pid: string | null;
-  name: string;
-  npc: boolean;
-  c: CharState;
-  yaw: number;
-  pitch: number;
-  /** Who played this character before a bot took over. */
-  last: string | null;
-  /** The nearest it has been to its goal, and for how long it has not come nearer. */
-  best: number;
-  bestT: number;
-  /** A place it could not get nearer to, and when. */
-  gaveUp: { p: Vec3; at: number } | null;
-  /** The mode of the camera that a game has set for this player alone. */
-  camera: CameraMode | null;
-  /** The picture that the script has chosen for this person. */
-  shot: CameraShot | null;
-  buttons: number;
-  was: number;
-  inputs: InputStep[];
-  ack: number;
-  budget: number;
-  silent: number;
-  viewTick: number;
-  stun: number;
-  dead: boolean;
-  hold: Ent | null;
-  weapon: Weapon | null;
-  ammo: number;
-  cool: number;
-  /** How far the bow is drawn, 0 to 1. */
-  draw: number;
-  using: Ent | null;
-  used: number;
-  usedUp: boolean;
-  /** When something was used that may open a panel, once. */
-  opens: number;
-  emote: string | null;
-  emoteT: number;
-  /** The game has sat this one down, looking to where `turn` says. */
-  seated: boolean;
-  ride: Ride | null;
-  /** With 'fly': so high above the floor it soars, or 0. */
-  soar: number;
-  /** How long somebody walks in spite of the gesture. */
-  walked: number;
-  say: string | null;
-  sayT: number;
-  fell: boolean;
-  view: Record<string, unknown>;
-  sent: Map<string, string>;
-  history: Vec3[];
-  // What the script has set.
-  team: number;
-  score: number;
-  hp: number;
-  maxHp: number;
-  speed: number;
-  jump: number;
-  grip: number;
-  frozen: boolean;
-  /** Where the keys want to go. */
-  wish: [number, number];
-  /** Where it has walked to, for those who must not know more. */
-  headed: number;
-  /** Pose and place for which there is room. */
-  posed: string;
-  /** Where it has last stood on something that stays where it is, and how it looked. For coming back into a lobby. */
-  stood: Place | null;
-  cursor: [number, number] | null;
-  hidden: boolean;
-  ghost: boolean;
-  nameHidden: boolean;
-  look: Look;
-  scale: number;
-  // Orders of a bot.
-  go: Go | null;
-  path: Vec3[] | null;
-  pathT: number;
-  /** The way leads to where it wanted to go before. */
-  stale: boolean;
-  stuckT: number;
-  lastD: number;
-  side: number;
-  lookTo: Vec3 | null;
-  useEnt: number | null;
-  attack: { a: number; error: number; delay: number; seen: number; off: number } | null;
-  press: number;
-}
-
-/** How far a pose reaches ahead and to the sides, in metres. */
-const POSE_ROOM: Record<string, readonly [number, number] | undefined> = {
-  crouch: [0.75, 0.4],
-  curl: [0.95, 0.4],
-  star: [0.4, 0.8],
-  tpose: [0.4, 0.8],
-  lean: [0.4, 0.85],
-  statue: [0.6, 0.5],
-  sit: [0.75, 0.4],
-};
-
-interface Ent {
-  id: number;
-  v: EntView;
-  size: Vec3;
-  pos: Vec3;
-  yaw: number;
-  only: Set<number> | null;
-  /** What the script says about solid. What only some can see has no body at all, and what is loose only while it lies. */
-  firm: boolean | 'top';
-  reach: number;
-  touch: boolean;
-  inside: Set<number>;
-  loose: PropState | null;
-  fence: boolean;
-  bounce: number;
-  holder: Actor | null;
-  /** The character that it moves along with, and where: x to the right, y up, -z ahead. */
-  stuck: { a: Actor; at: Vec3 } | null;
-  thrower: Actor | null;
-  thrownT: number;
-  /** On its way to a place, and to a turn. A part of something that turns goes in a bow: `off` is where it
-   *  will be, seen from the middle of the whole at `to`, and `by` the angle that the whole turns. */
-  glide: { from: Vec3; to: Vec3; t: number; secs: number; yaw: [number, number] | null; off: Vec3; by: number } | null;
-  dirty: Record<string, unknown> | null;
-  moved: boolean;
-  /** The last tick in which it glided. */
-  glided: number;
-}
-
-/** The dead have left their car. */
-const rideOf = (a: Actor) => (a.dead ? null : a.ride);
-
-interface Viewer {
-  pid: string;
-  actor: Actor | null;
-  things: Set<number>;
-  actors: Set<number>;
-  fresh: boolean;
-  events: GameEvent[];
-  hud: string;
-  top: string;
-  me: string;
 }
 
 interface RoomOptions {
@@ -324,20 +141,20 @@ export class Room {
   private o: RoomOptions;
   private box!: Sandbox;
   private realm!: Realm;
-  private world = new SolidWorld();
+  world = new SolidWorld();
   /** What stops only loose things. Nothing else needs to know of it, not even the browsers. */
   private fences = new SolidWorld();
-  private nav = new Nav(this.world);
+  nav = new Nav(this.world);
   private navVersion = -1;
   private navT = 0;
-  private actors = new Map<number, Actor>();
+  actors = new Map<number, Actor>();
   private players: Actor[] = [];
   /** Where people were when they left this lobby. */
   private spots = new Map<string, { at: Place; tick: number }>();
-  private ents = new Map<number, Ent>();
+  ents = new Map<number, Ent>();
   private viewers = new Map<string, Viewer>();
-  private events: unknown[][] = [];
-  private rnd = dice(1);
+  events: unknown[][] = [];
+  rnd = dice(1);
   private gauss = () => (this.rnd() + this.rnd() + this.rnd() - 1.5) * 1.2;
   private bumps = new Map<string, number>();
   private view: WorldView = {};
@@ -354,7 +171,7 @@ export class Room {
   private ropes = new Set<number>();
   private toldRopes = false;
   private move!: Realm['move'];
-  private camera: CameraMode = 'third';
+  camera: CameraMode = 'third';
   private hudAll: Hud = {};
   private hudOne = new Map<number, Hud>();
   private left: number[] = [];
@@ -362,7 +179,7 @@ export class Room {
   private timeLeft: number | null = null;
   private anonymous = false;
   private killY = -12;
-  private phaseT = 0;
+  phaseT = 0;
   private startPending = false;
   private result: MatchResult | null = null;
   private nextSeat = 1;
@@ -532,7 +349,7 @@ export class Room {
       if (a) {
         a.pid = pid;
         a.name = name;
-        this.idle(a);
+        idle(a);
         // A new face in the crowd would tell who the player is.
         if (!this.anonymous) a.look = dressed(look, this.manifest.costume);
         this.events.push(['swap', a.id, name, false, this.anonymous ? null : a.look, saved, this.anonymous ? null : animals]);
@@ -786,7 +603,7 @@ export class Room {
         for (let i = 0; i < 2; i++) step({ mx: 0, mz: 0, jump: false, sprint: false });
       }
     } else {
-      const i = { ...this.think(a, dt) };
+      const i = { ...think(this, a, dt) };
       // Also for whoever stands, or walks somewhere.
       if (a.buttons & BTN.jump && !a.dead && this.phase !== 'countdown') i.jump = true;
       a.cursor = null;
@@ -836,225 +653,6 @@ export class Room {
       a.emote = null;
       a.emoteT = 0;
     }
-  }
-
-  /** What a bot or an NPC presses, from its orders. */
-  private think(a: Actor, dt: number): CharInput {
-    const none = { mx: 0, mz: 0, jump: false, sprint: false };
-    a.buttons = a.press;
-    a.press = 0;
-    if (a.dead || this.phase === 'countdown') return none;
-    let out: CharInput = none;
-    if (a.useEnt !== null) {
-      const e = this.ents.get(a.useEnt);
-      if (!e || e.holder) {
-        a.useEnt = null;
-        a.go = null;
-        this.events.push(['arrived', a.id]);
-      } else if (this.canUse(a, e, 0.2)) {
-        a.go = null;
-        a.path = null;
-        a.yaw = turnTo(a.yaw, Math.atan2(a.c.x - e.pos[0], a.c.z - e.pos[2]), dt * 10);
-        a.buttons |= BTN.use;
-        if (a.usedUp) {
-          a.usedUp = false;
-          a.useEnt = null;
-          a.buttons &= ~BTN.use;
-          this.events.push(['arrived', a.id]);
-        }
-        return none;
-      } else if (!a.go) a.go = { e: e.id, run: false, near: 0.4 };
-    }
-    if (a.go) {
-      const g = a.go;
-      const t: Vec3 | null = g.p ?? (g.a !== undefined ? this.where(g.a) : g.e !== undefined ? (this.ents.get(g.e)?.pos ?? null) : null);
-      if (!t) this.arrive(a);
-      else {
-        const far = Math.hypot(t[0] - a.c.x, t[2] - a.c.z);
-        a.pathT -= dt;
-        if (far < a.best - 0.3) {
-          a.best = far;
-          a.bestT = 0;
-        } else a.bestT += dt;
-        // Long enough for a way around a building. Whoever runs after a person goes on.
-        if (a.bestT > 9 && g.a === undefined) {
-          if (g.p) a.gaveUp = { p: g.p, at: this.ticks };
-          a.useEnt = null;
-          a.best = Infinity;
-          a.bestT = 0;
-          this.arrive(a);
-          return out;
-        }
-        const near = Math.abs(t[1] - a.c.y) < (this.camera === 'side' ? 0.6 : a.ride === 'fly' ? 0.8 : a.ride === 'plane' ? Math.max(1.5, g.near) : 1.5);
-        if (far <= g.near && near && a.useEnt === null) this.arrive(a);
-        else if (a.ride === 'plane') out = this.pilot(a, t, g.run);
-        else if (rideSize(a.ride)) out = this.steer(a, t, dt);
-        else if (this.camera === 'side') out = this.sideways(a, t, g.run);
-        else {
-          // Who has a way goes on with it for a moment, also to a new place. And not everybody looks for one in the same tick.
-          if ((!a.path || a.pathT <= (a.stale ? 0.5 : g.p ? -Infinity : 0)) && this.nav.spent < 5000) {
-            a.stale = false;
-            a.path = this.nav.path([a.c.x, a.c.y, a.c.z], t, g.near) ?? [t];
-            a.pathT = 0.6 + this.rnd() * 0.4;
-            a.lastD = Infinity;
-            a.stuckT = 0;
-          }
-          if (!a.path) return out;
-          while (a.path.length && Math.hypot(a.path[0]![0] - a.c.x, a.path[0]![2] - a.c.z) < 0.3) {
-            a.path.shift();
-            a.lastD = Infinity;
-          }
-          const next = a.path[0];
-          if (!next) {
-            a.path = null;
-            // As near as one can get.
-            if (g.p && far > g.near + 0.5) a.gaveUp = { p: g.p, at: this.ticks };
-            if (g.p || far < g.near + 1) {
-              a.useEnt = null;
-              this.arrive(a);
-            }
-          } else {
-            const dx = next[0] - a.c.x;
-            const dz = next[2] - a.c.z;
-            const d = Math.hypot(dx, dz) || 1;
-            let mx = dx / d;
-            let mz = dz / d;
-            a.stuckT += dt;
-            let jump = false;
-            if (d < a.lastD - 0.25) {
-              a.lastD = d;
-              a.stuckT = 0;
-            } else if (a.stuckT > 0.8) {
-              jump = true;
-              a.side = this.rnd() < 0.5 ? 1 : -1;
-              if (a.stuckT > 1.6) {
-                a.path = null;
-                a.pathT = 0;
-              }
-            }
-            if (a.stuckT > 0.8) {
-              const s = a.side * 0.8;
-              [mx, mz] = [mx - mz * s, mz + mx * s];
-            }
-            const slow = g.run ? 1 : Math.min(1, 0.4 + d);
-            out = { mx: mx * slow, mz: mz * slow, jump, sprint: g.run };
-            if (!a.attack && !a.lookTo) {
-              a.yaw = turnTo(a.yaw, Math.atan2(-mx, -mz), dt * 9);
-              a.pitch = 0;
-            }
-          }
-        }
-      }
-    }
-    if (out.sprint) a.buttons |= BTN.sprint;
-    if (a.attack && !a.dead) {
-      const t = this.actors.get(a.attack.a);
-      const w = a.weapon;
-      if (!t || t.dead || t.hidden || !w) a.attack = null;
-      else {
-        const to: Vec3 = [t.c.x, t.c.y + 0.9, t.c.z];
-        const eye: Vec3 = [a.c.x, a.c.y + EYE, a.c.z];
-        const flat = Math.hypot(to[0] - eye[0], to[2] - eye[2]);
-        const sees = flat < w.range + 0.5 && this.clear(eye, to);
-        a.attack.seen = sees ? a.attack.seen + dt : 0;
-        if (this.rnd() < dt * 2.5) a.attack.off = ((this.rnd() - 0.5) * 2 * a.attack.error) / 57.3;
-        if (sees || flat < 8) {
-          a.yaw = turnTo(a.yaw, Math.atan2(eye[0] - to[0], eye[2] - to[2]) + a.attack.off, dt * 10);
-          a.pitch = Math.atan2(to[1] - eye[1], flat) + a.attack.off * 0.4;
-        }
-        // A bow shoots when one lets go.
-        if (a.attack.seen > a.attack.delay && a.cool <= 0 && a.ammo !== 0 && a.draw < 1) a.buttons |= BTN.primary;
-        if (flat > (w.kind === 'melee' ? w.range : w.pellets > 1 ? 60 / Math.max(1, w.spread) : Infinity)) a.buttons &= ~BTN.primary;
-      }
-    } else if (a.lookTo) {
-      const t = a.lookTo;
-      const flat = Math.hypot(t[0] - a.c.x, t[2] - a.c.z);
-      a.yaw = turnTo(a.yaw, Math.atan2(a.c.x - t[0], a.c.z - t[2]), dt * 8);
-      a.pitch = Math.atan2(t[1] - a.c.y - EYE, flat);
-    }
-    return out;
-  }
-
-  /** Seen from the side there is no way to look for: straight there, and a jump for what is higher or over a gap. */
-  private sideways(a: Actor, t: Vec3, run: boolean): CharInput {
-    const dx = t[0] - a.c.x;
-    const up = t[1] - a.c.y;
-    const mx = Math.abs(dx) < 0.12 ? 0 : Math.max(-1, Math.min(1, dx * 2));
-    const gap = !!mx && this.world.floorAt(a.c.x + Math.sign(mx) * 0.6, 0, a.c.y + 0.3, 0.1) !== this.world.floorAt(a.c.x, 0, a.c.y + 0.3, 0.3);
-    const jump = a.c.ground && (up > 0.5 ? Math.abs(dx) < 3 || gap : gap && up > -1);
-    if (mx && !a.attack && !a.lookTo) a.yaw = turnTo(a.yaw, mx < 0 ? Math.PI / 2 : -Math.PI / 2, 0.4);
-    return { mx, mz: 0, jump, sprint: run };
-  }
-
-  private arrive(a: Actor) {
-    a.go = null;
-    a.path = null;
-    this.events.push(['arrived', a.id]);
-  }
-
-  private where(id: number): Vec3 | null {
-    const t = this.actors.get(id);
-    return t ? [t.c.x, t.c.y, t.c.z] : null;
-  }
-
-  /** A bot at a wheel or a stick goes straight to its place. The game chooses the way. */
-  private steer(a: Actor, t: Vec3, dt: number): CharInput {
-    const dx = t[0] - a.c.x;
-    const dz = t[2] - a.c.z;
-    const d = Math.hypot(dx, dz);
-    const want = d > 0.5 ? Math.atan2(-dx, -dz) : a.yaw;
-    a.yaw = turnTo(a.yaw, want, dt * STEER);
-    if (steers(a.ride)) {
-      const off = Math.abs(Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)));
-      // It waits for its nose in a tight turn, and backs up when something is in the way.
-      const back = a.bestT > 1.2 && a.bestT % 2 > 1.2;
-      const go = back ? -1 : off > 1.2 ? 0.4 : 1;
-      // A press of jump lets a horse jump, a car slide and a sled brake.
-      return { mx: -Math.sin(a.yaw) * go, mz: -Math.cos(a.yaw) * go, jump: !!(a.buttons & BTN.jump), sprint: false };
-    }
-    const dy = t[1] - a.c.y;
-    if (a.soar) {
-      // Like a bird: where its nose points, and slower when that is not yet where it wants to go.
-      const off = Math.abs(Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)));
-      const go = Math.min(1, d / 4) * (off > 1.1 ? 0.35 : 1);
-      if (dy < -0.4) a.buttons |= BTN.crouch;
-      return { mx: -Math.sin(a.yaw) * go, mz: -Math.cos(a.yaw) * go, jump: dy > 0.4, sprint: false };
-    }
-    // Over what is in the way.
-    const up = dy > 0.4 || (a.bestT > 1.5 && d > 2);
-    if (!up && dy < -0.4) a.buttons |= BTN.crouch;
-    // It brakes early, because it goes on by itself.
-    const k = Math.min(1, d / 5) / (d || 1);
-    return { mx: dx * k, mz: dz * k, jump: up, sprint: false };
-  }
-
-  /** A bot in a plane. What is near and not ahead can't be reached in one curve: it flies on, and turns with more room. */
-  private pilot(a: Actor, t: Vec3, run: boolean): CharInput {
-    const { c } = a;
-    const [dx, dy, dz] = [t[0] - c.x, t[1] - c.y, t[2] - c.z];
-    const d = Math.hypot(dx, dz);
-    const off = Math.atan2(Math.sin(Math.atan2(-dx, -dz) - c.yaw), Math.cos(Math.atan2(-dx, -dz) - c.yaw));
-    const curve = Math.hypot(c.vx, c.vz) / PLANE.turn;
-    const wide = d < 2 * curve * Math.abs(Math.sin(off)) + 1 || (d < curve * 2 && Math.abs(off) > 1.6);
-    let up = Math.atan2(dy, Math.max(4, d)) * 1.3;
-    // Over or under whoever is just ahead.
-    for (const o of this.actors.values()) {
-      if (o === a || o.dead || o.ride !== 'plane') continue;
-      const [x, y, z] = [o.c.x - c.x, o.c.y - c.y, o.c.z - c.z];
-      const gap = Math.hypot(x, z);
-      if (gap < 12 && Math.abs(y) < 4 && (x * c.vx + z * c.vz) / (gap || 1) > 4) up += (y || o.id - a.id) > 0 ? -0.55 : 0.55;
-    }
-    // The stick is full at 0.7.
-    const turn = wide ? 0 : Math.max(-1, Math.min(1, -off * 2.2)) * 0.7;
-    const climb = Math.max(-1, Math.min(1, up / (up > 0 ? PLANE.up : PLANE.down))) * 0.7;
-    return { mx: turn, mz: -climb, jump: run || !!(a.buttons & BTN.jump), sprint: false };
-  }
-
-  private idle(a: Actor) {
-    a.go = a.path = a.lookTo = a.useEnt = a.attack = null;
-    a.press = 0;
-    a.wish = [0, 0];
-    a.inputs = [];
   }
 
   /** From the first dog to who stands behind on the sled. Everybody else is a point. */
@@ -1117,7 +715,7 @@ export class Room {
       }
   }
 
-  private canUse(a: Actor, e: Ent, less = 0): boolean {
+  canUse(a: Actor, e: Ent, less = 0): boolean {
     if (!e.v.use && !e.v.carry) return false;
     if (e.holder || e.v.hidden || (e.only && !e.only.has(a.id))) return false;
     const dy = e.pos[1] - a.c.y;
@@ -1396,7 +994,7 @@ export class Room {
   }
 
   /** Nothing solid in between. through: things that don't count, such as the one that is looked at. */
-  private clear(a: Vec3, b: Vec3, through: number[] = []): boolean {
+  clear(a: Vec3, b: Vec3, through: number[] = []): boolean {
     const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
     const l = Math.hypot(...d);
     if (l < 0.01) return true;
@@ -1725,7 +1323,7 @@ export class Room {
       case 'see': {
         const a = this.actors.get(count(args[0]));
         const o = (args[1] ?? {}) as { a?: number; p?: unknown; e?: unknown };
-        const t = o.a !== undefined ? this.where(count(o.a)) : vec(o.p);
+        const t = o.a !== undefined ? where(this, count(o.a)) : vec(o.p);
         if (!a || !t || (o.a !== undefined && this.actors.get(o.a)?.hidden)) return false;
         if (Math.hypot(t[0] - a.c.x, t[2] - a.c.z) > finite(args[2], 60)) return false;
         return this.clear([a.c.x, a.c.y + EYE, a.c.z], [t[0], t[1] + 1, t[2]], [count(o.e)]);
@@ -2243,7 +1841,7 @@ export class Room {
         a.dead = true;
         this.count('death');
         if (a.hold) this.letGo(a);
-        this.idle(a);
+        idle(a);
         break;
       case 'revive':
         a.dead = false;
@@ -2284,7 +1882,7 @@ export class Room {
         const same = a.go && a.go.a === g.a && a.go.e === g.e && (p ? near(a.go.p) : !a.go.p);
         // It was as near as it can get a moment ago: looking for the same way again finds nothing new.
         if (near(a.gaveUp?.p) && this.ticks - a.gaveUp!.at < 45) {
-          this.arrive(a);
+          arrive(this, a);
           break;
         }
         if (!same) a.best = Infinity;
@@ -2593,13 +2191,6 @@ export class Raw {
   }
 }
 
-function turnTo(from: number, to: number, max: number): number {
-  let d = (to - from) % (2 * Math.PI);
-  if (d > Math.PI) d -= 2 * Math.PI;
-  if (d < -Math.PI) d += 2 * Math.PI;
-  return from + Math.max(-max, Math.min(max, d));
-}
-
 /** The same numbers for the same seed, like in the script. */
 const dice = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
@@ -2607,60 +2198,3 @@ const dice = (seed: number) => () => {
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 };
-
-function cleanWeapon(v: unknown): Weapon | null {
-  if (!v || typeof v !== 'object') return null;
-  const o = v as Record<string, unknown>;
-  return {
-    ...o,
-    kind: o.kind === 'gun' || o.kind === 'bow' ? o.kind : 'melee',
-    model: typeof o.model === 'string' ? o.model.slice(0, 40) : null,
-    damage: finite(o.damage),
-    range: Math.max(0.5, Math.min(200, finite(o.range, 2))),
-    cooldown: Math.max(0.05, finite(o.cooldown, 0.5)),
-    spread: Math.max(0, finite(o.spread)),
-    pellets: Math.max(1, Math.min(16, Math.round(finite(o.pellets, 1)))),
-    push: finite(o.push),
-    stun: finite(o.stun),
-    auto: !!o.auto,
-  };
-}
-
-function cleanHud(v: unknown): Hud {
-  if (!v || typeof v !== 'object') return {};
-  const o = v as Hud;
-  const h: Hud = {};
-  if (typeof o.objective === 'string') h.objective = o.objective.slice(0, 200);
-  if (Array.isArray(o.lines)) h.lines = o.lines.slice(0, 12).map((l) => words(l, 100));
-  if (Array.isArray(o.bars))
-    h.bars = o.bars.slice(0, 6).map((b) => ({
-      label: words(b?.label, 30),
-      value: finite(b?.value),
-      max: finite(b?.max, 100) || 1,
-      color: isColor(b?.color) ? b.color : '#63c74d',
-    }));
-  if (Array.isArray(o.slots))
-    h.slots = o.slots.slice(0, 9).map((s) => ({
-      key: words(s?.key, 12),
-      label: words(s?.label, 20),
-      active: !!s?.active,
-      ...(isColor(s?.color) ? { color: s.color } : {}),
-      ...(typeof s?.count === 'number' ? { count: s.count } : {}),
-    }));
-  if (Array.isArray(o.keys)) h.keys = o.keys.slice(0, 8).map((k) => ({ key: words(k?.key, 12), label: words(k?.label, 40) }));
-  if (typeof o.crosshair === 'boolean') h.crosshair = o.crosshair;
-  if (Array.isArray(o.draw))
-    h.draw = o.draw.slice(0, 40).map((d) => ({
-      kind: d?.kind === 'box' || d?.kind === 'circle' ? d.kind : 'text',
-      x: r2(finite(d?.x)),
-      y: r2(finite(d?.y)),
-      ...(typeof d?.w === 'number' ? { w: r2(d.w) } : {}),
-      ...(typeof d?.h === 'number' ? { h: r2(d.h) } : {}),
-      ...(typeof d?.size === 'number' ? { size: r2(d.size) } : {}),
-      ...(d?.text !== undefined ? { text: words(d.text, 200) } : {}),
-      ...(isColor(d?.color) ? { color: d.color } : {}),
-      ...(d?.align === 'left' || d?.align === 'right' ? { align: d.align } : {}),
-    }));
-  if (typeof o.dark === 'number') h.dark = Math.max(0, Math.min(1, o.dark));
-  return h;
-}

@@ -1,10 +1,11 @@
 // What a script says to the players is copied field by field: only what the browsers know, with the
 // right types and in a sensible size. Nothing else of a script's objects gets out of the room.
 import { isColor } from '../shared/look.ts';
-import type { GameEvent, GreyView, Tone, WorldView } from '../shared/protocol.ts';
+import type { GameEvent, GreyView, Hud, Tone, WorldView } from '../shared/protocol.ts';
 import { MUSIC, PATTERNS, TUNES } from '../shared/models.ts';
 import { STYLES } from '../shared/realms.ts';
 import type { CameraMode, Vec3 } from '../shared/physics.ts';
+import type { Weapon } from './actors.ts';
 
 type Raw = Record<string, unknown>;
 const LIMIT = 1e5;
@@ -16,6 +17,10 @@ export const vec = (v: unknown): Vec3 => {
   const a = Array.isArray(v) ? v : [];
   return [finite(a[0]), finite(a[1]), finite(a[2])];
 };
+/** Rounded, so that messages stay short. */
+export const r2 = (v: number) => Math.round(v * 100) / 100;
+export const r3 = (v: number) => Math.round(v * 1000) / 1000;
+export const r4 = (v: number) => Math.round(v * 1e4) / 1e4;
 const within = (v: unknown, lo: number, hi: number, d: number) => Math.max(lo, Math.min(hi, finite(v, d)));
 /** Text out of whatever a script gives, also when it can't be made into text. */
 export const words = (v: unknown, max: number): string => (['string', 'number', 'boolean'].includes(typeof v) ? String(v).slice(0, max) : '');
@@ -140,4 +145,61 @@ export function cleanWorld(raw: unknown, wrong: (text: string) => void): WorldVi
     }
   }
   return out as WorldView;
+}
+
+export function cleanWeapon(v: unknown): Weapon | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as Record<string, unknown>;
+  return {
+    ...o,
+    kind: o.kind === 'gun' || o.kind === 'bow' ? o.kind : 'melee',
+    model: typeof o.model === 'string' ? o.model.slice(0, 40) : null,
+    damage: finite(o.damage),
+    range: Math.max(0.5, Math.min(200, finite(o.range, 2))),
+    cooldown: Math.max(0.05, finite(o.cooldown, 0.5)),
+    spread: Math.max(0, finite(o.spread)),
+    pellets: Math.max(1, Math.min(16, Math.round(finite(o.pellets, 1)))),
+    push: finite(o.push),
+    stun: finite(o.stun),
+    auto: !!o.auto,
+  };
+}
+
+export function cleanHud(v: unknown): Hud {
+  if (!v || typeof v !== 'object') return {};
+  const o = v as Hud;
+  const h: Hud = {};
+  if (typeof o.objective === 'string') h.objective = o.objective.slice(0, 200);
+  if (Array.isArray(o.lines)) h.lines = o.lines.slice(0, 12).map((l) => words(l, 100));
+  if (Array.isArray(o.bars))
+    h.bars = o.bars.slice(0, 6).map((b) => ({
+      label: words(b?.label, 30),
+      value: finite(b?.value),
+      max: finite(b?.max, 100) || 1,
+      color: isColor(b?.color) ? b.color : '#63c74d',
+    }));
+  if (Array.isArray(o.slots))
+    h.slots = o.slots.slice(0, 9).map((s) => ({
+      key: words(s?.key, 12),
+      label: words(s?.label, 20),
+      active: !!s?.active,
+      ...(isColor(s?.color) ? { color: s.color } : {}),
+      ...(typeof s?.count === 'number' ? { count: s.count } : {}),
+    }));
+  if (Array.isArray(o.keys)) h.keys = o.keys.slice(0, 8).map((k) => ({ key: words(k?.key, 12), label: words(k?.label, 40) }));
+  if (typeof o.crosshair === 'boolean') h.crosshair = o.crosshair;
+  if (Array.isArray(o.draw))
+    h.draw = o.draw.slice(0, 40).map((d) => ({
+      kind: d?.kind === 'box' || d?.kind === 'circle' ? d.kind : 'text',
+      x: r2(finite(d?.x)),
+      y: r2(finite(d?.y)),
+      ...(typeof d?.w === 'number' ? { w: r2(d.w) } : {}),
+      ...(typeof d?.h === 'number' ? { h: r2(d.h) } : {}),
+      ...(typeof d?.size === 'number' ? { size: r2(d.size) } : {}),
+      ...(d?.text !== undefined ? { text: words(d.text, 200) } : {}),
+      ...(isColor(d?.color) ? { color: d.color } : {}),
+      ...(d?.align === 'left' || d?.align === 'right' ? { align: d.align } : {}),
+    }));
+  if (typeof o.dark === 'number') h.dark = Math.max(0, Math.min(1, o.dark));
+  return h;
 }
