@@ -16,6 +16,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Spaghetti Factory | a toy factory from above | Two teams lay belts from the hoppers to the pot. The dish changes, crates fall on the belts, and you can turn those of the others. |
 | Longship | a ship at sea | Row, bail and patch together, duck under the big waves, all the way home. |
 | Thin Ice | a frozen bay, 3D | Roll a snowball until it is huge, let go, and knock the others off the melting ice. |
+| Snowed Under | a village square in the snow | Throw, build walls and dodge. Three hits make a snowman out of somebody, and the snow on the roofs is only waiting for a ball. |
 | High Tide | a stack of ledges, 2D | The sea rises. Climb, use the heads of the others as steps, and shove. Then come wind and lightning. |
 | Dust Devils | a red canyon | Three kart races. Slide through the curves for a boost, and keep a turbo for the last bend. |
 | Giddy Up | a green valley | Horse races over hedges, walls and water. Jump late, and the horse flies on faster. |

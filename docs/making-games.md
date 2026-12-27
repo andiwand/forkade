@@ -185,7 +185,7 @@ rule may depend on them.
 | `football` | a field with two goals, a ball that stays in it, and a board that counts |
 | `horses` | horses to ride, that go home when one leaves them |
 | `pets` | animals that walk around and come along, and the own pets of the people |
-| `bounds` | an invisible fence |
+| `bounds` | an invisible fence; with `high: 1.7` what is thrown flies over it |
 
 A kit only uses the public API. When one is in your way, leave it out and write the rule yourself, or
 read [`engine/kits.js`](../engine/kits.js) and take what you need. An object with hooks is a kit too.
@@ -479,6 +479,7 @@ children don't see it.
 | [Spaghetti Factory](../games/spaghetti-factory.js) | building with the mouse, seen from above |
 | [High Tide](../games/high-tide.js) | `camera: 'side'`, ledges with `solid: 'top'`, bots that climb |
 | [Thin Ice](../games/thin-ice.js) | things that grow and roll, breaking the `floor` kit yourself |
+| [Snowed Under](../games/snowed-under.js) | throwing in a curve with a drawn weapon, walls that players build, `teams` and `alone` in one game |
 | [Longship](../games/longship.js) | playing together, jobs with `hold` |
 | [Dust Devils](../games/dust-devils.js) | `ride: 'drive'` and the kit `race` |
 | [Giddy Up](../games/giddy-up.js) | `ride: 'gallop'`, jumping at the right moment |
