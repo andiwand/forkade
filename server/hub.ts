@@ -132,6 +132,8 @@ export class Hub {
   private jobsTimer: NodeJS.Timeout | null = null;
   private gamesTimer: NodeJS.Timeout | null = null;
   private gamesAgain = false;
+  private peopleTimer: ReturnType<typeof setTimeout> | null = null;
+  private peopleAgain = false;
   /** Who has lost the connection keeps the place in a match for a while. */
   private away = new Map<string, NodeJS.Timeout>();
   /** Who watches without an account. */
@@ -173,7 +175,8 @@ export class Hub {
         const good = own && !this.broken.has(own.key) ? own : null;
         if ((good?.key ?? 'shipped') === old?.key) continue;
         const code = await good?.code().catch(() => null);
-        if (!code && old?.key === 'shipped') continue;
+        // It may have been removed in the meantime.
+        if ((!code && old?.key === 'shipped') || !this.lobbies.get(l.id)) continue;
         this.openLobby(l.id, code ? { key: good!.key, code, crashes: [] } : { key: 'shipped', code: this.shipped, crashes: [] });
         old?.room.stop();
       }
@@ -520,7 +523,18 @@ export class Hub {
     this.checkLinks();
   }
 
+  /** Who is here and what is played. The first change goes out at once, and what follows soon after it together. */
   private everyoneChanged() {
+    if (this.peopleTimer) return void (this.peopleAgain = true);
+    this.tellPeople();
+    this.peopleTimer = setTimeout(() => {
+      this.peopleTimer = null;
+      if (!this.peopleAgain) return;
+      this.peopleAgain = false;
+      this.everyoneChanged();
+    }, 50).unref();
+  }
+  private tellPeople() {
     const all = [...this.clients.values()];
     for (const id of this.watch.lobbies) this.meet(id);
     for (const m of this.matches.values()) if (m.next.length) this.offer(m);
