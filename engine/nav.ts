@@ -94,7 +94,7 @@ export class Nav {
   }
 
   /** How near to a target one can get, in cells: 0 when it is far inside of something. */
-  private edge(tx: number, tz: number, y: number, h: (x: number, z: number) => number): number {
+  private edge(tx: number, tz: number, y: number, h: (x: number, z: number) => number, start: number): number {
     const [cx, cz] = [Math.round(tx), Math.round(tz)];
     const shut = new Set<number>();
     for (let again = 0; again < 6; again++) {
@@ -109,17 +109,18 @@ export class Nav {
             if (!r) break;
           }
       if (best === Infinity) return 0;
-      if (!this.pocket(at, y, shut)) return best;
+      if (!this.pocket(at, y, shut, start)) return best;
     }
     return 0;
   }
 
-  /** Whether nobody can come to a cell from outside: the top of a stump, or a gap between two crates. Its cells go into `shut`. */
-  private pocket(at: [number, number], y: number, shut: Set<number>): boolean {
+  /** Whether nobody can come to a cell from outside: the top of a stump, or a gap between two crates. Its cells go into
+   *  `shut`. A small room is none for who starts inside of it. */
+  private pocket(at: [number, number], y: number, shut: Set<number>, start: number): boolean {
     const seen = new Set([cell(...at)]);
     const todo: [number, number, number][] = [[...at, this.stand(...at, y)!]];
     for (let n; (n = todo.pop());) {
-      if (seen.size > POCKET) return false;
+      if (seen.size > POCKET || seen.has(start)) return false;
       for (const [dx, dz] of SIDES) {
         const [x, z] = [n[0] + dx, n[1] + dz];
         const k = cell(x, z);
@@ -131,6 +132,7 @@ export class Nav {
         todo.push([x, z, from]);
       }
     }
+    if (seen.has(start)) return false;
     for (const k of seen) shut.add(k);
     return true;
   }
@@ -195,7 +197,7 @@ export class Nav {
     let count = 0;
     // The middle of something solid is never reached: its edge is the end, or all the field would be looked at.
     const goal = cell(Math.round(tx), Math.round(tz));
-    const enough = Math.max(near / CELL, 0.8, (this.tried(goal, sx, sz, h) ?? this.edge(tx, tz, to[1], h)) + 1e-6);
+    const enough = Math.max(near / CELL, 0.8, (this.tried(goal, sx, sz, h) ?? this.edge(tx, tz, to[1], h, cell(sx, sz))) + 1e-6);
     let there = false;
     while (heap.length && count++ < LIMIT) {
       const n = pop();

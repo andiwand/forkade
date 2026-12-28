@@ -822,6 +822,16 @@ test('who is shut in does not hide the way of the others', async () => {
   expect(nav.spent).toBeLessThan(60);
 });
 
+test('a small room or platform is no closed place for who is inside of it', async () => {
+  const room = await play(
+    `setup(g) { for (const [x, z, w, d] of [[0, -2.7, 5.8, 0.4], [0, 2.7, 5.8, 0.4], [-2.7, 0, 0.4, 5.8], [2.7, 0, 0.4, 5.8]]) g.spawn({ pos: [x, 0, z], size: [w, 3, d], solid: true }); }`,
+  );
+  room.tick(1);
+  const to = [0, 0, 0];
+  const end = room.inside.nav.path([-2, 0, -2], to)?.at(-1) ?? [-2, 0, -2];
+  expect(Math.hypot(end[0] - to[0]!, end[2] - to[2]!)).toBeLessThan(0.9);
+});
+
 test('a model with too many parts says so', async () => {
   const { errors } = await play(`setup(g) { g.model('m', { parts: Array.from({ length: 41 }, () => ({ at: [1, 0, 0], size: [1, 1, 1], both: true })) }); }`);
   expect(errors.join()).toContain('at most 80 parts');
