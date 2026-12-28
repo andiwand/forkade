@@ -38,6 +38,9 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Grumpy Woods | a wood in the evening | Knight, shield, archer and mage carry a flame home. What one friend stops, another one breaks. |
 | Timber! | an autumn wood on a hill | Cut notches into a row of trees, mind the wind, then fell them all with one hit, before somebody else does. |
 | One More Night | a clearing by a fjord | Cut trees and build a fort around the fire by day. By night the wood comes for it. How long can you hold out? |
+| Don't Wake the Giant | the hall of a castle | Pile its treasure on your head and carry it out. The higher the tower, the more it is worth, and the farther you slide when it opens an eye. |
+| A Piece of Cake | a bakery in the sugar hills | The picture of the cake hangs in one window. Look, remember as much as you dare, and bake it from memory. |
+| Opposites | a platform in space | Everybody is a magnet, and all of them go off on the beat. Switch your pole at the last moment, and send the others flying. |
 | Copycat | a stage over the water | Walls with figures cut into them come nearer. Take the pose in time, or go for a swim. |
 | Hands Off the Cake | a garden from above | Geese, tomatoes, snails and gnomes want the cake. The towers shoot by themselves, but you carry, turn and feed them. |
 | Bun Fight | a street between two bakeries | Two teams of bakers lead their buns down the street, past the cupcakes that throw cherries, and bake gingerbread giants on the way. |

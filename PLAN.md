@@ -3,7 +3,7 @@
 ## Done
 
 - Lobby with doors, a computer, a wardrobe; accounts, invites, roles, accounts for children
-- Fourteen realms, each with its own costume and drawing style, 40 games and two lobbies, bots, 2 to 8 players, teams and coop
+- Fourteen realms, each with its own costume and drawing style, 45 games and two lobbies, bots, 2 to 8 players, teams and coop
 - Kits, own models, sounds, cameras, screen drawing and raw input for games
 - Editor in the browser, forks, versions as git tags, playtests before every save
 - Claude as a game maker: new games, changes, mixes of up to three
@@ -42,10 +42,7 @@
    wants them
 2. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
    store for things too
-3. Three ideas that were tried as prototypes and need a better rule first: thieves around a sleeping giant (how much
-   to carry has to matter), a tower that one shows and another builds (builders stand still too long), and
-   magnets that push each other off a platform (good timing has to pay)
-4. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
+3. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
 
 ## Decisions
 
