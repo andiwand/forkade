@@ -273,7 +273,7 @@ defineGame({
     o.tip(p.name + ' has taken the top one');
     game.sound('swing', p);
   },
-  spawnPoint: (game, p) => [(p.id % 7) * 1.6 - 5, 0.1, HOME + 2.6, 0],
+  spawnPoint: (game, p) => game.spawnPoints[game.players.indexOf(p)]!,
 
   hud(game, p) {
     const s = game.state;

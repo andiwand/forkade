@@ -102,7 +102,7 @@ defineGame({
     game.after(secs, () => this.errand(game, npc));
   },
 
-  spawnPoint: (game, p) => (p.role === 'hunter' ? [0, 0.1, 3.4] : null),
+  spawnPoint: (game, p) => (p.role === 'hunter' ? [game.players.filter((o) => o.role === 'hunter').indexOf(p) * 1.2, 0.1, 3.4] : null),
 
   onRound(game, { round }) {
     const s = game.state;

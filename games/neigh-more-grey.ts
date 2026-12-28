@@ -674,7 +674,7 @@ defineGame({
   },
   tickle(game: Game, p: Player, c) {
     const s = game.state;
-    Object.assign(c, { happy: true, until: game.time + 13 });
+    Object.assign(c, { happy: true, until: game.time + 13, met: undefined });
     Object.assign(c.thing, { model: 'giggly', color: '#fff3fa' });
     p.data.laughs++;
     p.score += 8;

@@ -548,6 +548,10 @@ defineGame({
       Object.assign(p, { speed: 0, jump: 0, look: { ...p.look, shirt: color }, glow: color });
     }
   },
+  /** The shirt is the colour of the ball. */
+  onDress(game, { player: p }) {
+    p.look = { ...p.look, shirt: p.data.color };
+  },
   spawnPoint: (game, p) => [game.players.indexOf(p) * 2, 0, 12, 0],
 
   // --- The park ---
@@ -1029,7 +1033,7 @@ defineGame({
   },
   /** Where one stands to putt: on the left of the ball, or on the right when there is no room. */
   stance(game: Game, p: Player) {
-    const { b, mode } = p.data;
+    const { b } = p.data;
     const { h } = game.state;
     const side = V.dir(p.turn - 90);
     const far = STANCE + (h.k - 1) * 0.2;
@@ -1038,7 +1042,7 @@ defineGame({
     // Who is on one side stays there as long as it goes.
     const now = p.pose === 'puttleft' ? (right !== null ? -1 : left !== null ? 1 : -1) : left !== null || right === null ? 1 : -1;
     const pose: Pose = now > 0 ? 'putt' : 'puttleft';
-    return { pose, y: (now > 0 ? left : right) ?? b.y, mode };
+    return { pose, y: (now > 0 ? left : right) ?? b.y };
   },
   /** Puts somebody next to their ball, with the club. */
   stand(game: Game, p: Player, turn?) {

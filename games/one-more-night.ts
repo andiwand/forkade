@@ -606,7 +606,9 @@ defineGame({
     }
     for (let i = 0; i < 4; i++) {
       const at = V.add(V.go(t.p, d, (0.9 + i) * t.k), [rand(-0.4, 0.4), 0, rand(-0.4, 0.4)]);
-      s.loose.push(game.spawn({ model: 'omn-log', pos: at, turn: rand(360), size: [0.36, 0.36, 1.05], touch: true, tag: 'wood' }));
+      // Never over the fence, where nobody comes to it.
+      const pos = [clamp(at[0], -22, 22), at[1], clamp(at[2], -12, 19.5)];
+      s.loose.push(game.spawn({ model: 'omn-log', pos, turn: rand(360), size: [0.36, 0.36, 1.05], touch: true, tag: 'wood' }));
     }
     while (s.loose.length > 60) s.loose.shift().remove();
   },
@@ -1213,7 +1215,7 @@ defineGame({
       return V.flat(b, FIRE) < 2.6 ? b.useThing(s.fire) : b.goTo(FIRE, { near: 2 });
     if (s.night || s.foes.length) return this.defend(game, b);
     // The traders are for people. Bots take a gift when they are among themselves.
-    const chest = !lean && s.wood > 24 && !game.players.some((p) => !p.isBot) && game.find('chest')[0];
+    const chest = !lean && s.wood > 24 && !game.players.some((p) => !p.isBot) && game.find('chest').find((t) => s.wood >= t.data.cost);
     if (chest) return b.useThing(chest);
     if (this.mend(game, b)) return;
     this.gather(game, b);

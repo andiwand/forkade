@@ -598,6 +598,8 @@ defineGame({
       return p.sound('ding');
     }
     if (!d.run || i <= d.run.at) return;
+    // Nobody leaves out one of them.
+    if (SQUARE.some((k) => k > d.run.at && k < i)) return p.tip('One after the other!');
     d.run.at = i;
     p.sound('coin');
     if (!last) return;
@@ -640,7 +642,6 @@ defineGame({
       const data = id ? { open: 'game', id } : { open: 'games' };
       const color = id ? [RED, GREEN, ORANGE, BLUE, PINK][i] : PURPLE;
       game.spawn({ ...door, model: 'portal', size: [2.7, 3.4, 0.7], color, color2: YELLOW, solid: true, use, reach: 3, data });
-      this.zone(game, door.pos, [1.6, 2, 2.2], 'door', data);
       const sign = game.spawn({ ...door, model, ...look, pos: V.add(door.pos, [0, 3.5, 0]), turn: door.turn + (id ? 40 : 0), label, solid: false });
       sign.size = V.scale(sign.size, 1.7 / Math.max(...sign.size));
     });
@@ -682,7 +683,6 @@ defineGame({
     if (t.tag === 'seat') return this.sit(game, p, t.data.seat);
     if (t.tag === 'trampoline') return this.bounce(game, p);
     if (t.tag === 'stone') this.stone(game, p, t.data);
-    if (t.tag === 'door') p.open(t.data.open, t.data.id);
     if (t.tag === 'found') game.fx('confetti', t, { sound: 'fanfare' });
   },
   tick(game, dt) {

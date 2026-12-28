@@ -35,6 +35,10 @@ const DECOR = {
   arcade: ['stool', 'plant'],
   canyon: ['cactus', 'rock'],
   lagoon: ['barrel', 'flag'],
+  moon: ['rock', 'crate'],
+  candy: ['bush', 'pot'],
+  castle: ['barrel', 'flag'],
+  reef: ['rock', 'barrel'],
 };
 /** The cable car, from here up the mountain, and the way to its doors on the left. */
 const LIFT = [

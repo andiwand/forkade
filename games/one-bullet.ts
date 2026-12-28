@@ -178,7 +178,7 @@ defineGame({
     if (p.ammo > 0) return p.fight(foe);
     p.attack(null);
     if (p.distance(foe) < 1.8 && chance(0.5)) p.press('secondary', foe);
-    const b = p.nearest(game.find('bullet'));
+    const b = p.claim(game.find('bullet'));
     if (b) p.goTo(b.pos, { run: true, near: 0.3 });
     else if (foe.ammo > 0) p.flee(foe);
     else p.goTo(foe, { run: true, near: 1 });

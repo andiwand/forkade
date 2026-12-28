@@ -323,6 +323,7 @@ defineGame({
   },
   win(game: Game) {
     const s = game.state;
+    const left = Math.round(game.timeLeft ?? 0);
     s.over = true;
     for (const e of s.foes) this.cheer(game, e);
     // Everybody dances around the last fire, also who was far behind.
@@ -334,7 +335,7 @@ defineGame({
     });
     game.banner('Home!', { sub: 'Everybody is warm, and nobody is grumpy', color: '#ffd23f', secs: 4 });
     for (let k = 0; k < 6; k++) game.after(k * 0.6, () => game.fx('confetti', at(N - 1, rand(-6, 6), rand(-4, 4)), { size: 2 }));
-    game.after(4.5, () => game.end({ winners: game.players, reason: 'Home, with ' + Math.round(game.timeLeft ?? 0) + ' seconds of light left' }));
+    game.after(4.5, () => game.end({ winners: game.players, reason: 'Home, with ' + left + ' seconds of light left' }));
   },
   lose(game: Game, reason) {
     if (game.state.over) return;

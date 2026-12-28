@@ -309,7 +309,7 @@ defineGame({
   /** The duck, or the plate, that pays best for the time it takes. Now and then it guesses wrong. */
   choose(game: Game, bot: Player) {
     const s = game.state;
-    const plans = game.players.filter((p) => p !== bot).map((p) => p.data.plan);
+    const plans = game.bots.filter((p) => p !== bot).map((p) => p.data.plan);
     const held = (r, i) => plans.includes(r) || s.copies.some((c) => V.flat(at(c.tape, i), r.plate) < 1.15);
     let best = null;
     let top = 0;

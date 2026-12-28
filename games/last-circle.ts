@@ -126,7 +126,7 @@ defineGame({
     game.zone.at = V.scale(game.state.goal ?? [0, 0, 0], 1 - game.zone.radius / 27);
   },
   hud: (game, p) => ({
-    objective: p.weapon?.damage > 12 ? 'Be the last one inside the circle' : 'Find a weapon, and stay inside the circle',
+    objective: p.weapon?.damage > 12 && p.ammo !== 0 ? 'Be the last one inside the circle' : 'Find a weapon, and stay inside the circle',
   }),
 
   bot(game, p) {
@@ -135,7 +135,7 @@ defineGame({
     if (V.flat(p, at) > radius - 1.5) return p.goTo(at, { run: true });
     const w = p.weapon;
     const gun = w?.kind === 'gun' && p.ammo > 0;
-    const armed = gun || w?.damage > 12;
+    const armed = gun || (w?.kind !== 'gun' && w?.damage > 12);
     const inside = (t) => V.flat(t, at) < radius;
     const foe = p.foes()[0];
     const far = foe ? p.distance(foe) : 99;

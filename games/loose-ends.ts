@@ -272,11 +272,16 @@ defineGame({
       tag: 'ship',
     });
     thing.moveTo(V.add(V.scale(go, 95), [0, LID + 5, 0]), 21);
-    game.state.ship = { paper, long: 42, way: [], safe: 0 };
+    const ship = (game.state.ship = { paper, long: 42, way: [], safe: 0 });
+    // Then it is far away, and waits there for the next time.
+    game.after(21, () => game.state.ship === ship && (game.state.ship = null));
     game.banner('The mail is coming!', { sub: 'Cut the golden streamer', color: GOLD, secs: 2.2 });
     game.sound('horn');
   },
 
+  onSwap(game, { player: p }) {
+    p.speed = p.isBot ? 0.93 : 1;
+  },
   tick(game) {
     if (!game.live) return;
     const s = game.state;

@@ -472,7 +472,7 @@ defineGame({
     );
     if (mess && !game.team(p.team).some((o) => o !== p && o.isBot && o.distance(mess.thing) < p.distance(mess.thing)))
       return p.useThing(mess.thing, { run: true });
-    const taken = game.team(p.team).map((o) => o !== p && o.data.job && key(o.data.job.x, o.data.job.z));
+    const taken = game.team(p.team).map((o) => o !== p && o.isBot && o.data.job && key(o.data.job.x, o.data.job.z));
     const todo = this.plan[p.team].flatMap((c) => {
       const k = key(c.x, c.z);
       const b = s.belts.get(k);

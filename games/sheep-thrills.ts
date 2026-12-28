@@ -466,7 +466,7 @@ defineGame({
     const { old } = game.state;
     if (!old) return;
     if (!old.angry && !old.home && old.nest === undefined) {
-      if (game.timeLeft < 62) this.wake(game);
+      if (game.timeLeft < 62 && game.state.nests.some((n) => n.sheep.length)) this.wake(game);
       return;
     }
     // Around over the nest and flapping, so that it treads on nobody.

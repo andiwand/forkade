@@ -586,6 +586,7 @@ defineGame({
         this.thaw(game, p, dt);
         continue;
       }
+      if (!p.isBot) d.shot = null;
       if (d.shot && !d.shot.off) p.press('primary');
       const winds = d.snow > 0 && (d.shot ? true : !p.isBot && p.input.primary);
       d.wind = winds ? Math.min(1, d.wind + dt / WIND) : 0;

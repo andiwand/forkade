@@ -182,6 +182,7 @@ defineGame({
       );
       if (!t) return;
       e.pos = V.go(e.pos, V.turn(e.pos, t), step);
+      e.r = V.flat(e.pos, MID);
       if (!s.beat) e.thing.moveTo(e.pos, 0.2, V.turn(e.pos, t));
       if (near(t) > 0.8) return;
       s.foes = s.foes.filter((o) => o !== e);
@@ -347,7 +348,7 @@ defineGame({
   job(game: Game, b) {
     const s = game.state;
     const list = [];
-    const taken = (x) => game.players.some((p) => p !== b && p.data.job?.x === x);
+    const taken = (x) => game.players.some((p) => p !== b && p.isBot && p.data.job?.x === x);
     const add = (what, x, worth, slot?) => taken(x) || list.push({ do: what, x, slot, until: s.clock + 11, worth: worth - V.flat(b, x.pos) * 0.25 });
     for (const t of game.find('berry')) add('berry', t, 2.5);
     // How much comes at each path, and how many towers are missing there.

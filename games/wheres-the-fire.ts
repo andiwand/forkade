@@ -778,7 +778,7 @@ defineGame({
       if (kind === 'sheet' && t.hidden === left) t.hidden = !left;
     }
     // Not at once, or the driver sends all of them back by mistake.
-    const wheel = on && game.time - s.since > 10 && !s.lines.some((l) => l.pts) ? 'Everybody back on' : null;
+    const wheel = on && this.burning(s).length && game.time - s.since > 10 && !s.lines.some((l) => l.pts) ? 'Everybody back on' : null;
     if (s.e.wheel.use !== wheel) s.e.wheel.use = wheel;
     for (const h of s.hydrants) {
       const use = on && !h.open && V.flat(h.thing, s.e.at) < REACH + 5 ? (h.line ? 'Turn on the water' : 'Plug in the big hose') : null;

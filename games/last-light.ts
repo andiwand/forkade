@@ -233,7 +233,7 @@ defineGame({
     const d = (p.data ??= {});
     if (p.holding === lamp) {
       // A leader waits for the others, and goes to the fire when the flame is big enough.
-      if (fire && game.zone.radius > 5) return p.goTo(fire.logs, { near: 1.5 });
+      if (fire && game.zone.radius > game.settings.radius * 0.55) return p.goTo(fire.logs, { near: 1.5 });
       return p.wander({ around: [0, 0, 0], radius: 9 });
     }
     if (p.holding) return p.goTo(lamp, { near: 1.5, run: true });

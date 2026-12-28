@@ -51,7 +51,7 @@ defineGame({
   grow(game: Game, apple) {
     let c;
     do c = [randInt(0, W - 1), randInt(0, H - 1)];
-    while (this.taken(game, c) || (apple !== game.state.apple && game.state.cell + '' === c + ''));
+    while (this.taken(game, c) || (apple === game.state.apple ? game.state.goldCell : game.state.cell) + '' === c + '');
     if (apple === game.state.apple) game.state.cell = c;
     else game.state.goldCell = c;
     apple.pos = this.at(c);
