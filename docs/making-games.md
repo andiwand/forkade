@@ -154,6 +154,9 @@ What it shows:
 - `game.world({ wind: [4, 0, 1] })` carries leaves, snow and dust along. What it does to the game is up to you.
 - `const land = game.grey({ size: [80, 60] })` takes the colour out of the world. `land.paint(p, 2)` brings it back in soft
   patches around somebody, `land.wash(place, 3)` takes it away again, and `land.share()` says how much is done.
+- `game.slow(0.3, 2)` is slow motion for everybody, for 2 seconds on the clock on the wall: the goal that decides, or the last one
+  who falls. `game.time`, timers and the `dt` of `tick` run slower with it, so a game needs nothing else. With the kit,
+  `rounds({ last: true, slow: true })` shows the end of each round that way.
 - Units are metres, seconds and degrees. A position is `[x, y, z]` with y up, and means the middle of
   the *bottom* of a thing. Turn 0 looks to -z.
 - A character is 1.6 m tall. In most realms it walks 4.6 m/s and jumps about 1.5 m high.
@@ -467,6 +470,7 @@ each part is proven.
   attached to a player they roar with the emote `'angry'`, sit, dance, and roll over when stunned
 - `game.world({ follow: 1.7 })`: the view turns along with who walks to the side, so that one thumb is enough
 - `game.model` (`mirror` is a real mirror), `game.synth`, `game.music` (also old tunes that everybody knows, with `tune`), `game.explode`, `hud.draw`, `player.camera` (also one that flies behind and above a thing, with `follow` and `up`), the camera `first`
+- `game.slow`, with One Bullet and Last Circle
 - `game.grey`, a world that gets its colour back, with Neigh More Grey. One at a time, and the flowers don't look what stands there: name such places in `bare`
 - `player.save` and `player.saved`: up to 8 kB for each person and game, kept between matches
 

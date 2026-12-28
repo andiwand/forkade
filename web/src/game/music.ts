@@ -234,6 +234,9 @@ export class Music {
     if (key) this.play(this.wish);
   }
 
+  /** In slow motion it is slower and deeper too. */
+  pace = 1;
+
   setVolume(v: number) {
     this.volume = v;
     save('music', String(v));
@@ -306,7 +309,7 @@ export class Music {
       const { tune, chords } = this.known ?? {};
       const round = tune ? Math.floor(this.step / (chords!.length * s.steps)) : 0;
       const bpm = tune ? tune.bpm * (tune.faster ? 1 + Math.min(4, round) * 0.22 : 1) : (this.wish.tempo ?? s.bpm);
-      const len = 60 / Math.max(40, Math.min(220, bpm)) / 4;
+      const len = 60 / Math.max(40, Math.min(220, bpm)) / 4 / this.pace ** 0.7;
       this.beat(s, this.step, this.next + (this.step % 2 ? len * (s.swing ?? 0) : 0), len);
       this.step++;
       this.next += len;
@@ -358,7 +361,7 @@ export class Music {
     const g = c.createGain();
     const f = c.createBiquadFilter();
     o.type = type;
-    o.frequency.value = 440 * 2 ** ((midi - 69) / 12);
+    o.frequency.value = 440 * 2 ** ((midi - 69) / 12) * this.pace ** 0.4;
     f.type = 'lowpass';
     f.frequency.value = cut;
     g.gain.setValueAtTime(0.0001, t);

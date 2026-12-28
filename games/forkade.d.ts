@@ -762,6 +762,11 @@ interface Game {
     move?: { speed?: number; sprint?: number; jump?: number; gravity?: number; grip?: number };
   }): void;
 
+  /** Slow motion for the whole room: everything runs at this share of its speed, 0.1 to 1 (0.3), the characters, what
+   *  flies and falls, the sounds, and also game.time, timers, the clock and the dt of tick. People still look around as fast as
+   *  ever, so they can aim. secs: for so long, on the clock on the wall; without it until game.slow(1). */
+  slow(share?: number, secs?: number): void;
+
   banner(text: string, o?: { sub?: string; color?: Color; secs?: number }): void;
   /** One line in the corner. */
   feed(text: string): void;
@@ -1111,6 +1116,8 @@ declare function rounds(o?: {
   wins?: number;
   /** Ends the round when one player or one team is left. Otherwise call game.endRound(). */
   last?: boolean;
+  /** With last: one sees the end of a round in slow motion. */
+  slow?: boolean;
   seconds?: number;
   /** Points for each winner of a round. */
   points?: number;

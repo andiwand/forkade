@@ -54,6 +54,8 @@ export class Input {
   wheels: number | null = null;
   /** More than 0 for who soars like a bird: left and right turn it so fast, and one still looks around. */
   soars = 0;
+  /** How fast time runs, for what turns with the ride. */
+  pace = 1;
   /** How fast the view turns along with who walks to the side, in radians a second. So one thumb is enough. */
   follow = 0;
   /** How far the wheel is turned: it follows the keys, but not at once. */
@@ -333,12 +335,12 @@ export class Input {
       const v = Math.max(-1, Math.min(1, this.wheels / 4));
       const to = Math.sign(x) * Math.min(1, Math.abs(x) * 1.42);
       this.wheel += (to - this.wheel) * (1 - Math.exp(-STEP * (to ? 8 : 13)));
-      this.yaw -= this.wheel * v * STEER * (this.buttons & BTN.jump ? 1.4 : 1) * STEP;
+      this.yaw -= this.wheel * v * STEER * (this.buttons & BTN.jump ? 1.4 : 1) * STEP * this.pace;
       z = Math.abs(z) > 0.2 ? Math.sign(z) : 0;
       x = 0;
     } else if (this.soars) {
       this.wheel += (x - this.wheel) * (1 - Math.exp(-STEP * 7));
-      this.yaw -= this.wheel * STEER * 0.85 * this.soars * STEP;
+      this.yaw -= this.wheel * STEER * 0.85 * this.soars * STEP * this.pace;
       // With a thumb, any way but back is forward, so one thumb is enough to steer. Backwards it is slow.
       if (this.how !== 'keys') z = z > 0.6 ? z : -Math.min(1, Math.hypot(x, z) * 1.3);
       z = Math.min(0.4, z);

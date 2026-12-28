@@ -1061,6 +1061,7 @@ type Aim = { error?: number; delay?: number };
     synth: (tones, at, o = {}) => cmd('tell', null, { e: 'synth', tones, p: at ? vec(at) : undefined, v: o.volume }),
     randomLook: () => ask('look', [Math.floor(Math.random() * 1e5)]),
     world: (o) => cmd('world', o),
+    slow: (share = 0.3, secs = 0) => cmd('slow', num(share, 1), num(secs, 0)),
     banner: (text, o = {}) => cmd('tell', null, { e: 'banner', text: String(text), ...o }),
     feed: (text) => cmd('tell', null, { e: 'feed', text: String(text) }),
     sound: (n, at, o = {}) => cmd('tell', null, { e: 'sound', n, p: at ? vec(at) : undefined, v: o.volume }),

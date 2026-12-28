@@ -49,7 +49,15 @@ export class Sound {
     if (this.master) this.master.gain.value = v;
   }
 
+  /** Slow motion: every sound gets longer and deeper. */
+  slow(pace: number) {
+    this.music.pace = pace;
+    this.deep = pace ** 0.4;
+  }
+  private deep = 1;
+
   private tone(x: Out, from: number, to: number, len: number, v: number, type: OscillatorType = 'sine', at = 0) {
+    [from, to, len, at] = [from * this.deep, to * this.deep, len / this.deep, at / this.deep];
     const o = x.c.createOscillator();
     const g = x.c.createGain();
     const t = x.t + at;
@@ -65,6 +73,7 @@ export class Sound {
   }
 
   private hiss(x: Out, from: number, to: number, len: number, v: number, type: BiquadFilterType = 'bandpass', at = 0, q = 1) {
+    [from, to, len, at] = [from * this.deep, to * this.deep, len / this.deep, at / this.deep];
     const s = x.c.createBufferSource();
     const f = x.c.createBiquadFilter();
     const g = x.c.createGain();

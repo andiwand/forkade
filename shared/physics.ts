@@ -349,6 +349,8 @@ export interface CharParams {
   line?: boolean;
   /** With 'fly': flies like a bird, at least so many metres above the floor. */
   soar?: number;
+  /** Slow motion: this part of the usual time passes in a step. */
+  pace?: number;
 }
 
 export interface CharInput {
@@ -542,7 +544,7 @@ function flyPlane(c: CharState, input: CharInput, p: CharParams, world: SolidWor
 }
 
 /** One step of a character. It changes c, and returns how fast it hit the floor, or 0. */
-export function stepChar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt = STEP): number {
+export function stepChar(c: CharState, input: CharInput, p: CharParams, world: SolidWorld, dt = STEP * (p.pace ?? 1)): number {
   const radius = p.radius ?? RADIUS;
   let mx = p.frozen ? 0 : input.mx;
   let mz = p.frozen || p.line ? 0 : input.mz;

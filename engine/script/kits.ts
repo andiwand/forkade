@@ -194,7 +194,9 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           if (!game.live || !o.last) return;
           const sides = game.teams.length ? game.teams.filter((_, i) => game.team(i).length).length : game.players.length;
           const up = kit.standing(game);
-          if (up.length <= (sides > 1 ? 1 : 0)) game.endRound({ winners: up[0] ?? [] });
+          if (up.length > (sides > 1 ? 1 : 0)) return;
+          if (o.slow) game.slow(0.25, 1.3);
+          game.endRound({ winners: up[0] ?? [] });
         },
         onTimeUp(game) {
           if (!game.live || game.has('onTimeUp')) return;

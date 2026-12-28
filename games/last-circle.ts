@@ -8,7 +8,7 @@ defineGame({
   players: { min: 1, max: 8, fill: 8 },
   modes: ['alone', 'teams'],
   use: [
-    rounds({ count: 3, last: true, points: 5 }),
+    rounds({ count: 3, last: true, slow: true, points: 5 }),
     credit({ points: 2 }),
     zone({ from: 27, to: 0, seconds: 85, damage: 9 }),
     loot({ count: 14, area: 25, drop: true }),

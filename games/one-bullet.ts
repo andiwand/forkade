@@ -12,7 +12,7 @@ defineGame({
   modes: ['teams', 'alone'],
   use: [
     bounds({ size: [36, 26] }),
-    rounds({ wins: 4, last: true, seconds: 75, pause: 3.5, ready: 3, sub: 'One bullet. Make it count.' }),
+    rounds({ wins: 4, last: true, slow: true, seconds: 75, pause: 3.5, ready: 3, sub: 'One bullet. Make it count.' }),
     shove({ every: 1.4, range: 2, push: 9, stun: 0.6 }),
     credit({ text: (by, who) => by + ' → ' + who }),
   ],

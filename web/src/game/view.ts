@@ -212,6 +212,8 @@ export class View {
   private world = new SolidWorld();
   info: SceneInfo | null = null;
   private wv: WorldView = {};
+  /** The time in the world: it runs slower in slow motion. */
+  private clock = 0;
   private mode: CameraMode = 'third';
 
   private offset = Infinity;
@@ -374,7 +376,7 @@ export class View {
   private snapshot(m: Extract<ServerMsg, { t: 's' }>) {
     const now = performance.now() / 1000;
     const first = !this.k;
-    const since = Math.max(1, m.k - this.k) * TICK;
+    const since = Math.max(1, m.k - this.k) * TICK * (m.w?.pace ?? this.wv.pace ?? 1);
     this.k = m.k;
     const o = now - m.k * TICK;
     // The fastest message shows the clock of the server best; the estimate follows slowly.
@@ -383,8 +385,9 @@ export class View {
     if (m.w) {
       this.wv = { ...this.wv, ...m.w };
       this.env.wind.set(...(this.wv.wind ?? [0, 0, 0]));
-      // The wind alone changes nothing else.
-      if (Object.keys(m.w).some((k) => k !== 'wind')) this.realm(first);
+      this.sound.slow(this.wv.pace ?? 1);
+      // The wind and slow motion change nothing else.
+      if (Object.keys(m.w).some((k) => k !== 'wind' && k !== 'pace')) this.realm(first);
     }
     if (m.g !== undefined) this.grey.set(m.g);
     for (const [id, v] of Object.entries(m.a ?? {})) {
@@ -775,6 +778,9 @@ export class View {
     this.last = now;
     this.input.poll(dt);
     if (!this.info) return;
+    const pace = (this.input.pace = this.wv.pace ?? 1);
+    const slow = dt * pace;
+    this.clock += slow;
     this.quality(real);
     this.behind += (Math.max(BEHIND, this.uneven) - this.behind) * (1 - Math.exp(-dt * 4));
     this.renderK = (performance.now() / 1000 - this.offset) * TICK_HZ - this.behind;
@@ -806,14 +812,14 @@ export class View {
     }
     this.slip.multiplyScalar(Math.exp(-dt * 12));
     this.slipTurn *= Math.exp(-dt * 12);
-    this.moveActors(dt, own);
-    this.moveEnts(dt, now);
+    this.moveActors(slow, own, pace);
+    this.moveEnts(slow, this.clock);
     this.look(dt, now, own);
     this.sound.motor(!this.params?.soar && own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null, Math.hypot(this.char.vx, this.char.vz));
-    this.lamps(dt, now);
-    this.grey.update(dt);
+    this.lamps(slow, this.clock);
+    this.grey.update(slow);
     this.env.colour(this.grey.share);
-    this.fx.update(dt);
+    this.fx.update(slow);
     this.prompt();
     if (this.paused) return;
     this.renderer.info.reset();
@@ -837,7 +843,8 @@ export class View {
     return c.toDataURL(type, 0.8);
   }
 
-  private moveActors(dt: number, own: Actor | undefined) {
+  /** pace: how fast time runs in the world. dt is of that time, but how somebody looks around is not slowed down. */
+  private moveActors(dt: number, own: Actor | undefined, pace: number) {
     const at = { p: [0, 0, 0] as Vec3, r: 0 };
     const floor = { p: [0, 0, 0] as Vec3, r: 0 };
     const now = performance.now();
@@ -909,7 +916,7 @@ export class View {
       if (a.v.emote === 'sit') a.seat ??= !((a.v.f ?? 1) & 128) ? a.yaw : me ? at.r : (a.v.r ?? at.r);
       else a.seat = null;
       const want = a.seat !== null ? a.seat : aims ? at.r : a.speed > 0.7 && v > 0.3 ? Math.atan2(-dx, -dz) : a.yaw;
-      const turned = angle(want - a.yaw) * (1 - Math.exp(-dt * (aims ? 22 : 12)));
+      const turned = angle(want - a.yaw) * (1 - Math.exp((-dt / pace) * (aims ? 22 : 12)));
       a.yaw += turned;
       if (a.v.ride === 'sled') {
         const bend = Math.max(-0.2, Math.min(0.2, turned / dt / Math.max(4, a.speed)));
@@ -1422,7 +1429,7 @@ export class View {
     let ship: THREE.Object3D | null = null;
     for (const e of this.ents.values()) if (e.v.model === 'ship' && !e.v.hidden) ship = e.meshes[0] ?? null;
     this.env.ship(ship);
-    this.env.update(dt, this.focus, cam, wide);
+    this.env.update(dt * (this.wv.pace ?? 1), this.focus, cam, wide);
     this.renderer.toneMappingExposure = this.env.realm.exposure;
   }
 

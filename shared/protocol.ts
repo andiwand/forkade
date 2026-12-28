@@ -186,6 +186,8 @@ export type WorldView = Partial<Pick<Realm, 'fog' | 'sky' | 'sun' | 'ambient' | 
   music?: MusicWish | null;
   /** Seconds in which the light goes over to what it is now. */
   fade?: number;
+  /** Slow motion: how fast time runs, 1 without it. Only the engine sets it. */
+  pace?: number;
   models?: Record<string, OwnModel>;
 };
 

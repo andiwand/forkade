@@ -177,6 +177,8 @@ export class Room {
   private left: number[] = [];
   private saves = new Map<string, Record<string, unknown>>();
   private timeLeft: number | null = null;
+  /** Slow motion: how fast time runs, where that goes to, and for how many more seconds (0: until the game says so). */
+  private slow = { now: 1, to: 1, left: 0 };
   private anonymous = false;
   private killY = -12;
   phaseT = 0;
@@ -496,9 +498,9 @@ export class Room {
 
   tick() {
     if (this.finished) return;
-    const dt = TICK;
     this.ticks++;
-    this.phaseT += dt;
+    this.phaseT += TICK;
+    const dt = TICK * this.flow();
     if (this.phase === 'countdown' && this.phaseT >= 3.6) {
       this.phase = 'play';
       this.phaseT = 0;
@@ -535,6 +537,17 @@ export class Room {
     if (this.phase === 'over' && this.phaseT > 4.5) this.finish();
   }
 
+  /** How fast time runs in this tick. It goes over from one to the other, so that nothing jerks. */
+  private flow(): number {
+    const s = this.slow;
+    if (s.left > 0 && (s.left -= TICK) <= 0) s.to = 1;
+    if (s.now === s.to) return s.now;
+    const by = TICK * 4;
+    s.now = Math.abs(s.to - s.now) <= by ? s.to : r2(s.now + Math.sign(s.to - s.now) * by);
+    this.show('pace', s.now);
+    return s.now;
+  }
+
   private finish() {
     if (this.finished) return;
     this.finished = true;
@@ -558,6 +571,7 @@ export class Room {
       line: this.camera === 'side',
       ...(rideOf(a) && { ride: a.ride, ...(rideSize(a.ride) && { radius: rideSize(a.ride)!.radius, height: rideSize(a.ride)!.height }) }),
       ...(a.soar && rideOf(a) === 'fly' && { soar: a.soar }),
+      ...(this.slow.now !== 1 && { pace: this.slow.now }),
     };
   }
 
@@ -576,7 +590,7 @@ export class Room {
       if (p.ride === 'plane') [a.yaw, a.pitch] = [a.c.yaw, a.c.nose];
     };
     if (a.pid) {
-      a.silent += dt;
+      a.silent += TICK;
       a.budget = Math.min(16, a.budget + 2);
       let n = a.inputs.length > 8 ? 4 : a.inputs.length > 4 ? 3 : 2;
       let pressed = 0;
@@ -1415,7 +1429,7 @@ export class Room {
               from: [e.pos[0] - o[0], e.pos[1] - o[1], e.pos[2] - o[2]],
               to,
               t: 0,
-              secs: Math.max(TICK, finite(c[3], 1)),
+              secs: Math.max(TICK * this.slow.now, finite(c[3], 1)),
               yaw: typeof c[4] === 'number' ? [e.yaw, finite(c[4], e.yaw)] : null,
               off,
               by,
@@ -1464,6 +1478,10 @@ export class Room {
           break;
         case 'world':
           this.changeWorld(c[1] as Record<string, unknown>);
+          break;
+        case 'slow':
+          this.slow.to = Math.max(0.1, Math.min(1, finite(c[1], 1)));
+          this.slow.left = Math.max(0, Math.min(60, finite(c[2])));
           break;
         case 'grey': {
           const view = cleanGrey(c[1]);
