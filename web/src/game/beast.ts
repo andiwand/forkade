@@ -19,6 +19,8 @@ interface Shape {
   hind?: Part[];
   lower: Part[];
   neck: { at: [number, number, number]; parts: Part[] };
+  /** Where on the neck it holds something, how big that can be, and the lower jaw that is open for it. */
+  mouth?: { at: [number, number, number]; size: number; jaw: Part[] };
   /** up: how far it is lifted to the back, in radians. wags: a dog. It is held like that and moves fast,
    *  and the animal sits down when nothing happens. */
   tail: { at: [number, number, number]; parts: Part[]; up: number; wags?: boolean; slow?: boolean };
@@ -167,6 +169,20 @@ const dog = ({ ears, tail, wears }: Style): Shape => ({
       ...(wears === 'collar' ? COLLAR : []),
     ],
   },
+  // Between the jaws, below the nose, so that the eyes look over it.
+  mouth: {
+    at: [0, 0.03, -0.355],
+    size: 0.24,
+    jaw: [
+      skin('B', [
+        [0, 0.13, -0.16, 0.13, 0.07],
+        [0, 0.02, -0.215, 0.125, 0.05],
+        [0, -0.065, -0.29, 0.115, 0.045],
+        [0, -0.105, -0.37, 0.09, 0.04],
+        [0, -0.095, -0.42, 0.03, 0.02],
+      ]),
+    ],
+  },
   tail: {
     at: [0, 0.62, 0.38],
     up: 0,
@@ -220,6 +236,7 @@ const sized = (s: Shape, k: number): Shape => {
     ...(s.hind ? { hind: all(s.hind) } : {}),
     lower: all(s.lower),
     neck: { at: by(s.neck.at), parts: all(s.neck.parts) },
+    ...(s.mouth ? { mouth: { at: by(s.mouth.at), size: s.mouth.size * k, jaw: all(s.mouth.jaw) } } : {}),
     tail: { ...s.tail, at: by(s.tail.at), parts: all(s.tail.parts) },
     pace: s.pace / k,
   };
@@ -267,6 +284,18 @@ const cat = (style: Style): Shape => {
                 ['s', '#ffd23f', [0, -0.03, -0.14], [0.055, 0.055, 0.055]],
               ]
             : []) as Part[]),
+        ],
+      },
+      mouth: {
+        at: [0, 0.07, -0.265],
+        size: 0.2,
+        jaw: [
+          skin('B', [
+            [0, 0.16, -0.14, 0.12, 0.06],
+            [0, 0.05, -0.17, 0.11, 0.045],
+            [0, -0.03, -0.24, 0.09, 0.035],
+            [0, -0.03, -0.29, 0.03, 0.02],
+          ]),
         ],
       },
       tail: {
@@ -669,6 +698,8 @@ export class Beast {
   private shape: Shape;
   private neck = new THREE.Group();
   private tail = new THREE.Group();
+  /** What it holds goes here. It is seen while there is something in it. */
+  readonly mouth: (THREE.Group & { size: number }) | null = null;
   private legs: { upper: THREE.Group; lower: THREE.Group; k: number; front: boolean }[] = [];
   /** Where it is in its step, from 0 to 2π. */
   phase = Math.random() * 6;
@@ -692,6 +723,16 @@ export class Beast {
     add(this.root, 'body', s.body);
     this.neck.position.set(...s.neck.at);
     add(this.neck, 'neck', s.neck.parts);
+    if (s.mouth) {
+      this.mouth = Object.assign(new THREE.Group(), { size: s.mouth.size });
+      this.mouth.position.set(...s.mouth.at);
+      const jaw = new THREE.Group();
+      jaw.position.set(...s.mouth.at).negate();
+      add(jaw, 'jaw', s.mouth.jaw);
+      this.mouth.add(jaw);
+      this.mouth.visible = false;
+      this.neck.add(this.mouth);
+    }
     this.tail.position.set(...s.tail.at);
     add(this.tail, 'tail', s.tail.parts);
     this.root.add(this.neck, this.tail);
@@ -751,7 +792,7 @@ export class Beast {
     this.root.position.y = air ? 0 : Math.abs(Math.sin(this.phase)) * 0.07 * run * s.leg - sit * 0.09;
     const idle = 1 - Math.min(1, speed);
     // Now and then a dog has its nose on the ground while it walks.
-    const sniff = s.tail.wags && speed < 3.2 && Math.sin(this.life * 0.6) > 0.55 ? 0.75 * (1 - sit) : 0;
+    const sniff = s.tail.wags && !this.mouth?.visible && speed < 3.2 && Math.sin(this.life * 0.6) > 0.55 ? 0.75 * (1 - sit) : 0;
     const graze = s.grazes && this.still > 0.6 && Math.sin(this.life * 0.45) > -0.2 ? 0.95 : 0;
     this.nose += (sniff + graze - this.nose) * (1 - Math.exp(-dt * 4));
     this.neck.rotation.x =

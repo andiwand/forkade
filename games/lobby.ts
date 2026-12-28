@@ -230,7 +230,7 @@ defineGame({
     this.animals(game);
     // For the pets.
     game.spawn({
-      ...{ model: 'ball', pos: [6.5, 0.4, 7], size: [0.34, 0.34, 0.34], color: '#c6f04d', color2: '#fff3e0' },
+      ...{ model: 'ball', pos: [6.5, 0.4, 7], size: [0.28, 0.28, 0.28], color: '#c6f04d', color2: '#fff3e0' },
       ...{ carry: true, bounce: 0.6, stay: 45, tag: 'throw' },
     });
 

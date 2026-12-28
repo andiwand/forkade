@@ -1027,6 +1027,8 @@ export class View {
   private moveEnts(dt: number, now: number) {
     const at = { p: [0, 0, 0] as Vec3, r: 0 };
     const signs: { tag: TextSprite; d: number }[] = [];
+    const mouths = new Map<number, NonNullable<Beast['mouth']>>();
+    const held: Ent[] = [];
     for (const e of this.ents.values()) {
       const v = e.v;
       e.g.visible = !v.hidden;
@@ -1170,6 +1172,11 @@ export class View {
       e.g.rotation.set(0, at.r, 0);
       if (lies) e.g.quaternion.copy(lies).multiply(this.quat.setFromAxisAngle(this.spot.set(0, 1, 0), v.r ?? 0));
       e.g.scale.setScalar(k);
+      // What an animal carries in front of it is in its mouth. An animal is somebody hidden who has one on.
+      if (e.beast instanceof Beast && e.beast.mouth) {
+        e.beast.mouth.visible = false;
+        if (v.to) mouths.set(v.to[0], e.beast.mouth);
+      } else if (v.to && v.to[3] < -0.3 && size[0] < 0.6 && !e.beast) held.push(e);
       const rider = e.dragon && v.to && this.actors.get(String(v.to[0]));
       if (rider) {
         // In the saddle, however it leans, flaps or tumbles.
@@ -1201,6 +1208,16 @@ export class View {
       }
     }
     this.thin(signs);
+    for (const e of held) {
+      const mouth = mouths.get(e.v.to![0]);
+      if (!mouth) continue;
+      mouth.visible = true;
+      const size = e.v.size ?? e.size;
+      const k = Math.min(1, mouth.size / Math.max(...size));
+      e.g.scale.setScalar(k);
+      mouth.getWorldPosition(e.g.position);
+      e.g.position.y -= (size[1] * k) / 2;
+    }
     // After all things have their place, because a rope goes from one to another.
     for (const e of this.ents.values()) {
       const { rope, color = '#ffffff', color2, hidden, mat = 'matte' } = e.v;
