@@ -78,6 +78,8 @@ interface Inside extends Own<Pick<Car, 'base' | 'at' | 'turn' | 'v' | 'speed' | 
   _side: number;
   /** The time of the next crash. */
   _crash: number;
+  /** What shows the way, and for whom. */
+  _way?: { arrows: Thing[]; ring: Thing; over: Thing; only: string };
 }
 type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
 
@@ -1574,8 +1576,59 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         this.base.turn = turn;
         this.seats.forEach((p, i) => p?.teleport(this.spot(this.places[i]), turn));
       }
+      show(route: Route | null, { look, only = null }: { look?: Point; only?: Player[] | null } = {}) {
+        const { game } = this;
+        if (!route) {
+          if (this._way) for (const t of [...this._way.arrows, this._way.ring, this._way.over]) if (!t.hidden) t.hidden = true;
+          return;
+        }
+        const [, , deep] = this.base.size;
+        const all = (this._way ??= {
+          arrows: Array.from({ length: 9 }, () => game.spawn({ model: 'way-arrow', color: '#ffb52e', hidden: true })),
+          ring: game.spawn({ shape: 'ring', size: [8, 0.12, 8], color: '#7dff9a', mat: 'glow', hidden: true }),
+          over: this.add({ model: 'way-pointer', pos: [0, 3.4, -deep * 0.35], color: '#ffd23f', bob: 0.2, hidden: true }),
+          only: '',
+        });
+        const { arrows, ring, over } = all;
+        const who = only ? only.map((p) => p.id).join() : '';
+        if (who !== all.only) {
+          all.only = who;
+          for (const t of [...arrows, ring, over]) t.only = only;
+        }
+        const { start, way } = route;
+        const end = way.at(-1)!;
+        if (ring.hidden || V.flat(ring, end) > 0.05) Object.assign(ring, { pos: V.at(end, 0.1), hidden: false });
+        // Along the middle of the street, not from wherever the car is right now.
+        const long = way.reduce((n, q, i) => n + V.flat(q, way[i - 1] ?? start), 0);
+        const along = (far: number) => {
+          let a = start;
+          for (const b of way) {
+            const d = V.flat(a, b);
+            if (far <= d && d) return { at: V.lerp(a, b, far / d), turn: V.turn(a, b) };
+            far -= d;
+            a = b;
+          }
+          return null;
+        };
+        // It looks ahead, so it turns before the corner comes. And its flat side is for who looks from behind.
+        const turn = V.turn(this.at, along(clamp(6 + Math.abs(this.v), 9, 16))?.at ?? look ?? end);
+        Object.assign(over, { turn, tilt: V.lean(this.turn + 180, 40, turn) });
+        if (over.hidden) over.hidden = false;
+        // They are counted from the end, so each one stays where it is until the car is over it.
+        const [step, n] = [5, arrows.length];
+        const first = Math.max(1, Math.ceil((long - 6 - n * step) / step));
+        arrows.forEach((t, i) => {
+          const far = long - (first + ((i - (first % n) + n) % n)) * step;
+          const q = far > 6 ? along(far) : null;
+          if (t.hidden === !!q) t.hidden = !q;
+          if (!q) return;
+          if (V.flat(t, q.at) > 0.05) t.pos = V.at(q.at, 0.1);
+          if (t.turn !== q.turn) t.turn = q.turn;
+        });
+      }
       remove() {
         for (const p of this.seats) if (p) this.leave(p);
+        if (this._way) for (const t of [...this._way.arrows, this._way.ring]) t.remove();
         (this.game.cars as Own<Game['cars']>).all = this.game.cars.all.filter((c) => c !== this);
         this.base.remove();
       }
@@ -1621,11 +1674,11 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           return {
             to(place) {
               const B = street(place);
-              if (A.i === B.i && !back(B.on)) return { way: [B.on], long: V.flat(at, B.on) };
+              if (A.i === B.i && !back(B.on)) return { start: A.on, way: [B.on], long: V.flat(at, B.on) };
               const [x, y] = [B.a, B.b].map((i) => long[i] + V.flat(p[i], B.on));
               const way = [B.on];
               for (let i = x < y ? B.a : B.b; i !== undefined; i = prev[i]) way.unshift(p[i]);
-              return { way, long: Math.min(x, y) };
+              return { start: A.on, way, long: Math.min(x, y) };
             },
           };
         },
@@ -1644,6 +1697,16 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
     };
     return {
       setup(game) {
+        const { box } = PART;
+        const more = { turn: [0, 45, 0], mat: 'glow', both: true } as const;
+        game.model('way-arrow', { size: [2.2, 0.08, 1.6], parts: [box([0.55, 0.04, 0], [0.62, 0.06, 1.75], 'A', more)] });
+        game.model('way-pointer', {
+          size: [1.3, 0.3, 1.9],
+          parts: [
+            box([0, 0.15, 0.5], [0.42, 0.24, 0.9], 'A', { mat: 'glow' }),
+            PART.cone([0, 0.15, -0.4], [1.3, 1, 0.3], 'A', { turn: [-90, 0, 0], mat: 'glow' }),
+          ],
+        });
         game.streets = streets;
         game.cars = {
           all: [],

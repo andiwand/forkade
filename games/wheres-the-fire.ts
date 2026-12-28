@@ -4,7 +4,7 @@ const G = 12; // how fast water and buns fall
 const REACH = 17; // metres of hose
 const TANK = 100; // the water in the engine itself, enough for a start
 const EACH = 3; // so many nozzles get all they need from one hydrant
-const STEP = 5; // metres between two arrows on the street
+
 const NEAR = 15; // so near to a house the engine can stop
 const TOUGH = 100; // what a house can take
 
@@ -127,13 +127,6 @@ const MODELS = {
     cone([0, 0.72, 0], [0.3, 0.5, 0.3], '#ff8a2c', GLOW),
     cone([0.2, 0.6, 0.1], [0.2, 0.34, 0.2], '#ffd65a', GLOW),
   ],
-  pointer: [
-    [1.5, 0.5, 2],
-    box([0, 0.25, 0.45], [0.5, 0.44, 1], 'A', GLOW),
-    box([0.34, 0.25, -0.3], [0.5, 0.44, 1.1], 'A', { turn: [0, 45, 0], mat: 'glow', both: true }),
-  ],
-  // Lies on the street and shows the way.
-  chevron: [[2.2, 0.08, 1.6], box([0.55, 0.04, 0], [0.62, 0.06, 1.75], 'A', { turn: [0, 45, 0], mat: 'glow', both: true })],
   townhouse: [
     [7.6, 8.4, 7],
     box([0, 2.6, 0], [7, 5.2, 6], 'A'),
@@ -369,7 +362,6 @@ defineGame({
       still: 0,
       bell: add({ model: 'bell', pos: [0, 1.56, -3.1] }),
       beacons: add({ model: 'beacons', pos: [0, 2.16, -2.42], color: '#5ab4ff', light: { color: '#4a9cff', power: 0, range: 14 } }),
-      pointer: add({ model: 'pointer', pos: [0, 3.1, -2.6], color: '#ffd23f', tilt: [38, 0, 0], bob: 0.2, hidden: true }),
       wheel: add({ shape: 'none', pos: [-0.6, 0.6, -1.9], size: [1.2, 0.2, 1], reach: 3 }),
     });
     const tool = (kind, use, pos, more?) => add({ shape: 'none', pos, size: [0.5, 0.3, 0.5], reach: 3, tag: 'tool', data: { kind, use }, ...more });
@@ -390,9 +382,6 @@ defineGame({
     // One for everybody who has nothing else to do.
     const n = clamp(game.players.length, 2, 6);
     for (let i = 0; i < n; i++) line('jet', 0.1 + i * 0.13, ['#d9574a', '#3f8fb5', '#7a5cb0', '#4f9a5c', '#d98a3a', '#c95a8f'][i]);
-    // The way: arrows on the street, and a ring where the engine should stop.
-    s.arrows = Array.from({ length: 9 }, () => game.spawn({ model: 'chevron', pos: [0, 0.1, 0], color: '#ffb52e', hidden: true }));
-    s.goal = game.spawn({ shape: 'ring', pos: [0, 0.1, 0], size: [8, 0.12, 8], color: '#7dff9a', mat: 'glow', hidden: true });
   },
 
   /** A stream that nobody sees yet. */
@@ -1192,35 +1181,15 @@ defineGame({
       else p.point(job?.at ?? null, { up: job?.up });
     }
   },
-  /** The way to the fire: on the street, and over the engine. */
+  /** The way to the fire, for the driver and the bots. */
   way(game: Game) {
     const s = game.state;
     const { e } = s;
-    const on = s.phase === 'drive';
-    if (e.pointer.hidden === on) e.pointer.hidden = s.goal.hidden = !on;
-    if (!on) return s.arrows.forEach((t) => t.hidden || (t.hidden = true));
-    const { way } = s.streets.from(e.at, e.turn).to(s.house.front);
-    s.stop = way.at(-1);
-    s.next = way.find((q, i) => i === way.length - 1 || V.flat(q, this.spot(s, [0, 0, AXLE])) > 9);
-    s.goal.pos = V.at(s.stop, 0.1);
-    // Along the middle of the street, not from wherever the engine is right now.
-    const start = s.streets.street(e.at).on;
-    const long = way.reduce((n, q, i) => n + V.flat(q, way[i - 1] ?? start), 0);
-    const along = (far) => s.streets.along(start, way, far);
-    // It looks ahead, so it turns before the corner comes.
-    const ahead = along(clamp(6 + Math.abs(e.v), 9, 16));
-    e.pointer.turn = V.turn(e.at, ahead?.at ?? s.house.pos);
-    // Its flat side is for who looks from behind the engine, wherever it points.
-    e.pointer.tilt = V.lean(e.turn + 180, 40, e.pointer.turn);
-    // They are counted from the end, so each one stays where it is until the engine is over it.
-    const first = Math.max(1, Math.ceil((long - 6 - s.arrows.length * STEP) / STEP));
-    s.arrows.forEach((t, i) => {
-      const n = first + ((i - (first % s.arrows.length) + s.arrows.length) % s.arrows.length);
-      const q = long - n * STEP > 6 ? along(long - n * STEP) : null;
-      if (t.hidden === !!q) t.hidden = !q;
-      if (q && V.flat(t, q.at) > 0.05) t.pos = V.at(q.at, 0.1);
-      if (q && t.turn !== q.turn) t.turn = q.turn;
-    });
+    if (s.phase !== 'drive') return e.show(null);
+    const route = s.streets.from(e.at, e.turn).to(s.house.front);
+    s.stop = route.way.at(-1);
+    s.next = route.way.find((q, i) => i === route.way.length - 1 || V.flat(q, this.spot(s, [0, 0, AXLE])) > 9);
+    e.show(route, { look: s.house.pos });
   },
   hud(game, p) {
     const s = game.state;

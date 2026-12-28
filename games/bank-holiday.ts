@@ -1,5 +1,5 @@
 // Bank Holiday: an ice cream truck, a safe that one opens by ear, and a ferry that doesn't wait.
-const SECS = 230; // until the ferry goes
+const SECS = 200; // until the ferry goes
 const NUMBERS = 60; // on the dial
 const PINS = 3;
 const TOUGH = 100; // what the truck can take
@@ -9,6 +9,31 @@ const { ball, cyl, cone, box, ring } = PART;
 const GLOW = { mat: 'glow' };
 const METAL = { mat: 'metal' };
 const BOTH = { both: true };
+// Lines of the letters on the front, on a grid 2 wide and 4 high, from the top.
+const LINES: Record<string, number[][]> = {
+  S: [[0, 0, 2, 0], [0, 0, 0, 2], [0, 2, 2, 2], [2, 2, 2, 4], [0, 4, 2, 4]],
+  U: [[0, 0, 0, 4], [2, 0, 2, 4], [0, 4, 2, 4]],
+  N: [[0, 0, 0, 4], [2, 0, 2, 4], [0, 0, 2, 4]],
+  D: [[0, 0, 0, 4], [0, 0, 1.5, 0], [0, 4, 1.5, 4], [2, 0.5, 2, 3.5]],
+  A: [[0, 0, 0, 4], [2, 0, 2, 4], [0, 0, 2, 0], [0, 2, 2, 2]],
+  E: [[0, 0, 0, 4], [0, 0, 2, 0], [0, 2, 1.6, 2], [0, 4, 2, 4]],
+  B: [[0, 0, 0, 4], [0, 0, 1.5, 0], [0, 2, 1.5, 2], [0, 4, 1.5, 4], [2, 0.5, 2, 1.5], [2, 2.5, 2, 3.5]],
+  K: [[0, 0, 0, 4], [0, 2, 2, 0], [0, 2, 2, 4]],
+}; // prettier-ignore
+/** A word out of bars, to be read from +z. */
+const write = (word: string, k: number, wide: number, color: Color) =>
+  [...word].flatMap((c, n) =>
+    (LINES[c] ?? []).map(([a, b, x, y]) =>
+      box(
+        [((a! + x!) / 2 - 1 + (n - (word.length - 1) / 2) * 3.4) * k, (4 - (b! + y!) / 2) * k + wide / 2, 0],
+        [Math.hypot(x! - a!, y! - b!) * k + wide, wide, 0.12],
+        color,
+        {
+          turn: [0, 0, (Math.atan2(b! - y!, x! - a!) * 180) / Math.PI],
+        },
+      ),
+    ),
+  );
 /** The size, and the parts. Everything looks to -z. */
 const MODELS = {
   truck: [
@@ -117,11 +142,6 @@ const MODELS = {
     box([1.2, 0.5, 0], [0.12, 1, 0.12], '#4d4660', BOTH),
     box([1.2, 0.06, 0], [0.16, 0.12, 0.6], '#4d4660', BOTH),
   ],
-  pointer: [
-    [1.1, 0.24, 1.7],
-    box([0, 0.12, 0.42], [0.42, 0.22, 0.9], 'A', GLOW),
-    cone([0, 0.12, -0.42], [1.1, 0.86, 0.22], 'A', { turn: [-90, 0, 0], mat: 'glow' }),
-  ],
   // A house in the middle of the town: windows in rows, a cornice, and awnings over the shops.
   block: [
     [14, 15, 14],
@@ -148,16 +168,90 @@ const MODELS = {
       ];
     }),
   ],
-  columns: [
-    [30, 7.4, 3],
-    ...[-12.5, -8.5, -4.5].flatMap((x) => [
-      cyl([x, 2.7, 0], [1, 5.4, 1], '#fff8ea', BOTH),
-      cyl([x, 0.15, 0], [1.4, 0.3, 1.4], '#e8dcc6', BOTH),
-      cyl([x, 5.35, 0], [1.4, 0.3, 1.4], '#e8dcc6', BOTH),
+  // The front of the bank: six columns, and a gable on top. It looks to +z, where the street is.
+  front: [
+    [31, 10.4, 4],
+    ...[4.5, 8.5, 12.5].flatMap((x) => [
+      cyl([x, 3.1, 0], [1, 5.6, 1], '#fff8ea', BOTH),
+      box([x, 0.2, 0], [1.5, 0.4, 1.5], '#d8c9ae', BOTH),
+      cyl([x, 0.5, 0], [1.3, 0.24, 1.3], '#e8dcc6', BOTH),
+      box([x, 6, 0], [1.5, 0.3, 1.5], '#e8dcc6', BOTH),
     ]),
-    box([0, 5.8, 0.2], [29, 0.7, 2.6], '#fff8ea'),
-    cone([0, 6.9, 0.6], [22, 1.6, 0.6], '#e8dcc6'),
-    ball([0, 6.8, 0.95], [1.1, 1.1, 0.3], '#ffcf4a', METAL),
+    box([0, 6.9, 0], [28.8, 1.5, 3], '#efe2c8'),
+    box([0, 6.2, 0], [29.2, 0.16, 3.3], '#d8c9ae'),
+    box([0, 7.75, 0], [30, 0.24, 3.8], '#fff8ea'),
+    // The gable, in layers.
+    ...[0, 1, 2, 3, 4, 5].map((i) => box([0, 8.05 + i * 0.36, -0.1], [27 - i * 4.7, 0.37, 2.8], '#e8dcc6')),
+    box([7.45, 9.05, 0], [15.3, 0.3, 3.8], '#fff8ea', { turn: [0, 0, -9.6], both: true }),
+    cyl([0, 8.95, 1.35], [1.5, 0.2, 1.5], '#ffcf4a', { turn: [90, 0, 0], mat: 'metal' }),
+    cyl([0, 8.95, 1.45], [1.15, 0.1, 1.15], '#d9a02c', { turn: [90, 0, 0], mat: 'metal' }),
+    // Around the door.
+    box([2.75, 1.95, -1.3], [0.5, 3.9, 0.9], '#d8c9ae', BOTH),
+    box([0, 4.05, -1.3], [6.4, 0.5, 1.1], '#d8c9ae'),
+    ball([3.5, 3, -0.9], [0.45, 0.6, 0.45], '#ffe6a8', { ...GLOW, both: true }),
+  ],
+  letters: [[16, 1.1, 0.2], ...write('SUNDAE BANK', 0.25, 0.2, '#8a5a1c')],
+  // It is seen from both sides of the wall.
+  bankwindow: [
+    [2.2, 3.4, 0.9],
+    box([0, 1.7, 0], [1.8, 3, 0.66], '#ffe9b8', GLOW),
+    box([0.98, 1.7, 0], [0.24, 3.4, 0.8], '#fff8ea', BOTH),
+    box([0, 3.3, 0], [2.4, 0.26, 0.9], '#fff8ea'),
+    box([0, 0.12, 0], [2.5, 0.2, 1], '#d8c9ae'),
+    box([0, 1.7, 0], [0.1, 3, 0.74], '#8a7a62'),
+    box([0, 2.2, 0], [1.8, 0.1, 0.74], '#8a7a62'),
+  ],
+  // What a cashier sits behind.
+  teller: [
+    [8.4, 1.4, 0.2],
+    ...[-4.1, -1.4, 1.4, 4.1].map((x) => cyl([x, 0.65, 0], [0.12, 1.3, 0.12], '#d9a02c', METAL)),
+    box([0, 1.3, 0], [8.4, 0.14, 0.2], '#8a5a44'),
+    ...[-3.4, -2.75, -2.1, 2.1, 2.75, 3.4].map((x) => cyl([x, 0.65, 0], [0.05, 1.3, 0.05], '#d9a02c', METAL)),
+    box([0, 0.95, 0.05], [1.6, 0.36, 0.08], '#2f6b52'),
+  ],
+  lustre: [
+    [2.6, 1.8, 2.6],
+    cyl([0, 1.2, 0], [0.08, 1.4, 0.08], '#d9a02c', METAL),
+    ring([0, 0.5, 0], [2.4, 0.12, 2.4], '#d9a02c', METAL),
+    box([0, 0.5, 0], [2.3, 0.07, 0.07], '#d9a02c', METAL),
+    box([0, 0.5, 0], [0.07, 0.07, 2.3], '#d9a02c', METAL),
+    ...[0, 60, 120, 180, 240, 300].map((a) => ball([Math.cos(a / 57.3) * 1.15, 0.72, Math.sin(a / 57.3) * 1.15], [0.28, 0.36, 0.28], '#fff0c0', GLOW)),
+  ],
+  // Boxes for what people don't want to show.
+  lockers: [
+    [5.8, 3.4, 0.3],
+    box([0, 1.7, 0], [5.8, 3.4, 0.2], '#5f667a', METAL),
+    ...[0, 1, 2, 3].flatMap((j) =>
+      [0, 1, 2, 3, 4, 5].flatMap((i) => [
+        box([i * 0.94 - 2.35, 0.48 + j * 0.82, 0.12], [0.84, 0.72, 0.08], (i * 3 + j) % 5 ? '#aab2c5' : '#c4cad8', METAL),
+        ball([i * 0.94 - 2.1, 0.48 + j * 0.82, 0.18], [0.09, 0.09, 0.06], '#ffcf4a', METAL),
+      ]),
+    ),
+  ],
+  stanchions: [
+    [0.3, 1, 5],
+    ...[-2.4, 0, 2.4].flatMap((z) => [cyl([0, 0.5, z], [0.08, 1, 0.08], '#d9a02c', METAL), cyl([0, 0.04, z], [0.4, 0.08, 0.4], '#d9a02c', METAL)]),
+    ...[-1.2, 1.2].map((z) => box([0, 0.8, z], [0.07, 0.1, 2.3], '#b0394a')),
+  ],
+  planter: [
+    [2.6, 1.7, 0.9],
+    box([0, 0.5, 0], [2.6, 1, 0.9], '#d8c9ae'),
+    box([0, 1, 0], [2.8, 0.14, 1.06], '#fff8ea'),
+    ball([0, 1.25, 0], [1.1, 0.8, 0.85], '#5f9a5c'),
+    ball([0.8, 1.2, 0], [0.95, 0.7, 0.8], '#6fae68', BOTH),
+  ],
+  bankclock: [
+    [1.5, 1.5, 0.2],
+    cyl([0, 0, 0], [1.5, 0.14, 1.5], '#8a5a44', { turn: [90, 0, 0] }),
+    cyl([0, 0, 0.06], [1.25, 0.1, 1.25], '#fff8ea', { turn: [90, 0, 0] }),
+    box([0, 0.2, 0.13], [0.07, 0.42, 0.03], '#2c2836'),
+    box([0.15, 0, 0.13], [0.32, 0.07, 0.03], '#2c2836'),
+  ],
+  diamond: [
+    [0.7, 0.72, 0.7],
+    cone([0, 0.24, 0], [0.66, 0.46, 0.66], '#6fd3ff', { turn: [180, 0, 0], mat: 'glow' }),
+    cyl([0, 0.52, 0], [0.66, 0.1, 0.66], '#a8e8ff', GLOW),
+    cyl([0, 0.61, 0], [0.44, 0.1, 0.44], '#e4f8ff', GLOW),
   ],
   ferry: [
     [9, 7, 22],
@@ -186,6 +280,7 @@ const WIDE = 12;
 const BANK = [0, 0, -33];
 const FRONT = [0, 0, 0]; // where the truck stops
 const HALL = [27, 22];
+const HIGH = 6;
 const VAULT = [0, 0, -40];
 const LISTEN = [-1.05, 0.1, VAULT[2]! + 1.5];
 const PARKS = [[-19, -13], [19, -13], [-11, 6.5]]; // prettier-ignore
@@ -202,6 +297,10 @@ const GUNS = [
   { ...WEAPONS.shotgun, name: 'Shotgun', damage: 10, ammo: 5, reload: 2 },
   { ...WEAPONS.rifle, name: 'Tommy gun', damage: 9, ammo: 28, reload: 2.2, spread: 2.6 },
 ] as (Weapon & { name: string })[];
+const POLICE = { Sleepy: 0.7, Awake: 1, Furious: 1.35 };
+/** How exact one has to be at the dial, pin after pin. */
+const EXACT = [1.3, 1, 0.75];
+const GEM = 50;
 const CROOK = '#ff7aa8';
 const COP = '#5b9bff';
 const money = (n: number) => (n ? '$' + n + ',000' : 'nothing');
@@ -223,7 +322,10 @@ defineGame({
   duration: 2 * SECS,
   respawn: 5,
   use: [bounds({ size: [190, 134] }), cars()],
-  settings: { heists: { type: 'number', label: 'Banks to rob', default: 2, min: 1, max: 4, step: 1 } },
+  settings: {
+    heists: { type: 'number', label: 'Banks to rob', default: 2, min: 1, max: 4, step: 1 },
+    police: { type: 'choice', label: 'The police are', default: 'Awake', options: Object.keys(POLICE) },
+  },
   controls: [
     { key: 'Click', label: 'Fire, or throw the bag' },
     { key: 'E', label: 'Take, crack the safe, get in' },
@@ -297,7 +399,7 @@ defineGame({
     game.room({
       at: BANK,
       size: [w!, d!],
-      height: 4.6,
+      height: HIGH,
       thick: 0.6,
       color: '#f1e3c8',
       floor: '#e9dccb',
@@ -307,33 +409,62 @@ defineGame({
         { side: 'e', at: 1, width: 3, height: 3 },
       ],
     });
-    game.spawn({ model: 'columns', pos: [0, 0, BANK[2]! + d! / 2 + 1.6] });
-    for (const x of [-12.5, -8.5, -4.5, 4.5, 8.5, 12.5]) game.spawn({ shape: 'none', pos: [x, 0, BANK[2]! + d! / 2 + 1.6], size: [1, 5, 1], solid: true });
-    game.spawn({ shape: 'none', pos: [0, 7.9, BANK[2]! + d! / 2 + 3.2], size: [0.1, 0.1, 0.1], label: 'First Bank of Sundae' });
-    for (const x of [-20, 20]) game.block([x, 0, -48], [12, 11, 12], x > 0 ? '#b8c7d9' : '#e3a79a');
+    const front = BANK[2]! + d! / 2;
+    game.spawn({ model: 'front', pos: [0, 0, front + 1.6] });
+    game.spawn({ model: 'letters', pos: [0, 6.35, front + 3.18] });
+    for (const x of [-12.5, -8.5, -4.5, 4.5, 8.5, 12.5]) game.spawn({ shape: 'none', pos: [x, 0, front + 1.6], size: [1, 6, 1], solid: true });
+    game.spawn({ pos: [0, 0, front + 1.9], size: [29.4, 0.05, 3.6], color: '#efe2c8' });
+    // The roof, with a skylight. Under it are beams.
+    game.block([0, HIGH, BANK[2]!], [w! + 1.4, 0.5, d! + 1.2], '#c9b48e');
+    game.spawn({ pos: [0, HIGH + 0.5, BANK[2]!], size: [w! + 2, 0.24, d! + 1.8], color: '#fff8ea' });
+    game.spawn({ pos: [0, HIGH + 0.7, BANK[2]!], size: [12, 1.1, 9], color: '#ffe9b8', mat: 'glow' });
+    game.spawn({ pos: [0, HIGH + 1.8, BANK[2]!], size: [12.8, 0.3, 9.8], color: '#a5484e' });
+    for (const z of [-25.5, -31, -36.5]) game.spawn({ pos: [0, HIGH - 0.4, z], size: [w! - 0.6, 0.4, 0.5], color: '#d8c9ae' });
+    // Windows, and the foot of the walls.
+    const window = (x: number, z: number, turn: number) => game.spawn({ model: 'bankwindow', pos: [x, 1.5, z], turn });
+    for (const k of [-1, 1]) {
+      for (const x of [6.5, 10.5]) window(k * x, front, 0);
+      window(k * 10, back, 0);
+      for (const z of k > 0 ? [-25.5, -38] : [-25.5, -31.5, -38]) window((k * w!) / 2, z, 90);
+      game.spawn({ pos: [k * 8.1, 0, front], size: [11.2, 0.9, 0.76], color: '#c2ab85' });
+      game.spawn({ pos: [(k * w!) / 2, 0, k > 0 ? -38.75 : BANK[2]!], size: [0.76, 0.9, k > 0 ? 10.5 : d!], color: '#c2ab85' });
+      const at: Point = [k * 20.5, 0, -48];
+      game.spawn({ model: 'block', pos: at, size: [12.5, 13 + k, 12.5], color: WALLS[k + 2], color2: ROOFS[k + 2] });
+      game.spawn({ shape: 'none', pos: at, size: [12.5, 13 + k, 12.5], solid: true });
+    }
+    game.spawn({ pos: [w! / 2, 0, -26.25], size: [0.76, 0.9, 8.5], color: '#c2ab85' });
+    game.spawn({ pos: [0, 0, back], size: [w!, 0.9, 0.76], color: '#c2ab85' });
     // The counters, and what else one can hide behind.
     for (const k of [-1, 1]) {
       game.block([k * 8.2, 0, -33.5], [8.4, 1.15, 0.9], '#8a5a44');
       game.spawn({ pos: [k * 8.2, 1.15, -33.5], size: [8.6, 0.1, 1.1], color: '#f4e7d0' });
+      game.spawn({ model: 'teller', pos: [k * 8.2, 1.25, -33.5] });
+      game.spawn({ model: 'stanchions', pos: [k * 2.7, 0, -30.5] });
       game.spawn({ model: 'bench', pos: [k * 7, 0, -26], turn: 180 });
       game.spawn({ model: 'plant', pos: [k * 12.2, 0, -23.5] });
       game.spawn({ model: 'table', pos: [k * 9.5, 0, -37.5], color: '#a8744a' });
-      game.block([k * 3.6, 0, -27.5], [0.9, 4.6, 0.9], '#fff8ea', { shape: 'cyl' });
-      game.block([k * 9.5, 0, -17], [2.6, 1.05, 0.9], '#c9bcae');
-      game.block([k * 5.5, 0, -11.5], [2.6, 1.05, 0.9], '#c9bcae');
+      game.block([k * 3.6, 0, -27.5], [0.9, HIGH, 0.9], '#fff8ea', { shape: 'cyl' });
+      for (const at of [[k * 9.5, 0, -17], [k * 5.5, 0, -11.5]]) {
+        game.spawn({ model: 'planter', pos: at });
+        game.spawn({ shape: 'none', pos: at, size: [2.6, 1.05, 0.9], solid: true });
+      } // prettier-ignore
       // The vault is a room of its own.
-      game.block([k * 5.25, 0, VAULT[2]!], [7.1, 4.6, 0.6], '#a9adbd');
-      game.block([k * 6.4, 0, (VAULT[2]! + back) / 2], [0.5, 4.6, VAULT[2]! - back], '#a9adbd');
+      game.block([k * 5.25, 0, VAULT[2]!], [7.1, HIGH, 0.6], '#a9adbd');
+      game.block([k * 6.4, 0, (VAULT[2]! + back) / 2], [0.5, HIGH, VAULT[2]! - back], '#a9adbd');
       game.spawn({ shape: 'none', pos: [k * 9, 4, -27], size: [0.1, 0.1, 0.1], light: { color: '#ffe2b0', power: 9, range: 13 } });
     }
-    game.block([0, 3.4, VAULT[2]!], [3.4, 1.2, 0.6], '#a9adbd');
+    game.block([0, 3.4, VAULT[2]!], [3.4, HIGH - 3.4, 0.6], '#a9adbd');
+    for (const y of [0, 2, 4, HIGH - 0.3])
+      for (const k of [-1, 1]) game.spawn({ pos: [k * 5.25, y, VAULT[2]!], size: [7.1, 0.3, 0.72], color: '#7d8498', mat: 'metal' });
+    game.spawn({ model: 'bankclock', pos: [0, 4.7, VAULT[2]! + 0.4] });
+    for (const x of [-3, 3]) game.spawn({ model: 'lockers', pos: [x, 0, back + 0.42] });
+    game.spawn({ model: 'lustre', pos: [0, 4.2, -30], light: { color: '#ffe2b0', power: 16, range: 20 } });
     game.spawn({ shape: 'none', pos: [0, 3.6, -42], size: [0.1, 0.1, 0.1], light: { color: '#fff2c8', power: 9, range: 9 } });
     game.spawn({ pos: [0, 0, -27.5], size: [4.4, 0.03, 12], color: '#b0394a', pattern: 'carpet' });
     s.door = game.spawn({ model: 'vaultdoor', pos: [-1.7, 0, VAULT[2]! + 0.35], turn: 0 });
     s.shut = game.spawn({ shape: 'none', pos: VAULT, size: [3.4, 3.4, 0.6], solid: true });
     s.dial = game.spawn({ model: 'dial', pos: [0, 1.55, VAULT[2]! + 0.72], on: s.door });
     s.safe = game.spawn({ shape: 'none', pos: [0, 0.9, VAULT[2]! + 0.9], size: [1.4, 1.4, 0.4], reach: 2.4 });
-    s.pointer = game.spawn({ model: 'pointer', size: [0.85, 0.2, 1.3], color: '#ffd23f', tilt: [36, 0, 0], hidden: true });
   },
 
   // --- Who is who ---
@@ -370,7 +501,7 @@ defineGame({
     game.clear('bag', 'barrier', 'goal');
     s.streets.shut.clear();
     const crew = this.crooks(game);
-    const hard = (0.8 + crew.length * 0.1) * (0.9 + s.heist * 0.15);
+    const hard = (0.5 + crew.length * 0.15) * (0.9 + s.heist * 0.15) * POLICE[game.settings.police];
     Object.assign(s, {
       phase: 'drive',
       since: game.time,
@@ -386,7 +517,9 @@ defineGame({
       empty: null,
       wave: 0,
       goal: null,
-      alarm: false,
+      heat: 0,
+      hot: 0,
+      gem: false,
     });
     // The vault is closed again, and full.
     s.door.pos = [-1.7, 0, VAULT[2]! + 0.35];
@@ -397,9 +530,11 @@ defineGame({
     const count = 3 + Math.ceil(crew.length * 1.5);
     for (let i = 0; i < count; i++) {
       const gold = i % 4 === 3;
-      this.bag(game, [((i % 8) - 3.5) * 1.1, 0.05, -41.4 - Math.floor(i / 8) * 1.2], gold);
+      this.bag(game, [((i % 8) - 3.5) * 1.1, 0.05, -41.4 - Math.floor(i / 8) * 1.2], gold ? 'goldbars' : 'moneybag');
       s.worth += gold ? 25 : 10;
     }
+    // More than the bank admits to. Whoever takes it wakes up everybody.
+    this.bag(game, [0, 0.05, -43], 'diamond');
     s.all += s.worth;
     s.van = this.truck(game, GARAGE, 0);
     for (const p of game.players) {
@@ -461,12 +596,13 @@ defineGame({
     });
     car.add({ model: 'cruiser', pos: [0, 0, 0], tag: 'hull' });
     car.siren = car.add({ model: 'siren', pos: [0, 1.62, -1.05], light: { color: '#4a7cff', power: 0, range: 12 } });
-    Object.assign(car, { hp: game.teams.length ? 170 : 90, mode: 'come', on: true });
+    Object.assign(car, { hp: game.teams.length ? 170 : 75 + 12 * game.state.heat, mode: 'come', on: true });
     game.state.patrols.push(car);
     return car;
   },
   officer(game: Game, pos: Point, turn = 0): Player {
-    const { hard } = game.state;
+    const { hard, heat } = game.state;
+    const heavy = heat > 3 && chance(0.6);
     const n = game.npc({ pos, turn, name: 'Police', data: { cop: true, skill: rand(0.8, 1.2) } });
     n.look = {
       ...n.look,
@@ -478,22 +614,24 @@ defineGame({
       back: 'none',
       shape: pick(['normal', 'round', 'tall']),
     };
+    if (heavy) Object.assign(n.look, { shirt: '#23273a', pants: '#23273a', hat: 'helmet' });
     n.nameHidden = true;
-    n.maxHp = n.hp = 60;
-    const gun = chance(0.25 * hard) ? GUNS[1]! : GUNS[0]!;
+    n.maxHp = n.hp = heavy ? 120 : 60;
+    const gun = chance((heavy ? 0.5 : 0.25) * hard) ? GUNS[1]! : GUNS[0]!;
     n.give({ ...gun, damage: gun.pellets ? 4 : 9, cooldown: 1.1, spread: gun.pellets ? 6 : 2.5, ammo: -1 });
     return n;
   },
-  bag(game: Game, pos: Point, gold: boolean, loose = false): Thing {
+  bag(game: Game, pos: Point, kind: string, loose = false): Thing {
+    const gold = kind !== 'moneybag';
     const t = game.spawn({
-      model: gold ? 'goldbars' : 'moneybag',
+      model: kind,
       pos,
       carry: true,
       solid: false,
       stay: 160,
       reach: 1.9,
       tag: 'bag',
-      data: { gold, worth: gold ? 25 : 10, out: loose },
+      data: { kind, gold, worth: kind === 'diamond' ? GEM : gold ? 25 : 10, out: loose },
     });
     game.state.bags.push(t);
     return t;
@@ -502,7 +640,7 @@ defineGame({
   board(game: Game, p: Player) {
     const s = game.state;
     const i = s.van.enter(p);
-    if (i === 0 && !p.isBot) p.tip(s.phase === 'bank' ? 'You drive. Go, and the others have to hurry' : 'You drive! The arrow shows the way');
+    if (i === 0 && !p.isBot) p.tip(s.phase === 'bank' ? 'You drive. Go, and the others have to hurry' : 'You drive! Follow the arrows on the street');
   },
 
   // --- At the bank ---
@@ -510,6 +648,7 @@ defineGame({
   arrive(game: Game) {
     const s = game.state;
     Object.assign(s, { phase: 'bank', since: game.time, wave: game.time + 9 });
+    if (!game.teams.length) this.wanted(game, 1);
     s.van.v = 0;
     s.van.on = false;
     s.van.in.use = 'Get in';
@@ -557,7 +696,7 @@ defineGame({
       return this.listen(game, null);
     const off = this.off(c);
     let side = V.dot([p.input.x, 0, p.input.z], V.dir(p.turn - 90));
-    if (p.isBot) side = Math.abs(off) < 0.6 ? 0 : Math.sign(off);
+    if (p.isBot) side = Math.abs(off) < 0.5 ? 0 : Math.sign(off);
     if (Math.abs(side) < 0.3) side = 0;
     // The longer one turns, the faster it goes. Bots take their time.
     c.fast = side ? Math.min(p.isBot ? 2.6 * p.data.skill : 17, c.fast + dt * 14) : 0;
@@ -569,7 +708,7 @@ defineGame({
       c.number = Math.floor(c.at);
       game.synth([{ from: 260 + 900 * near ** 2, secs: 0.035, type: 'square', volume: 0.06 + 0.32 * near ** 2 }], s.safe);
     }
-    c.still = !side && Math.abs(off) < 1.3 ? c.still + dt : 0;
+    c.still = !side && Math.abs(off) < EXACT[c.pins]! ? c.still + dt : 0;
     if (c.still < 0.55) return;
     c.pins++;
     c.still = 0;
@@ -599,12 +738,12 @@ defineGame({
     if (!t.exists) return;
     by?.drop();
     if (by && !game.cars.of(by)) by.speed = 1;
-    const { gold, worth } = t.data;
+    const { kind, gold, worth } = t.data;
     s.bags = s.bags.filter((o) => o !== t);
     t.remove();
     const i = s.stash.length;
     const pos = [((i % 2) - 0.5) * 0.66, 0.6 + Math.floor(i / 8) * 0.5, 0.2 + (Math.floor(i / 2) % 4) * 0.8];
-    s.stash.push({ gold, worth, thing: s.van.add({ model: gold ? 'goldbars' : 'moneybag', pos }) });
+    s.stash.push({ kind, worth, thing: s.van.add({ model: kind, pos }) });
     game.fx('confetti', s.van.spot([0, 1.2, 1]), { size: 0.5, sound: 'coin' });
     by?.gain(gold ? 3 : 2, gold ? 'for gold' : 'for a bag');
   },
@@ -717,7 +856,7 @@ defineGame({
     const b = s.stash.pop();
     if (!b) return;
     b.thing.remove();
-    const t = this.bag(game, s.van.spot([rand(-0.6, 0.6), 1, 4.4]), b.gold, true);
+    const t = this.bag(game, s.van.spot([rand(-0.6, 0.6), 1, 4.4]), b.kind, true);
     t.push(V.go([0, 4, 0], s.van.turn, -3));
     game.fx('smoke', s.van.spot([0, 1, -3]), { color: '#8d8496', size: 1.3, sound: 'crack' });
     game.feed(money(b.worth) + ' fell off the truck');
@@ -774,10 +913,18 @@ defineGame({
   rounds: (game: Game): number => (game.teams.length ? Math.ceil(game.settings.heists / 2) * 2 : game.settings.heists),
   finish(game: Game) {
     const { haul, all } = game.state;
+    const part = haul[0] / all;
+    const title = part > 1 ? 'Legends' : part > 0.85 ? 'Masters of the trade' : part >= ENOUGH ? 'Professionals' : part > 0.3 ? 'Beginners' : 'Pickpockets';
     if (!game.teams.length)
       return game.end({
         winners: haul[0] >= all * ENOUGH ? game.players : [],
-        reason: money(haul[0]) + ' of ' + money(all) + (haul[0] >= all * ENOUGH ? ', and ice cream for everybody' : ', which is not worth the trouble'),
+        reason:
+          title +
+          ': ' +
+          money(haul[0]) +
+          ' of ' +
+          money(all) +
+          (haul[0] >= all * ENOUGH ? ', and ice cream for everybody' : ', which is not worth the trouble'),
       });
     const best = Math.max(...haul);
     const even = haul.every((n) => n === best);
@@ -852,7 +999,7 @@ defineGame({
         // Metal on metal.
         if (far < 7 && s.van.base.covers(c.spot([0, 0, -2.5]), 1.1) && game.time > (c.ram ?? 0)) {
           c.ram = game.time + 1.6;
-          this.hurt(game, 7 + Math.abs(c.v) * 0.35, c.spot([0, 0.8, -2.5]));
+          this.hurt(game, (7 + Math.abs(c.v) * 0.35) * (0.9 + s.heat * 0.1), c.spot([0, 0.8, -2.5]));
           game.sound('punch', s.van.base);
           for (const p of [...s.van.seats, ...c.seats]) p?.shake(0.5);
           c.v *= 0.35;
@@ -867,7 +1014,7 @@ defineGame({
     if (s.patrols.some((c) => c.mode === 'come' || c.mode === 'chase') && game.time > (s.wail ?? 0)) {
       s.wail = game.time + 0.9;
       const near = s.patrols.reduce((a, b) => (V.flat(a.at, s.van.at) < V.flat(b.at, s.van.at) ? a : b));
-      game.synth([{ from: 620, to: 900, secs: 0.42, type: 'triangle', volume: 0.14 }, { from: 900, to: 620, secs: 0.42, type: 'triangle', volume: 0.14 }], near.base); // prettier-ignore
+      game.synth([{ from: 620, to: 900, secs: 0.45, type: 'triangle', volume: 0.1, hold: true }, { from: 900, to: 620, secs: 0.45, at: 0.45, type: 'triangle', volume: 0.1, hold: true }], near.base); // prettier-ignore
     }
   },
   onCrash(game, { car, speed }) {
@@ -890,18 +1037,31 @@ defineGame({
         if (s.phase === 'drive' && !game.cars.of(n)) n.wander({ around: [0, 0, -29], radius: 5 });
         continue;
       }
-      const aim = { error: 11 - 2.5 * s.hard * n.data.skill, delay: 0.7 };
+      const aim = { error: Math.max(3, 11 - 2.5 * s.hard * n.data.skill - s.heat * 0.7), delay: 0.7 };
       if (game.cars.of(n)) n.attack(n.distance(foe) < 26 ? foe : null, aim);
       else n.fight(n.nearest(crew.filter((p) => n.canSee(p, 24))) ?? foe, aim);
     }
   },
+  /** How much the police want them, up to five stars. It stays for the way to the ferry, so it pays to be quick. */
+  wanted(game: Game, stars: number) {
+    const s = game.state;
+    s.hot = game.time + 24 / s.hard;
+    if (stars > 5 || stars <= s.heat) return;
+    s.heat = stars;
+    if (stars < 2) return;
+    s.wave = Math.min(s.wave, game.time + 2);
+    game.sound('bell', BANK);
+    const sub = stars === 4 ? 'They send the ones with armour' : stars === 5 ? 'Everybody is coming. Get out!' : 'More police, and more cars on the way out';
+    for (const p of this.crooks(game)) if (!p.isBot) p.banner('Wanted: ' + '★'.repeat(stars), { sub, color: '#ff5d5d', secs: 2 });
+  },
   waves(game: Game) {
     const s = game.state;
+    if (s.phase === 'bank' && game.time > s.hot) this.wanted(game, s.heat + 1);
     if (game.time < s.wave || (s.phase !== 'bank' && s.phase !== 'run')) return;
     const n = this.crooks(game).length;
     if (s.phase === 'run') {
       s.wave = game.time + 4 / s.hard;
-      if (s.patrols.filter((c) => c.mode === 'chase').length >= (n > 4 ? 3 : 2)) return;
+      if (s.patrols.filter((c) => c.mode === 'chase').length >= (n > 4 ? 3 : 2) + (s.heat > 3 ? 1 : 0)) return;
       // Those that stand at the bank come first.
       const car = s.patrols.find((c) => c.mode === 'parked' && V.flat(c.at, s.van.at) < 60) ?? this.patrol(game, ...this.behind(s));
       car.mode = 'chase';
@@ -910,8 +1070,8 @@ defineGame({
       return;
     }
     const here = game.npcs.filter((o) => o.data.cop && o.alive).length;
-    s.wave = game.time + 15 / s.hard;
-    if (here > 1 + n) return;
+    s.wave = game.time + (17 - 2 * s.heat) / s.hard;
+    if (here > n + s.heat / 2) return;
     const free = PARKS.find(([x, z]) => !s.patrols.some((c) => V.flat(c.park ?? c.at, [x!, 0, z!]) < 4));
     if (!free) {
       // The street is full of police cars: these come on foot.
@@ -942,6 +1102,10 @@ defineGame({
     const thief = thing.data.thrown;
     thing.data.thrown = null;
     if (this.crook(game, p)) {
+      if (thing.data.kind === 'diamond' && !s.gem && !game.teams.length) {
+        s.gem = true;
+        this.wanted(game, s.heat + 1);
+      }
       p.speed = thing.data.gold ? 0.72 : 0.88;
       if (!p.isBot) p.tip('To the truck! You can throw it');
       return;
@@ -1037,7 +1201,13 @@ defineGame({
       return { text: s.crack?.by ? 'Keep the police away, or crack the safe yourself' : 'Crack the safe', at: [0, 2.6, VAULT[2]! + 1], thing: s.safe };
     }
     const t = p.nearest<Thing>(s.bags.filter((o) => !o.holder));
-    if (t) return { text: 'Take the money', at: t.pos, up: 1.1, thing: t };
+    if (t)
+      return {
+        text: t.data.kind === 'diamond' ? 'The diamond! But all the police will know' : s.heat > 3 ? 'Take the last of it, or run' : 'Take the money',
+        at: t.pos,
+        up: 1.1,
+        thing: t,
+      };
     return { text: 'Everything is out. To the truck!', at: s.van.at, up: 3 };
   },
   guide(game: Game) {
@@ -1046,12 +1216,12 @@ defineGame({
     const { van } = s;
     const on = s.phase === 'drive' || s.phase === 'run';
     if (on) {
-      const { way } = s.streets.from(van.at, van.turn).to(s.phase === 'run' ? s.goal : FRONT);
+      const route = s.streets.from(van.at, van.turn).to(s.phase === 'run' ? s.goal : FRONT);
+      const { way } = route;
       s.next = way.find((q, i) => i === way.length - 1 || V.flat(q, van.spot([0, 0, 2])) > 9.5);
       if (s.phase === 'run' && way.length === 1) s.next = s.goal;
-      s.pointer.hidden = false;
-      s.pointer.moveTo(van.spot([0, 3.7, -2.8]), 0.2, V.turn(van.at, s.next));
-    } else s.pointer.hidden = true;
+      van.show(route, { look: s.phase === 'run' ? s.goal : BANK, only: game.teams.length ? this.crooks(game) : null });
+    } else van.show(null);
     for (const c of s.patrols) {
       if (c.mode !== 'chase' && c.mode !== 'come') continue;
       const { way } = s.streets.from(c.at, c.turn).to(c.mode === 'come' ? c.park : van.at);
@@ -1079,14 +1249,15 @@ defineGame({
     const listens = c?.by === p;
     const loaded = this.load(s);
     const lines = [crook ? 'On the truck: ' + money(loaded) : 'They have: ' + money(loaded)];
+    if (s.heat && s.phase !== 'over') lines.unshift('Wanted: ' + '★'.repeat(s.heat) + '☆'.repeat(5 - s.heat));
     if (game.teams.length) lines.push(...game.teams.map((t, i) => t.name + ': ' + money(s.haul[i])));
     else if (s.heist > 1) lines.push('In the pocket: ' + money(s.haul[0]));
     if (s.phase === 'bank' && !s.open) lines.push('The safe: ' + (c?.pins ?? 0) + ' of ' + PINS);
     const job: Record<string, string> = crook
       ? {
-          drive: game.cars.of(p)?.seats[0] === p ? 'Drive to the bank' : 'Choose a gun: the bank is not far',
+          drive: game.cars.of(p)?.seats[0] === p ? 'Follow the arrows, and stop at the green ring' : 'Choose a gun: the bank is not far',
           bank: p.data.job?.text ?? '',
-          run: game.cars.of(p)?.seats[0] === p ? 'Follow the arrow to the ferry' : 'Shoot at the police cars',
+          run: game.cars.of(p)?.seats[0] === p ? 'Follow the arrows to the ferry' : 'Shoot at the police cars',
           over: '',
         }
       : {

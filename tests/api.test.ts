@@ -35,6 +35,24 @@ describe('helpers for games', () => {
       is('hp', b.hp, 70);
     }`));
 
+  test('a shotgun pushes once, however many pellets hit', () =>
+    run(`setup(game) { for (const p of game.players) p.maxHp = p.hp = 1000; },
+    start(game) {
+      const [a, b, c] = game.players;
+      a.teleport([0, 0.1, 0], 0);
+      b.teleport([0, 0.1, -3]);
+      c.teleport([20, 0.1, 20]);
+      a.give({ ...WEAPONS.shotgun, spread: 0.5 });
+      let high = 0;
+      game.every(0.05, () => { high = Math.max(high, b.pos[1]); });
+      game.after(0.5, () => a.press('primary', [0, 1, -3]));
+      game.after(2.5, () => {
+        is('pellets', b.hp < 1000 - 3 * 13, true);
+        is('back a little', b.pos[2] < -3.2 && b.pos[2] > -6.5, true);
+        is('not into the air', high < 0.7, true);
+      });
+    }`));
+
   test('parts go along, also over a part of a part', () =>
     run(`setup(game) {
       const a = game.spawn({ pos: [0, 5, 0], size: [1, 1, 1] });

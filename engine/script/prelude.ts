@@ -913,7 +913,7 @@ type Aim = { error?: number; delay?: number };
     sword: { kind: 'melee', model: 'sword', damage: 44, range: 2.2, cooldown: 0.55, push: 4 },
     pistol: { kind: 'gun', model: 'pistol', damage: 32, range: 60, cooldown: 0.36, spread: 0.6, ammo: 12, push: 2 },
     rifle: { kind: 'gun', model: 'rifle', damage: 14, range: 80, cooldown: 0.11, spread: 2, ammo: 30, push: 1, auto: true },
-    shotgun: { kind: 'gun', model: 'shotgun', damage: 13, range: 22, cooldown: 0.9, spread: 5, pellets: 8, ammo: 8, push: 5 },
+    shotgun: { kind: 'gun', model: 'shotgun', damage: 13, range: 22, cooldown: 0.9, spread: 5, pellets: 8, ammo: 8, push: 7 },
     bow: { kind: 'bow', model: 'bow', damage: 40, range: 40, cooldown: 0.75, push: 3 },
     paintgun: { kind: 'gun', model: 'paintgun', damage: 100, range: 45, cooldown: 0.9, spread: 0.2, push: 0 },
   };
@@ -1308,7 +1308,9 @@ type Aim = { error?: number; delay?: number };
       if (!t || !t.alive || !b) return;
       const weapon: Partial<Weapon> = w ?? {};
       const { damage, push, stun, kind } = weapon;
-      t.hit({ by: b, weapon, dir, dist, damage, push, stun, how: kind, sound: null });
+      // One shot is one push, however many pellets it has. And a bullet hardly lifts anybody.
+      const share = (push ?? 0) / Math.max(1, weapon.pellets ?? 1);
+      t.hit({ by: b, weapon, dir, dist, damage, push: share, up: kind === 'gun' ? share * 0.25 : undefined, stun, how: kind, sound: null });
     },
     work(p: number, t: number) {
       const a = A(p);

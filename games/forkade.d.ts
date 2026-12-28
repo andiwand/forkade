@@ -394,7 +394,7 @@ interface Weapon {
   range?: number;
   /** Seconds between two. For a bow: until it is fully drawn. */
   cooldown?: number;
-  /** Speed that it gives to who is hit. 9 is a good shove. */
+  /** Speed that it gives to who is hit, all pellets of a shot together. 9 is a good shove. */
   push?: number;
   /** Seconds on the floor. */
   stun?: number;
@@ -1292,8 +1292,17 @@ interface Car {
   /** Drives into something: then onCrash is called. */
   drive(o: { go?: number; side?: number }, dt: number, brake?: boolean): void;
   place(pos: Point, turn?: number): void;
+  /** Shows a way to who drives: arrows on the street, a ring where it ends, and an arrow over the car that turns before a corner
+   *  comes. Call it a few times a second; null takes it away. look: where the arrow points at the end. only: who sees it. */
+  show(route: Route | null, o?: { look?: Point; only?: Player[] | null }): void;
   remove(): void;
   [more: string]: any;
+}
+interface Route {
+  /** The place on the street where it begins, and the corners up to its end. */
+  start: Pos;
+  way: Pos[];
+  long: number;
 }
 interface Streets {
   readonly nodes: Pos[];
@@ -1301,7 +1310,7 @@ interface Streets {
   readonly shut: Set<number>;
   street(place: Place): { i: number; a: number; b: number; on: Pos; far: number };
   /** All ways from a place. to: the corners up to the place on the street that is nearest to where one wants to go. */
-  from(at: Point, turn?: number): { to(place: Place): { way: Pos[]; long: number } };
+  from(at: Point, turn?: number): { to(place: Place): Route };
   along(at: Place, way: Point[], far: number): { at: Pos; turn: number; rest: number } | null;
 }
 interface Falling {
