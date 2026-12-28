@@ -11,7 +11,7 @@
 // walks up steps of 0.45 m. Models and characters look to -z at turn 0.
 //
 // Keep a game small: first see whether a kit already does it (rounds, credit, shove, floor, collect, loot,
-// zone, bounds, archery, parachutes, arcade, race, football, horses, pets, felling, cars; see KITS below). Everything a kit does, a game can also do itself with this API.
+// zone, bounds, archery, parachutes, arcade, race, lobby, football, horses, pets, felling, cars; see KITS below). Everything a kit does, a game can also do itself with this API.
 
 /** A place or a direction, as the API gives it to you: x to the right, y up, z back. */
 type Pos = [number, number, number];
@@ -1100,6 +1100,8 @@ interface Hooks {
   onCrash?(game: Game, e: { car: Car; speed: number }): void;
   /** With the shove kit: by has shoved player. */
   onShove?(game: Game, e: { player: Player; by: Player; dir: Pos }): void;
+  /** With the lobby kit: these games are published. Build a door for some of them, with the tag 'door'. */
+  onGames?(game: Game, e: { games: Game['games'] }): void;
   /** With the zone kit: somebody went in or out. Without it there is a tip. */
   onZone?(game: Game, e: { player: Player; inside: boolean }): void;
 }
@@ -1320,6 +1322,11 @@ interface Falling {
   onHead?: (p: Player, side: Pos) => void;
   [more: string]: any;
 }
+
+/** What every lobby needs. Who uses a thing with data: { open: 'wardrobe' } gets that panel, and { open: 'game', id } or
+ *  { open: 'mini', id } a game: everything that player.open takes. Who falls comes back. And onGames is called at the start,
+ *  when the published games have changed, and once a day: build the doors there. Things with the tag 'door' are gone by then. */
+declare function lobby(): Kit;
 
 /** A small football field with two goals, a ball that stays in it, and a board that counts. size: [width, length]. */
 declare function football(o: { at: Point; size?: [number, number]; ball?: ThingOptions }): Kit;

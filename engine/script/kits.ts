@@ -23,6 +23,7 @@ interface Kits {
   archery: Make<typeof archery>;
   parachutes: Make<typeof parachutes>;
   race: Make<typeof race>;
+  lobby: Make<typeof lobby>;
   football: Make<typeof football>;
   horses: Make<typeof horses>;
   pets: Make<typeof pets>;
@@ -31,7 +32,7 @@ interface Kits {
   /** For games that say nothing about their bots. */
   brain(): Rules;
 }
-type Later = 'archery' | 'loot' | 'football' | 'horses' | 'pets' | 'felling' | 'cars';
+type Later = 'archery' | 'loot' | 'lobby' | 'football' | 'horses' | 'pets' | 'felling' | 'cars';
 type Win = NonNullable<Parameters<Game['endRound']>[0]>;
 /** The rounds have steps of their own, which the races change. */
 interface Rounds extends Rules {
@@ -1090,6 +1091,35 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         player.give(thing.data.weapon);
         game.sound('reload', player);
         thing.remove();
+      },
+    };
+  };
+  /** What people find in every lobby: panels that open, doors to games that change, and the way back up. */
+  kits.lobby = () => {
+    let shown = '';
+    const look = (game: G) => {
+      const games = game.games.filter((g) => !g.arcade && g.status === 'published');
+      // A new best score is no reason to build the doors again.
+      const now = Math.floor(Date.now() / 864e5) + JSON.stringify(games.map((g) => [g.id, g.title, g.color, g.color2]));
+      if (now === shown) return;
+      shown = now;
+      game.clear('door');
+      game.hook('onGames', { games });
+    };
+    return {
+      start(game) {
+        look(game);
+        game.every(300, () => look(game));
+      },
+      onData(game, { what }) {
+        if (what === 'games') look(game);
+      },
+      onUse(_, { player, thing }) {
+        const { open, id } = thing.data ?? {};
+        if (open) player.open(open, id);
+      },
+      onFall(_, { player }) {
+        player.revive();
       },
     };
   };

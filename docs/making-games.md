@@ -208,6 +208,7 @@ rule may depend on them.
 | `zone` | a circle that hurts outside; it shrinks, or your game moves it |
 | `race` | a cup of races: the road, laps, places, points, a map, and the way back for who is lost |
 | `parachutes` | a parachute over everybody who glides, or who falls from high up |
+| `lobby` | what a lobby needs: panels that open, doors that follow the list of games, and the way back for who falls |
 | `football` | a field with two goals, a ball that stays in it, and a board that counts |
 | `felling` | `game.topple`, a tree or a mast that falls over, step by step, and `game.woodSound` for the axe |
 | `cars` | cars for a whole crew: one steers, the others stand on it with their hands free; `game.streets` finds the way for bots |
@@ -348,39 +349,28 @@ defineGame({
   realm: 'plaza',
   players: { min: 1, max: 32, fill: 0 },
   duration: 0,
+  use: [lobby()],
 
   setup(game) {
-    game.spawn({ model: 'mirror', pos: [6, 0, 0], turn: 90, use: 'Change your look', tag: 'wardrobe' });
-    this.doors(game);
+    game.spawn({ model: 'mirror', pos: [6, 0, 0], turn: 90, use: 'Change your look', data: { open: 'wardrobe' } });
   },
 
-  // game.games has changed.
-  onData(game) {
-    this.doors(game);
-  },
-
-  doors(game) {
-    game.clear('door');
-    game.games.forEach((g, i) => {
-      const pos = V.circle(9, i, game.games.length);
+  // At the start, and when the games have changed.
+  onGames(game, { games }) {
+    games.forEach((g, i) => {
+      const pos = V.circle(9, i, games.length);
       const turn = V.turn(pos, [0, 0, 0]);
-      game.spawn({ model: 'door', pos, turn, color: g.color, label: g.title, use: 'Play ' + g.title, tag: 'door', data: g.id });
+      game.spawn({ model: 'door', pos, turn, color: g.color, label: g.title, use: 'Play ' + g.title, tag: 'door', data: { open: 'game', id: g.id } });
     });
-  },
-
-  onUse(game, { player, thing }) {
-    if (thing.tag === 'door') player.open('game', thing.data);
-    else player.open('wardrobe');
-  },
-
-  onFall(game, { player }) {
-    player.revive();
   },
 });
 ```
 
 [`games/kids-lobby.ts`](../games/kids-lobby.ts), the *Playground*, is a smaller one for children: everything begins by itself when one
-walks up to it, so nobody has to read or press anything. The kits `football`, `horses` and `pets`, `game.path` and `game.fence` are in both.
+walks up to it, so nobody has to read or press anything. The kits `lobby`, `football`, `horses` and `pets`, `game.path` and `game.fence` are in both.
+
+The kit `lobby` opens what stands in `data: { open: ... }` of a thing (`'wardrobe'`, `'pet'`, `'horse'`, `'computer'`, `'night'`, `'games'`, or
+`'game'` and `'mini'` with an `id`), brings back whoever falls, and calls `onGames` when it is time for new doors.
 
 - `lobby: true` makes it a place without a countdown, bots or an end. People come and go: `game.players` changes.
 - *Look around* on its card lets you try it alone. Then an admin publishes it and chooses it in the admin panel.
@@ -462,7 +452,7 @@ each part is proven.
 - `ride`, `player.slip` and the kit `race`, with four games and the lobby. A track can be written flat: `way: [x, z, x, z, ...]`
 - `counts`, for a game that counts down by itself instead of the engine
 - the kit `archery`, with Quiver River and the lobby
-- the kits `football`, `horses` and `pets`, `game.path` and `game.fence`, with the two lobbies
+- the kits `lobby`, `football`, `horses` and `pets`, `game.path` and `game.fence`, with the two lobbies
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. Other keys can't be reached with it
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a

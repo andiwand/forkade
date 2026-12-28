@@ -130,6 +130,7 @@ defineGame({
   duration: 0,
   // A parachute for everybody who falls from high above, but not on the trampoline.
   use: [
+    lobby(),
     parachutes({ from: 3, when: (p, game) => p.pos[1] > 3.6 && game.time - (p.data.jumped ?? -9) >= 4 }),
     archery({ hits: ['target', 'toy'] }),
     football({ at: FIELD }),
@@ -170,7 +171,7 @@ defineGame({
       size: [2.2, 2.1, 1.1],
       use: 'Make a game',
       reach: 2.6,
-      tag: 'computer',
+      data: { open: 'computer' },
       label: 'The Computer',
       color: '#4a3b5c',
       color2: '#5fe0ff',
@@ -182,7 +183,7 @@ defineGame({
       size: [2, 2.6, 0.35],
       use: 'Change your look',
       reach: 2.4,
-      tag: 'wardrobe',
+      data: { open: 'wardrobe' },
       label: 'Wardrobe',
       color: '#c9a227',
     });
@@ -196,7 +197,7 @@ defineGame({
 
     // Here one plans a game night. On the table are the cards of the games, and what one can win.
     const [tx, ty, tz] = TABLE;
-    game.spawn({ model: 'roundtable', pos: TABLE, solid: true, use: 'Plan a game night', reach: 2.4, tag: 'table' });
+    game.spawn({ model: 'roundtable', pos: TABLE, solid: true, use: 'Plan a game night', reach: 2.4, data: { open: 'night' } });
     game.spawn({ model: 'trophy', pos: [tx, ty + 0.85, tz], size: [0.4, 0.56, 0.3], turn: 30, color: '#ffd23f', label: 'Game night' });
     for (let i = 0; i < 5; i++) {
       const [x, , z] = V.circle(0.56, i, 5);
@@ -261,7 +262,6 @@ defineGame({
       gap: 1.4,
       avoid: keep,
     });
-    this.doors(game);
     this.machines(game);
   },
 
@@ -1246,7 +1246,7 @@ defineGame({
     }
     this.baskets(game, [at(-6, 0, 1.9), [3.4, 0.1, 12.4], V.add(FOREST, [8, 0, -13.4])]);
     game.spawn({ shape: 'none', pos: at(0, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Horses' });
-    game.spawn({ model: 'sign', pos: at(5.9, 0, 1.5), turn: 180, use: 'Your own horse', tag: 'groom' });
+    game.spawn({ model: 'sign', pos: at(5.9, 0, 1.5), turn: 180, use: 'Your own horse', data: { open: 'horse' } });
     PETS.forEach((look, i) => game.pets.add(V.circle(9 + i * 3, i + 0.4, PETS.length, 0.2), look));
   },
   /** What the dogs and cats do besides: they hunt, and like to be in the forest, where there is something to run after. */
@@ -1384,7 +1384,7 @@ defineGame({
         label: title,
         reach: 2,
         tag: 'machine',
-        data: { mini },
+        data: { open: 'mini', id: mini },
         color: ['#5d5ab4', '#e8604c', '#2fb8a6'][i],
         color2: light,
         solid: true,
@@ -1394,10 +1394,8 @@ defineGame({
   },
 
   /** The games of the day, each behind a door, and one door for all of them. */
-  doors(game: Game) {
-    game.clear('door', 'decor');
-    const all = game.games.filter((g) => !g.arcade && g.status === 'published');
-    game.state.shown = this.today(game);
+  onGames(game, { games: all }) {
+    game.clear('decor');
     const n = Math.min(DOORS, all.length);
     // Every game has its turn, whatever the number of games is.
     const list = Array.from({ length: n }, (_, i) => all[(Math.floor(Date.now() / 864e5) * n + i) % all.length]);
@@ -1416,7 +1414,7 @@ defineGame({
         label: g ? g.title : 'All games',
         color: g?.color ?? '#5d5ab4',
         color2: g?.color2 ?? '#ffd23f',
-        data: { id: g?.id ?? null },
+        data: g ? { open: 'game', id: g.id } : { open: 'games' },
         solid: true,
         light: { color: g?.color2 ?? '#ffd23f', power: 5, range: 5 },
       });
@@ -1429,16 +1427,7 @@ defineGame({
       });
     });
   },
-  /** What the doors depend on. A new best score is no reason to build them again. */
-  today: (game: Game) => Math.floor(Date.now() / 864e5) + JSON.stringify(game.games.map((g) => !g.arcade && [g.id, g.title, g.status, g.color, g.color2])),
-
-  onData(game, { what }) {
-    if (what !== 'games') return;
-    if (this.today(game) !== game.state.shown) this.doors(game);
-  },
-
   start(game) {
-    game.every(300, () => this.today(game) !== game.state.shown && this.doors(game));
     game.every(0.5, () => {
       for (const t of game.state.dance) t.color = chance(0.5) ? pick(['#ff2e88', '#00e5ff', '#ffe14d', '#7a5cff']) : '#30343f';
     });
@@ -1449,16 +1438,8 @@ defineGame({
     if (thing.tag === 'basket') return this.takeSnack(game, player, thing.data);
     if (thing.tag === 'head') return this.feed(game, player, thing.data.horse) || this.stroke(game, player, thing);
     if (thing.tag === 'helicopter') return this.takeOff(game, player);
-    if (thing.tag === 'door') thing.data.id ? player.open('game', thing.data.id) : player.open('games');
     if (thing.tag === 'bow') this.takeBow(game, player);
-    if (thing.tag === 'machine') {
-      game.sound('coin', thing);
-      player.open('mini', thing.data.mini);
-    }
-    if (thing.tag === 'computer') player.open('computer');
-    if (thing.tag === 'wardrobe') player.open('wardrobe');
-    if (thing.tag === 'groom') player.open('horse');
-    if (thing.tag === 'table') player.open('night');
+    if (thing.tag === 'machine') game.sound('coin', thing);
     if (thing.tag === 'jukebox') {
       this.playTune(game, thing);
       for (const p of game.players) if (p.distance(thing) < 9) p.emote('dance', 6);
@@ -1567,9 +1548,5 @@ defineGame({
       const t = p.nearest<Thing>(game.state.dance);
       if (V.flat(p, t) < 0.6) t.color = p.look.shirt;
     }
-  },
-
-  onFall(game, { player }) {
-    player.revive();
   },
 });

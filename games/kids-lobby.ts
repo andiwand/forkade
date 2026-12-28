@@ -51,6 +51,7 @@ defineGame({
   players: { min: 1, max: 32, fill: 0 },
   duration: 0,
   use: [
+    lobby(),
     bounds({ size: [70, 51], at: [-1, 0, 1.5] }),
     football({ at: FIELD, size: [8.4, 12.2], ball: { size: [1, 1, 1], color: '#fff3e0', color2: BLUE } }),
     horses({ speed: 1.5, back: 30, tip: null }),
@@ -80,7 +81,6 @@ defineGame({
     this.trampoline(game);
     this.zoo(game);
     this.course(game);
-    this.doors(game);
     this.around(game);
   },
 
@@ -112,7 +112,16 @@ defineGame({
   /** A mirror for the own look, and a small house where one gets a pet. */
   looks(game: Game) {
     const [turn, pos] = [135, [5.8, 0, 13]];
-    game.spawn({ model: 'mirror', pos: [-5.8, 0, 13], turn: 180 + 45, size: [2, 2.6, 0.35], color: YELLOW, use: 'Dress up', reach: 2.8, tag: 'wardrobe' });
+    game.spawn({
+      model: 'mirror',
+      pos: [-5.8, 0, 13],
+      turn: 180 + 45,
+      size: [2, 2.6, 0.35],
+      color: YELLOW,
+      use: 'Dress up',
+      reach: 2.8,
+      data: { open: 'wardrobe' },
+    });
     game.model('kennel', {
       solid: 'box',
       size: [2, 2.2, 1.9],
@@ -124,7 +133,7 @@ defineGame({
         box([0, 0.38, -0.82], [0.9, 0.75, 0.12], '#5b4038'),
       ],
     });
-    game.spawn({ model: 'kennel', pos, turn, color: CREAM, color2: RED, use: 'Choose a pet', reach: 2.8, tag: 'pets' });
+    game.spawn({ model: 'kennel', pos, turn, color: CREAM, color2: RED, use: 'Choose a pet', reach: 2.8, data: { open: 'pet' } });
     game.spawn({ model: 'heart', pos: V.add(pos, [0, 2.4, 0]), size: [0.9, 0.8, 0.35], turn, color: PINK, bob: 0.1 });
   },
 
@@ -618,29 +627,23 @@ defineGame({
   // --- Doors, and what is around ---
 
   /** Only games that are made for children, each with what it is about over it. The one in the middle leads to all of them. */
-  doors(game: Game) {
+  onGames(game, { games }) {
     const list: any[] = DOORS.flatMap(([id, model]) => {
-      const g = game.games.find((o) => o.id === id && o.status === 'published');
+      const g = games.find((o) => o.id === id);
       const look = model === 'unicorn' && { model: 'horse', color: '#fff6fb', color2: '#fffaf2', style: { horn: 'gold', mane: 'rainbow' } };
       return g ? [{ id, model, label: g.title, use: 'Play', look }] : [];
     }).slice(0, 4);
     list.splice(Math.ceil(list.length / 2), 0, { id: null, model: 'star', label: 'All games', use: 'All games', look: { color: YELLOW } });
-    // Not again when only something else about the games has changed.
-    if (JSON.stringify(list) === game.state.shown) return;
-    game.state.shown = JSON.stringify(list);
-    game.clear('door');
     list.forEach(({ id, model, label, use, look }, i) => {
       const k = i - (list.length - 1) / 2;
       const door = { pos: [k * 3.6, 0.04, -17 + Math.abs(k) * 0.5], turn: 180 + k * 8, tag: 'door' };
+      const data = id ? { open: 'game', id } : { open: 'games' };
       const color = id ? [RED, GREEN, ORANGE, BLUE, PINK][i] : PURPLE;
-      game.spawn({ ...door, model: 'portal', size: [2.7, 3.4, 0.7], color, color2: YELLOW, solid: true, use, reach: 3, data: { id } });
-      this.zone(game, door.pos, [1.6, 2, 2.2], 'door', { id });
+      game.spawn({ ...door, model: 'portal', size: [2.7, 3.4, 0.7], color, color2: YELLOW, solid: true, use, reach: 3, data });
+      this.zone(game, door.pos, [1.6, 2, 2.2], 'door', data);
       const sign = game.spawn({ ...door, model, ...look, pos: V.add(door.pos, [0, 3.5, 0]), turn: door.turn + (id ? 40 : 0), label, solid: false });
       sign.size = V.scale(sign.size, 1.7 / Math.max(...sign.size));
     });
-  },
-  onData(game) {
-    this.doors(game);
   },
 
   around(game: Game) {
@@ -670,9 +673,6 @@ defineGame({
   },
 
   onUse(game, { player, thing }) {
-    if (thing.tag === 'door') thing.data.id ? player.open('game', thing.data.id) : player.open('games');
-    if (thing.tag === 'wardrobe') player.open('wardrobe');
-    if (thing.tag === 'pets') player.open('pet');
     if (thing.tag === 'bell') this.count(game, player);
   },
   onTouch(game, { player: p, thing: t }) {
@@ -682,11 +682,8 @@ defineGame({
     if (t.tag === 'seat') return this.sit(game, p, t.data.seat);
     if (t.tag === 'trampoline') return this.bounce(game, p);
     if (t.tag === 'stone') this.stone(game, p, t.data);
-    if (t.tag === 'door') this.onUse(game, { player: p, thing: t });
+    if (t.tag === 'door') p.open(t.data.open, t.data.id);
     if (t.tag === 'found') game.fx('confetti', t, { sound: 'fanfare' });
-  },
-  onFall(game, { player }) {
-    player.revive();
   },
   tick(game, dt) {
     const s = game.state;
