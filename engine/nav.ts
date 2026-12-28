@@ -17,6 +17,8 @@ const POCKET = 120;
 /** For so many refreshes it remembers how near to a target it came that can't be reached. */
 const REMEMBER = 6;
 const LIMIT = 5000;
+/** So many cells from a target, a search that had to stop counts too. */
+const CLOSE = 8;
 const DROP = 1.3;
 /** So far around a target in something solid it looks for its edge. */
 const RINGS = 16;
@@ -26,8 +28,9 @@ export class Nav {
   /** Places looked at since the room has set it to 0: it stops asking when a tick has had enough. */
   spent = 0;
   private cache = new Map<number, Map<number, number | null>>();
-  /** Targets that can't be reached: how near one came, in cells, and until when that counts. */
-  private failed = new Map<number, { left: number; until: number }>();
+  /** Targets that can't be reached: how near one came, in cells, and where, until when that counts, and from which cells.
+   *  half: that search stopped before it had seen everything. */
+  private failed = new Map<number, { left: number; until: number; at: [number, number]; from: Set<number>; half: boolean }>();
   private age = 0;
   /** Squares in which something solid has changed. */
   private stale = new Set<number>();
@@ -132,6 +135,15 @@ export class Nav {
     return true;
   }
 
+  /** How near one came to a target in an earlier search that failed, when that says something for who starts here. */
+  private tried(goal: number, sx: number, sz: number, h: (x: number, z: number) => number): number | null {
+    const f = this.failed.get(goal);
+    if (!f) return null;
+    // Who leans on the wall there already, maybe in a cell where nobody can stand, gets no nearer.
+    if (Math.max(Math.abs(sx - f.at[0]), Math.abs(sz - f.at[1])) <= 1) return Math.max(f.left, h(sx, sz));
+    return f.from.has(cell(sx, sz)) || (f.half && h(sx, sz) > f.left + 1) ? f.left : null;
+  }
+
   /** The corners of a way, or null when there is none. It ends as near to the target as it can. */
   path(from: Vec3, to: Vec3, near = 0.5): Vec3[] | null {
     const sx = Math.round(from[0] / CELL);
@@ -183,7 +195,7 @@ export class Nav {
     let count = 0;
     // The middle of something solid is never reached: its edge is the end, or all the field would be looked at.
     const goal = cell(Math.round(tx), Math.round(tz));
-    const enough = Math.max(near / CELL, 0.8, (this.failed.get(goal)?.left ?? this.edge(tx, tz, to[1], h)) + 1e-6);
+    const enough = Math.max(near / CELL, 0.8, (this.tried(goal, sx, sz, h) ?? this.edge(tx, tz, to[1], h)) + 1e-6);
     let there = false;
     while (heap.length && count++ < LIMIT) {
       const n = pop();
@@ -215,7 +227,10 @@ export class Nav {
         }
     }
     this.spent += count;
-    if (!there) this.failed.set(goal, { left: h(best.x, best.z), until: this.age + REMEMBER });
+    // One that stopped halfway to a place far away says nothing.
+    const left = h(best.x, best.z);
+    if (!there && (!heap.length || left < CLOSE))
+      this.failed.set(goal, { left, until: this.age + REMEMBER, at: [best.x, best.z], from: new Set(nodes.keys()), half: !!heap.length });
     if (best === start) return null;
     const cells: N[] = [];
     for (let n: N | null = best; n; n = n.up) cells.push(n);

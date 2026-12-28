@@ -807,6 +807,21 @@ test('a new wall changes the ways around it, and what is far away is not looked 
   expect(way()).toEqual([]);
 });
 
+test('who is shut in does not hide the way of the others', async () => {
+  const { inside, tick } = await play(
+    `setup(g) { for (const [x, z, w, d] of [[-20, -3, 6, 0.4], [-20, 3, 6, 0.4], [-23, 0, 0.4, 6], [-17, 0, 0.4, 6]]) g.spawn({ pos: [x, 0, z], size: [w, 3, d], solid: true }); }`,
+  );
+  tick(1);
+  const { nav } = inside;
+  const end = (from: number[]) => nav.path(from, [8, 0, 0])?.at(-1)?.[0] ?? null;
+  expect(end([-20, 0, 0])).toBeLessThan(-17);
+  expect(end([0, 0, 12])).toBeCloseTo(8, 0);
+  // The one inside doesn't look at it all again.
+  nav.spent = 0;
+  end([-20, 0, 0]);
+  expect(nav.spent).toBeLessThan(60);
+});
+
 test('a model with too many parts says so', async () => {
   const { errors } = await play(`setup(g) { g.model('m', { parts: Array.from({ length: 41 }, () => ({ at: [1, 0, 0], size: [1, 1, 1], both: true })) }); }`);
   expect(errors.join()).toContain('at most 80 parts');
