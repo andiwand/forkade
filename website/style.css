@@ -229,6 +229,25 @@ nav .links a:hover {
   margin-top: 6px;
 }
 
+/* Who one can be */
+.cast {
+  background: var(--plum);
+  padding-bottom: clamp(56px, 8vw, 110px);
+}
+.cast img {
+  width: 100%;
+  height: clamp(300px, 38vw, 610px);
+  object-fit: cover;
+}
+.cast h2 {
+  margin-top: clamp(40px, 5vw, 70px);
+}
+.cast p {
+  margin-top: 18px;
+  max-width: 62ch;
+  color: var(--soft);
+}
+
 /* The two big ones */
 .feature {
   position: relative;
@@ -398,6 +417,9 @@ pre b {
   }
   .hero .view {
     object-position: 53% 100%;
+  }
+  .cast img {
+    object-position: 14% 50%;
   }
   .note,
   .right .note {
