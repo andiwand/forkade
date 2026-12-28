@@ -790,6 +790,23 @@ test('a bot that goes to something solid stops at its edge, without looking at t
   expect(errors).toEqual([]);
 });
 
+test('a new wall changes the ways around it, and what is far away is not looked at again', async () => {
+  const { inside, tick } = await play(
+    `setup(g) { g.after(2, () => g.spawn({ pos: [0, 0, 0], size: [8, 3, 1], solid: true })); g.after(6, () => g.world({ ground: { on: false } })); }`,
+  );
+  const way = () => inside.nav.path([0, 0, 5], [0, 0, -5]) ?? [];
+  const wide = () => Math.max(...way().map((p: number[]) => Math.abs(p[0]!)));
+  tick(10);
+  expect(wide()).toBeLessThan(1);
+  inside.nav.path([40, 0, 40], [44, 0, 40]);
+  const seen = inside.nav.cache.size;
+  tick(90);
+  expect(wide()).toBeGreaterThan(4);
+  expect(inside.nav.cache.size).toBeGreaterThan(seen - 5);
+  tick(120);
+  expect(way()).toEqual([]);
+});
+
 test('a model with too many parts says so', async () => {
   const { errors } = await play(`setup(g) { g.model('m', { parts: Array.from({ length: 41 }, () => ({ at: [1, 0, 0], size: [1, 1, 1], both: true })) }); }`);
   expect(errors.join()).toContain('at most 80 parts');

@@ -78,15 +78,15 @@ export class SolidWorld {
   private wide = new Set<Solid>();
   /** Height of the endless ground, or null for none. */
   ground: number | null = 0;
-  /** Changes with every change of the solids. */
-  version = 0;
+  /** Called with every solid that comes or goes; without one when all of them go. */
+  onChange: ((s?: Solid) => void) | null = null;
 
   set(s: Solid) {
     this.remove(s.id);
     this.solids.set(s.id, s);
     const ex = s.kind === 'cyl' ? s.hx : Math.abs(s.hx * s.cos) + Math.abs(s.hz * s.sin);
     const ez = s.kind === 'cyl' ? s.hx : Math.abs(s.hx * s.sin) + Math.abs(s.hz * s.cos);
-    this.version++;
+    this.onChange?.(s);
     if ((ex * ez * 4) / CELL ** 2 > 2000) {
       this.wide.add(s);
       return;
@@ -110,7 +110,7 @@ export class SolidWorld {
     this.where.delete(id);
     this.wide.delete(s);
     this.solids.delete(id);
-    this.version++;
+    this.onChange?.(s);
   }
 
   clear() {
@@ -118,7 +118,7 @@ export class SolidWorld {
     this.cells.clear();
     this.wide.clear();
     this.where.clear();
-    this.version++;
+    this.onChange?.();
   }
 
   near(x: number, z: number, r: number): Solid[] {

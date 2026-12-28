@@ -145,7 +145,6 @@ export class Room {
   /** What stops only loose things. Nothing else needs to know of it, not even the browsers. */
   private fences = new SolidWorld();
   nav = new Nav(this.world);
-  private navVersion = -1;
   private navT = 0;
   actors = new Map<number, Actor>();
   private players: Actor[] = [];
@@ -511,9 +510,8 @@ export class Room {
 
     if (this.ticks % 300 === 0) for (const [k, at] of this.bumps) if (at < this.ticks - 24) this.bumps.delete(k);
     this.navT += dt;
-    if (this.world.version !== this.navVersion && this.navT > 0.8) {
-      this.nav.reset();
-      this.navVersion = this.world.version;
+    if (this.navT > 0.8) {
+      this.nav.refresh();
       this.navT = 0;
     }
 
@@ -1984,7 +1982,10 @@ export class Room {
   private changeWorld(o: Record<string, unknown>) {
     if (!o || typeof o !== 'object') return;
     const g = o.ground as { on?: boolean } | undefined;
-    if (g && typeof g.on === 'boolean') this.world.ground = g.on ? 0 : null;
+    if (g && typeof g.on === 'boolean' && g.on !== (this.world.ground !== null)) {
+      this.world.ground = g.on ? 0 : null;
+      this.nav.reset();
+    }
     if (o.move && typeof o.move === 'object')
       for (const k of ['speed', 'sprint', 'jump', 'gravity', 'grip'] as const) {
         const v = (o.move as Record<string, unknown>)[k];
