@@ -185,6 +185,35 @@ describe('ideas and history', () => {
     expect(games.library.latest('late-duck')).toBeFalsy();
     expect(n).toBe(2);
   });
+  test('a talk that broke off before its tools ran can go on', { timeout: 60_000 }, async () => {
+    const ida = user('Ida', 'dev');
+    const steps = claude([{ tools: [['list_games', {}]] }, { say: 'Here I am again.' }]);
+    const messages = steps.beta.messages as unknown as { stream: (o: unknown) => { finalMessage: () => Promise<unknown> } };
+    const inner = messages.stream;
+    let n = 0;
+    messages.stream = (o) => {
+      const s = inner(o);
+      const answer = s.finalMessage;
+      if (!n++)
+        s.finalMessage = () => {
+          db.run("UPDATE users SET role = 'user' WHERE id = 'Ida'");
+          return answer();
+        };
+      return s;
+    };
+    const ai = new Ai(db, games, steps);
+    const id = await ai.start(ida, 'an early duck', [], false);
+    const ready = async () => {
+      while (ai.list()[0]!.state === 'working') await new Promise((r) => setTimeout(r, 20));
+      return ai.list()[0]!.state;
+    };
+    expect(await ready()).toBe('failed');
+    db.run("UPDATE users SET role = 'dev' WHERE id = 'Ida'");
+    ai.more(db.get<User>("SELECT * FROM users WHERE id = 'Ida'")!, id, 'go on');
+    expect(await ready()).toBe('done');
+    // Each tool that was asked for has its answer, or is not there.
+    expect(JSON.stringify(requests.at(-1)!.messages)).not.toContain('tool_use');
+  });
   test('an idea that was taken and not heard is open again after a restart', () => {
     const ai = new Ai(db, games, claude([]));
     ai.suggest(user('Ned'), 'Ducks can fly', null, 'longship');

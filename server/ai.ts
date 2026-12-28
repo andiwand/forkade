@@ -537,6 +537,9 @@ export class Ai {
       this.onDone(job);
     } catch (e) {
       job.state = 'failed';
+      // Tools that were asked for and never ran would make every later request of this talk invalid.
+      const last = job.messages.at(-1);
+      if (last?.role === 'assistant' && Array.isArray(last.content) && last.content.some((b) => b.type === 'tool_use')) job.messages.pop();
       this.say(job, 'error', explain(e));
     }
     // What Claude has not heard, also because it came while the game was saved, can be taken again.
