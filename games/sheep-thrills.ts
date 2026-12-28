@@ -29,6 +29,10 @@ const BODY = [6.4, 3, 5.6];
 const SOOT = '#5a5360';
 const BREATH = 0.8;
 const LEDGE = [0, 5.7, -57];
+/** Seconds over a nest until a sheep lets go: long where there are few, short where there are many. */
+const TUG = (n) => clamp(2.1 - n * 0.12, 0.9, 1.9);
+/** So long nobody gets another one out of the same nest. */
+const SHUT = 6;
 const flat = (x, z) => Math.hypot(x, z) || 0.01;
 /** Where number i sits in a nest: the first ones around the edge, the others on top of them. */
 const seat = (i) => {
@@ -41,7 +45,7 @@ const seat = (i) => {
 defineGame({
   name: 'Sheep Thrills',
   about:
-    'Your dragon collects sheep. Swoop low over one, and the claws take it by themselves. Carry it home to your nest, or help yourself in the nest of somebody else. A breath of fire makes others let go. And better be quiet: somebody old sleeps on the volcano.',
+    'Your dragon collects sheep. Swoop low over one, and the claws take it by themselves. Carry it home to your nest, or tug one out of the nest of somebody else. Fire makes others let go, and what they took from you flies back home. And better be quiet: somebody old sleeps on the volcano.',
   realm: 'castle',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 5 },
@@ -243,7 +247,7 @@ defineGame({
       turn: V.turn(at, [0, 0, 0]),
       solid: false,
     });
-    const nest = { t, flag, at, name, color, who, sheep: [] };
+    const nest = { t, flag, at, name, color, who, sheep: [], shut: 0 };
     game.state.nests.push(nest);
     this.sign(nest);
   },
@@ -258,7 +262,7 @@ defineGame({
     if (!at) return;
     const black = chance(0.12);
     const t = game.spawn({ model: 'sheep', pos: at, turn: rand(360), ...(black && { color: '#5b5468', color2: '#2b2430' }) });
-    game.state.sheep.push({ t, on: 'meadow', mood: rand(360), next: rand(3), v: [0, 0, 0], fear: 0, owner: null, seat: 0 });
+    game.state.sheep.push({ t, on: 'meadow', mood: rand(360), next: rand(3), v: [0, 0, 0], fear: 0, owner: null, seat: 0, from: null });
   },
   baa(game: Game, s, volume = 0.7) {
     if (s.said > game.time) return;
@@ -297,6 +301,7 @@ defineGame({
   float(game: Game, s, from, v = [0, 0, 0]) {
     s.on = 'air';
     s.owner = null;
+    s.from = null;
     s.v = v;
     s.t.attach(null);
     s.t.pos = from;
@@ -324,13 +329,17 @@ defineGame({
 
   // --- Claws and nests ---
   take(game: Game, p: Player, s) {
-    if (s.on === 'nest') this.leave(s);
+    s.from = s.on === 'nest' ? s.nest : null;
+    if (s.from) this.leave(s);
     s.chute?.remove();
     s.chute = null;
     s.on = 'claws';
     s.t.label = null;
     s.t.attach(p, [0, -0.72, 0.12]);
     p.data.sheep = s;
+    p.data.tug = 0;
+    // A stolen one kicks.
+    this.grow(p);
     game.sound('pop', p);
     this.baa(game, s);
   },
@@ -346,8 +355,14 @@ defineGame({
     s.owner = null;
   },
   bring(game: Game, p: Player) {
-    const { nest, sheep: s } = p.data;
+    const { sheep: s } = p.data;
     p.data.sheep = null;
+    this.settle(game, p, s);
+  },
+  /** A sheep comes into the nest of p, and counts for them. */
+  settle(game: Game, p: Player, s) {
+    const { nest } = p.data;
+    s.from = null;
     s.on = 'nest';
     s.nest = nest;
     s.owner = p;
@@ -366,13 +381,14 @@ defineGame({
   drop(game: Game, p: Player, v) {
     const s = p.data.sheep;
     p.data.sheep = null;
+    this.grow(p);
     if (s) this.float(game, s, V.sub(p.pos, [0, 0.7, 0]), v);
   },
   grow(p: Player) {
     const d = p.data;
     const size = SIZES.findLastIndex((s) => p.score >= s.from);
     const { scale, speed, grip } = SIZES[size];
-    p.speed = speed * (p.isBot ? 0.84 : 1);
+    p.speed = speed * (p.isBot ? 0.84 : 1) * (d.sheep?.from ? 0.86 : 1);
     p.grip = grip;
     if (size === d.size && d.grown) return;
     if (d.grown && size > d.size) p.banner(size === 2 ? 'A big dragon!' : 'Your dragon grows', { sub: 'More fire, but slower in the turn', secs: 1.6 });
@@ -424,13 +440,22 @@ defineGame({
     if (old && old.angry > 0 && this.burns(p, old.t, 3) && p.ready('old', 1.5)) this.poke(game, old, p);
   },
   singe(game: Game, o, p: Player) {
-    const had = !!o.data.sheep;
+    const s = o.data.sheep;
     o.stun(1.2);
     o.push(V.scale(V.norm(V.sub(o.pos, p.pos)), 5));
     o.data.dragon.during(2.4, { color: SOOT });
     game.fx('smoke', V.add(o.pos, [0, 1.4, 0]), { size: 1.2, color: '#5a5360', sound: 'cough' });
+    o.data.tug = 0;
+    if (s?.from && s.from === p.data.nest) {
+      // Back to where it belongs.
+      o.data.sheep = null;
+      this.grow(o);
+      this.settle(game, p, s);
+      if (!p.isBot) p.banner('Got it back!', { color: p.data.nest.color, secs: 1.4 });
+      return game.feed(p.name + ' got a sheep back from ' + o.name);
+    }
     this.drop(game, o, V.scale(V.dir(rand(360)), 3));
-    if (had) game.feed(p.name + ' made ' + o.name + ' drop a sheep');
+    if (s) game.feed(p.name + ' made ' + o.name + ' drop a sheep');
   },
 
   // --- The old one ---
@@ -503,6 +528,7 @@ defineGame({
     for (const p of game.players) p.ready('singed', 14);
     const t = game.spawn({ model: 'dragon', pos: LEDGE, turn: 180, size: V.scale(BODY, 2.3), color: '#7d7a94', color2: '#e8d9c0', label: 'Zzz' });
     game.state.old = { t, angry: 0 };
+    game.every(0.25, () => this.watch(game));
     game.every(3, () => {
       if (game.state.more <= 0) return;
       game.state.more--;
@@ -521,13 +547,13 @@ defineGame({
     if (!game.playing) return;
     for (const p of game.players) {
       this.blaze(game, p, dt);
-      if (!p.stunned) this.claws(game, p);
+      if (!p.stunned) this.claws(game, p, dt);
     }
     this.grumble(game, dt);
     const { sheep, nests, more } = game.state;
     if (!more && nests.some((n) => n.sheep.length === sheep.length)) game.end({ reason: 'The whole flock is in one nest' });
   },
-  claws(game: Game, p: Player) {
+  claws(game: Game, p: Player, dt: number) {
     const d = p.data;
     const high = p.pos[1];
     d.home.hidden = !d.sheep;
@@ -539,27 +565,66 @@ defineGame({
     const free = game.state.sheep.filter((s) => s.on === 'meadow' || s.on === 'air');
     const below = free.find((s) => V.flat(p, s.t) < 2.5 && high - s.t.pos[1] < 3.2 && high - s.t.pos[1] > -2.4);
     if (below) return this.take(game, p, below);
-    for (const n of game.state.nests) {
-      if (n === d.nest || !n.sheep.length || V.flat(p, n.at) > 3.2 || high > HIGH + 4.6 || !p.ready('steal', 1)) continue;
-      const s = n.sheep.at(-1);
-      const { owner } = s;
-      this.take(game, p, s);
-      owner?.tip(p.name + ' has taken a sheep out of your nest');
-      game.feed(p.name + ' helps themselves in the nest of ' + n.name);
-      return;
-    }
+    if (this.tug(game, p, dt)) return void (d.mark.hidden = true);
     if (p.isBot) return;
     const next = p.nearest(free.map((s) => s.t));
     d.mark.hidden = !next || V.flat(p, next) > 30;
     if (!d.mark.hidden) d.mark.pos = V.add(next.pos, [0, 0.12, 0]);
   },
+  /** Over the nest of somebody else: it takes a moment, and they hear it. */
+  tug(game: Game, p: Player, dt: number): boolean {
+    const d = p.data;
+    const n = game.state.nests.find((o) => o !== d.nest && o.sheep.length && V.flat(p, o.at) < 3.4 && p.pos[1] < HIGH + 5);
+    if (!n || game.time < n.shut) {
+      d.tug = 0;
+      return false;
+    }
+    if (!d.tug) {
+      for (const o of game.players)
+        if (o.data.nest === n && !o.isBot && o.ready('alarm', 4)) o.banner('Thief!', { sub: p.name + ' is at your nest', color: '#ff5d5d', secs: 1.4 });
+      n.thief = p;
+      n.cry = game.time + 12;
+      this.baa(game, n.sheep.at(-1), 1);
+    }
+    d.tug += dt / TUG(n.sheep.length);
+    if (d.tug < 1) return true;
+    d.tug = 0;
+    n.shut = game.time + SHUT;
+    this.take(game, p, n.sheep.at(-1));
+    game.feed(p.name + ' tugs a sheep out of the nest of ' + n.name);
+    return true;
+  },
+  /** Shows people who is at their nest, or flies away with what was theirs. */
+  watch(game: Game) {
+    for (const p of game.players) {
+      if (p.isBot) continue;
+      const { nest } = p.data;
+      const gone = game.players.find((o) => o.data.sheep?.from === nest);
+      const at = gone ?? (nest.cry > game.time && nest.thief?.data.tug ? nest.thief : null);
+      p.point(at, { up: 3 });
+    }
+  },
   hud(game, p) {
     const d = p.data;
+    const thief = game.players.find((o) => o.data.sheep?.from === d.nest);
     const free = game.state.sheep.some((s) => s.on === 'meadow' || s.on === 'air');
     return {
-      objective: d.sheep ? 'Carry it home to your nest' : free ? 'Swoop low over a sheep' : 'The meadow is empty: look into the nests of the others',
+      objective: thief
+        ? thief.name + ' has a sheep of yours. Fire brings it back!'
+        : d.tug
+          ? 'It lets go in a moment: stay over the nest'
+          : d.sheep
+            ? d.sheep.from
+              ? 'It kicks, and they are after you. Home with it!'
+              : 'Carry it home to your nest'
+            : free
+              ? 'Swoop low over a sheep'
+              : 'The meadow is empty: look into the nests of the others',
       crosshair: false,
-      bars: [{ label: 'Fire', value: Math.round(d.breath * 20) / 20, max: 1, color: d.breath < 0.5 ? '#a08a80' : '#ff9b2f' }],
+      bars: [
+        ...(d.tug ? [{ label: 'Tug', value: Math.round(d.tug * 20) / 20, max: 1, color: '#7fd6ff' }] : []),
+        { label: 'Fire', value: Math.round(d.breath * 20) / 20, max: 1, color: d.breath < 0.5 ? '#a08a80' : '#ff9b2f' },
+      ],
     };
   },
   onBump(game, { player, other, force }) {
@@ -573,7 +638,7 @@ defineGame({
     if (bot.stunned) return;
     // Fire at who carries something, or comes for one's own.
     if (d.breath >= 0.5) {
-      const worth = (o) => o.data.sheep || V.flat(o, d.nest.at) < 9;
+      const worth = (o) => o.data.sheep || o.data.tug || V.flat(o, d.nest.at) < 9;
       if (bot.foes().some((o) => this.burns(bot, o) && worth(o) && !o.wait('singed')) && chance(0.2 + d.bold * 0.35)) bot.press('primary');
       if (old?.nest && this.burns(bot, old.t, 2) && chance(0.4)) bot.press('primary');
     }
@@ -582,6 +647,10 @@ defineGame({
       const far = V.flat(bot, at);
       bot.goTo(V.at(at, far > 13 ? Math.max(at[1] + up, 8) : at[1] + up), { near: 0.5 });
     };
+    // After who takes what is theirs, when that is not too far.
+    const rob = bot.foes().find((o) => o.data.sheep?.from === d.nest || (o.data.tug && d.nest.thief === o && d.nest.cry > game.time));
+    if (rob && !d.sheep && d.breath >= 0.5 && !rob.wait('singed') && V.flat(rob, bot) < 16 + d.bold * 26)
+      return bot.goTo(V.add(rob.pos, [0, 0.4, 0]), { near: 1 });
     if (d.sheep) return over(d.nest.at, 2);
     if (old?.nest === d.nest && V.flat(old.t, d.nest.at) < 12 && d.breath >= 0.5) return over(V.go(old.t.pos, bot.pos, 5), 0.5);
     if (d.breath >= 0.5 && d.bold > 0.45) {
@@ -593,7 +662,7 @@ defineGame({
       const near = V.flat(bot, s.t) + V.flat(s.t, d.nest.at) * 0.5;
       return s.on === 'nest' ? near + 34 - d.sly * 20 - s.nest.sheep.length * 2 : near;
     };
-    const list = sheep.filter((s) => (s.on === 'nest' ? s.nest !== d.nest && s === s.nest.sheep.at(-1) : s.on !== 'claws'));
+    const list = sheep.filter((s) => (s.on === 'nest' ? s.nest !== d.nest && s === s.nest.sheep.at(-1) && s.nest.shut < game.time + 1 : s.on !== 'claws'));
     const s = bot.claim(list, (s) => -price(s));
     if (!s) return over([0, 0, 0], 9);
     over(s.t.pos, s.on === 'nest' ? 2.2 : 1.4);
