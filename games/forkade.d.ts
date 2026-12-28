@@ -155,7 +155,8 @@ type ModelName =
   | 'fire'
   | 'cannon';
 interface Look {
-  /** What somebody is stays the same in every realm. A ghost has no legs, all others are built like a person. */
+  /** What somebody is stays the same in every realm. A ghost has no legs, all others are built like a person. Players
+   *  and bots are a 'person' for now, and an NPC can be any of them. */
   kind: 'person' | 'cat' | 'bear' | 'bunny' | 'fox' | 'mouse' | 'dragon' | 'ghost';
   skin: Color;
   shirt: Color;
