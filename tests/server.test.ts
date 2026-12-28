@@ -784,6 +784,19 @@ describe('spectators', () => {
   });
 });
 
+test('who comes when all places are taken hears that they only watch', { timeout: 60_000 }, async () => {
+  for (const p of [admin, user]) p.fresh();
+  admin.send({ t: 'match.create', game: 'high-tide', settings: {}, bots: 0 });
+  const id = (await admin.wait('matches', (m) => !!m.mine)).mine!;
+  admin.send({ t: 'match.start' });
+  await admin.wait('scene', (m) => m.scene.match === id);
+  user.send({ t: 'match.join', id });
+  expect((await user.wait('toast', (m) => m.text.includes('You watch now'))).t).toBe('toast');
+  expect((await user.wait('scene', (m) => m.scene.match === id)).scene.you).toBe(null);
+  for (const p of [user, admin]) p.send({ t: 'match.leave' });
+  await admin.wait('matches', (m) => !m.mine);
+});
+
 describe('teams', () => {
   beforeAll(async () => {
     await admin.api('admin/role', { id: user.me.id, role: 'user', kid: false });
@@ -1037,6 +1050,13 @@ test('records count people, and tell nobody about games they do not see', async 
   const all = (await user.api('records')).v;
   const vs = all.against.find((a: { name: string }) => a.name === admin.me.name);
   expect([vs.ahead, vs.behind, vs.together]).toEqual([1, 1, 1]);
+  // What comes later counts too.
+  const later = new DatabaseSync(join(data, 'forkade.db'), { timeout: 5000 });
+  later
+    .prepare("INSERT INTO results (game, version, at, rows, secs) VALUES ('high-tide', 1, 1, ?, 60)")
+    .run(JSON.stringify([row(user, 9, true), row(admin, 1, false)]));
+  later.close();
+  expect((await user.api('records')).v.against.find((a: { name: string }) => a.name === admin.me.name).ahead).toBe(2);
   const favourites = (await kid.api('records')).v.players.map((p: { favourite: string }) => p.favourite);
   expect(favourites).not.toContain('Last Light');
 });

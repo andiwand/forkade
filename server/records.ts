@@ -10,7 +10,18 @@ import type { Lobbies } from './lobbies.ts';
 /** People only: bots have no user. */
 const ROWS = `FROM results r, json_each(r.rows) j JOIN users u ON u.id = json_extract(j.value, '$.user')`;
 
+/** What one person did in one match. */
+interface Row {
+  id: number;
+  game: string;
+  user: string;
+  won: number;
+}
+
 export class Records {
+  /** All of them, because to read them again and again gets slower with every match. */
+  private rows: Row[] = [];
+  private last = 0;
   private db: Db;
   private games: Games;
   private lobbies: Lobbies;
@@ -64,11 +75,15 @@ export class Records {
 
   players(me: User): PlayerRecords {
     const known = this.lobbies.known(me);
-    const rows = this.db
-      .all<{ id: number; game: string; user: string; name: string; won: number }>(
-        `SELECT r.id id, r.game, u.id user, u.name, json_extract(j.value, '$.won') won ${ROWS} ORDER BY r.id`,
-      )
-      .filter((r) => known.has(r.user));
+    // Results are only ever added.
+    const news = this.db.all<Row>(
+      `SELECT r.id id, r.game, json_extract(j.value, '$.user') user, json_extract(j.value, '$.won') won FROM results r, json_each(r.rows) j WHERE r.id > ? AND user IS NOT NULL ORDER BY r.id`,
+      this.last,
+    );
+    for (const r of news) this.rows.push(r);
+    this.last = this.rows.at(-1)?.id ?? 0;
+    const names = new Map(this.db.all<{ id: string; name: string }>('SELECT id, name FROM users').map((u) => [u.id, u.name]));
+    const rows = this.rows.filter((r) => known.has(r.user) && names.has(r.user)).map((r) => ({ ...r, name: names.get(r.user)! }));
     const seen = new Map<string, string | null>();
     /** The name of a game that this person may know. */
     const title = (id: string) => {

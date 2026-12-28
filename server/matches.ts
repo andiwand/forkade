@@ -32,6 +32,8 @@ export interface Match {
   picks: Map<string, { team: number; by: number }>;
   members: string[];
   results: MatchResult | null;
+  /** The characters of the game that runs now. */
+  seats: number;
   began: number;
   room: RoomProcess | null;
   /** What these people have played together, what they could play next, and who wants what. */
@@ -92,6 +94,8 @@ export class Matches {
         c.party = match;
         const to = match.state === 'playing' ? match : null;
         this.hub.wake(c, to);
+        if (to && match.members.length > match.seats)
+          this.hub.send(c, { t: 'toast', text: 'All places are taken. You watch now, and play from the next game on' });
         if (to && c.match !== to) this.hub.go(c, to);
         return this.hub.everyoneChanged();
       }
@@ -339,6 +343,7 @@ export class Matches {
       picks: new Map(),
       members: [c.user.id],
       results: null,
+      seats: 0,
       began: 0,
       room: null,
       had: [],
@@ -418,6 +423,7 @@ export class Matches {
     }
     // People don't always start, or always play for the first team.
     seats.sort(() => Math.random() - 0.5);
+    m.seats = seats.length;
     const room: RoomProcess = new RoomProcess(
       (msg) => {
         if (m.room !== room) return;
