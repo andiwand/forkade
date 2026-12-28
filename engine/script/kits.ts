@@ -687,7 +687,13 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         /** A place beside the middle of the road, to the right. */
         beside: (i, side, up = 0) => V.add(V.add(race.at(i), V.scale(V.dir(race.heading(i) - 90), side)), [0, up, 0]),
         /** How far a place is from the road. */
-        off: (p) => Math.min(...road.map((q) => V.flat(p, q))),
+        off(p) {
+          const [x, , z] = V.at(p);
+          let best = Infinity;
+          // Asked thousands of times while the country is filled.
+          for (const q of road) best = Math.min(best, (q[0] - x) ** 2 + (q[2] - z) ** 2);
+          return Math.sqrt(best);
+        },
         done: [],
         /** Who is through, and then who is farther. */
         order(game) {
