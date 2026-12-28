@@ -26,8 +26,6 @@ interface Shape {
   tail: { at: [number, number, number]; parts: Part[]; up: number; wags?: boolean; slow?: boolean };
   /** Its head goes down to the grass when nothing happens. */
   grazes?: boolean;
-  /** Steps per metre, and how far the legs swing. */
-  pace: number;
 }
 
 const DARK = '#2b2430';
@@ -219,7 +217,6 @@ const dog = ({ ears, tail, wears }: Style): Shape => ({
             ]),
           ],
   },
-  pace: 1.25,
 });
 
 /** The same animal in another size. */
@@ -238,7 +235,6 @@ const sized = (s: Shape, k: number): Shape => {
     neck: { at: by(s.neck.at), parts: all(s.neck.parts) },
     ...(s.mouth ? { mouth: { at: by(s.mouth.at), size: s.mouth.size * k, jaw: all(s.mouth.jaw) } } : {}),
     tail: { ...s.tail, at: by(s.tail.at), parts: all(s.tail.parts) },
-    pace: s.pace / k,
   };
 };
 
@@ -408,7 +404,6 @@ const SHEEP: Shape = {
   },
   tail: { at: [0, 0.7, 0.5], up: 0, parts: [['s', 'A', [0, -0.03, 0.03], [0.14, 0.2, 0.14]]] },
   grazes: true,
-  pace: 1.5,
 };
 
 /** A horn on the forehead, with a line that winds around it. */
@@ -660,7 +655,6 @@ const horse = (style: Style): Shape => {
         ]);
       }),
     },
-    pace: 0.62,
   };
 };
 export const BEASTS = new Set(['horse', 'sheep', 'dog', 'husky', 'cat']);
@@ -761,17 +755,23 @@ export class Beast {
   /** speed over the ground, and up. turn: how fast it turns, in radians per second. */
   move(dt: number, speed: number, up: number, turn = 0) {
     const s = this.shape;
+    const leg = s.leg * this.root.scale.y;
     this.life += dt;
-    const run = Math.min(1, speed / 11);
+    // Short legs run already where long ones still walk.
+    const run = Math.min(1, speed / (11 * Math.sqrt(leg)));
+    const wide = speed > 0.25 ? 0.24 + run * 0.62 : 0;
     const before = this.phase;
     const air = Math.abs(up) > 1.2;
-    if (speed > 0.25 && !air) this.phase += dt * (3.5 + speed * s.pace * (1.35 - run * 0.45));
-    if (!air && speed > 0.4 && Math.floor(before / Math.PI) !== Math.floor(this.phase / Math.PI)) this.onStep?.();
-    const k = 1 - Math.exp(-dt * 16);
+    // As fast as the ground goes by under a foot, so that no foot slides. Only so fast that one can still see it.
+    const rate = wide && !air ? Math.min(speed / (leg * wide), 17 / Math.sqrt(leg)) : 0;
+    this.phase += dt * rate;
+    // The quick feet of small ones are heard only once in a round.
+    const beat = leg > 0.6 ? Math.PI : Math.PI * 2;
+    if (!air && speed > 0.4 && Math.floor(before / beat) !== Math.floor(this.phase / beat)) this.onStep?.();
+    const k = 1 - Math.exp(-dt * (16 + rate * 4));
     this.still = speed < 0.2 && !air ? this.still + dt : 0;
     this.sit += ((s.tail.wags && this.still > 2 ? 1 : 0) - this.sit) * (1 - Math.exp(-dt * 6));
     const sit = this.sit;
-    const wide = speed > 0.25 ? 0.24 + run * 0.62 : 0;
     // A walk goes crosswise. In a gallop both front legs go nearly together, and so do the hind legs.
     const cross = Math.max(0, 1 - run * 1.6);
     for (const l of this.legs) {
