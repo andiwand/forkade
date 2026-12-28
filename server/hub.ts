@@ -1,7 +1,7 @@
 // Who is connected and where: in the lobby or in a match. It carries messages between the browsers
 // and the processes of the games. What happens around a match is in matches.ts.
 import type { WebSocket } from 'ws';
-import { PHRASES, type AiJob, type ClientMsg, type Idea, type Role, type ServerMsg, type Watching } from '../shared/protocol.ts';
+import { PHRASES, type AiJob, type ClientMsg, type Idea, type Role, type ServerMsg, type TalkLine, type Watching } from '../shared/protocol.ts';
 import { cleanPlays, type Plays } from '../shared/devices.ts';
 import { randomLook } from '../shared/look.ts';
 import type { Auth, User } from './auth.ts';
@@ -27,6 +27,9 @@ export interface Client {
   /** Only watches, without a character. */
   eyes: Eyes | null;
   burst: number;
+  /** The last message of these kinds, and the lines of each talk with Claude that it has. */
+  told: Map<string, string>;
+  talks: Map<string, string[]>;
   /** What it asked about matches, one after the other: "create" takes a moment, and "start" must wait for it. */
   queue: Promise<void>;
 }
@@ -45,6 +48,8 @@ interface Place {
   /** When the last one left. */
   empty: number;
 }
+/** Of a long talk with Claude only the end comes by itself. */
+const LINES = 30;
 /** An empty lobby stays open for a while: people come back. */
 const LINGER = 300_000;
 
@@ -64,6 +69,7 @@ export class Hub {
   build = '';
   /** What the computer does, and what people suggest. */
   jobs: () => { jobs: AiJob[]; ideas: Idea[]; role: Role } = () => ({ jobs: [], ideas: [], role: 'dev' });
+  talk: (job: string) => TalkLine[] = () => [];
   /** The last things that were said, for whoever comes in later. */
   private chats: { from: string; text: string; at: number; kids: boolean; lobby: string }[] = [];
   /** When each person has said or proposed something lately, also over a new connection. */
@@ -227,11 +233,23 @@ export class Hub {
       party = null;
     }
     const lobby = party ? party.lobby : this.lobbies.home(user);
-    const c: Client = { ws, user, lobby, match: null, party, plays: old?.plays ?? { on: 'pc', with: 'keys' }, eyes: null, burst: 0, queue: Promise.resolve() };
+    const c: Client = {
+      ws,
+      user,
+      lobby,
+      match: null,
+      party,
+      plays: old?.plays ?? { on: 'pc', with: 'keys' },
+      eyes: null,
+      burst: 0,
+      told: new Map(),
+      talks: new Map(),
+      queue: Promise.resolve(),
+    };
     this.clients.set(user.id, c);
     this.hello(c);
     this.send(c, this.gameList(user));
-    this.send(c, { t: 'ai', ...this.visible(user) });
+    this.tellJobs(c);
     this.arrive(c);
     // After a lost connection one goes on where one was.
     this.enter(c, party?.state === 'playing' ? party : null);
@@ -416,8 +434,34 @@ export class Hub {
   jobsChanged() {
     this.jobsTimer ??= setTimeout(() => {
       this.jobsTimer = null;
-      for (const c of this.clients.values()) if (!c.user.kid) this.send(c, { t: 'ai', ...this.visible(c.user) });
+      for (const c of this.clients.values()) if (!c.user.kid) this.tellJobs(c);
     }, 200);
+  }
+  /** The computer writes several times a second, so everybody gets only what they don't have yet. */
+  private tellJobs(c: Client) {
+    const { jobs, ideas, role } = this.visible(c.user);
+    for (const m of [
+      { t: 'ai', jobs, role },
+      { t: 'ideas', ideas },
+    ] as const) {
+      const json = JSON.stringify(m);
+      if (c.told.get(m.t) === json) continue;
+      c.told.set(m.t, json);
+      this.write(c, json);
+    }
+    for (const id of c.talks.keys()) if (!jobs.some((j) => j.id === id)) c.talks.delete(id);
+    for (const { id } of jobs) {
+      const lines = this.talk(id);
+      const had = c.talks.get(id);
+      let from = had ? lines.findIndex((l, i) => l.text !== had[i]) : Math.max(0, lines.length - LINES);
+      if (from < 0) from = lines.length;
+      if (had && from === lines.length) continue;
+      c.talks.set(
+        id,
+        lines.map((l) => l.text),
+      );
+      this.send(c, { t: 'talk', id, from, lines: lines.slice(from) });
+    }
   }
 
   userChanged(id: string) {

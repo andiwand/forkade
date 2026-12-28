@@ -14,6 +14,7 @@ import type {
   SceneInfo,
   ScoreRow,
   ServerMsg,
+  TalkLine,
   Watching,
 } from '../../../shared/protocol.ts';
 
@@ -42,9 +43,9 @@ export type Panel =
   | { kind: 'party'; id?: string }
   | { kind: 'night' }
   | { kind: 'watch' }
-  | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string }
+  | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string; wish?: string }
   | { kind: 'story'; id: string }
-  | { kind: 'code'; id: string | null }
+  | { kind: 'code'; id: string | null; version?: number; since?: number }
   | { kind: 'wardrobe'; tab?: 'you' | 'pet' | 'horse' }
   | { kind: 'admin' }
   | { kind: 'mini'; id: MiniId }
@@ -94,6 +95,8 @@ class Store {
   mine = $state<string | null>(null);
   online = $state.raw<Online[]>([]);
   jobs = $state.raw<AiJob[]>([]);
+  /** The end of each talk with Claude, and how many lines there are before it. */
+  talks = $state<Record<string, { before: number; lines: TalkLine[] }>>({});
   ideas = $state.raw<Idea[]>([]);
   aiRole = $state<Role>('dev');
   scene = $state.raw<SceneInfo | null>(null);
@@ -170,6 +173,8 @@ class Store {
     this.ws = ws;
     this.heard = performance.now();
     ws.onopen = () => {
+      // A new connection tells everything from the beginning.
+      this.talks = {};
       this.heard = performance.now();
       this.connected = true;
       this.waited = 0;
@@ -291,9 +296,19 @@ class Store {
         break;
       case 'ai':
         this.jobs = m.jobs;
-        this.ideas = m.ideas;
         this.aiRole = m.role;
+        for (const id of Object.keys(this.talks)) if (!m.jobs.some((j) => j.id === id)) delete this.talks[id];
         break;
+      case 'ideas':
+        this.ideas = m.ideas;
+        break;
+      case 'talk': {
+        // The first message of a talk says where its end begins.
+        const old = this.talks[m.id];
+        const before = old && m.from >= old.before ? old.before : m.from;
+        this.talks[m.id] = { before, lines: [...(old && before === old.before ? old.lines.slice(0, m.from - before) : []), ...m.lines] };
+        break;
+      }
       case 'toast':
         this.note(m.text, m.match);
         // Joining did not work out.
@@ -390,6 +405,10 @@ export const drafts = {
 };
 
 export const app = new Store();
+/** The editor is big, so it comes already when somebody is about to press the button for it. */
+export const warm = () => void import('./editor.ts').catch(() => undefined);
+/** Who may save a new version of it. */
+export const edits = (g: GameInfo | undefined) => !!g && !!app.me && !app.me.kid && (g.owner === app.me.id || rank(app.me.role) >= 1);
 export const rank = (r: Role) => ({ user: 0, dev: 1, admin: 2 })[r];
 /** For a field that password managers should leave alone. */
 export const NO_FILL = { 'data-bwignore': '', 'data-1p-ignore': '', 'data-lpignore': 'true' };

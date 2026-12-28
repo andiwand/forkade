@@ -401,11 +401,8 @@ export interface AiJob {
   /** The games that it reads or mixes. */
   about: string[];
   state: 'working' | 'done' | 'failed';
+  /** The beginning of the last wish. The talk itself comes in messages of its own. */
   prompt: string;
-  /** Only the end of the talk. All of it comes with GET ai/<id>. */
-  log: TalkLine[];
-  /** How many lines there are before those in `log`. */
-  before: number;
   costUsd: number;
 }
 
@@ -529,5 +526,9 @@ export type ServerMsg =
   | ({ t: 'watch'; build: string } & Watching)
   /** No spectator any more. */
   | { t: 'play' }
-  | { t: 'ai'; jobs: AiJob[]; ideas: Idea[]; role: Role }
+  | { t: 'ai'; jobs: AiJob[]; role: Role }
+  | { t: 'ideas'; ideas: Idea[] }
+  /** What is new in the talk of a job: from line `from` on it goes like this. The first time only its end comes, and
+   *  all of it with GET ai/<id>. */
+  | { t: 'talk'; id: string; from: number; lines: TalkLine[] }
   | { t: 'pong'; n: number };

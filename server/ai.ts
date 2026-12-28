@@ -9,7 +9,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { AiJob, Role, Chapter, Idea, TalkLine } from '../shared/protocol.ts';
 import { isRole, rank, type User } from './auth.ts';
 import type { Db } from './db.ts';
-import { GUIDE, TOOLS, read, useTool } from './desk.ts';
+import { z } from 'zod';
+import { GUIDE, TOOLS, read, tool, useTool, type Answer } from './desk.ts';
 import type { Games } from './games.ts';
 import { Conflict } from './library.ts';
 import { HttpError } from './http.ts';
@@ -37,9 +38,8 @@ const OTHERS: typeof PRICES = {
 };
 const KEEP_JOBS = 20;
 
-/** So many lines go to everybody each time that one is new. */
-const SENT = 30;
-interface Job extends Omit<AiJob, 'before'> {
+interface Job extends AiJob {
+  log: TalkLine[];
   /** The game that is changed; null makes a new one. */
   target: string | null;
   /** The newest version of it when Claude read it. */
@@ -66,6 +66,21 @@ interface Job extends Omit<AiJob, 'before'> {
 const IDEAS =
   'SELECT i.id, i.job, i.game, i.user, u.name userName, i.text, i.state, i.taker, t.name takerName, i.reply FROM ideas i JOIN users u ON u.id = i.user LEFT JOIN users t ON t.id = i.taker WHERE i.state = ';
 
+/** People name or describe the games that they mean, and Claude finds them. */
+const TAKE = tool(
+  'take_games',
+  'Begins from games that there are already, before anything is written, and shows their scripts. Use it when the wish names or describes a game to change, to vary or to mix with others. With one game the draft is a copy of it.',
+  {
+    ids: z.array(z.string()).min(1).max(3).describe('Their ids from the list'),
+    change: z
+      .boolean()
+      .describe(
+        'true: the wish asks for this one game itself to be different, so it gets a new version. false: a new game with a name of its own comes out of it, also when the wish leaves it open',
+      ),
+  },
+);
+const ALL = [TAKE, ...TOOLS];
+
 /** Only this key, whatever else the environment says. */
 const withKey = (apiKey: string) => new Anthropic({ apiKey, authToken: null });
 
@@ -78,7 +93,7 @@ export class Ai {
   private jobs = new Map<string, Job>();
   private system: Anthropic.Beta.Messages.BetaTextBlockParam[];
   onChange: () => void = () => undefined;
-  onDone: (job: Omit<AiJob, 'before'>) => void = () => undefined;
+  onDone: (job: AiJob) => void = () => undefined;
   /** News, and the games and people that they tell about: whoever can't see one of them must not hear it. */
   onIdea: (text: string, about: string[], from: string[]) => void = () => undefined;
 
@@ -135,22 +150,20 @@ export class Ai {
     this.client = client;
   }
 
-  /** All of a talk. Every line that comes goes to everybody, so there only its end is sent. */
+  /** All of a talk. */
   talk(id: string): TalkLine[] {
     return this.jobs.get(id)?.log ?? [];
   }
 
   list(): AiJob[] {
-    return [...this.jobs.values()].map(({ id, user, userName, game, about, state, prompt, log, costUsd }) => ({
+    return [...this.jobs.values()].map(({ id, user, userName, game, about, state, prompt, costUsd }) => ({
       id,
       user,
       userName,
       game,
       about,
       state,
-      prompt,
-      log: log.slice(-SENT),
-      before: Math.max(0, log.length - SENT),
+      prompt: prompt.slice(0, 200),
       costUsd,
     }));
   }
@@ -334,33 +347,65 @@ export class Ai {
     if ([...this.jobs.values()].filter((j) => j.state === 'working').length >= 3) throw new HttpError(429, 'The computer is busy. Try again in a minute.');
   }
 
-  /** Starts on a wish: a new game, a change of one, or a mix of several. */
-  async start(u: User, prompt: string, ids: string[], change: boolean, by = u.name): Promise<string> {
-    this.check(u);
-    const rows = ids.slice(0, 3).map((id) => this.games.need(u, id));
-    const target = change && rows.length === 1 && this.games.edits(u, rows[0]!) ? rows[0]!.id : null;
+  /** The games that Claude may look at for somebody: what everybody may see, and their own. Others can read along. */
+  private open(u: User) {
+    return this.games.list(u).filter((g) => g.status === 'published' || g.status === 'beta' || g.owner === u.id);
+  }
+
+  /** Claude has found out which games the wish is about. */
+  private async take(job: Job, input: unknown): Promise<Answer> {
+    const o = TAKE.schema.safeParse(input);
+    if (!o.success) return { text: 'The input is not valid: ' + o.error.message, error: true };
+    const { ids, change } = o.data as { ids: string[]; change: boolean };
+    if (job.game || job.draft !== job.start || job.from.length)
+      return { text: 'The work has begun already. Use read_game to look at another game.', error: true };
+    const u = this.owner(job);
+    const open = this.open(u);
+    const list = [...new Set(ids)].map((id) => open.find((g) => g.id === id));
+    if (!list.every((g) => !!g)) return { text: 'There is no such game: ' + ids.filter((id) => !open.some((g) => g.id === id)).join(', '), error: true };
+    const text = await this.begin(
+      job,
+      u,
+      list.map((g) => g.id),
+      change,
+    );
+    this.say(job, 'do', (job.target ? 'Changes ' : 'Starts from ') + list.map((g) => '“' + g.title + '”').join(' and '));
+    return { text };
+  }
+
+  /** Puts games under a job, and says to Claude what they are for. */
+  private async begin(job: Job, u: User, ids: string[], change: boolean): Promise<string> {
     const lib = this.games.library;
-    const base = target ? lib.latest(target) : 0;
-    const from = rows.map((r) => r.id + '/v' + lib.latest(r.id));
-    const codes = await Promise.all(rows.map((r) => lib.code(r.id, lib.latest(r.id))));
-    const text =
+    const rows = ids.map((id) => ({ ...this.games.need(u, id), version: lib.latest(id) }));
+    const codes = await Promise.all(rows.map((r) => lib.code(r.id, r.version)));
+    const one = rows.length === 1 ? rows[0]! : null;
+    const mine = !!one && change && this.games.edits(u, one);
+    if (one) job.draft = job.start = codes[0]!;
+    // Who can't see one of them doesn't see this work either.
+    job.about = ids;
+    if (mine) {
+      job.target = job.game = one.id;
+      job.base = one.version;
+    } else job.from = rows.map((r) => r.id + '/v' + r.version);
+    return (
       codes.map((c, i) => '<game id="' + rows[i]!.id + '">\n' + c + '</game>\n').join('') +
-      (target
-        ? 'The draft is this game. Change it like this, and keep what isn’t mentioned:\n'
-        : rows.length > 1
-          ? 'Make a new game that combines these, with a name of its own:\n'
-          : rows.length
-            ? 'Make a new version of this game under a name of its own. The draft is a copy of it:\n'
-            : 'Make a new game:\n') +
-      prompt;
-    // Again: reading the code took a moment.
+      (mine
+        ? 'The draft is this game. Change it as it was wished for, and keep what isn’t mentioned.'
+        : one
+          ? (change ? 'This player may not change the game itself. ' : '') + 'The draft is a copy of it. Make a new version of it under a name of its own.'
+          : 'Make a new game that combines these, with a name of its own.')
+    );
+  }
+
+  /** Starts on a wish. ids: the games that it is about, when that is known already. Otherwise Claude finds out. */
+  async start(u: User, prompt: string, ids: string[], change: boolean, by = u.name): Promise<string> {
     this.check(u);
     const job: Job = {
       id: randomUUID().slice(0, 8),
       user: u.id,
       userName: u.name,
-      game: target,
-      about: rows.map((r) => r.id),
+      game: null,
+      about: [],
       state: 'working',
       prompt,
       log: [{ kind: 'you', text: prompt, by }],
@@ -369,17 +414,27 @@ export class Ai {
       note: prompt.slice(0, 120),
       credit: by === u.name ? [] : [by],
       costUsd: 0,
-      target,
-      base,
-      from: target ? [] : from,
-      draft: rows.length === 1 ? codes[0]! : '',
-      start: rows.length === 1 ? codes[0]! : '',
+      target: null,
+      base: 0,
+      from: [],
+      draft: '',
+      start: '',
       good: '',
-      messages: [{ role: 'user', content: text }],
+      messages: [],
       model: this.settings().model,
       effort: this.settings().effort,
       abort: new AbortController(),
     };
+    const about = ids.length
+      ? await this.begin(job, u, ids.slice(0, 3), change)
+      : 'The games there are:\n' +
+        this.open(u)
+          .map((g) => g.id + ': ' + g.title + (g.manifest ? '. ' + g.manifest.about : '') + (g.owner === u.id ? ' (by this player)' : ''))
+          .join('\n') +
+        '\n\nWhen the wish is about one or more of them, begin with take_games. Otherwise make a new game.';
+    job.messages.push({ role: 'user', content: about + '\n\nThe wish:\n' + prompt });
+    // Again: reading the code took a moment.
+    this.check(u);
     this.jobs.set(job.id, job);
     const old = [...this.jobs.values()].filter((j) => j.state !== 'working');
     for (const j of old.slice(0, Math.max(0, old.length - KEEP_JOBS))) this.jobs.delete(j.id);
@@ -517,7 +572,7 @@ export class Ai {
           thinking: { type: 'adaptive' },
           output_config: { effort: job.effort },
           system: this.system,
-          tools: TOOLS.map(({ name, description, input_schema }) => ({ name, description, input_schema, eager_input_streaming: true })),
+          tools: ALL.map(({ name, description, input_schema }) => ({ name, description, input_schema, eager_input_streaming: true })),
           // The conversation grows only at its end, so each request reads the last one from the cache.
           cache_control: { type: 'ephemeral' },
           messages: job.messages,
@@ -569,7 +624,10 @@ export class Ai {
       const results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
       for (const b of m.content) {
         if (b.type !== 'tool_use') continue;
-        const r = await useTool(this.games, job, b.name, b.input, this.games.doors(), (what) => this.say(job, 'do', what));
+        const r =
+          b.name === TAKE.name
+            ? await this.take(job, b.input)
+            : await useTool(this.games, job, b.name, b.input, this.open(this.owner(job)), (what) => this.say(job, 'do', what));
         results.push({ type: 'tool_result', tool_use_id: b.id, content: r.text, ...(r.error ? { is_error: true } : {}) });
       }
       const more = this.listen(job);

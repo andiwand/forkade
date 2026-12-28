@@ -46,6 +46,7 @@ hub.aiReady = ai.ready;
 // The files of a page are named by what is in them, so their names say whether it is another one.
 hub.build = ((await readFile(join(WEB, 'index.html'), 'utf8').catch(() => '')).match(/\/assets\/[^"]+/g) ?? []).join();
 hub.jobs = () => ({ jobs: ai.list(), ideas: ai.ideas(), role: ai.settings().role });
+hub.talk = (id) => ai.talk(id);
 games.onChange = () => hub.gamesChanged();
 ai.onChange = () => hub.jobsChanged();
 ai.onIdea = (t, about, from) => hub.toast(t, about, from);

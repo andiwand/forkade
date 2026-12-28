@@ -465,9 +465,9 @@
   {:else if p.kind === 'party'}{#key p.id}<Party id={p.id} />{/key}
   {:else if p.kind === 'night'}<Night />
   {:else if p.kind === 'watch'}<Spectators />
-  {:else if p.kind === 'computer'}{#key p.job}<Computer tab={p.tab ?? 'make'} job={p.job} />{/key}
+  {:else if p.kind === 'computer'}{#key p.job}<Computer tab={p.tab ?? 'make'} job={p.job} about={p.wish} />{/key}
   {:else if p.kind === 'story'}{#key p.id}<Story id={p.id} />{/key}
-  {:else if p.kind === 'code'}{#key p.id}<Code id={p.id} />{/key}
+  {:else if p.kind === 'code'}{#key p.id + '/' + p.version}<Code id={p.id} version={p.version} since={p.since} />{/key}
   {:else if p.kind === 'wardrobe'}<Wardrobe tab={p.tab ?? 'you'} />
   {:else if p.kind === 'admin'}<Admin />
   {:else if p.kind === 'mini'}{#key p.id}<Mini id={p.id} sound={(s) => view?.sound.play(s)} />{/key}

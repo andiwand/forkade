@@ -142,12 +142,7 @@ describe('ideas and history', () => {
     const ai2 = new Ai(db, games, steps);
     await ai2.decide(dan, idea.id, true);
     while (ai2.list().at(-1)!.state === 'working') await new Promise((r) => setTimeout(r, 20));
-    expect(
-      ai2
-        .list()
-        .at(-1)!
-        .log.filter((l) => l.kind === 'error'),
-    ).toEqual([]);
+    expect(ai2.talk(ai2.list().at(-1)!.id).filter((l) => l.kind === 'error')).toEqual([]);
     expect(ai2.ideas()).toEqual([]);
     const [two, one] = ai2.story(kim, 'duck-pond');
     expect([one!.version, one!.author, one!.ideas]).toEqual([1, 'Dora & Claude', []]);
@@ -264,14 +259,42 @@ test('a change that somebody else was faster with becomes a game of its own', { 
   expect(games.library.history(id + '-2')[0]!.from).toEqual([id + '/v1']);
 });
 
-test('of a long talk only the end goes to everybody, and all of it can be asked for', async () => {
-  const { job, ai } = await wish([
-    ...Array.from({ length: 40 }, (_, i) => ({ say: 'Thought ' + i, tools: [['list_games', {}]] as [string, unknown][] })),
-    { say: 'x'.repeat(5000) },
+test('finds the games of a wish by itself, and knows which it may change', { timeout: 60_000 }, async () => {
+  const { id } = await games.create(dev, GOOD.replace('Duck Race', 'Swan Race'), { from: [], note: '', tested: true });
+  const work: Answer[] = [{ tools: [['edit_game', { old: 'count: 5', new: 'count: 6' }]] }, { say: 'One more swan.' }];
+  const { job, ai } = await wish([{ tools: [['take_games', { ids: [id], change: true }]] }, ...work]);
+  expect([job.state, job.game, games.library.latest(id)]).toEqual(['done', id, 2]);
+  expect(JSON.stringify(requests[0]!.messages)).toContain('swan-race: Swan Race');
+  expect(ai.talk(job.id).some((l) => l.text === 'Changes “Swan Race”')).toBe(true);
+  // Once the work has begun, another game can only be read.
+  const late = await wish([
+    { tools: [['write_game', { code: GOOD.replace('Duck Race', 'Swan Song') }]] },
+    { tools: [['take_games', { ids: [id], change: true }]] },
   ]);
-  const all = ai.talk(job.id);
-  expect(job.log.length).toBe(30);
-  expect(job.before).toBe(all.length - 30);
-  expect(all[0]).toMatchObject({ kind: 'you', text: 'a race of ducks' });
-  expect(all.some((l) => l.text === 'Thought 0')).toBe(true);
-}, 60_000);
+  expect([late.job.game, games.library.latest(id)]).toEqual(['swan-song', 2]);
+
+  // Not everybody's game: a player gets a copy, and a mix knows where it comes from.
+  const auth = new Auth(db);
+  await auth.register(auth.invite(dev, 'user', false, 1, 1), 'Pia', 'only for this test', 'local');
+  const pia = db.get<User>("SELECT * FROM users WHERE name = 'Pia'")!;
+  db.setConfig('ai.role', 'user');
+  const run = async (steps: Answer[]) => {
+    const ai = new Ai(db, games, claude(steps));
+    await ai.start(pia, 'swans', [], false);
+    while (ai.list()[0]!.state === 'working') await new Promise((r) => setTimeout(r, 20));
+    return { job: ai.list()[0]!, ai };
+  };
+  const copy = await run([
+    { tools: [['take_games', { ids: [id], change: true }]] },
+    { tools: [['edit_game', { old: 'Swan Race', new: 'Pia Race' }]] },
+    { say: 'Yours.' },
+  ]);
+  expect([copy.job.game, games.library.latest(id)]).toEqual(['pia-race', 2]);
+  expect(games.library.history('pia-race')[0]!.from).toEqual([id + '/v2']);
+  // A draft of somebody else is no game for it.
+  const { id: secret } = await games.create(pia, GOOD.replace('Duck Race', 'Hidden Race'), { from: [], note: '', tested: true });
+  const { ai: other, job: none } = await wish([{ tools: [['take_games', { ids: [secret], change: false }]] }, { say: 'Sorry.' }]);
+  expect(JSON.stringify(requests)).not.toContain('Hidden Race');
+  expect(other.talk(none.id).some((l) => l.text.includes('Hidden'))).toBe(false);
+  db.run("DELETE FROM config WHERE key = 'ai.role'");
+});

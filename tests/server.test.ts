@@ -1123,7 +1123,7 @@ describe('the Claude of a player', () => {
   test('reads only wishes that its owner has let through, and answers them', { timeout: 60_000 }, async () => {
     const key = await keyOf(admin);
     await user.api('ideas', { text: 'A race with kites in a storm' });
-    const all = (await user.wait('ai', (m) => m.ideas.some((i) => i.text.includes('storm')))).ideas.find((i) => i.text.includes('storm'))!;
+    const all = (await user.wait('ideas', (m) => m.ideas.some((i) => i.text.includes('storm')))).ideas.find((i) => i.text.includes('storm'))!;
     expect((await tool(key, 'list_wishes')).text).not.toContain('storm');
     expect((await tool(key, 'answer_wish', { wish: all.id, text: 'Hello' })).bad).toBe(true);
     expect((await user.api('ideas/' + all.id + '/pass', {})).status).toBe(403);

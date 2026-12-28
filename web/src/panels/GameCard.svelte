@@ -2,7 +2,7 @@
   import { REALMS } from '../../../shared/realms.ts';
   import type { GameRecords, Settings as S } from '../../../shared/protocol.ts';
   import { scoreText } from '../lib/score.ts';
-  import { app, rank, say, api } from '../lib/store.svelte.ts';
+  import { app, rank, say, api, edits, warm } from '../lib/store.svelte.ts';
   import About from './About.svelte';
   import Panel from './Panel.svelte';
   import Settings from './Settings.svelte';
@@ -14,7 +14,6 @@
   let bots = $state<number | null>(null);
   const fill = $derived(bots ?? m?.players.fill ?? 0);
   const open = $derived(app.matches.filter((x) => x.game === id && x.id !== app.mine));
-  const canEdit = $derived(!!g && !!app.me && (app.me.role === 'admin' || g.owner === app.me.id || (app.me.role === 'dev' && g.status !== 'draft')));
 
   let records = $state.raw<GameRecords | null>(null);
   // svelte-ignore state_referenced_locally
@@ -44,10 +43,16 @@
         {#if g.from.length}<span class="chip">from {g.from.join(' + ')}</span>{/if}
         <span class="chip">{g.plays} plays</span>
       </div>
-      <div class="row more">
+      <div class="row wrap more">
         <button class="soft" onclick={() => api('games/' + id + '/like', {}).catch(say)} aria-pressed={g.liked}>{g.liked ? '♥' : '♡'} {g.likes}</button>
         {#if !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'story', id })}>History</button>
-          <button class="soft" onclick={() => (app.panel = { kind: 'code', id })}>Code</button>{/if}
+          <button class="soft" onpointerenter={warm} onclick={() => (app.panel = { kind: 'code', id })}>Code</button>
+          {#if app.ai && app.me && rank(app.me.role) >= rank(app.aiRole)}<button
+              class="soft"
+              onclick={() => (app.panel = { kind: 'computer', wish: (g.manifest?.name ?? id) + ': ' })}
+            >
+              Ask for a change
+            </button>{/if}{/if}
       </div>
       {#each open as x (x.id)}
         <div class="card row">
@@ -85,7 +90,7 @@
                 </p>{/each}
             </div>{/if}
         </div>{/if}
-      {#if canEdit && app.me}
+      {#if edits(g) && app.me}
         <div class="row wrap small">
           {#if g.status === 'draft'}<span class="dim grow">Only you and the devs see a draft.</span><button class="soft" onclick={() => status('review')}>
               Ask for a review
@@ -116,13 +121,14 @@
     </div>
   {:else if g}
     <p class="error">This version does not load. Look at its code.</p>
-    <button class="soft" onclick={() => (app.panel = { kind: 'code', id })}>Code</button>
+    <button class="soft" onpointerenter={warm} onclick={() => (app.panel = { kind: 'code', id })}>Code</button>
   {/if}
 </Panel>
 
 <style>
   /* These don't start anything, so they are smaller, and what starts the game has the whole row below. */
   .more button {
+    white-space: nowrap;
     font-size: 14px;
     padding: 5px 12px;
   }
