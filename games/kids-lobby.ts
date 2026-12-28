@@ -7,8 +7,10 @@ const [CREAM, WOOD, SAND, PATH, WATER, LEAF, LEAF2, SOFT] = ['#fff3e0', '#a9764b
 const spots = (list) => list.flatMap((x, i) => (i % 2 ? [] : [[x, 0, list[i + 1]]]));
 /** Everybody starts on a hill, and looks to -z from there. */
 const START = [0, 0, 20];
-const [XYLO, SANDPIT, SEESAWS, SWINGS, CASTLE, MAZE] = spots([0, 12.2, -12.5, 9.6, -22, 9.4, -10, -2.4, -14.7, -14, -27.2, -16.2]);
-const [TRAMPOLINE, FIELD, PONIES, ZOO, POND, COURSE] = spots([11, -4, 27, -2.5, 7.6, 8, 17.2, 10.2, 20, 12, 14.4, -13]);
+const [XYLO, SANDPIT, SEESAWS, SWINGS, CASTLE, MAZE] = spots([0, 11.2, -12.5, 9.6, -22, 9.4, -9.2, -2.4, -14.4, -14, -27.7, -16.2]);
+const [TRAMPOLINE, FIELD, PONIES, ZOO, POND, COURSE] = spots([8.6, -4, 27, -1.9, 10.6, 8, 20.6, 12, 23.4, 13.8, 14.4, -13]);
+/** The middle of the way in to the sheep. */
+const GATE = ZOO[0] - 2.4;
 /** The bed of the slide, from the tower down, in a curve: x and z, and how high. */
 const TOWER = [-23, 3, -3];
 const HIGH = [3, 2.75, 2.3, 1.8, 1.28, 0.8, 0.42, 0.3];
@@ -38,7 +40,7 @@ const [LIES, BOTH] = [{ turn: [0, 0, 90] }, { both: true }];
 const NOTES = [262, 294, 330, 349, 392, 440, 494, 523];
 const TUNE = [0, 1, 2, 0, 2, 3, 4, 2, 3, 4, 5, 6, 7];
 /** The way of the ducks, through the pond and around on the grass. */
-const DUCKWAY = spots([-1.6, 0.9, 0.3, 1.2, 1.5, 0, 0.6, -1.3, -1.6, -2.6, -4.2, -2.2, -5.2, 0, -3.9, 1.6]).map((p) => V.add(POND, p));
+const DUCKWAY = spots([-1.6, 0.9, 0.3, 1.2, 1.5, 0, 0.6, -1.3, -1.6, -2.4, -3.3, -2, -4, 0, -3.2, 1.4]).map((p) => V.add(POND, p));
 
 const free = (p: Player) => !p.ride && !p.data.seat && !p.data.slides;
 /** How far one leans who looks from a to b. */
@@ -95,20 +97,22 @@ defineGame({
       game.spawn({ shape, pos: V.add(pos, [0, 0.014, 0]), size: [size[0], 0.04, size[1]], color });
     path(0, 15, 0, -13);
     // To the left: the sandpit, the swings, the slide and the seesaws, and behind them the castle and the maze.
-    path(0, 4.5, -21.8, 4.5, -22, 7);
-    path(SANDPIT[0], 4.5, SANDPIT[0], 7);
-    path(SWINGS[0], 4.5, SWINGS[0], 0);
-    path(-16, 4.5, -16, -7.2);
-    path(CASTLE[0], -9.6, CASTLE[0], -7.2, MAZE[0], -7.2, MAZE[0], -11.2);
+    path(0, 5, SEESAWS[0], 5, SEESAWS[0], 8);
+    path(SANDPIT[0], 5, SANDPIT[0], 6.6);
+    path(SWINGS[0], 5, SWINGS[0], -0.1);
+    path(CASTLE[0], 5, CASTLE[0], -9.6);
+    path(CASTLE[0], TOWER[2], -17, TOWER[2]);
+    path(CASTLE[0], -7.2, MAZE[0], -7.2, MAZE[0], -11.2);
     // To the right: the ponies, the trampoline, the animals, the course and the field.
-    path(0, 2, 22.6, 2);
-    path(PONIES[0], 2, PONIES[0], 6);
-    path(TRAMPOLINE[0], 2, TRAMPOLINE[0], -2);
-    path(15.2, 2, 15.2, 6);
-    path(18.6, 2, 18.6, -9.4, COURSE[0], -9.4, COURSE[0], -12);
-    path(-4.8, 14, 4.8, 14);
+    path(0, 2.6, 22.6, 2.6);
+    path(PONIES[0], 2.6, PONIES[0], 6.9);
+    path(TRAMPOLINE[0], 2.6, TRAMPOLINE[0], -2);
+    path(GATE, 2.6, GATE, 8);
+    path(COURSE[0], 2.6, COURSE[0], -12);
+    // From the hill to the mirror and to the kennel, past the xylophone.
+    for (const k of [-1, 1]) path(START[0], START[2], k * 5.1, 13.6);
     floor([0, 0, 3.2], [9, 9], PATH);
-    floor([0, 0, -15], [18, 8], PATH);
+    floor([0, 0, -15], [18.4, 8], PATH);
     // Soft ground where one swings.
     floor(V.add(SWINGS, [0, 0.02, 0]), [7.6, 4.6], SOFT, 'box');
     floor(V.add(SEESAWS, [0, 0.02, 1.2]), [7.6, 5.2], SOFT, 'box');
@@ -518,17 +522,20 @@ defineGame({
     const [x, , z] = ZOO;
     const [w, d] = [6.2, 5.2];
     const corner = (a, b) => [x + a * w, 0, z + b * d];
-    game.fence([14, 0, z - d], corner(-1, -1));
+    game.fence([GATE - 1.2, 0, z - d], corner(-1, -1));
     game.fence(corner(-1, -1), corner(-1, 1));
     game.fence(corner(-1, 1), corner(1, 1));
     game.fence(corner(1, 1), corner(1, -1));
-    game.fence(corner(1, -1), [16.4, 0, z - d]);
-    spots([-3.5, 2.5, -1.2, 2, -1.4, -2.4, -4, -1]).forEach((p, i) => {
+    game.fence(corner(1, -1), [GATE + 1.2, 0, z - d]);
+    spots([-4.6, 2.4, -2.6, 2, -2.8, -1, -4.8, -0.8]).forEach((p, i) => {
       const look = { model: 'sheep', ...(i === 3 && { color: '#6b6270', color2: '#3a3340' }) };
-      game.pets.add(V.add(ZOO, p), look, { at: [x - 2.4, 0, z], radius: 2.6 });
+      game.pets.add(V.add(ZOO, p), look, { at: [x - 3.6, 0, z + 0.6], radius: 2.2 });
     });
     game.spawn({ shape: 'cyl', pos: POND, size: [5, 0.035, 5], color: WATER });
+    // No stones where the ducks go in and out.
+    const way = Array.from({ length: 64 }, (_, i) => V.curve(DUCKWAY, i / 8));
     V.ring(2.55, 22, -0.08).forEach((p, i) => {
+      if (way.some((w) => V.flat(w, V.add(POND, p)) < 0.6)) return;
       const size = V.scale([1.5, 1, 1.3], 0.38 + ((i * 7) % 5) * 0.05);
       game.spawn({ shape: 'sphere', pos: V.add(POND, p), size, turn: i * 50, color: ['#cfc8bd', '#bdb5a8', '#ddd6ca'][i % 3] });
     });
@@ -650,7 +657,7 @@ defineGame({
     list.splice(Math.ceil(list.length / 2), 0, { id: null, model: 'star', label: 'All games', use: 'All games', look: { color: YELLOW } });
     list.forEach(({ id, model, label, use, look }, i) => {
       const k = i - (list.length - 1) / 2;
-      const door = { pos: [k * 3.6, 0.04, -17 + Math.abs(k) * 0.5], turn: 180 + k * 8, tag: 'door' };
+      const door = { pos: [k * 3.8, 0.04, -17 + Math.abs(k) * 0.5], turn: 180 + k * 8, tag: 'door' };
       const data = id ? { open: 'game', id } : { open: 'games' };
       const color = id ? [RED, GREEN, ORANGE, BLUE, PINK][i] : PURPLE;
       game.spawn({ ...door, model: 'portal', size: [2.7, 3.4, 0.7], color, color2: YELLOW, solid: true, use, reach: 3, data });
@@ -680,7 +687,7 @@ defineGame({
       const w = rand(50, 75);
       game.spawn({ shape: 'sphere', pos, size: [w, rand(20, 30), w], color: ['#8fcf8a', '#a5d99a', '#9fcfc0'][i % 3] });
     });
-    spots([-6, 8.5, 6, -8.5, -6.5, -9, -32, 8, -31, 14, 10, 18, -9, 18, -18, 18, 25, 16, 29, 7, 6, -1.5, -32.5, -5]).forEach((at, n) => {
+    spots([-6, 8.5, 6, -9, -6, -9, -32, 8, -31, 14, 10, 18, -9, 18, -18, 18, 26.5, 21, 30, 6.2, 3.4, -5, -3.4, -5, 19, -5, -32.5, -5]).forEach((at, n) => {
       V.ring(0.7, 4).forEach((p, i) => game.spawn({ model: 'flower', pos: V.add(at, p), size: [0.5, 0.75, 0.5], color: RAINBOW[(i * 3 + n) % 8] }));
     });
   },

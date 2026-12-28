@@ -74,10 +74,10 @@ test('nobody falls through, gets out or stays stuck, wherever they run', async (
 test('three swing, four are on the seesaws, and one gets off by walking', async () => {
   const { room, errors, who, walk, put, join } = await open(8);
   const seats = [
-    ...[-12, -10, -8].map((x) => [x, -2.4]),
+    ...[-11.2, -9.2, -7.2].map((x) => [x, -2.4]),
     ...[-24.1, -19.9].flatMap((x) => [9.4, 11.8].map((z) => [x, z])),
     // One more comes to a swing where somebody sits already.
-    [-10, -2.4],
+    [-9.2, -2.4],
   ] as [number, number][];
   const up = (i: number): [number, number] => (i > 2 && i < 7 ? [seats[i]![0], seats[i]![1]] : [seats[i]![0], 1.5]);
   for (let i = 0; i < 8; i++) put(i, up(i)[0] + (i === 3 || i === 4 ? -1.8 : i > 4 && i < 7 ? 1.8 : 0), 0.1, up(i)[1]);
@@ -92,7 +92,7 @@ test('three swing, four are on the seesaws, and one gets off by walking', async 
     for (const [n, i] of [0, 1, 3].entries()) high[n] = Math.max(high[n]!, who(i).c.y);
   }
   for (const y of high) expect(y).toBeGreaterThan(1);
-  walk(1, (i) => (i === 0 ? [-12, 6] : null));
+  walk(1, (i) => (i === 0 ? [-11.2, 6] : null));
   expect(sits()[0]).toBe(false);
   // Whoever goes home leaves a free seat, and the next one takes it.
   room.disconnect('p1');
