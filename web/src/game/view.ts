@@ -1,6 +1,7 @@
 // The picture of a room: it keeps what the server has told, moves everything smoothly between two
 // messages, runs the player's own steps ahead of the server, and draws.
 import * as THREE from 'three';
+import { turnsBearer } from './bearer.ts';
 import { Pace, loadGraphics, saveGraphics, type Graphics } from './graphics.ts';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
@@ -922,13 +923,19 @@ export class View {
       for (const e of this.ents.values()) {
         if (e.v.by === Number(a.id)) holds = true;
         if (e.v.to?.[0] === Number(a.id)) {
-          stuck = true;
+          stuck ||= turnsBearer(e.v.to, e.v.size ?? e.size);
           if (e.dragon) saddled = true;
         }
       }
+      // From above, who has a tool in the hand looks where they walk too, and turns around to hit.
       // What nobody sees doesn't aim: the dog that somebody plays looks where it runs.
       const aims =
-        (stuck && !a.v.hidden) || !!a.v.weapon || this.mode === 'first' || (a.v.pose ?? 'stand') !== 'stand' || !!((a.v.f ?? 1) & 32) || now < a.turnUntil;
+        (stuck && !a.v.hidden) ||
+        (!!a.v.weapon && (this.mode !== 'top' || pointed(a.v.weapon) || a.v.weapon.includes('bow'))) ||
+        this.mode === 'first' ||
+        (a.v.pose ?? 'stand') !== 'stand' ||
+        !!((a.v.f ?? 1) & 32) ||
+        now < a.turnUntil;
       // Who sits on a seat stays the way it stands. A gesture turns nobody around.
       if (a.v.emote === 'sit') a.seat ??= !((a.v.f ?? 1) & 128) ? a.yaw : me ? at.r : (a.v.r ?? at.r);
       else a.seat = null;

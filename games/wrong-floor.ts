@@ -110,27 +110,56 @@ const FLOORS = {
       else b.goTo(k.duck, { run: true, near: 0 });
     },
   },
-  pairs: {
-    ...{ name: 'Ballroom', secs: 7, quick: true, min: 3, wall: '#a34d7c', rug: ['#e9b7cf', 'checker'], props: ['piano', 'candelabra'] },
-    say: () => 'Two by two',
-    sign: [
-      { model: 'person', pos: [-0.95, 0, HALL], size: [1.3, 2.4, 0.8] },
-      { model: 'person', pos: [0.95, 0, HALL], size: [1.3, 2.4, 0.8] },
-      { model: 'heart', pos: [0, 1.9, HALL + 0.4], size: [0.8, 0.8, 0.3], color: '#ff4d7d', mat: 'glow' },
-    ],
+  groups: {
+    ...{ name: 'Ballroom', secs: 8, quick: true, min: 3, wall: '#a34d7c', rug: ['#e9b7cf', 'checker'], props: ['piano', 'candelabra'] },
+    say: (k) => 'Groups of ' + k.n,
+    open(game, k) {
+      const all = game.players.length;
+      // Rather a number that leaves somebody over. And later the music changes: now it is another one.
+      const list = [2, 3, 4].filter((n) => n < all);
+      const odd = list.filter((n) => all % n);
+      k.sizes = shuffle(odd.length ? odd : list);
+      if (k.sizes.length < 2) k.sizes.push(...list.filter((n) => n !== k.sizes[0]));
+      k.turn = k.late > 0.4 && k.sizes[1] && k.end - k.at > 4.5 ? k.at + (k.end - k.at) * 0.4 : Infinity;
+      this.show(game, k, k.sizes[0]);
+    },
+    show(game, k, n) {
+      k.n = n;
+      game.clear('crowd');
+      const at = (i) => (i - (n - 1) / 2) * (n > 3 ? 1.15 : 1.4);
+      for (let i = 0; i < n; i++) put(game, { model: 'person', pos: [at(i), 0, HALL], size: [1.1, 2.1, 0.7], tag: 'crowd' });
+    },
+    step(game, k) {
+      if (game.time < k.turn) return;
+      k.turn = Infinity;
+      this.show(game, k, k.sizes[1]);
+      game.sound('bell');
+      for (const p of game.players) p.data.think = game.time + rand(0.3, 0.8);
+    },
     ok(game, k, p) {
-      const l = near(game, p, 1.7);
-      return l.length === 1 && near(game, l[0], 1.7).length === 1;
+      const l = near(game, p, 1.9);
+      return l.length === k.n - 1 && l.every((o) => near(game, o, 1.9).length === k.n - 1);
     },
     bot(game, k, b) {
-      if (this.ok(game, k, b)) return b.stop();
-      // To somebody who has nobody; out of a crowd first.
-      const to = b.nearest(others(game, b).filter((o) => !near(game, o, 1.7).some((q) => q !== b)));
-      if (near(game, b, 1.7).length > 1) {
+      if (this.ok(game, k, b)) {
+        b.stop();
+        // Whoever comes too near would spoil it.
+        const far = others(game, b).find((o) => V.flat(o, b) > 1.9 && V.flat(o, b) < 2.4);
+        if (far) push(game, b);
+        return;
+      }
+      const mine = near(game, b, 1.9).length;
+      if (mine >= k.n) {
         push(game, b);
-        const rest = others(game, b).filter((o) => o !== to);
-        seek(b, (q) => Math.min(3, ...rest.map((o) => V.flat(o, q))));
-      } else if (to) b.goTo(to, { run: true, near: 1 });
+        return seek(b, (q) => Math.min(3, ...others(game, b).map((o) => V.flat(o, q))));
+      }
+      // To the biggest group that still has room.
+      const to = best(
+        others(game, b).filter((o) => near(game, o, 1.9).filter((q) => q !== b).length < k.n - 1),
+        (o) => near(game, o, 1.9).length * 1.5 - V.flat(o, b) * 0.5,
+      );
+      if (to) b.goTo(to, { run: true, near: 0.9 });
+      else push(game, b);
     },
   },
   bar: {
@@ -290,6 +319,7 @@ defineGame({
     add([0, 3.4, -6.9], [0.2, 0.2, 0.2], { shape: 'none', light: { color: '#fff0d0', power: 8, range: 9 } });
     game.spawnPoints = V.ring(3.5, 8, 0.1);
     for (const p of game.players) {
+      p.data.row = 0;
       p.camera({ at: [0, 10.9, 14], to: [0, 1.6, -1.3], fov: 46 });
       // Only one's own.
       add([0, 0, 0], [0.6, 0.6, 0.6], { model: 'mark', only: p, bob: 0.1 }).attach(p, [0, 2.05, 0]);
@@ -349,7 +379,7 @@ defineGame({
     const secs = 2 - late * 0.7;
     this.move(game, secs);
     this.dress(game, FLOORS[id]);
-    game.after(secs, () => this.open(game, id, FLOORS[id].secs * (1 - late * 0.35), () => this.ride(game)));
+    game.after(secs, () => this.open(game, id, FLOORS[id].secs * (0.95 - late * 0.4), () => this.ride(game)));
   },
   /** Lights and beams go by, and it hums. */
   move(game: Game, secs) {
@@ -417,7 +447,7 @@ defineGame({
         p.glow = WRONG;
         p.push([0, 6, 0]);
         game.fx('smoke', p, { sound: 'error' });
-      } else p.glow = !k.f.ok || k.f.ok(game, k, p) ? RIGHT : null; // Nobody has to guess.
+      } else p.glow = k.late < 0.4 && (!k.f.ok || k.f.ok(game, k, p)) ? RIGHT : null; // At first nobody has to guess.
     }
     const left = k.end - game.time;
     if (left < k.tick * 0.5 && left > 0) {
@@ -432,13 +462,16 @@ defineGame({
       const ok = !k.out.has(p) && (k.f.ok?.(game, k, p) ?? true);
       p.nameHidden = false;
       p.glow = ok ? RIGHT : WRONG;
-      if (ok) p.gain(k.worth);
+      // One right floor after the other is worth more and more.
+      p.data.row = ok ? p.data.row + 1 : 0;
+      const more = Math.min(3, Math.floor(p.data.row / 3));
+      if (ok) p.gain(k.worth + more, more ? p.data.row + ' in a row' : undefined);
       p.sound(ok ? 'ding' : 'lose');
     }
     game.after(0.6, () => {
       if (!game.state.k) for (const p of game.players) p.glow = null;
     });
-    game.clear('floor');
+    game.clear('floor', 'crowd');
     k.then();
   },
   hud(game, p) {
@@ -446,7 +479,10 @@ defineGame({
     const out = k?.out.has(p);
     const text = !k ? note : out ? 'Out! You can still shove' : k.f.say(k, p);
     return {
-      lines: [deep ? 'The basement' : i ? 'Floor ' + i + ' of ' + game.settings.floors + ': ' + FLOORS[last].name : 'Going down'],
+      lines: [
+        p.data.row > 1 ? p.data.row + ' in a row' : 'Three in a row count more',
+        deep ? 'The basement' : i ? 'Floor ' + i + ' of ' + game.settings.floors + ': ' + FLOORS[last].name : 'Going down',
+      ],
       // On the wall over the doors.
       draw: [{ kind: 'text', x: 0, y: 17, size: out || !k ? 5 : 7, text, color: out || !k ? '#ffb3a8' : '#ffe07a' }],
     };
