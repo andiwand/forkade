@@ -228,7 +228,6 @@ defineGame({
     { key: 'Click', label: 'Fire, or throw the bag' },
     { key: 'E', label: 'Take, crack the safe, get in' },
     { key: '1 2 3', label: 'Pistol, shotgun, tommy gun' },
-    { key: 'R', label: 'Reload' },
   ],
   tags: ['co-op', 'teams', 'shooter', 'driving'],
 
@@ -384,6 +383,7 @@ defineGame({
       crack: null,
       open: false,
       last: 0,
+      empty: null,
       wave: 0,
       goal: null,
       alarm: false,
@@ -397,7 +397,7 @@ defineGame({
     const count = 3 + Math.ceil(crew.length * 1.5);
     for (let i = 0; i < count; i++) {
       const gold = i % 4 === 3;
-      this.bag(game, [((i % 4) - 1.5) * 1.5, 0.05, -41.4 - Math.floor(i / 4) * 1.2], gold);
+      this.bag(game, [((i % 8) - 3.5) * 1.1, 0.05, -41.4 - Math.floor(i / 8) * 1.2], gold);
       s.worth += gold ? 25 : 10;
     }
     s.all += s.worth;
@@ -598,6 +598,7 @@ defineGame({
     const s = game.state;
     if (!t.exists) return;
     by?.drop();
+    if (by && !game.cars.of(by)) by.speed = 1;
     const { gold, worth } = t.data;
     s.bags = s.bags.filter((o) => o !== t);
     t.remove();
@@ -779,7 +780,11 @@ defineGame({
         reason: money(haul[0]) + ' of ' + money(all) + (haul[0] >= all * ENOUGH ? ', and ice cream for everybody' : ', which is not worth the trouble'),
       });
     const best = Math.max(...haul);
-    game.end({ winners: game.players.filter((p) => haul[p.team] === best), reason: game.teams.map((t, i) => t.name + ' ' + money(haul[i])).join(', ') });
+    const even = haul.every((n) => n === best);
+    game.end({
+      winners: even ? [] : game.players.filter((p) => haul[p.team] === best),
+      reason: game.teams.map((t, i) => t.name + ' ' + money(haul[i])).join(', '),
+    });
   },
 
   // --- Every step ---
@@ -991,6 +996,8 @@ defineGame({
     if (!s.van) return [GARAGE[0]!, 0.1, GARAGE[2]! + 8];
     if (this.crook(game, p)) return [...s.van.spot(s.phase === 'bank' ? [2.6, 0.1, rand(-1, 2)] : [0, 0.7, 1]), s.van.turn] as Point;
     if (s.phase === 'run') return V.add(s.van.at, V.go([0, 0.1, 0], s.van.turn, -12));
+    // The first ones are at the bank already.
+    if (s.phase === 'drive' && game.time < 1) return [((p.id % 8) - 3.5) * 2, 0.1, -9, 180];
     // A little run, so that who holds the bank has a moment.
     const side = pick([-1, 1]);
     return [side * 54, 0.1, rand(-3, 3), side * 90];
@@ -1150,6 +1157,7 @@ defineGame({
     if (near && (p.distance(near) < 9 || !t || p.id % 3 === 0)) return p.fight(near, aim);
     p.attack(null);
     if (t) return p.useThing(t, { run: true });
+    if (V.flat(p, s.van.at) > 5) return p.goTo(s.van.spot([2.2, 0, 1]), { run: true, near: 0.8 });
     this.board(game, p);
   },
   cop(game: Game, p: Player, aim: { error: number; delay: number }) {

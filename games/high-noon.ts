@@ -73,6 +73,8 @@ defineGame({
     });
     this.draw(game);
   },
+  // The side where one starts is not the one where one has to go.
+  spawnPoint: (game, p) => game.spawnPoints[game.players.indexOf(p)],
   onDress(game, { player }) {
     player.look = { ...player.look, back: 'cape' };
   },

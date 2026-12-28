@@ -69,13 +69,17 @@ defineGame({
       p.data.sign = game.spawn({ shape: 'ring', size: [1.2, 0.1, 1.2], mat: 'glow' });
       p.data.sign.attach(p, [0, 0.06, 0]);
       // Where the next pulse would throw them, if nobody switched any more.
-      if (!p.isBot) p.data.arrow = game.spawn({ model: 'pointer', pos: [0, 0.05, 0], only: p, mat: 'glow', hidden: true });
+      this.onSwap(game, { player: p });
       p.mark();
       // The whole platform, and nobody has to look for it.
       p.camera({ mode: 'top', at: [0, r * 1.75 + 3, r * 1.35 + 2], to: [0, 0, r * 0.12], fov: 50 });
       this.show(p);
     });
     this.show(null, s);
+  },
+  onSwap(game, { player: p }) {
+    p.data.arrow?.remove();
+    p.data.arrow = p.isBot ? null : game.spawn({ model: 'pointer', pos: [0, 0.05, 0], only: p, mat: 'glow', hidden: true });
   },
   /** What the pulse would do to somebody, and who does the most of it. pole says what everybody is, for the plans of bots. */
   force(game: Game, p: Player, pole = (o: Player) => o.data.q as number) {
@@ -173,7 +177,7 @@ defineGame({
     p.data.by = null;
     game.sound('whoosh', p);
     p.kill(by);
-    if (by && game.state.late) by.gain(1);
+    if (by && game.playing && game.state.late) by.gain(1);
     by?.sound('coin');
   },
   spawnPoint: (game, p) => (game.playing ? V.circle(game.state.r * 0.5, p.id, 8, 3) : null),

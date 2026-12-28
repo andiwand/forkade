@@ -267,8 +267,10 @@ defineGame({
   },
 
   onTimeUp(game) {
-    const best = Math.max(...game.players.map((p) => p.data.sum));
-    game.endRound({ winners: best ? game.players.filter((p) => p.data.sum === best) : [], points: 10 });
+    // Together with the team, if there is one.
+    const sum = (p: Player) => (p.team < 0 ? [p] : game.team(p.team)).reduce((n, o) => n + o.data.sum, 0);
+    const best = Math.max(...game.players.map(sum));
+    game.endRound({ winners: best ? game.players.filter((p) => sum(p) === best) : [], points: 10 });
   },
   onFall(game, { player }) {
     const at = this.spawnPoint(game, player);

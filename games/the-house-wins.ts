@@ -121,7 +121,7 @@ defineGame({
     s.runners = game.players.filter((p) => p !== s.house);
     const n = s.runners.length;
     Object.assign(s, { energy: FULL / 2, dark: 0, open: 0, barrels: [] });
-    game.clear('key', 'barrel', 'lock');
+    game.clear('key', 'held', 'barrel', 'lock');
     for (const t of s.traps) this.rest(t);
     Object.assign(s.front, { pos: [0, 0, 7.55], turn: 0, solid: true });
     s.locks = Array.from({ length: LOCKS[n - 1] }, (_, i) => {
