@@ -33,6 +33,8 @@ export interface EntView {
   /** A tube from this thing through these places, to the thing `to` when that is not -1. */
   rope?: { points: Vec3[]; wide: number; flow: number; to: number } | null;
   light?: { color: string; power: number; range: number } | null;
+  /** An engine that one hears, and how fast it goes. */
+  motor?: number | null;
   label?: string | null;
   /** The prompt of a thing one can use, and how long to hold the key. */
   use?: string | null;
@@ -136,6 +138,8 @@ export interface Tone {
   at?: number;
   volume?: number;
   type?: 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
+  /** As loud as it is until its end. */
+  hold?: boolean;
 }
 export interface CameraShot {
   mode?: CameraMode;

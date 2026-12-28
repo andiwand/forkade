@@ -314,6 +314,8 @@ setup(game) {
 - `thing.ribbon = { long: 12 }` lets anything pull a paper streamer. When it gets shorter, the rest flutters down.
 - `thing.rope = { points: [[1, 0, 2], [3, 0, 2]], to: other }` draws a soft tube from the thing through these places to the other one: a rope, a
   hose, or with `mat: 'glass'` a stream of water. `flow` lets something run through it. How it lies is up to your script.
+- `thing.motor = 8` is an engine that one hears all the time, as fast as 8 metres a second. `null` is silence. The cars of the kit `cars` have one while
+  `car.on` is true. For a horn give the tones of `game.synth` `hold: true`: they stay loud until their end.
 - Name what jump and crouch do in `controls`: `{ key: 'Space', label: 'Up' }` is then the word on the button.
 
 [`dust-devils.ts`](../games/dust-devils.ts), [`giddy-up.ts`](../games/giddy-up.ts),

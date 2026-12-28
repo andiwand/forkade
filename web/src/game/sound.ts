@@ -11,6 +11,8 @@ export class Sound {
   private master: GainNode | null = null;
   private noise: AudioBuffer | null = null;
   private bed: { stop: () => void; kind: string } | null = null;
+  /** The engines of things, by their ids. */
+  private motors = new Map<number, { set: (speed: number, v: number, pan: number) => void; stop: () => void }>();
   private engine: { kind: string; o: OscillatorNode; g: GainNode; stop: () => void } | null = null;
   /** What should be heard, also when there is no sound yet. */
   private air = '';
@@ -40,6 +42,7 @@ export class Sound {
   dispose() {
     this.music.stop();
     void this.ctx?.close();
+    this.motors.clear();
     this.ctx = this.master = this.bed = this.engine = null;
   }
 
@@ -56,7 +59,7 @@ export class Sound {
   }
   private deep = 1;
 
-  private tone(x: Out, from: number, to: number, len: number, v: number, type: OscillatorType = 'sine', at = 0) {
+  private tone(x: Out, from: number, to: number, len: number, v: number, type: OscillatorType = 'sine', at = 0, hold = false) {
     [from, to, len, at] = [from * this.deep, to * this.deep, len / this.deep, at / this.deep];
     const o = x.c.createOscillator();
     const g = x.c.createGain();
@@ -65,11 +68,12 @@ export class Sound {
     o.frequency.setValueAtTime(from, t);
     o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + len);
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(v, t + 0.008);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+    g.gain.exponentialRampToValueAtTime(v, t + (hold ? 0.03 : 0.008));
+    if (hold) g.gain.setValueAtTime(v, t + Math.max(0.03, len - 0.04));
+    g.gain.exponentialRampToValueAtTime(0.0001, t + Math.max(len, hold ? 0.07 : 0));
     o.connect(g).connect(x.o);
     o.start(t);
-    o.stop(t + len + 0.02);
+    o.stop(t + Math.max(len, 0.07) + 0.02);
   }
 
   private hiss(x: Out, from: number, to: number, len: number, v: number, type: BiquadFilterType = 'bandpass', at = 0, q = 1) {
@@ -94,7 +98,8 @@ export class Sound {
   /** Tones that a game has made up. */
   synth(tones: Tone[], p?: Vec3, volume = 1) {
     if (!Array.isArray(tones)) return;
-    const x = this.place('synth', p, volume);
+    // Only the same one twice is too much: a splash does not silence a horn.
+    const x = this.place('synth' + (tones[0]?.from ?? ''), p, volume);
     if (!x) return;
     const n = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : d);
     let at = 0;
@@ -103,9 +108,17 @@ export class Sound {
       const secs = n(t.secs, 0.02, 4, 0.2);
       const v = n(t.volume, 0, 1, 0.3);
       if (t.type === 'noise') this.hiss(x, from, n(t.to, 30, 12_000, from), secs, v + 0.0002, 'bandpass', n(t.at, 0, 6, at));
-      else this.tone(x, from, n(t.to, 30, 12_000, from), secs, v + 0.0002, t.type ?? 'triangle', n(t.at, 0, 6, at));
+      else this.tone(x, from, n(t.to, 30, 12_000, from), secs, v + 0.0002, t.type ?? 'triangle', n(t.at, 0, 6, at), t.hold);
       at = n(t.at, 0, 6, at) + secs;
     }
+  }
+
+  /** How loud something at a place is, 0 to 1, and how far to the left or right. */
+  private from(p: Vec3) {
+    const dx = p[0] - this.ear.p[0];
+    const dz = p[2] - this.ear.p[2];
+    const d = Math.hypot(dx, p[1] - this.ear.p[1], dz);
+    return { near: 1 / (1 + (d / 7) ** 2), pan: d > 0.5 ? ((dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d) * Math.min(0.8, d / 6) : 0 };
   }
 
   /** Where a sound goes out: nearer is louder, and left is left. null when nobody would hear it. */
@@ -114,16 +127,9 @@ export class Sound {
     const now = this.ctx.currentTime;
     // Ten at once sound like one, only louder.
     if (now - (this.last.get(name) ?? -1) < 0.035) return null;
-    let v = volume;
-    let pan = 0;
-    if (p) {
-      const dx = p[0] - this.ear.p[0];
-      const dz = p[2] - this.ear.p[2];
-      const d = Math.hypot(dx, p[1] - this.ear.p[1], dz);
-      v *= 1 / (1 + (d / 7) ** 2);
-      if (v < 0.015) return null;
-      pan = d > 0.5 ? ((dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d) * Math.min(0.8, d / 6) : 0;
-    }
+    const { near, pan } = p ? this.from(p) : { near: 1, pan: 0 };
+    const v = volume * near;
+    if (p && v < 0.015) return null;
     this.last.set(name, now);
     const g = this.ctx.createGain();
     g.gain.value = Math.min(1.4, v);
@@ -282,7 +288,70 @@ export class Sound {
     }
   }
 
-  /** Wind, rain or crickets below everything else. */
+  /** The engines of all things that have one. Only the nearest few are heard. */
+  running(list: { id: number; p: Vec3; speed: number }[]) {
+    if (!this.ctx || !this.master) return;
+    const heard = list
+      .map((m) => ({ ...m, ...this.from(m.p) }))
+      .filter((m) => m.near > 0.03)
+      .sort((a, b) => b.near - a.near)
+      .slice(0, 5);
+    for (const [id, m] of this.motors) {
+      if (heard.some((o) => o.id === id)) continue;
+      m.stop();
+      this.motors.delete(id);
+    }
+    for (const m of heard) {
+      if (!this.motors.has(m.id)) this.motors.set(m.id, this.truck(this.ctx, this.master));
+      this.motors.get(m.id)!.set(m.speed, m.near, m.pan);
+    }
+  }
+
+  /** A big engine: two deep voices, and the air it breathes. */
+  private truck(c: AudioContext, out: AudioNode) {
+    const [a, b, f, g, air, breath, puff] = [
+      c.createOscillator(),
+      c.createOscillator(),
+      c.createBiquadFilter(),
+      c.createGain(),
+      c.createBufferSource(),
+      c.createBiquadFilter(),
+      c.createGain(),
+    ];
+    const side = c.createStereoPanner();
+    a.type = 'sawtooth';
+    b.type = 'triangle';
+    f.type = 'lowpass';
+    g.gain.value = 0.0001;
+    air.buffer = this.noise;
+    air.loop = true;
+    breath.type = 'bandpass';
+    breath.Q.value = 0.6;
+    puff.gain.value = 0.12;
+    a.connect(f);
+    b.connect(f);
+    f.connect(g);
+    air.connect(breath).connect(puff).connect(g);
+    g.connect(side).connect(out);
+    for (const o of [a, b, air]) o.start();
+    return {
+      set: (speed: number, v: number, pan: number) => {
+        const t = c.currentTime;
+        const hz = (46 + speed * 4.2) * this.deep;
+        a.frequency.setTargetAtTime(hz, t, 0.15);
+        b.frequency.setTargetAtTime(hz * 2, t, 0.15);
+        f.frequency.setTargetAtTime(190 + speed * 22, t, 0.15);
+        breath.frequency.setTargetAtTime(320 + speed * 45, t, 0.15);
+        g.gain.setTargetAtTime((0.07 + Math.min(12, speed) * 0.004) * v, t, 0.1);
+        side.pan.setTargetAtTime(pan, t, 0.1);
+      },
+      stop: () => {
+        g.gain.setTargetAtTime(0.0001, c.currentTime, 0.12);
+        for (const o of [a, b, air]) o.stop(c.currentTime + 0.8);
+      },
+    };
+  }
+
   /** The engine under oneself, higher the faster it goes. null switches it off. */
   motor(ride: Ride | null, speed: number) {
     // Only the hooves of a horse are heard, and they are steps.
@@ -343,6 +412,7 @@ export class Sound {
     this.engine.g.gain.setTargetAtTime(kind === 'drive' || kind === 'plane' ? 0.05 : kind === 'sled' ? 0.0001 + Math.min(0.09, speed * 0.006) : 0.11, t, 0.2);
   }
 
+  /** Wind, rain or crickets below everything else. */
   ambience(kind: string) {
     this.air = kind;
     if (!this.ctx || !this.master || this.bed?.kind === kind) return;

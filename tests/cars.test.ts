@@ -1,5 +1,6 @@
-// The cars kit: who sits where, driving with bots along streets, and crashes.
+// The cars kit: who sits where, driving with bots along streets, crashes, and the sound of the engine.
 import { expect, test } from 'vitest';
+import { cleanEvent } from '../engine/clean.ts';
 import { Room } from '../engine/room.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 
@@ -48,4 +49,31 @@ test('a crew gets on, a bot finds the way around a shut street, and a wall stops
     ['crash', 10, true],
     ['ride', true, true],
   ]);
+});
+
+test('one hears the engine while it is on, by how fast it goes, and a horn keeps its tone', async () => {
+  const room = await Room.open({
+    code: `defineGame({ name: 'T', about: 'x', realm: 'plaza', players: { max: 1 }, duration: 0, use: [cars()],
+      setup(g) { g.state.car = g.cars.add({ pos: [0, 0, 0], size: [3, 0.6, 7], speed: 8 }); },
+      start(g) { g.state.car.on = true; g.after(3, () => (g.state.car.on = false)); },
+      tick(g, dt) { if (g.playing) g.state.car.drive({ go: g.state.car.on ? 1 : 0 }, dt); } });`,
+    match: 't',
+    seed: 1,
+    seats: [{ pid: 'p', name: 'P', look: DEFAULT_LOOK, team: -1 }],
+    send() {},
+    onEnd() {},
+    onLog() {},
+  });
+  const motor = () => [...room.ents.values()].map((e) => e.v.motor).find((m) => m !== undefined);
+  const heard: unknown[] = [];
+  for (let i = 0; i < 30 * 9; i++) {
+    room.tick();
+    if (heard.at(-1) !== motor()) heard.push(motor());
+  }
+  const fast = heard.filter((m) => typeof m === 'number') as number[];
+  expect(Math.max(...fast)).toBe(8);
+  expect(fast).toEqual([...fast].sort((a, b) => a - b));
+  expect(motor()).toBeNull();
+  const say = { e: 'synth', tones: [{ from: 440, secs: 0.4, hold: true }, { from: 780 }] };
+  expect(cleanEvent(say)).toMatchObject({ tones: [{ from: 440, hold: true }, { from: 780 }] });
 });

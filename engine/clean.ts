@@ -73,6 +73,7 @@ export function cleanEvent(raw: unknown): GameEvent | null {
             ...(x.at !== undefined ? { at: within(x.at, 0, 10, 0) } : {}),
             ...(x.volume !== undefined ? { volume: within(x.volume, 0, 2, 1) } : {}),
             ...(['sine', 'square', 'triangle', 'sawtooth', 'noise'].includes(x.type as string) ? { type: x.type as Tone['type'] } : {}),
+            ...(x.hold ? { hold: true } : {}),
           };
         }),
       };

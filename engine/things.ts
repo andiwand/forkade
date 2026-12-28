@@ -431,6 +431,9 @@ export class Things {
           );
           break;
         }
+        case 'motor':
+          this.patch(e, 'motor', v === null ? null : r2(Math.max(0, Math.min(60, Math.abs(finite(v))))));
+          break;
         case 'spin':
         case 'bob':
         case 'hold':

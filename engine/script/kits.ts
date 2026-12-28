@@ -76,8 +76,7 @@ interface Inside extends Own<Pick<Car, 'base' | 'at' | 'turn' | 'v' | 'speed' | 
   _stuck: number;
   _back: number;
   _side: number;
-  /** The times of the next hum and the next crash. */
-  _hum: number;
+  /** The time of the next crash. */
   _crash: number;
 }
 type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
@@ -1458,7 +1457,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       constructor(game: G, o: CarOptions) {
         const [, , deep] = o.size;
         Object.assign(this, { game, at: V.at(o.pos), turn: o.turn ?? 0, v: 0, on: false, speed: o.speed ?? 10.5, places: o.seats ?? [], idle: 0 });
-        Object.assign(this, { axle: o.axle ?? deep * 0.3, long: o.long ?? deep * 0.6, _steer: 0, _roll: 0, _stuck: 0, _back: 0, _hum: 0 });
+        Object.assign(this, { axle: o.axle ?? deep * 0.3, long: o.long ?? deep * 0.6, _steer: 0, _roll: 0, _stuck: 0, _back: 0 });
         this.seats = this.places.map(() => null);
         this.base = game.spawn({ shape: 'none', pos: this.at, turn: this.turn, size: o.size, solid: true, tag: o.tag, data: { car: this } });
         const { at: [x, y] = [], ...look } = o.wheels ?? {};
@@ -1564,11 +1563,9 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           this._shown = this._steer;
           this.wheels.forEach((w, i) => (w.tilt = [0, i % 2 ? 0 : -this._steer, this._roll]));
         }
-        // It hums, higher the faster it is.
-        if (!this.on || game.time < this._hum) return;
-        this._hum = game.time + 0.24;
-        const f = 62 + Math.abs(this.v) * 7;
-        game.synth([{ from: f, to: f * 1.04, secs: 0.3, type: 'sawtooth', volume: 0.1 }], this.base);
+        // One hears how fast it goes.
+        const motor = this.on ? Math.round(Math.abs(this.v) * 2) / 2 : null;
+        if (this.base.motor !== motor) this.base.motor = motor;
       }
       /** To another place at once, with everybody who is on it. */
       place(pos: Point, turn = this.turn) {

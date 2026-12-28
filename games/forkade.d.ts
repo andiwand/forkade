@@ -301,6 +301,8 @@ interface ThingOptions {
    *  ten times a second is enough. A match can have 60 of them. wide: 0.02 to 1 (0.12). flow: metres a second that something runs through it, which one
    *  sees. It has the color of the thing, with rings in color2. */
   rope?: { points: Point[]; wide?: number; flow?: number; to?: Thing | null } | null;
+  /** An engine that one hears all the time, deeper or higher by how fast it goes, in metres a second. null is silence. */
+  motor?: number | null;
   /** Text that floats above it. */
   label?: string | null;
   /** Makes it usable with E; the text is the prompt. Then onUse is called. */
@@ -416,6 +418,8 @@ interface Tone {
   at?: number;
   volume?: number;
   type?: 'sine' | 'square' | 'triangle' | 'sawtooth' | 'noise';
+  /** It stays as loud as it is until its end, like a horn. Without it a tone fades away, like a bell. */
+  hold?: boolean;
 }
 
 interface Hud {
@@ -1268,7 +1272,7 @@ interface Car {
   /** How fast it is right now. Set it to give it a push. */
   v: number;
   speed: number;
-  /** The engine hums. */
+  /** The engine runs, and one hears it. */
   on: boolean;
   /** Who is where, or null. */
   readonly seats: (Player | null)[];

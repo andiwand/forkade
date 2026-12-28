@@ -211,6 +211,7 @@ type Aim = { error?: number; delay?: number };
     bob: 0,
     light: null,
     ribbon: null,
+    motor: null,
     rope: null,
     label: null,
     use: null,

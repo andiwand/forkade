@@ -832,6 +832,7 @@ export class View {
     this.moveEnts(slow, this.clock);
     this.look(dt, now, own);
     this.sound.motor(!this.params?.soar && own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null, Math.hypot(this.char.vx, this.char.vz));
+    this.sound.running([...this.ents].flatMap(([id, e]) => (typeof e.v.motor === 'number' && !e.v.hidden ? [{ id, p: e.p, speed: e.v.motor }] : [])));
     this.lamps(slow, this.clock);
     this.grey.update(slow);
     this.env.colour(this.grey.share);
