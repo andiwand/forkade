@@ -129,7 +129,7 @@ const ahead = (side, x) => (x.pos ?? x)[0] * way(side);
 defineGame({
   name: 'Bun Fight',
   about: 'Two bakeries send their buns down the street. Clear the way for yours, knock over the cupcakes one after the other, and then the bakery behind them!',
-  realm: 'plaza',
+  realm: 'candy',
   costume: 'own',
   rating: 'everyone',
   camera: 'top',
@@ -174,7 +174,7 @@ defineGame({
   // --- The street ---
   town(game: Game) {
     game.world({
-      ...{ height: 19.5, air: 'none', ground: { color: '#86c06c', pattern: 'grass' }, move: { speed: WALK, sprint: WALK, jump: 0 } },
+      ...{ height: 19.5, air: 'none', ground: { color: '#a5dcc5', pattern: 'dots' }, move: { speed: WALK, sprint: WALK, jump: 0 } },
       sun: { dir: [-0.35, 0.8, 0.45], intensity: 2.8, color: '#ffedcc' },
       ambient: { sky: '#dff0ff', ground: '#b9a78c', intensity: 1.35 },
     });
@@ -192,7 +192,7 @@ defineGame({
       for (const u of [-9.5, -20.5, -31.5]) {
         game.block(at(side, u, -5.7), [7.5, 0.5, 1.1], '#a86f4b');
         for (let k = 0.6; k < 7.5; k += 0.9)
-          game.spawn({ model: 'bush', pos: V.add(at(side, u - 3.75 + k, -5.7), [0, 0.35, 0]), size: [1.2, 0.8, 1.1], turn: rand(360), color: '#4f9a4c' });
+          game.spawn({ model: 'bush', pos: V.add(at(side, u - 3.75 + k, -5.7), [0, 0.35, 0]), size: [1.2, 0.8, 1.1], turn: rand(360), color: pick(['#ffb3d3', '#ffc9df', '#ff9fc4']) });
       }
       for (const u of [-15.2, -26]) game.spawn({ model: 'streetlamp', pos: at(side, u, -5.6), solid: true });
       [-11, -18.5, -26].forEach((u, i) =>

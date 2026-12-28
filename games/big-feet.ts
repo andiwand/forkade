@@ -91,7 +91,7 @@ defineGame({
   name: 'Big Feet',
   about:
     'A whole team is one giant robot: left foot, right foot, fist and eyes. Only the eyes see which toy has to fall next. Walk in step, or you land on your bottom!',
-  realm: 'plaza',
+  realm: 'toyfactory',
   costume: 'own',
   camera: 'top',
   rating: 'everyone',
@@ -128,7 +128,7 @@ defineGame({
   },
   /** A mat with roads on a wooden floor. The small houses and trees are around it, where nobody walks. */
   town(game: Game) {
-    game.world({ ground: { color: '#d9a878', pattern: 'planks' }, air: 'none' });
+    game.world({ ground: { color: '#d9a878', pattern: 'planks' }, style: 'soft' });
     const flat = (pos, size, color, more?) => game.spawn({ pos, size, color, ...more });
     flat([0, 0, 0], [39, 0.06, 26], CREAM);
     flat([0, 0, 0], [38.4, 0.09, 25.4], '#8fd07c', { pattern: 'grass' });

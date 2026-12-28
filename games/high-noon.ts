@@ -36,7 +36,8 @@ defineGame({
   name: 'High Noon',
   about:
     'You are a vampire: run from shadow to shadow, from one crypt to the other. But the shadows move, because one of you is the sun, and who burns may be the next one.',
-  realm: 'plaza',
+  realm: 'castle',
+  costume: 'own',
   camera: 'top',
   rating: 'everyone',
   players: { min: 2, max: 8, fill: 6 },
@@ -51,7 +52,7 @@ defineGame({
 
   setup(game) {
     this.models(game);
-    game.world({ height: 17 });
+    game.world({ height: 17, ground: { color: '#a8a5a3', pattern: 'tiles' }, move: { speed: 3.4, sprint: 6.4 } });
     const s: any = (game.state = { az: rand(360), vel: 0, want: 0, el: 38, casters: [], sun: null, since: 0, ash: [], drawn: 0 });
     // The square is another one each time.
     const [kx, kz] = [pick([-1, 1]), pick([-1, 1])];
@@ -85,6 +86,25 @@ defineGame({
         part('sphere', [0.7, 3.4, -0.92], [0.4, 0.62, 0.2], '#4a2b1a', { both: true }),
         part('sphere', [1.15, 2.7, -0.82], [0.6, 0.4, 0.2], '#ff8a5c', { mat: 'glow', both: true }),
         ...[-0.6, -0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45, 0.6].map((x) => part('sphere', [x, 2.2 + x * x * 0.9, -0.95], [0.24, 0.15, 0.16], '#4a2b1a')),
+      ],
+    });
+    const [stone, dark] = ['#a49d90', '#847d74'];
+    game.model('rampart', {
+      size: [8, 4.4, 1.6],
+      parts: [
+        part('box', [0, 1.8, 0], [8, 3.6, 1.4], stone),
+        part('box', [0, 3.6, 0], [8.1, 0.3, 1.8], dark),
+        ...[-3.4, -1.7, 0, 1.7, 3.4].map((x) => part('box', [x, 4.05, 0.5], [0.95, 0.7, 0.5], stone)),
+        ...[-3, 0, 3].map((x) => part('box', [x, 1.9, 0.68], [0.3, 1, 0.12], '#4a4350')),
+      ],
+    });
+    game.model('keep', {
+      size: [3.8, 8.4, 3.8],
+      parts: [
+        part('cyl', [0, 2.8, 0], [3.4, 5.6, 3.4], stone),
+        part('cyl', [0, 5.6, 0], [3.8, 0.7, 3.8], dark),
+        part('cone', [0, 7.2, 0], [4.2, 2.6, 4.2], 'A'),
+        part('box', [0, 3.6, 1.66], [0.6, 1.1, 0.16], '#ffd98a', { mat: 'glow' }),
       ],
     });
     game.model('bat', {
@@ -145,8 +165,11 @@ defineGame({
       for (const z of [-7, 0, 7]) game.spawn({ model: 'crypt', pos: [k * (HALF + 5.4), 0, z], turn: k * 90, color });
       for (const z of [-3.5, 3.5]) game.spawn({ model: 'pine', pos: [k * (HALF + 5), 0, z], size: [1.6, 3.4, 1.6] });
     });
-    const paint = shuffle(['#f4a261', '#e9c46a', '#8ecae6', '#f2b5a7', '#b5d99c', '#cdb4db']);
-    [-16, -8, 0, 8, 16].forEach((x, i) => game.spawn({ model: 'house', pos: [x, 0, -DEEP - 7.5], turn: 180, color: paint[i] }));
+    // The castle behind the yard.
+    [-16, -8, 0, 8, 16].forEach((x, i) => {
+      game.spawn({ model: 'rampart', pos: [x, 0, -DEEP - 6.5] });
+      if (i % 2 === 0) game.spawn({ model: 'keep', pos: [x, 0, -DEEP - 7], color: SIDES[x < 0 ? 0 : 1].color });
+    });
     game.scatter(['tree', 'tree', 'pine', 'bush'], 16, { radius: 46, inner: 28, gap: 5 });
     for (const k of [-1, 1])
       for (let i = 0; i < 8; i++) {

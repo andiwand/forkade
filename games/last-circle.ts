@@ -3,7 +3,8 @@ defineGame({
   name: 'Last Circle',
   about:
     'You land with nothing but your fists. Find a weapon, stay inside the shrinking circle, and be the last one standing. The best things come down by parachute, and everybody sees where.',
-  realm: 'plaza',
+  realm: 'canyon',
+  costume: 'own',
   music: { style: 'tense' },
   players: { min: 1, max: 8, fill: 8 },
   modes: ['alone', 'teams'],
@@ -21,7 +22,25 @@ defineGame({
   tags: ['shooter', 'survival'],
 
   setup(game) {
-    game.world({ ground: { color: '#8fb573', pattern: 'grass' } });
+    game.world({ move: { speed: 3.4, sprint: 6.4 } });
+    // High enough to hide behind.
+    game.model('spire', {
+      size: [2.2, 4.4, 2.2],
+      solid: 'cyl',
+      parts: [
+        PART.rock([0, 1.1, 0], [2.5, 2.6, 2.4], '#b8553a'),
+        PART.rock([0.1, 2.5, 0], [1.9, 1.9, 1.8], '#cc6f47', { turn: [0, 50, 0] }),
+        PART.rock([-0.1, 3.7, 0.05], [2.2, 1.4, 2], '#dd8c58', { turn: [0, 110, 0] }),
+      ],
+    });
+    game.model('mesa', {
+      size: [12, 9, 12],
+      parts: [
+        PART.rock([0, 2, 0], [14, 7, 13], '#a94c34'),
+        PART.rock([0.4, 4.6, 0], [11.5, 5, 11], '#c2603f', { turn: [0, 40, 0] }),
+        PART.rock([0, 7.4, 0], [10.5, 4, 10], '#dd8c58', { turn: [0, 80, 0] }),
+      ],
+    });
     game.spawnPoints = V.ring(23, 8, 0.1);
     for (const [x, z, turn] of [
       [-9, -8, 20],
@@ -29,8 +48,8 @@ defineGame({
       [-8, 10, 130],
       [9, 10, 200],
     ])
-      game.spawn({ model: 'house', pos: [x, 0, z], turn, size: [6, 5.5, 5], color: pick(['#f4a261', '#fdf6e3', '#e9c46a', '#a8c5b5']) });
-    game.scatter(['tree', 'pine', 'rock', 'crate', 'crate', 'barrel'], 46, {
+      game.spawn({ model: 'house', pos: [x, 0, z], turn, size: [6, 5.5, 5], color: pick(['#e8b98a', '#f6dcb4', '#d99a6c']), color2: '#7a4a35' });
+    game.scatter(['spire', 'spire', 'cactus', 'crate', 'crate', 'barrel'], 46, {
       radius: 27,
       inner: 3,
       gap: 3.2,
@@ -46,7 +65,8 @@ defineGame({
         PART.box([0, 0.22, 0], [0.1, 0.3, 0.42], '#ff4d5e'),
       ],
     });
-    game.scatter(['pine', 'tree'], 50, { radius: 48, inner: 31, gap: 2.6 });
+    game.scatter('mesa', 13, { radius: 62, inner: 44, gap: 11 });
+    game.scatter(['cactus', 'rock', 'spire'], 40, { radius: 44, inner: 31, gap: 2.6 });
   },
 
   /** A box with something good. The smoke tells everybody. */

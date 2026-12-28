@@ -42,7 +42,7 @@ defineGame({
   name: 'Sheep Thrills',
   about:
     'Your dragon collects sheep. Swoop low over one, and the claws take it by themselves. Carry it home to your nest, or help yourself in the nest of somebody else. A breath of fire makes others let go. And better be quiet: somebody old sleeps on the volcano.',
-  realm: 'plaza',
+  realm: 'castle',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 5 },
   modes: ['alone', 'teams'],

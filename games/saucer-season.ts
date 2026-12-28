@@ -8,7 +8,7 @@ const COLORS = ['#ff5d8f', '#c77dff', '#00e5ff', '#7dff6a'];
 defineGame({
   name: 'Saucer Season',
   about: 'Saucers full of slime come down row by row. Shoot them before they land, and dodge what they drop. The big one with the light is worth a lot.',
-  realm: 'neon',
+  realm: 'moon',
   rating: 'everyone',
   arcade: true,
   camera: 'side',
@@ -22,7 +22,7 @@ defineGame({
   tags: ['arcade', '2D', 'for one'],
 
   setup(game) {
-    game.world({ move: { speed: 7.5, sprint: 7.5, grip: 2 } });
+    game.world({ move: { speed: 7.5, sprint: 7.5, jump: 8.8, gravity: 22, grip: 2 } });
     game.model('saucer', {
       size: [1.5, 0.8, 1.5],
       parts: [
