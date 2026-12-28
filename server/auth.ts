@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual, type Scry
 import { promisify } from 'node:util';
 import type { AccessKey, Me, Role } from '../shared/protocol.ts';
 import { cleanAnimals } from '../shared/animals.ts';
-import { MAX_OUTFITS, cleanLook, randomLook, type Look, type Outfit } from '../shared/look.ts';
+import { MAX_OUTFITS, ownLook, randomLook, type Look, type Outfit } from '../shared/look.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './http.ts';
 
@@ -116,7 +116,7 @@ export class Auth {
 
   /** How somebody comes into a room. */
   appearance(u: User) {
-    return { name: u.name, look: cleanLook(JSON.parse(u.look)), animals: cleanAnimals(JSON.parse(u.animals), !u.kid) };
+    return { name: u.name, look: ownLook(JSON.parse(u.look)), animals: cleanAnimals(JSON.parse(u.animals), !u.kid) };
   }
 
   me(u: User): Me {
@@ -361,7 +361,7 @@ export class Auth {
 
   /** Looks that somebody has put aside. Only they see them, and their names. */
   private outfits(u: User): Outfit[] {
-    return (JSON.parse(u.outfits) as Outfit[]).map((o) => ({ name: o.name, look: cleanLook(o.look) }));
+    return (JSON.parse(u.outfits) as Outfit[]).map((o) => ({ name: o.name, look: ownLook(o.look) }));
   }
 
   /** Puts a look aside. The same name again replaces it, and no look takes it away. */
@@ -371,9 +371,9 @@ export class Auth {
     const i = list.findIndex((o) => o.name.toLowerCase() === name.toLowerCase());
     if (look === null) {
       if (i >= 0) list.splice(i, 1);
-    } else if (i >= 0) list[i] = { name, look: cleanLook(look) };
+    } else if (i >= 0) list[i] = { name, look: ownLook(look) };
     else if (list.length >= MAX_OUTFITS) throw new HttpError(400, 'You have ' + MAX_OUTFITS + ' outfits. Remove one first.');
-    else list.push({ name, look: cleanLook(look) });
+    else list.push({ name, look: ownLook(look) });
     this.db.run('UPDATE users SET outfits = ? WHERE id = ?', JSON.stringify(list), u.id);
   }
 
@@ -383,7 +383,7 @@ export class Auth {
   }
 
   setLook(id: string, look: unknown): Look {
-    const l = cleanLook(look);
+    const l = ownLook(look);
     this.db.run('UPDATE users SET look = ? WHERE id = ?', JSON.stringify(l), id);
     return l;
   }

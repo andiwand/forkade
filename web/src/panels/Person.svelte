@@ -8,13 +8,13 @@
     HAIRS,
     HAIR_COLORS,
     HATS,
-    KINDS,
     KIND_SKIN,
     MAX_OUTFITS,
     OUTFITS,
+    PLAYABLE,
     SHAPES,
     SKINS,
-    cleanLook,
+    ownLook,
     randomLook,
     type Kind,
     type Look,
@@ -28,7 +28,7 @@
 
   let { kept }: { kept: Kept } = $props();
   // svelte-ignore state_referenced_locally
-  let look = $state.raw<Look>(kept.you ?? cleanLook(app.me?.look));
+  let look = $state.raw<Look>(kept.you ?? ownLook(app.me?.look));
   $effect(() => {
     kept.you = look;
   });
@@ -144,7 +144,7 @@
       {#each outfits as o (o.name)}{@render card(o.name, o.look, true)}{/each}
     </div>
   </div>
-  <Chips label="Character" list={KINDS} now={look.kind} set={(v) => be(v as Kind)} />
+  {#if PLAYABLE.length > 1}<Chips label="Character" list={PLAYABLE} now={look.kind} set={(v) => be(v as Kind)} />{/if}
   {#each PART as [k, label, list] (k)}<Chips {label} {list} now={look[k]} set={(v) => set({ [k]: v })} />{/each}
   <Colors rows={COLOR} now={look} set={(k, c) => set({ [k]: c })} />
 </div>

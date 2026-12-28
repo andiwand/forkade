@@ -59,8 +59,7 @@ night is several games in a row with one score over all of them: 5 points for a 
 
 A realm is a world of its own. Your character goes there as somebody else, with the same face and
 colours: a viking in a comic on the North Sea, a robot in the shining lines of the Neon Yard, a worker in
-the big pixels of the Toy Factory, a guest in a painted Manor, an astronaut on the Moon. And who would rather be a
-cat, a bear, a dragon or a ghost stays one everywhere.
+the big pixels of the Toy Factory, a guest in a painted Manor, an astronaut on the Moon.
 
 The lobby is a game too, so you can [build your own](docs/making-games.md#make-a-lobby). The one that comes
 with Forkade has things to do: an archery range, a hot-air balloon and a

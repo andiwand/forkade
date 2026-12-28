@@ -4,6 +4,9 @@
 /** What somebody is, in every realm and in every costume. */
 export const KINDS = ['person', 'cat', 'bear', 'bunny', 'fox', 'mouse', 'dragon', 'ghost'] as const;
 export type Kind = (typeof KINDS)[number];
+/** What people and bots can be for now. The others are still drawn, for the characters of a game: name them here, and
+ *  they are back in the wardrobe. */
+export const PLAYABLE: readonly Kind[] = ['person'];
 /** The fur, scales or sheet that they begin with. */
 export const KIND_SKIN: Record<Kind, string> = {
   person: '#ffd9b8',
@@ -101,6 +104,13 @@ export function cleanLook(v: unknown, base: Look = DEFAULT_LOOK): Look {
   };
 }
 
+/** The look of a person or a bot: whoever was something that one can't be now is a person with the same clothes. */
+export function ownLook(v: unknown): Look {
+  const look = cleanLook(v);
+  if (PLAYABLE.includes(look.kind)) return look;
+  return { ...look, kind: 'person', skin: SKINS.includes(look.skin) ? look.skin : KIND_SKIN.person, hair: look.hair === 'none' ? 'short' : look.hair };
+}
+
 /** A look that somebody has put aside under a name, to wear it again. */
 export interface Outfit {
   name: string;
@@ -124,7 +134,9 @@ export function randomLook(rnd: () => number = Math.random): Look {
     back: rnd() < 0.7 ? 'none' : pick(BACKS),
     shape: pick(SHAPES),
   };
-  const kind = pick(KINDS.slice(1));
+  const others = PLAYABLE.filter((k) => k !== 'person');
+  if (!others.length) return look;
+  const kind = pick(others);
   return rnd() < 0.15 ? { ...look, kind, skin: KIND_SKIN[kind], hair: 'none' } : look;
 }
 

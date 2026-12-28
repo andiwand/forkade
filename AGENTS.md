@@ -54,7 +54,7 @@ README.md for what it is, PLAN.md for what comes next.
 - Input steps are counted on across rooms, and carry the id of the character they are meant for. Never
   start the count again: the server ignores old numbers, and the player would stand still.
 - A realm changes how people look, never who they are: face and colours stay, and a ghost stays a ghost
-  (`COSTUMES` in `look.ts`; what animals and ghosts have of their own is drawn in `web/src/game/kinds.ts`).
+  (`COSTUMES` in `look.ts`; for now players and bots are only people, see `PLAYABLE` there; what animals and ghosts have of their own is drawn in `web/src/game/kinds.ts`).
   Drawing styles (`style.ts`) can be turned off, so nothing in a game may depend on them.
 - What an admin can set counts without a restart, and wins over the environment (`Db.config`).
 - Games from the repository (`sync.ts`) pass a playtest first, never replace what was changed on the

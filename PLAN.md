@@ -27,7 +27,7 @@
 - Games without an end say so on their card, and their score can be the time
 - What the server has to do, for the admin: processor, memory, disk and what each game uses, and limits for the games
 - Games in TypeScript, checked against the API; plain JavaScript still works
-- Animals, a dragon and a ghost to play as
+- Animals, a dragon and a ghost to play as, switched off for now (`PLAYABLE` in `shared/look.ts`): players and bots are people
 - Slow motion for everybody in a room
 - What changed between two versions, and going back to an old one
 
