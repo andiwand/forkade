@@ -191,6 +191,8 @@ type Aim = { error?: number; delay?: number };
   const about = (model: string): { size: Pos; solid: boolean } => ownModels.get(model) ?? ask('model', [model]);
   const things = new Map<number, Thing>();
   let nextId = 1000;
+  /** What was made in this step begins with this number. */
+  let since = 0;
   const THING: ThingProps & { pos: Pos; size: Pos } = {
     pos: [0, 0, 0],
     turn: 0,
@@ -1007,15 +1009,18 @@ type Aim = { error?: number; delay?: number };
     spawn: (o) => new Thing(o),
     /** A place on the floor where nothing stands, or null. */
     freePlace(o = {}) {
+      const top = num(o.high);
+      // The floor of the engine doesn't have yet what was built in this very step.
+      const news = [...things.values()].filter((t) => t.id >= since && t.solid && !t.hidden && t.pos[1] < top + 1.5 && t.pos[1] + t.size[1] > top + 0.05);
       const c = o.at ? vec(o.at) : [0, 0, 0];
       const [r, inner] = [num(o.radius, 12), num(o.inner)];
       for (let i = 0; i < num(o.tries, 20); i++) {
         // Everywhere as likely, not more often near the middle.
         const off: Pos = o.size ? [rand(-0.5, 0.5) * o.size[0], 0, rand(-0.5, 0.5) * o.size[1]] : V.circle(Math.sqrt(rand(inner * inner, r * r)), rand(1), 1);
         const p: Pos = [c[0] + off[0], 0, c[2] + off[2]];
-        if (close(o.avoid ?? [], p, num(o.gap, 2)) || (o.where && !o.where(p))) continue;
+        if (close(o.avoid ?? [], p, num(o.gap, 2)) || (o.where && !o.where(p)) || news.some((t) => t.covers(p, 0.4))) continue;
         const y = game.floorAt(p[0], p[2]);
-        if (y !== null && y <= num(o.high)) return [p[0], y + num(o.up), p[2]];
+        if (y !== null && y <= top) return [p[0], y + num(o.up), p[2]];
       }
       return null;
     },
@@ -1505,6 +1510,7 @@ type Aim = { error?: number; delay?: number };
 
   globalThis.__frame = (json) => {
     const f = JSON.parse(json);
+    since = nextId;
     for (const r of f.a) {
       const a = actors.get(r[0]);
       if (!a) continue;

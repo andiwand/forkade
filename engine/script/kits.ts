@@ -727,10 +727,13 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           p.race.lost = p.race.still = 0;
         },
       } as Omit<Course, 'track' | 'began'> as Course;
+      /** What the game has built for this track with a tag of its own. */
+      let extra: Thing[] = [];
       const build = (game: G, round: number) => {
         const track = tracks[(round - 1) % tracks.length];
         race.track = track;
         game.clear('road');
+        for (const t of extra) t.remove();
         road = smooth(track.way);
         const laid = game.things.length;
         const n = road.length;
@@ -762,7 +765,9 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         if (o.world || track.world) game.world({ ...o.world, ...track.world });
         game.hook('onTrack', { track, road, round });
         // What the game has built for this track goes with it.
-        for (const t of game.things.slice(laid)) if (!t.tag) t.tag = 'road';
+        const own = game.things.slice(laid).filter((t) => t.tag !== 'road');
+        for (const t of own) t.tag ??= 'road';
+        extra = own.filter((t) => t.tag !== 'road');
         // In rows behind the line, two by two unless the game says so. Who is last so far starts in front.
         const [across, apart] = o.grid ?? [2, 1];
         const luck = new Map(game.players.map((p) => [p, rand()]));
@@ -857,6 +862,8 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           const n = road.length;
           const { laps } = game.settings;
           const lead = race.order(game).find((p) => !p.race.end)?.race.at ?? 0;
+          // Somebody alone who has gone away would keep the race open for ever.
+          if (game.timeLeft === null && game.time - race.began > 120 * (laps + 1)) game.setTimer(30);
           for (const p of game.players) {
             const r = p.race;
             // A record is for who has driven all of it.

@@ -832,6 +832,17 @@ test('a small room or platform is no closed place for who is inside of it', asyn
   expect(Math.hypot(end[0] - to[0]!, end[2] - to[2]!)).toBeLessThan(0.9);
 });
 
+test('a free place knows what was built in the same step', async () => {
+  const { errors, things } = await play(`setup(g) {
+    g.spawn({ pos: [0, 0, 0], size: [10, 2, 10], solid: true });
+    for (let i = 0; i < 30; i++) { const pos = g.freePlace({ radius: 9, gap: 0, tries: 200 }); if (pos) g.spawn({ pos, size: [0.2, 0.2, 0.2], tag: 'small' }); }
+  }`);
+  expect(errors).toEqual([]);
+  const small = things.filter((t) => t.size[0] < 1);
+  expect(small.length).toBe(30);
+  for (const t of small) expect(Math.max(Math.abs(t.pos[0]), Math.abs(t.pos[2]))).toBeGreaterThan(5);
+});
+
 test('a model with too many parts says so', async () => {
   const { errors } = await play(`setup(g) { g.model('m', { parts: Array.from({ length: 41 }, () => ({ at: [1, 0, 0], size: [1, 1, 1], both: true })) }); }`);
   expect(errors.join()).toContain('at most 80 parts');
