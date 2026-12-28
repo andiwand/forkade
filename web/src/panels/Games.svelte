@@ -1,7 +1,7 @@
 <script lang="ts">
   import { deviceOf } from '../../../shared/devices.ts';
   import { DEVICE, playing } from '../lib/device.svelte.ts';
-  import { app } from '../lib/store.svelte.ts';
+  import { app, warm } from '../lib/store.svelte.ts';
   import Facts from './Facts.svelte';
   /** choose: for people who are together already, instead of opening the card of a game. */
   let { choose, now }: { choose?: (id: string) => void; now?: string } = $props();
@@ -72,7 +72,7 @@
         </p>{/if}
       <div class="row">
         <button onclick={() => open(g.id)}>{choose ? 'Choose' : m?.lobby ? 'Look' : 'Play'}</button>
-        {#if !choose && !app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'code', id: g.id })}>Code</button>{/if}
+        {#if !choose && !app.me?.kid}<button class="soft" onpointerenter={warm} onclick={() => (app.panel = { kind: 'code', id: g.id })}>Code</button>{/if}
       </div>
     </article>
   {:else}<p class="dim">No game is like that. Take a filter away.</p>{/each}

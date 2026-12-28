@@ -1,10 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { editor as M } from 'monaco-editor';
+  import type { Editor } from '../lib/editor.ts';
   import { NO_FILL, api, app, drafts, say } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
 
-  let { id }: { id: string | null } = $props();
+  /** since: opens with what has changed since that version. */
+  let { id, version: want, since: from }: { id: string | null; version?: number; since?: number } = $props();
   interface Report {
     ok: boolean;
     text: string;
@@ -33,11 +34,18 @@ defineGame({
 });
 `;
   let el: HTMLElement;
-  let ed: M.IStandaloneCodeEditor | null = null;
+  let both = $state<HTMLElement>();
+  let ed = $state.raw<Editor | null>(null);
+  /** The text that is there before the editor is. */
+  let text = $state('');
   let info = $state.raw<Loaded | null>(null);
   let shown = $state(0);
   let note = $state('');
   let changed = $state(false);
+  /** Something was typed, so it is no version as it was any more. */
+  let typed = $state(false);
+  /** What it is compared with: a version, or 0 for not at all. */
+  let since = $state(0);
   /** The changes from last time are here again. */
   let back = $state(false);
   let busy = $state('');
@@ -46,22 +54,31 @@ defineGame({
   let last: Loaded | null = null;
   /** The panel is closed, but what was sent off comes back. */
   let gone = false;
+  const older = $derived(!!info && !typed && shown < (info.history[0]?.n ?? 0));
   const title = $derived(app.games.find((g) => g.id === id)?.title ?? 'A new game');
 
   onMount(() => {
     void (async () => {
-      const [lib, c] = await Promise.all([import('../lib/editor.ts'), id ? api<Loaded>('games/' + id + '/code') : null]);
+      const loading = import('../lib/editor.ts');
+      const c = id ? await api<Loaded>('games/' + id + '/code' + (want ? '?v=' + want : '')) : null;
       if (gone) return;
-      info = last = c;
+      const newest = c?.history[0]?.n ?? 0;
+      info = last = c && { ...c, version: newest };
       shown = c?.version ?? 0;
-      const d = drafts.get(id);
+      // Who looks at an old version doesn't mean what they have typed last.
+      const d = want ? null : drafts.get(id);
+      text = d?.code ?? c?.code ?? START;
+      const lib = await loading;
+      if (gone) return;
       ed = lib.open(
         el,
-        d?.code ?? c?.code ?? START,
-        () => (changed = true),
+        text,
+        () => (changed = typed = true),
         () => void save(),
       );
-      changed = !c || !!d;
+      changed = !c || !!d || shown !== newest;
+      typed = !!d;
+      since = from ?? 0;
       if (d) {
         note = d.note;
         // Somebody may have saved since: then the server says so, instead of losing their version.
@@ -71,8 +88,9 @@ defineGame({
     })().catch((e: Error) => (error = e.message));
     const keep = () => {
       if (!ed) return;
-      const code = ed.getValue();
-      const mine = changed && code !== START;
+      const code = ed.get();
+      const mine = typed && changed && code !== START;
+      if (!mine && want) return false;
       drafts.set(id, mine ? { code, note, base: info?.version ?? 0 } : null);
       return mine;
     };
@@ -81,19 +99,39 @@ defineGame({
       gone = true;
       removeEventListener('pagehide', keep);
       if (keep()) app.note('Your changes are kept for when you open the code again');
-      ed?.dispose();
+      ed?.close();
       ed = null;
     };
   });
 
+  // What has changed, next to each other or below on a small screen.
+  $effect(() => {
+    const [e, box, v] = [ed, both, since];
+    if (!e || !box || !v) return;
+    let close: (() => void) | undefined;
+    let over = false;
+    api<Loaded>('games/' + id + '/code?v=' + v).then(
+      (c) => (over ? undefined : (close = e.compare(box, c.code))),
+      (x: Error) => (error = x.message),
+    );
+    return () => {
+      over = true;
+      close?.();
+    };
+  });
+  /** The version before the one that is shown, or with changes of one's own the one that they are made to. */
+  const before = $derived(typed ? shown : (info?.history.find((h) => h.n < shown)?.n ?? 0));
+
   async function version(v: number, el: HTMLSelectElement) {
-    if (changed && !confirm('Throw away your changes?')) {
+    if (typed && !confirm('Throw away your changes?')) {
       el.value = String(shown);
       return;
     }
     try {
       const c = await api<Loaded>('games/' + id + '/code?v=' + v);
-      ed?.setValue(c.code);
+      ed?.set(c.code);
+      typed = false;
+      if (since >= v) since = 0;
       shown = v;
       changed = last!.version !== v;
       info = last;
@@ -120,13 +158,14 @@ defineGame({
   const failed = () => gone && say('Not saved: the bots found a mistake. Your changes are still there.');
   const test = () =>
     run('Bots are playing …', async () => {
-      report = await api<Report>('playtest', { code: ed!.getValue() });
+      report = await api<Report>('playtest', { code: ed!.get() });
     });
   const save = () =>
     id && info?.edit
       ? run('Saving, then bots play it …', async () => {
-          const code = ed!.getValue();
-          const r = await api<{ version: number; report: Report | null }>('games/' + id + '/code', { code, base: info!.version, note });
+          const code = ed!.get();
+          const said = note || (older ? 'Back to v' + shown : '');
+          const r = await api<{ version: number; report: Report | null }>('games/' + id + '/code', { code, base: info!.version, note: said });
           report = r.report;
           if (!r.version) return void failed();
           if (gone) {
@@ -138,20 +177,21 @@ defineGame({
           if (!ed) return drafts.set(id, null);
           info = last = c;
           shown = c.version;
-          changed = ed.getValue() !== c.code;
+          changed = typed = ed.get() !== c.code;
+          since = 0;
           note = '';
         })
       : fork();
   const fork = () =>
     run('Bots are playing …', async () => {
-      const code = ed!.getValue();
+      const code = ed!.get();
       const r = await api<{ id: string; report: Report | null }>(id ? 'games/' + id + '/fork' : 'new', { code, note, version: shown });
       report = r.report;
       if (!r.id) return void failed();
       // What was typed in the meantime goes along.
-      const now = gone ? drafts.get(id)?.code : ed?.getValue();
+      const now = gone ? drafts.get(id)?.code : ed?.get();
       if (now && now !== code) drafts.set(r.id, { code: now, note: '', base: 1 });
-      changed = false;
+      changed = typed = false;
       say('Saved as your own game');
       if (gone) return drafts.set(id, null);
       app.panel = { kind: 'code', id: r.id };
@@ -160,24 +200,39 @@ defineGame({
 
 <Panel {title} wide>
   {#snippet extra()}
-    {#if info}
-      <select value={shown} onchange={(e) => void version(+e.currentTarget.value, e.currentTarget)} aria-label="Version" style="width: 300px">
-        {#each info.history as h (h.n)}<option value={h.n}>v{h.n} · {h.author} · {h.note}</option>{/each}
-      </select>
+    {#if info}<div class="row">
+        {#if before || since}<button class:soft={!since} disabled={!ed} aria-pressed={!!since} onclick={() => (since = since ? 0 : before)}>
+            Changes
+          </button>{/if}
+        <select value={shown} onchange={(e) => void version(+e.currentTarget.value, e.currentTarget)} aria-label="Version" class="versions">
+          {#each info.history as h (h.n)}<option value={h.n}>v{h.n} · {h.author} · {h.note}</option>{/each}
+        </select>
+      </div>
     {/if}
   {/snippet}
   <div class="all">
-    <div class="ed" bind:this={el}></div>
+    {#if since && info}<p class="row small dim">
+        What is different since
+        <select value={since} onchange={(e) => (since = +e.currentTarget.value)} aria-label="Compare with">
+          {#each info.history.filter((h) => h.n <= shown) as h (h.n)}<option value={h.n}>v{h.n} · {h.note}</option>{/each}
+        </select>
+      </p>{/if}
+    <div class="ed" class:away={!!since} bind:this={el}>
+      {#if !ed}<pre>{text}</pre>{/if}
+    </div>
+    {#if since}<div class="ed" bind:this={both}></div>{/if}
     {#if error}<pre class="card out error">{error}</pre>{/if}
     {#if report}<pre class="card out" class:error={!report.ok}>{report.text}</pre>{/if}
     <div class="row wrap">
       <input {...NO_FILL} bind:value={note} placeholder="What did you change?" maxlength="200" />
       <button class="soft" disabled={!!busy} onclick={test}>Test with bots</button>
-      {#if id && info?.edit}<button disabled={!!busy || !changed} onclick={save}>Save v{info.version + 1}</button>{/if}
+      {#if id && info?.edit}<button disabled={!!busy || !changed} onclick={save}>{older ? 'Go back to v' + shown : 'Save v' + (info.version + 1)}</button>{/if}
       <button class:soft={id && info?.edit} disabled={!!busy || (!!id && !changed)} onclick={fork}>{id ? 'Save as my fork' : 'Create'}</button>
       {#if id}<button class="soft" onclick={() => (app.panel = { kind: 'game', id: id! })}>Play</button>{/if}
     </div>
-    {#if busy}<p class="small dim">{busy}</p>{:else if back}<p class="small dim">
+    {#if busy}<p class="small dim">{busy}</p>{:else if older && info?.edit}<p class="small dim">
+        An older version. Going back to it makes it the newest one again, and nothing is lost.
+      </p>{:else if back}<p class="small dim">
         These are your changes from last time. They are not saved yet. Choose a version above to start from that instead.
       </p>{:else if id && info && !info.edit}<p class="small dim">This isn’t your game, so your changes become a fork. A dev can make it public.</p>{/if}
   </div>
@@ -195,6 +250,30 @@ defineGame({
     min-height: 0;
     border-radius: 12px;
     overflow: hidden;
+  }
+  .away {
+    display: none;
+  }
+  .ed pre {
+    margin: 0;
+    padding: 0 0 0 62px;
+    height: 100%;
+    overflow: hidden;
+    font:
+      13.5px/18px Menlo,
+      Monaco,
+      monospace;
+    color: #d4d4d4;
+    background: #17122a;
+  }
+  .versions {
+    width: 300px;
+    min-width: 0;
+  }
+  p select {
+    width: auto;
+    min-width: 0;
+    max-width: 320px;
   }
   .out {
     max-height: 190px;

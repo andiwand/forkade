@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Chapter } from '../../../shared/protocol.ts';
-  import { api, app } from '../lib/store.svelte.ts';
+  import { api, app, edits, say } from '../lib/store.svelte.ts';
   import Ideas from './Ideas.svelte';
   import Panel from './Panel.svelte';
   import Talk from './Talk.svelte';
@@ -19,6 +19,23 @@
       (e: Error) => (error = e.message),
     );
   });
+  let busy = $state(0);
+  /** The code of then becomes the newest version. Those in between stay in the history. */
+  async function back(n: number) {
+    busy = n;
+    try {
+      const { code } = await api<{ code: string }>('games/' + id + '/code?v=' + n);
+      const r = await api<{ version: number; report: { errors: string[] } | null }>('games/' + id + '/code', {
+        code,
+        base: chapters[0]!.version,
+        note: 'Back to v' + n,
+      });
+      say(r.version ? 'v' + r.version + ' is v' + n + ' again' : 'v' + n + ' does not run any more: ' + (r.report?.errors[0] ?? ''));
+    } catch (e) {
+      say(e);
+    }
+    busy = 0;
+  }
   const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 </script>
 
@@ -43,6 +60,14 @@
             by {c.author}{c.ideas.length ? ' · idea: ' + c.ideas.join(', ') : ''}{c.from.length ? ' · from ' + c.from.join(' + ') : ''} · {day(c.at)}
           </small>
         </summary>
+        <div class="row wrap acts">
+          <button class="soft" onclick={() => (app.panel = { kind: 'code', id, version: c.version, since: chapters[i + 1]?.version ?? 0 })}>
+            {chapters[i + 1] ? 'What changed' : 'Code'}
+          </button>
+          {#if i > 0 && edits(g)}<button class="soft" disabled={!!busy} onclick={() => back(c.version)}>
+              {busy === c.version ? 'Bots are playing it …' : 'Go back to this'}
+            </button>{/if}
+        </div>
         <div class="log">
           {#if c.log}<Talk log={c.log} />{:else}<p class="small dim">Written by hand, so there is no conversation.</p>{/if}
         </div>
@@ -62,6 +87,13 @@
     display: block;
     margin: 2px 0 0 18px;
     font-size: 13px;
+  }
+  .acts {
+    margin-top: 10px;
+  }
+  .acts button {
+    font-size: 14px;
+    padding: 5px 12px;
   }
   .log {
     margin-top: 10px;
