@@ -194,9 +194,9 @@ const UNDER_HAT: Parts = [
   ['r', 'A', [0, 0.43, 0.06], [0.73, 0.27, 0.58]],
   ['r', 'A', [0, 0.475, -0.24], [0.66, 0.13, 0.18]],
 ];
-/** A small hat sits on the hair, so there is more of it. */
+/** A small hat sits on the hair, so there is more of it, and one sees all of it through the glass of a helmet. */
 const ON_TOP: Parts = [...CAP, ['r', 'A', [0, 0.52, -0.24], [0.64, 0.16, 0.18]]];
-const SMALL_HATS = ['party', 'antenna', 'chef'];
+const SMALL_HATS = ['party', 'antenna', 'chef', 'bubble'];
 
 const CUFFS: Record<string, string> = { suit: '#fbf7ef', fur: '#d8c7ab', robot: '#6b7688', ranger: '#5a3825', knight: '#8d97a9', space: '#f3f5fa' };
 /** What is on the shirt. A is the shirt, B the trousers, c the extra colour. */
