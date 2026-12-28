@@ -86,6 +86,9 @@
     return Math.abs(x - innerWidth / 2) < 400 && y + 24 > low - tipHigh && y - 24 < low ? innerHeight - y + 28 : null;
   });
   const toClick = $derived(!app.watching && needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && app.connected);
+  /** What a game writes at the top in the middle. On a touch screen all of it moves down together, below the buttons there. */
+  const atTop = (d: { x: number; y: number }) => touch && Math.abs(d.x) < 30 && d.y < 25;
+  const highest = $derived(Math.min(...(app.hud.draw ?? []).filter(atTop).map((d) => d.y)));
   /** The keys of the game stay in the corner, but not twice. A touch screen has them on its buttons. */
   const corner = $derived(
     !app.watching && showKeys && inMatch && !intro && !touch && !app.typing
@@ -334,7 +337,7 @@
     <div
       class="draw {d.kind}"
       style:left="calc(50vw + {d.x}dvh)"
-      style:top="{d.y}dvh"
+      style:top={atTop(d) ? `calc(${d.y}dvh + max(0px, 60px + env(safe-area-inset-top) - ${highest}dvh))` : d.y + 'dvh'}
       style:width={d.w ? d.w + 'dvh' : null}
       style:height={d.h ? d.h + 'dvh' : null}
       style:font-size="{d.size ?? 3}dvh"
