@@ -38,6 +38,24 @@
   would have to be the wall. Games in another language would need a compiler on the server, and nobody could change them
   quickly in the browser any more.
 
+- **Better tools for those who make games.** Today an error of a match only reaches the log of the server, `console.log` of a
+  match goes nowhere, and a playtest answers with plain text. In this order, the first ones help most for the least work:
+  1. Errors at their line: the report of a playtest marks the lines in the editor, with the message right there and a click that
+     goes to it. The place is known already (`game.ts:12:5`), only nobody uses it. The same for Claude: the line and its text.
+  2. A console next to the game for whoever may change it: `console.log` and errors live, each with its line, equal ones
+     counted instead of repeated. Only for them, because a log may tell who is a player in an anonymous game.
+  3. "Try it" from the editor: one's own unsaved text in a match with bots, restarted with each save, back to the code with one key.
+  4. A debug view in that match: the bodies of things, touch areas, ways and goals of the bots, `tag` and `data` of what one points at;
+     pause, one step, slower; time per step for each hook, so that one sees what is expensive. And `game.debug(place, text)`.
+  5. Tests in the game: `tests: { 'a cake counts'(t) { ... } }` with players to steer, time to skip and `t.expect`. They run with
+     every save and in `npm run playtest`. A playtest that went wrong can be played again with the same seed, and watched.
+  6. Suggestions to tap, for tablets and phones: a bar over the keyboard with what fits at the cursor, by grammar, by the names
+     that exist there and by type, as in the prototype *Tap Python*. TypeScript in the editor knows all of this already, so it
+     needs no grammar of our own. Then gaps that one can fill in snippets (a thing, a rule, a kit), and pickers for a colour,
+     a model with its picture, a sound that plays, and a place that one points at in the world.
+  7. Small ones: the documentation of the API as a search beside the code, "What is wrong here?" for Claude with the error and
+     the lines around it, and a game in one's own editor with `npm run dev` that reloads with each change.
+
 1. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
    wants them
 2. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
