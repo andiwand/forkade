@@ -26,7 +26,7 @@ defineGame({
   players: { min: 1, max: 8, fill: 6 },
   modes: ['alone', 'teams'],
   duration: 165,
-  use: [bounds({ radius: REEF }), shove({ every: 2.5, push: 7, stun: 0.5 })],
+  use: [bounds({ radius: REEF }), shove({ button: 'primary', every: 2.5, push: 7, stun: 0.5 })],
   controls: [
     { key: 'E', label: 'Take a pearl' },
     { key: 'Click', label: 'Bump: a pearl falls out' },
@@ -348,7 +348,7 @@ defineGame({
     const s = game.state;
     const { air, bag } = p.data;
     const low = air < 9;
-    p.point(low || bag.length > 2 ? s.bell : null, { up: 2, color: '#ffd23f' });
+    p.point(low || bag.length > 2 ? s.bell : null, { up: 4, color: '#ffd23f' });
     return {
       objective: low ? 'Back to the bell for air!' : bag.length ? 'Bring them to the bell, or take one more' : 'Take pearls out of open clams',
       lines: [
@@ -370,9 +370,14 @@ defineGame({
     const here = V.at(s.bell.pos);
     const way = Math.max(0, V.flat(from, here) - UNDER) / pace;
     if (!s.going && game.time + way < s.until) return { at: here, secs: way };
+    // On its way: somewhere on the line to its next stop.
     const to = STOPS[s.next]!;
-    const there = Math.max(0, s.until - game.time) + V.flat(here, to) / FAST;
-    return { at: to, secs: Math.max(there - 1, Math.max(0, V.flat(from, to) - UNDER) / pace) };
+    const wait = Math.max(0, s.until - game.time);
+    const long = V.flat(here, to);
+    for (let secs = wait; ; secs += 0.5) {
+      const at = V.lerp(here, to, Math.min(1, ((secs - wait) * FAST) / Math.max(long, 0.1)));
+      if ((V.flat(from, at) - UNDER) / pace <= secs || secs > wait + 60) return { at, secs };
+    }
   },
   bot(game, bot) {
     const [s, d] = [game.state, bot.data];
@@ -380,7 +385,7 @@ defineGame({
     const rich = bot.foes().find((o) => o.data.bag.length && bot.distance(o) < 2);
     if (rich && !bot.wait('shove') && chance(0.3)) bot.press('primary', rich);
     const under = V.flat(bot.pos, s.bell.pos) < UNDER;
-    if (under && d.air < AIR - 1) return bot.goTo(s.going ? STOPS[s.next]! : s.bell, { run: true, near: 1.5 });
+    if (under && d.air < AIR - 1) return bot.goTo(s.bell, { run: true, near: 1.2 });
     const home = this.home(game, bot);
     const left = Math.min(d.air, game.timeLeft!);
     if (this.total(bot, 'load') >= d.dare || left < home.secs + d.spare) {
@@ -388,15 +393,13 @@ defineGame({
       return bot.goTo(home.at, { run: true, near: 1.5 });
     }
     d.back = false;
-    const list = [
-      ...game.find('pearl').map((t) => ({ t, at: t.pos, kind: t.data.kind, wait: 0 })),
-      ...s.clams.filter((c) => !c.open).map((c) => ({ at: c.bed, kind: c.kind, wait: c.until - game.time })),
-    ];
+    const list = [...game.find('pearl'), ...s.clams.filter((c) => !c.open)];
     const one = bot.claim(list, (o: any) => {
-      const go = Math.max(bot.distance(o.at) / (5 * bot.speed), o.wait);
-      return go + this.home(game, bot, o.at).secs + d.spare > left ? 0.001 : PEARLS[o.kind as Kind].worth / (go + 2.5);
+      const at = o.bed ?? o.pos;
+      const go = Math.max(bot.distance(at) / (5 * bot.speed), o.bed ? o.until - game.time : 0);
+      return go + this.home(game, bot, at).secs + d.spare > left ? 0.001 : PEARLS[(o.kind ?? o.data.kind) as Kind].worth / (go + 2.5);
     }) as any;
-    if (one?.t) bot.useThing(one.t, { run: true });
-    else if (one) bot.goTo(one.at, { run: true, near: 1.4 });
+    if (one?.bed) bot.goTo(one.bed, { run: true, near: 1.4 });
+    else if (one) bot.useThing(one, { run: true });
   },
 });

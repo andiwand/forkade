@@ -25,7 +25,7 @@ defineGame({
   duration: 0,
   use: [
     rounds({ count: 4, seconds: 75, pause: 5, ready: 3, sub: 'Look, remember, bake', reason: 'The bakery closes' }),
-    shove({ every: 2.5, push: 7, stun: 0.4 }),
+    shove({ button: 'primary', every: 2.5, push: 7, stun: 0.4 }),
     bounds({ size: [29, 25], at: [0, 0, -1] }),
   ],
   controls: [
@@ -157,11 +157,13 @@ defineGame({
     const c = thing.data;
     if (thing.tag !== 'cake' || c.place) return;
     const n = c.layers.length;
+    // With a full cake one takes off the top one, whatever one holds.
+    if (n === s.plan.length) this.drop(p);
     if (!p.data.holds) {
       if (!n) return p.tip('Take a layer from the shelves first');
       c.layers.pop().remove();
       game.sound('squish', thing);
-    } else if (n < s.plan.length) {
+    } else {
       const f = p.data.holds.data;
       this.drop(p);
       const wide = 1.55 - n * 0.09;
@@ -169,7 +171,7 @@ defineGame({
       l.moveTo([c.x, 0.6 + n * HIGH, PLATES], 0.15);
       c.layers.push(l);
       game.sound('squish', thing);
-    } else return p.tip('The cake is high enough');
+    }
     if (c.layers.length === s.plan.length) this.taste(game, c);
     this.count(c, s.plan.length);
   },
