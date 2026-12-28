@@ -9,6 +9,8 @@ import { Lane, type Limits, type Usage } from './resources.ts';
 
 const ROOT = join(import.meta.dirname, '..');
 
+/** So many seconds without a word mean that it hangs. To open takes longer, on a busy computer above all. */
+const SILENT = { open: 20, run: 8 };
 /** So many seconds count as now. */
 const RECENT = 10;
 
@@ -17,6 +19,7 @@ export class RoomProcess {
   private on: (m: FromRoom) => void;
   dead = false;
   private missed = 0;
+  private patience = SILENT.open;
   private watch: ReturnType<typeof setInterval> | null = null;
   /** What it has used in each second of the last minute. */
   private used: Usage[] = [];
@@ -36,13 +39,8 @@ export class RoomProcess {
     this.child.on('message', (raw) => {
       const m = raw as FromRoom;
       this.missed = 0;
-      // From now on it has to say every second that it is alive. The count, not the clock: the computer may sleep.
-      if (m.t === 'opened')
-        this.watch = setInterval(() => {
-          if (++this.missed < 8) return;
-          this.child.kill('SIGKILL');
-          this.gone('The game hung');
-        }, 1000);
+      // From now on it says every second that it is alive.
+      if (m.t === 'opened') this.patience = SILENT.run;
       if (m.t === 'beat') this.beat(m);
       if (m.t === 'beat' || this.dead) return;
       try {
@@ -95,6 +93,13 @@ export class RoomProcess {
     this.on({ t: 'failed', error });
   }
   send(m: ToRoom) {
+    // A script can hang as soon as it is there. The count, not the clock: the computer may sleep.
+    if (m.t === 'open' && !this.dead)
+      this.watch ??= setInterval(() => {
+        if (++this.missed < this.patience) return;
+        this.child.kill('SIGKILL');
+        this.gone('The game hung');
+      }, 1000);
     if (!this.dead && this.child.connected) this.child.send(m, () => undefined);
   }
   stop() {

@@ -30,6 +30,19 @@ test('a game that needs too much is stopped, and others are left alone', { timeo
   ]);
 });
 
+test('a script that hangs while its match opens is stopped', { timeout: 60_000 }, async () => {
+  // To sort a long list is one step for the sandbox, so its own limit of time does not end this.
+  const code = `defineGame({ name: 'Stuck', about: 'x', realm: 'plaza', rating: 'everyone', players: { min: 1, max: 2 }, duration: 0,
+    setup() { const a = Array.from({ length: 300000 }, (_, i) => 'k' + ((i * 7919) % 300007)); for (;;) { a.sort(); a.reverse(); } } });`;
+  const said = await new Promise((done) => {
+    const room = new RoomProcess((m) => {
+      if (m.t === 'opened' || m.t === 'failed') done(m.t === 'failed' ? m.error : 'opened');
+    });
+    room.send({ t: 'open', code, match: 'x', settings: {}, seats: [], lobby: true });
+  });
+  expect(said).toBe('The game hung');
+});
+
 test('playtests wait for their turn, also after one that failed', async () => {
   const lane = new Lane(2);
   const done: number[] = [];
