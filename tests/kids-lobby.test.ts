@@ -132,8 +132,14 @@ test('whoever falls into the water of the course goes on where they were', async
   put(0, 26, 0.6, -16);
   walk(1.5, () => null);
   expect([who(0).c.x, who(0).c.z].map(Math.round)).toEqual([25, -13]);
+  // Who leaves out a stone hasn't done it yet.
   put(0, 14.4, 0.6, -18.6);
   walk(0.5, () => null);
+  expect(who(0).emote ?? '').not.toContain('dance');
+  for (const x of [28.3, 19.4, 14.4]) {
+    put(0, x, 0.6, -18.6);
+    walk(0.5, () => null);
+  }
   expect(who(0).emote ?? '').toContain('dance');
   expect(errors).toEqual([]);
 }, 60_000);
