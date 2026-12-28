@@ -304,7 +304,7 @@ setup(game) {
 | `'plane'` | always flies forward. The stick steers left, right, up and down; jump is a boost that runs empty, crouch a loop. It keeps off the ground, off solid things and off fences that nobody sees. With `player.speed` 0 it lands. The model is `plane`, and `propeller` one of its own: `attach(p, [0, 1.05, -1.98])` with `tilt: [90, 0, 0], spin: 4`. |
 | `'glide'` | walks as usual, and sinks slowly in the air. The kit `parachutes` shows one over them. |
 
-- `kart.attach(p, [0, 0, 0], { lean: [1, 1] })` leans it by a degree for each metre per second.
+- `kart.attach(p, [0, 0, 0], { lean: [1, 1] })` leans it by a degree for each metre per second, around the feet of `p`. All that is attached with the same `lean` stays together.
 - `player.speed` makes a turbo, `player.grip` says how well it holds the road, and `player.push` a kick. `null` gets out.
 - Karts and helicopters are wider than people, and bounce off each other. `onBump` says who ran into whom.
 - Bots go straight to where `goTo` sends them, also up into the air. The way around things is up to your game:

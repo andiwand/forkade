@@ -162,8 +162,13 @@ interface Ent {
   dino: Dino | null;
   /** What it is made of, while one sees through it because it is in front of the camera. */
   thin: [THREE.Mesh, THREE.Material | THREE.Material[]][] | null;
-  /** How far its picture is tilted now. */
+  /** How far its picture is tilted now, and the tilts that the server has told, each with its tick. */
   tilt: Vec3;
+  tilts: { k: number; t: Vec3 }[];
+  /** 1 when the tilt changes with every tick, 0 when it comes in single steps. */
+  even: number;
+  /** How far it leans with who carries it: to the front and to the side. */
+  sway: [number, number];
   /** How fast its picture moves over the ground, and up. */
   speed: number;
   vy: number;
@@ -460,6 +465,9 @@ export class View {
           body,
           meshes: [],
           tilt: [...(v.tilt ?? ([0, 0, 0] as Vec3))],
+          tilts: [],
+          even: 0,
+          sway: [0, 0],
           beast: null,
           dragon: null,
           dino: null,
@@ -487,8 +495,15 @@ export class View {
       if (old.to && v.to === null) {
         // It stays with the character until the picture has come to this moment.
         e.was = old.to;
-        e.freed = m.k;
+        // The own character is shown as it is now, and not a moment late like the others.
+        e.freed = old.to[0] === this.info?.you ? -1 : m.k;
         e.track.list = [];
+      }
+      if (v.tilt) {
+        if (!e.tilts.length) e.tilts.push({ k: -Infinity, t: old.tilt ?? v.tilt });
+        // What a script moves in a tick arrives with the next one. So the ropes of a swing wait for its seat.
+        e.tilts.push({ k: m.k + 1, t: v.tilt });
+        if (e.tilts.length > 24) e.tilts.splice(0, 8);
       }
       if (v.p || v.r !== undefined) e.track.push(m.k, v.p, v.r);
       if (
@@ -1048,11 +1063,10 @@ export class View {
         e.rope = null;
         // Nobody sees it turn, so it comes back as it is then.
         if (v.tilt) e.tilt = [...v.tilt];
+        e.tilts = [];
         continue;
       }
       const size = v.size ?? e.size;
-      let lean = 0;
-      let side = 0;
       let lies: THREE.Quaternion | null = null;
       const holder = v.by !== null && v.by !== undefined ? this.actors.get(String(v.by)) : null;
       let k = 1;
@@ -1086,10 +1100,12 @@ export class View {
             lies = a.lies;
             at.p = this.onPlane(a, [to[1], to[2], to[3]]);
           } else if (to[4] || to[5]) {
-            // It leans into where its bearer goes.
-            lean = (a.go[0] * sin + a.go[1] * cos) * (to[4] ?? 0);
-            side = (a.go[1] * sin - a.go[0] * cos) * (to[5] ?? 0);
-          }
+            // It leans into where its bearer goes, around their feet: so all that they carry leans as one.
+            e.sway = [(a.go[0] * sin + a.go[1] * cos) * (to[4] ?? 0), (a.go[1] * sin - a.go[0] * cos) * (to[5] ?? 0)];
+            lies = this.swayed(a.yaw, e.sway);
+            const o = this.spot.set(to[1], to[2], to[3]).applyQuaternion(lies);
+            at.p = [a.p[0] + o.x, a.p[1] + o.y, a.p[2] + o.z];
+          } else e.sway = [0, 0];
           // A game can hide the character and show what it carries: a dog is that way.
           // But not when it is oneself and the camera has no room behind it.
           const close = a.id === String(this.info?.you) && this.mode === 'third' && this.back < 1.7 * (a.v.scale ?? 1);
@@ -1099,6 +1115,12 @@ export class View {
           e.track.at(this.renderK, at);
           e.slip.multiplyScalar(Math.exp(-dt * 7));
           at.p = [at.p[0] + e.slip.x, at.p[1] + e.slip.y, at.p[2] + e.slip.z];
+          // Set free, it comes upright again while it goes to its place.
+          if (e.sway[0] || e.sway[1]) {
+            const k = Math.exp(-dt * 7);
+            e.sway = Math.hypot(...e.sway) < 0.002 ? [0, 0] : [e.sway[0] * k, e.sway[1] * k];
+            lies = this.swayed(at.r - (v.r ?? 0), e.sway);
+          }
         }
       }
       // Rolling balls turn.
@@ -1114,16 +1136,15 @@ export class View {
         }
       } else {
         const s = v.shake ? Math.sin(now * 55 + e.phase) * 0.06 * v.shake : 0;
-        // A tilt comes in steps, so what one sees goes after it. Not when it is set to something quite different.
-        const to = v.tilt ?? [0, 0, 0];
-        const ease = 1 - Math.exp(-dt * 12);
+        // One that comes in steps is made smooth, unless it is set to something quite different.
+        const to = v.to?.[0] === this.info?.you ? (v.tilt ?? [0, 0, 0]) : this.tiltOf(e, dt);
+        const ease = Math.max(e.even, 1 - Math.exp(-dt * 12));
         for (const i of [0, 1, 2]) {
           const d = angle(to[i]! - e.tilt[i]!);
           e.tilt[i] = Math.abs(d) > 1.7 ? to[i]! : e.tilt[i]! + d * ease;
         }
         const [tx, ty, tz] = e.tilt;
-        const t: Vec3 = [tx + lean, ty, tz + side];
-        e.body.rotation.set(t[0] + s, (v.spin ? (now * v.spin * 6.283) % 6.283 : 0) + t[1], t[2] + s * 0.7);
+        e.body.rotation.set(tx + s, (v.spin ? (now * v.spin * 6.283) % 6.283 : 0) + ty, tz + s * 0.7);
       }
       if (e.beast || e.dragon || e.dino) {
         const by = v.to && this.actors.get(String(v.to[0]));
@@ -1240,6 +1261,20 @@ export class View {
       e.rope.update(dt, now, e.p, end?.p ?? null, { ...rope, color, color2: color2 ?? color }, material(mat));
     }
   }
+
+  /** The tilt at the moment that is drawn, so that it fits to the place. */
+  private tiltOf(e: Ent, dt: number): Vec3 {
+    const l = e.tilts;
+    while (l.length > 1 && l[1]!.k <= this.renderK) l.shift();
+    const [a, b] = l;
+    const steady = !!b && b.k - a!.k <= 1;
+    e.even = Math.max(0, Math.min(1, e.even + (steady ? dt : -dt) * 6));
+    if (!a || !b) return a?.t ?? e.v.tilt ?? [0, 0, 0];
+    const t = Math.max(0, this.renderK - b.k + 1);
+    return a.t.map((v, i) => v + angle(b.t[i]! - v) * t) as Vec3;
+  }
+  private swayed = (yaw: number, [front, side]: [number, number]) =>
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw).multiply(this.quat.setFromEuler(new THREE.Euler(front, 0, side)));
 
   /** Where signs would lie over each other, only the nearest is shown. */
   private thin(signs: { tag: TextSprite; d: number }[]) {
