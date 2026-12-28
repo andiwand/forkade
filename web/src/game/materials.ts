@@ -89,6 +89,26 @@ function pattern(name: string): THREE.Texture | null {
       g.fill();
     }
     metres = 1;
+  } else if (name === 'craters') {
+    for (let i = 0; i < 500; i++) {
+      g.fillStyle = grey(0.88 + rnd() * 0.12);
+      g.fillRect(rnd() * 256, rnd() * 256, 2 + rnd() * 4, 2 + rnd() * 4);
+    }
+    // Lit from one side, like the hollows that they are.
+    for (let i = 0; i < 9; i++) {
+      const [x, y, r] = [40 + rnd() * 176, 40 + rnd() * 176, 7 + rnd() ** 2 * 26];
+      for (const [d, v] of [
+        [-0.12, 1],
+        [0.1, 0.74],
+        [0, 0.86],
+      ] as const) {
+        g.fillStyle = grey(v);
+        g.beginPath();
+        g.arc(x + d * r, y + d * r, d ? r : r * 0.86, 0, 7);
+        g.fill();
+      }
+    }
+    metres = 17;
   } else if (name === 'carpet') {
     for (let i = 0; i < 2600; i++) {
       g.fillStyle = grey(0.82 + rnd() * 0.18);

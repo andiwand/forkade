@@ -178,7 +178,7 @@ export const SOUNDS = [
   'baa',
   'click',
 ] as const;
-export const MUSIC = ['cosy', 'waltz', 'sunny', 'quirky', 'dark', 'synthwave', 'bouncy', 'shanty', 'tense', 'boss'] as const;
+export const MUSIC = ['cosy', 'waltz', 'sunny', 'quirky', 'dark', 'synthwave', 'bouncy', 'shanty', 'tense', 'boss', 'space', 'court'] as const;
 /** Tunes that are written down in web/src/game/tunes.ts. none: what the style makes up. */
 export const TUNES = ['none', 'ode', 'entertainer', 'cancan', 'hall', 'danube', 'bells', 'sailor', 'saints'] as const;
 export const FX = ['explosion', 'sparks', 'smoke', 'splash', 'confetti', 'dust', 'paint', 'tracer', 'ring', 'hearts', 'lightning'] as const;
@@ -204,4 +204,4 @@ export const EMOTES = [
 /** The body of a thing. The server and the browser have to agree on it. */
 export const bodyKind = (model: ModelDef | null, shape: string | undefined): 'box' | 'cyl' =>
   model ? (model.solid ?? 'box') : !shape || shape === 'box' || shape === 'none' ? 'box' : 'cyl';
-export const PATTERNS = ['none', 'checker', 'tiles', 'planks', 'bricks', 'grass', 'grid', 'stripes', 'dots', 'carpet'] as const;
+export const PATTERNS = ['none', 'checker', 'tiles', 'planks', 'bricks', 'grass', 'grid', 'stripes', 'dots', 'carpet', 'craters'] as const;

@@ -1,6 +1,22 @@
 // What a character looks like. A look is a small object of names and colours, so it can be stored,
 // checked and drawn in every realm.
 
+/** What somebody is, in every realm and in every costume. */
+export const KINDS = ['person', 'cat', 'bear', 'bunny', 'fox', 'mouse', 'dragon', 'ghost'] as const;
+export type Kind = (typeof KINDS)[number];
+/** The fur, scales or sheet that they begin with. */
+export const KIND_SKIN: Record<Kind, string> = {
+  person: '#ffd9b8',
+  cat: '#f2a54a',
+  bear: '#8a5a3c',
+  bunny: '#f4f1ea',
+  fox: '#e8743b',
+  mouse: '#a9afbd',
+  dragon: '#63b864',
+  ghost: '#eef2ff',
+};
+export const FURS = ['#f4f1ea', '#eef2ff', '#a9afbd', '#4a4d5a', '#f2a54a', '#e8743b', '#e6c08a', '#8a5a3c', '#63b864', '#8ec5ff', '#c9a6ff', '#ffb3c7'];
+
 export const HATS = [
   'none',
   'cap',
@@ -17,14 +33,18 @@ export const HATS = [
   'antenna',
   'hood',
   'helmet',
+  'knight',
+  'goggles',
+  'bubble',
 ] as const;
 export const FACES = ['smile', 'happy', 'cool', 'grumpy', 'surprised', 'sleepy', 'monocle', 'cat'] as const;
 export const BACKS = ['none', 'cape', 'backpack', 'wings', 'jetpack', 'tail'] as const;
 export const HAIRS = ['none', 'short', 'bob', 'long', 'ponytail', 'bun', 'spiky', 'curly', 'mohawk'] as const;
-export const OUTFITS = ['plain', 'stripes', 'overalls', 'hoodie', 'suit', 'badge', 'dress', 'fur', 'robot', 'ranger'] as const;
+export const OUTFITS = ['plain', 'stripes', 'overalls', 'hoodie', 'suit', 'badge', 'dress', 'fur', 'robot', 'ranger', 'knight', 'diver', 'space'] as const;
 export const SHAPES = ['normal', 'round', 'tall', 'small'] as const;
 
 export interface Look {
+  kind: Kind;
   skin: string;
   shirt: string;
   pants: string;
@@ -44,6 +64,7 @@ export const COLORS = ['#ff5d5d', '#ff9b42', '#ffd23f', '#63c74d', '#2fb8a6', '#
 export const HAIR_COLORS = ['#2b2028', '#5a3825', '#8a5a3c', '#c8843c', '#f2c14e', '#d9482b', '#d9d4e0', '#ff7ab8', '#3f8cff', '#2fb8a6', '#7a5cff'];
 
 export const DEFAULT_LOOK: Look = {
+  kind: 'person',
   skin: '#ffd9b8',
   shirt: '#3f8cff',
   pants: '#30343f',
@@ -65,6 +86,7 @@ export function cleanLook(v: unknown, base: Look = DEFAULT_LOOK): Look {
   const color = (k: 'skin' | 'shirt' | 'pants' | 'accent' | 'hairColor') => (isColor(o[k]) ? (o[k] as string) : base[k]);
   const one = <T extends string>(k: string, list: readonly T[], d: T): T => (list.includes(o[k] as T) ? (o[k] as T) : d);
   return {
+    kind: one('kind', KINDS, base.kind),
     skin: color('skin'),
     shirt: color('shirt'),
     pants: color('pants'),
@@ -88,7 +110,8 @@ export const MAX_OUTFITS = 24;
 
 export function randomLook(rnd: () => number = Math.random): Look {
   const pick = <T>(l: readonly T[]): T => l[Math.floor(rnd() * l.length)]!;
-  return {
+  const look: Look = {
+    kind: 'person',
     skin: pick(SKINS.slice(0, 5)),
     shirt: pick(COLORS),
     pants: pick(COLORS),
@@ -101,9 +124,11 @@ export function randomLook(rnd: () => number = Math.random): Look {
     back: rnd() < 0.7 ? 'none' : pick(BACKS),
     shape: pick(SHAPES),
   };
+  const kind = pick(KINDS.slice(1));
+  return rnd() < 0.15 ? { ...look, kind, skin: KIND_SKIN[kind], hair: 'none' } : look;
 }
 
-/** What a realm makes of a character: the same person, dressed for the place. Colours, face and build
+/** What a realm makes of a character: the same person, or bear, dressed for the place. Colours, face and build
  *  stay, so friends still know each other. */
 const COSTUMES = {
   own: () => ({}),
@@ -114,6 +139,10 @@ const COSTUMES = {
   worker: () => ({ outfit: 'overalls', hat: 'helmet' }),
   racer: () => ({ outfit: 'overalls', hat: 'helmet', back: 'none' }),
   pilot: () => ({ outfit: 'badge', hat: 'headphones', back: 'none' }),
+  astronaut: () => ({ outfit: 'space', hat: 'bubble', back: 'backpack' }),
+  knight: () => ({ outfit: 'knight', hat: 'knight' }),
+  diver: () => ({ outfit: 'diver', hat: 'goggles', back: 'none' }),
+  baker: () => ({ outfit: 'stripes', hat: 'chef' }),
   guest: (l) => ({ outfit: l.outfit === 'dress' ? 'dress' : 'suit' }),
 } satisfies Record<string, (l: Look) => Partial<Look>>;
 export type Costume = keyof typeof COSTUMES;

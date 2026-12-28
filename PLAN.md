@@ -3,7 +3,7 @@
 ## Done
 
 - Lobby with doors, a computer, a wardrobe; accounts, invites, roles, accounts for children
-- Ten realms, each with its own costume and drawing style, 40 games and two lobbies, bots, 2 to 8 players, teams and coop
+- Fourteen realms, each with its own costume and drawing style, 40 games and two lobbies, bots, 2 to 8 players, teams and coop
 - Kits, own models, sounds, cameras, screen drawing and raw input for games
 - Editor in the browser, forks, versions as git tags, playtests before every save
 - Claude as a game maker: new games, changes, mixes of up to three
@@ -27,6 +27,9 @@
 - Games without an end say so on their card, and their score can be the time
 - What the server has to do, for the admin: processor, memory, disk and what each game uses, and limits for the games
 - Games in TypeScript, checked against the API; plain JavaScript still works
+- Animals, a dragon and a ghost to play as
+- Slow motion for everybody in a room
+- What changed between two versions, and going back to an old one
 
 ## Next
 
@@ -37,15 +40,12 @@
 
 1. A belt grid kit (from Spaghetti Factory) and a disguise kit (from Odd One Out), once a second game
    wants them
-2. More realms, and characters that differ more than by their clothes (an animal, a ghost)
-3. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
+2. Persistence in a realm: `player.save` keeps a few values per game; a base like in Valheim needs a
    store for things too
-4. Three ideas that were tried as prototypes and need a better rule first: thieves around a sleeping giant (how much
+3. Three ideas that were tried as prototypes and need a better rule first: thieves around a sleeping giant (how much
    to carry has to matter), a tower that one shows and another builds (builders stand still too long), and
    magnets that push each other off a platform (good timing has to pay)
-5. Slow motion for everybody in a room: the engine needs a speed of time that changes softly
-6. Show the difference between two versions in the editor, and go back to an old one with one click
-7. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
+4. Voice chat (WebRTC between the browsers, nearer is louder). Friends often have a call open anyway
 
 ## Decisions
 

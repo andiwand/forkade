@@ -4,15 +4,19 @@
     BACKS,
     COLORS,
     FACES,
+    FURS,
     HAIRS,
     HAIR_COLORS,
     HATS,
+    KINDS,
+    KIND_SKIN,
     MAX_OUTFITS,
     OUTFITS,
     SHAPES,
     SKINS,
     cleanLook,
     randomLook,
+    type Kind,
     type Look,
   } from '../../../shared/look.ts';
   import { Character } from '../game/character.ts';
@@ -29,13 +33,15 @@
     kept.you = look;
   });
   const set = (o: Partial<Look>) => (look = { ...look, ...o });
-  const COLOR = [
-    ['skin', 'Skin', SKINS],
+  /** Somebody else begins with the colour that they are known for, and with their ears free. */
+  const be = (kind: Kind) => kind !== look.kind && set({ kind, skin: KIND_SKIN[kind], hair: kind === 'person' ? 'short' : 'none' });
+  const COLOR = $derived([
+    ['skin', { person: 'Skin', ghost: 'Sheet', dragon: 'Scales' }[look.kind as string] ?? 'Fur', look.kind === 'person' ? SKINS : FURS],
     ['hairColor', 'Hair', HAIR_COLORS],
     ['shirt', 'Shirt', COLORS],
     ['pants', 'Trousers', COLORS],
     ['accent', 'Extras', COLORS],
-  ] as const;
+  ] as const);
   const PART = [
     ['shape', 'Shape', SHAPES],
     ['face', 'Face', FACES],
@@ -138,6 +144,7 @@
       {#each outfits as o (o.name)}{@render card(o.name, o.look, true)}{/each}
     </div>
   </div>
+  <Chips label="Character" list={KINDS} now={look.kind} set={(v) => be(v as Kind)} />
   {#each PART as [k, label, list] (k)}<Chips {label} {list} now={look[k]} set={(v) => set({ [k]: v })} />{/each}
   <Colors rows={COLOR} now={look} set={(k, c) => set({ [k]: c })} />
 </div>

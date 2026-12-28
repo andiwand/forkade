@@ -20,11 +20,13 @@ type Point = readonly number[];
 /** Where something is: a point, a thing or a character. */
 type Place = Point | Thing | Player;
 type Color = string; // "#rrggbb" and nothing else
-type RealmName = 'arcade' | 'manor' | 'plaza' | 'gallery' | 'nightwood' | 'neon' | 'toyfactory' | 'north' | 'canyon' | 'lagoon';
+type RealmName =
+  'arcade' | 'manor' | 'plaza' | 'gallery' | 'nightwood' | 'neon' | 'toyfactory' | 'north' | 'canyon' | 'lagoon' | 'moon' | 'candy' | 'castle' | 'reef';
 // arcade: cosy dusk, grass. manor: posh, NO ground (build floors; falling is deadly). plaza: sunny
 // town, slower walk. gallery: bright studio. nightwood: dark forest, needs lights. neon: rooftop at
 // night, glow looks great. toyfactory: seen from above. north: ship at sea, NO ground, water at y=-1.1.
-// canyon: desert at noon, for races. lagoon: islands in warm water, NO ground.
+// canyon: desert at noon, for races. lagoon: islands in warm water, NO ground. moon: jumps are high and slow.
+// candy: pink hills of cake. castle: a green hill for walls and towers. reef: the floor of the sea, one sinks slowly.
 
 type ModelName =
   | (string & {}) // or one of your own, from game.model()
@@ -153,13 +155,15 @@ type ModelName =
   | 'fire'
   | 'cannon';
 interface Look {
+  /** What somebody is stays the same in every realm. A ghost has no legs, all others are built like a person. */
+  kind: 'person' | 'cat' | 'bear' | 'bunny' | 'fox' | 'mouse' | 'dragon' | 'ghost';
   skin: Color;
   shirt: Color;
   pants: Color;
   accent: Color;
   hairColor: Color;
   hair: 'none' | 'short' | 'bob' | 'long' | 'ponytail' | 'bun' | 'spiky' | 'curly' | 'mohawk';
-  outfit: 'plain' | 'stripes' | 'overalls' | 'hoodie' | 'suit' | 'badge' | 'dress' | 'fur' | 'robot' | 'ranger';
+  outfit: 'plain' | 'stripes' | 'overalls' | 'hoodie' | 'suit' | 'badge' | 'dress' | 'fur' | 'robot' | 'ranger' | 'knight' | 'diver' | 'space';
   hat:
     | 'none'
     | 'cap'
@@ -175,7 +179,10 @@ interface Look {
     | 'propeller'
     | 'antenna'
     | 'hood'
-    | 'helmet';
+    | 'helmet'
+    | 'knight'
+    | 'goggles'
+    | 'bubble';
   face: 'smile' | 'happy' | 'cool' | 'grumpy' | 'surprised' | 'sleepy' | 'monocle' | 'cat';
   back: 'none' | 'cape' | 'backpack' | 'wings' | 'jetpack' | 'tail';
   shape: 'normal' | 'round' | 'tall' | 'small';
@@ -217,7 +224,7 @@ type SoundName =
   | 'chirp'
   | 'baa'
   | 'click';
-type MusicStyle = 'cosy' | 'waltz' | 'sunny' | 'quirky' | 'dark' | 'synthwave' | 'bouncy' | 'shanty' | 'tense' | 'boss';
+type MusicStyle = 'cosy' | 'waltz' | 'sunny' | 'quirky' | 'dark' | 'synthwave' | 'bouncy' | 'shanty' | 'tense' | 'boss' | 'space' | 'court';
 /** Old tunes that everybody knows: Ode to Joy, The Entertainer, the Can-can, In the Hall of the Mountain King, The Blue
  *  Danube, Jingle Bells, Drunken Sailor and When the Saints. none goes back to the music of the style. */
 type TuneName = 'none' | 'ode' | 'entertainer' | 'cancan' | 'hall' | 'danube' | 'bells' | 'sailor' | 'saints';
@@ -235,7 +242,7 @@ type EmoteName =
 /** putt: stands 0.62 m to the left of `pos`, where the ball lies, and looks across the way it will go. puttleft: on the right of it.
  *  A weapon of the kind 'bow' whose model ends with 'putter' is then drawn back and swung with both hands. */
 type Pose = 'stand' | 'crouch' | 'tpose' | 'curl' | 'flat' | 'lean' | 'star' | 'statue' | 'sit' | 'hang' | 'putt' | 'puttleft';
-type Pattern = 'none' | 'checker' | 'tiles' | 'planks' | 'bricks' | 'grass' | 'grid' | 'stripes' | 'dots' | 'carpet';
+type Pattern = 'none' | 'checker' | 'tiles' | 'planks' | 'bricks' | 'grass' | 'grid' | 'stripes' | 'dots' | 'carpet' | 'craters';
 
 /** Ears and tail are only for dogs: a cat has its own. Horn and mane are only for horses: with a horn it is a unicorn, and a
  *  'rainbow' goes for the tail too. */
@@ -743,7 +750,7 @@ interface Game {
     sun?: { color?: Color; intensity?: number; dir?: Point };
     ambient?: { sky?: Color; ground?: Color; intensity?: number };
     water?: { on?: boolean; color?: Color; level?: number; waves?: number; flow?: number };
-    air?: 'none' | 'dust' | 'fireflies' | 'rain' | 'snow' | 'leaves';
+    air?: 'none' | 'dust' | 'fireflies' | 'rain' | 'snow' | 'leaves' | 'bubbles';
     /** Metres a second. It carries what floats in the air along, and pushes nobody: that is up to the game. */
     wind?: Point;
     exposure?: number;
@@ -948,9 +955,9 @@ interface GameDefinition extends Hooks {
    *  they shall go, and jump over gaps and up to what is higher. */
   camera?: 'third' | 'first' | 'top' | 'side';
   /** What everybody is in this game: each realm dresses the characters for the place (manor guest,
-   *  nightwood ranger, neon robot, toyfactory worker, north viking), and here you choose another one, or
+   *  nightwood ranger, neon robot, toyfactory worker, north viking, moon astronaut, castle knight), and here you choose another one, or
    *  'own' for the clothes from the wardrobe. Colours, face and build stay. player.look has the result. */
-  costume?: 'own' | 'viking' | 'winter' | 'robot' | 'ranger' | 'worker' | 'guest' | 'racer' | 'pilot';
+  costume?: 'own' | 'viking' | 'winter' | 'robot' | 'ranger' | 'worker' | 'guest' | 'racer' | 'pilot' | 'astronaut' | 'knight' | 'diver' | 'baker';
   /** fill: bots join up to this number. */
   players: { min?: number; max: number; fill?: number };
   /** Seconds; 0 for no timer. Without it 180, but 0 with the kits rounds, race and arcade. */

@@ -2,11 +2,12 @@
 // from speed and state; there are no animation files.
 import * as THREE from 'three';
 import type { ActorView, Paint } from '../../../shared/protocol.ts';
-import type { Look } from '../../../shared/look.ts';
+import type { Kind, Look } from '../../../shared/look.ts';
 import { SOFT, build, model, type Built } from './models.ts';
 import { Shelf } from './shelf.ts';
 import { canvas, material } from './materials.ts';
 import { Bow, onBow, reach } from './bow.ts';
+import { NOSE, SHEET, ears, pale, snout, tail } from './kinds.ts';
 
 type Parts = Parameters<typeof build>[0];
 const shelf = new Shelf(400);
@@ -86,6 +87,25 @@ const HAT_PARTS: Record<string, Parts> = {
     ['c', 'B', [0, -0.02, -0.06], [0.74, 0.045, 0.8]],
     ['r', 'B', [0, 0.16, 0], [0.12, 0.16, 0.56]],
     ['c', '#fbf7ef', [0, 0.08, -0.3], [0.17, 0.06, 0.17], [75, 0, 0], 'glow'],
+  ],
+  // Open in front, with a comb of feathers.
+  knight: [
+    ['s', '#aab3c3', [0, 0, 0.02], [0.66, 0.46, 0.66], undefined, 'metal'],
+    ['c', '#8d97a9', [0, -0.03, 0.02], [0.675, 0.07, 0.675], undefined, 'metal'],
+    ['r', '#aab3c3', [0, -0.26, 0.2], [0.66, 0.46, 0.3], undefined, 'metal'],
+    ...[-1, 1].map((k): Parts[number] => ['r', '#aab3c3', [k * 0.3, -0.2, 0.02], [0.055, 0.34, 0.3], undefined, 'metal']),
+    ...[0, 1, 2, 3].map((i): Parts[number] => ['s', 'A', [0, 0.27 - i * i * 0.028, -0.08 + i * 0.14], [0.12, 0.24, 0.2]]),
+  ],
+  goggles: [
+    ['o', '#30343f', [0, -0.17, 0], [0.61, 0.09, 0.56]],
+    ['r', 'A', [0, -0.02, -0.27], [0.5, 0.2, 0.07]],
+    ...[-1, 1].map((k): Parts[number] => ['r', '#9fe6f5', [k * 0.115, -0.02, -0.305], [0.19, 0.13, 0.03]]),
+    ['c', 'A', [0.36, -0.12, 0], [0.055, 0.6, 0.055]],
+    ['c', '#ffffff', [0.36, 0.17, 0], [0.06, 0.07, 0.06]],
+  ],
+  bubble: [
+    ['s', '#dff4ff', [0, -0.22, 0], [0.9, 0.9, 0.9], undefined, 'clear'],
+    ['t', '#f3f5fa', [0, -0.55, 0], [0.6, 0.1, 0.52]],
   ],
   propeller: [
     ['s', 'A', [0, 0, 0], [0.6, 0.34, 0.6]],
@@ -178,7 +198,7 @@ const UNDER_HAT: Parts = [
 const ON_TOP: Parts = [...CAP, ['r', 'A', [0, 0.52, -0.24], [0.64, 0.16, 0.18]]];
 const SMALL_HATS = ['party', 'antenna', 'chef'];
 
-const CUFFS: Record<string, string> = { suit: '#fbf7ef', fur: '#d8c7ab', robot: '#6b7688', ranger: '#5a3825' };
+const CUFFS: Record<string, string> = { suit: '#fbf7ef', fur: '#d8c7ab', robot: '#6b7688', ranger: '#5a3825', knight: '#8d97a9', space: '#f3f5fa' };
 /** What is on the shirt. A is the shirt, B the trousers, c the extra colour. */
 const OUTFIT_PARTS: Record<string, (c: string) => Parts> = {
   plain: () => [['t', 'dark', [0, 0.535, 0], [0.3, 0.05, 0.27]]],
@@ -242,6 +262,34 @@ const OUTFIT_PARTS: Record<string, (c: string) => Parts> = {
     ['r', '#8a5a3c', [0.19, 0.08, -0.17], [0.13, 0.13, 0.09]],
     ['c', c, [0, 0.47, -0.21], [0.09, 0.03, 0.09], [90, 0, 0], 'metal'],
   ],
+  // Plates over a coat with a stripe in one's own colour.
+  knight: (c) => [
+    ['r', '#aab3c3', [0, 0.38, -0.13], [0.42, 0.26, 0.15], undefined, 'metal'],
+    ['b', c, [0, 0.2, -0.186], [0.17, 0.3, 0.02]],
+    ['k', '#ffd23f', [0, 0.4, -0.215], [0.1, 0.12, 0.03], [180, 0, 0], 'metal'],
+    ['o', '#5a3825', [0, 0.12, 0], [0.52, 0.06, 0.38]],
+    ['o', '#8d97a9', [0, 0.03, 0], [0.54, 0.13, 0.4], undefined, 'metal'],
+    ['t', '#8d97a9', [0, 0.54, 0], [0.32, 0.08, 0.3], undefined, 'metal'],
+    ...[-0.27, 0.27].map((x): Parts[number] => ['s', '#aab3c3', [x, 0.45, 0], [0.22, 0.21, 0.25], undefined, 'metal']),
+  ],
+  // A dark suit with a stripe at each side, and the bottle on the back.
+  diver: (c) => [
+    ['o', '#26303f', [0, 0.44, 0], [0.515, 0.2, 0.375]],
+    ['b', '#fbf7ef', [0, 0.27, -0.182], [0.025, 0.42, 0.012]],
+    ...[-0.17, 0.17].map((x): Parts[number] => ['r', c, [x, 0.26, -0.165], [0.07, 0.36, 0.04]]),
+    ['c', c, [0, 0.29, 0.27], [0.21, 0.4, 0.21], undefined, 'metal'],
+    ['s', c, [0, 0.49, 0.27], [0.21, 0.16, 0.21], undefined, 'metal'],
+    ['c', '#6b7688', [0, 0.58, 0.27], [0.06, 0.07, 0.06], undefined, 'metal'],
+    ['o', '#26303f', [0, 0.2, 0], [0.525, 0.05, 0.385]],
+  ],
+  space: (c) => [
+    ['o', '#f3f5fa', [0, 0.45, 0], [0.55, 0.17, 0.42]],
+    ['r', '#f3f5fa', [0, 0.29, -0.18], [0.3, 0.2, 0.1]],
+    ['c', c, [-0.07, 0.31, -0.235], [0.07, 0.02, 0.07], [90, 0, 0]],
+    ['s', '#5bd1d7', [0.03, 0.32, -0.235], [0.04, 0.04, 0.02], undefined, 'glow'],
+    ['s', '#ffd23f', [0.09, 0.32, -0.235], [0.04, 0.04, 0.02], undefined, 'glow'],
+    ['o', c, [0, 0.13, 0], [0.525, 0.06, 0.385]],
+  ],
   dress: (c) => [
     ['o', 'A', [0, 0.04, 0], [0.6, 0.16, 0.46]],
     ['o', 'A', [0, -0.07, 0], [0.7, 0.13, 0.55]],
@@ -253,8 +301,8 @@ const OUTFIT_PARTS: Record<string, (c: string) => Parts> = {
 const INK = '#2b2430';
 const faces = new Map<string, THREE.Material>();
 /** A face, also with closed eyes. "dizzy" and "sad" are only for moments. */
-function face(name: string, blink = false): THREE.Material {
-  const key = name + blink;
+function face(name: string, blink = false, kind: Kind = 'person', light = ''): THREE.Material {
+  const key = name + blink + kind + light;
   let m = faces.get(key);
   if (m) return m;
   const [c, g] = canvas(256, 256);
@@ -305,6 +353,7 @@ function face(name: string, blink = false): THREE.Material {
     disc(64, 99, 11, 8, '#ff7d86');
     g.restore();
   };
+  snout(g, kind, light);
   if (name !== 'cool' && name !== 'grumpy') for (const x of [L - 13, Rt + 13]) disc(x, 77, 9, 5.5, '#ff5d6e55');
   if (name === 'happy') {
     for (const x of [L, Rt]) arc(x, Y + 5, 11, Math.PI + 0.15, -0.15);
@@ -452,11 +501,15 @@ export class Character {
   private squash = 0;
   private wasGround = true;
   private back: THREE.Group | null = null;
+  private wag: THREE.Group | null = null;
   private faceMesh: THREE.Mesh | null = null;
   private painted = false;
   private hides = false;
   private faceName = 'smile';
   private faceNow = '';
+  /** What it is, and the paler colour of its snout. */
+  private kind: Kind = 'person';
+  private light = '';
   private life = Math.random() * 100;
   private nextBlink = Math.random() * 4;
   private yaw = 0;
@@ -489,6 +542,8 @@ export class Character {
       const m = new THREE.Mesh(p.geometry, material(p.kind === 'matte' ? matte : p.kind, undefined, true));
       m.castShadow = m.userData.shadow = p.kind !== 'glow';
       m.receiveShadow = true;
+      // The face is seen through the glass.
+      if (p.kind === 'clear') m.renderOrder = 1;
       g.add(m);
     }
   }
@@ -544,7 +599,8 @@ export class Character {
     this.painted = !!paint;
     this.hides = false;
     const top = paint?.top ?? look.shirt;
-    const low = paint?.legs ?? look.pants;
+    // A ghost has a sheet instead of trousers.
+    const low = paint?.legs ?? (look.kind === 'ghost' ? look.skin : look.pants);
     const skin = paint?.head ?? look.skin;
     const hands = paint ? top : look.skin;
     for (const g of [this.head, this.legs[0], this.legs[1]]) g.clear();
@@ -590,38 +646,65 @@ export class Character {
         kind,
       ),
     );
-    const shoe = paint ? low : look.accent;
-    for (const l of this.legs)
+    this.kind = look.kind;
+    this.light = paint ? skin : pale(skin);
+    const behind = tail(look);
+    if (look.kind === 'ghost')
       this.fill(
-        l,
-        get(
-          'leg' + shoe,
-          () => [
-            ['r', 'A', [0, -0.16, 0], [0.21, 0.4, 0.22]],
-            ['r', 'B', [0, -0.35, -0.05], [0.23, 0.17, 0.35]],
-            ['r', paint ? 'B' : '#fbf7ef', [0, -0.402, -0.05], [0.236, 0.05, 0.355]],
-          ],
-          low,
-          shoe,
-        ),
+        this.torso,
+        get('sheet', () => SHEET, skin, skin),
         kind,
       );
+    const shoe = paint ? low : look.accent;
+    if (look.kind !== 'ghost')
+      for (const l of this.legs)
+        this.fill(
+          l,
+          get(
+            'leg' + shoe,
+            () => [
+              ['r', 'A', [0, -0.16, 0], [0.21, 0.4, 0.22]],
+              ['r', 'B', [0, -0.35, -0.05], [0.23, 0.17, 0.35]],
+              ['r', paint ? 'B' : '#fbf7ef', [0, -0.402, -0.05], [0.236, 0.05, 0.355]],
+            ],
+            low,
+            shoe,
+          ),
+          kind,
+        );
+    const nose = NOSE[look.kind];
     this.fill(
       this.head,
       get(
-        'head',
+        'head' + look.kind,
         () => [
           ['r', 'A', [0, 0.3, 0], HEAD],
-          ['s', 'A', [-0.345, 0.27, 0.02], [0.1, 0.17, 0.15]],
-          ['s', 'A', [0.345, 0.27, 0.02], [0.1, 0.17, 0.15]],
-          ['s', 'A', [0, 0.245, -0.315], [0.085, 0.07, 0.07]],
+          ...(look.kind === 'person'
+            ? ([
+                ['s', 'A', [-0.345, 0.27, 0.02], [0.1, 0.17, 0.15]],
+                ['s', 'A', [0.345, 0.27, 0.02], [0.1, 0.17, 0.15]],
+              ] as Parts)
+            : []),
+          ...(nose ? ([['s', paint ? 'A' : nose, [0, look.kind === 'person' ? 0.245 : 0.258, -0.315], [0.085, 0.07, 0.07]]] as Parts) : []),
         ],
         skin,
         skin,
       ),
       kind,
     );
-    const f = new THREE.Mesh(FACE, face(look.face));
+    const over = OVER_HAIR.includes(look.hat);
+    if (ears(look, over).length)
+      this.fill(
+        this.head,
+        get(
+          'ears' + look.kind + (over ? '' : look.hat),
+          () => (paint ? ears(look, over).map((p) => [p[0], 'A', ...p.slice(2)] as unknown as Parts[number]) : ears(look, over)),
+          skin,
+          this.light,
+        ),
+        kind,
+      );
+    const f = new THREE.Mesh(FACE, face(look.face, false, this.kind, this.light));
     f.position.y = 0.3;
     this.faceMesh = f;
     this.faceName = look.face;
@@ -629,7 +712,7 @@ export class Character {
     this.head.add(f);
     const locks = HAIR_PARTS[look.hair];
     if (locks) {
-      const how = OVER_HAIR.includes(look.hat) ? 'all' : SMALL_HATS.includes(look.hat) ? 'top' : 'under';
+      const how = over ? 'all' : SMALL_HATS.includes(look.hat) ? 'top' : 'under';
       // Shaved sides stay shaved.
       const flat = look.hair === 'mohawk' ? [] : how === 'top' ? ON_TOP : UNDER_HAT;
       const parts = [...locks[0], ...(how === 'all' ? locks[1] : flat)];
@@ -655,6 +738,16 @@ export class Character {
       this.hat = look.hat === 'propeller' ? g : null;
     }
     this.back = null;
+    this.wag = null;
+    if (behind.length) {
+      this.wag = new THREE.Group();
+      this.fill(
+        this.wag,
+        get('tail' + look.kind + !!paint, () => (paint ? behind.map((p) => [p[0], 'A', ...p.slice(2)] as unknown as Parts[number]) : behind), skin, this.light),
+        kind,
+      );
+      this.torso.add(this.wag);
+    }
     const back = BACK_PARTS[look.back];
     if (back) {
       const g = new THREE.Group();
@@ -850,7 +943,7 @@ export class Character {
     }
     if (this.faceMesh && now !== this.faceNow) {
       this.faceNow = now;
-      this.faceMesh.material = face(mood, this.nextBlink < 0 && !down);
+      this.faceMesh.material = face(mood, this.nextBlink < 0 && !down, this.kind, this.light);
     }
     let dy = this.root.rotation.y - this.yaw;
     this.yaw = this.root.rotation.y;
@@ -880,6 +973,7 @@ export class Character {
     this.head.rotation.y += (glance - this.head.rotation.y) * (1 - Math.exp(-dt * 6));
     this.head.rotation.z = -this.lean * 0.5;
     if (this.back) this.back.rotation.x = -0.05 - run * (moving ? 0.55 : 0) - Math.sin(this.life * (3 + v)) * (0.04 + run * 0.08);
+    if (this.wag) this.wag.rotation.y = Math.sin(this.life * (e === 'dance' || e === 'laugh' ? 9 : 2 + v)) * (0.1 + run * 0.12);
     const to = (o: THREE.Object3D, x: number, z = 0) => {
       o.rotation.x += (x - o.rotation.x) * k;
       o.rotation.z += (z - o.rotation.z) * k;

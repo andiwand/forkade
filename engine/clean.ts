@@ -111,7 +111,7 @@ const WORLD: Record<string, Check | Record<string, Check>> = {
   ground: { color: isColor, pattern: oneOf(PATTERNS), on: bool },
   water: { on: bool, color: isColor, level: num, waves: num, flow: num },
   music: { style: oneOf(MUSIC), tune: oneOf(TUNES), tempo: num, energy: num, key: num },
-  air: oneOf(['none', 'dust', 'fireflies', 'rain', 'snow', 'leaves']),
+  air: oneOf(['none', 'dust', 'fireflies', 'rain', 'snow', 'leaves', 'bubbles']),
   style: oneOf(STYLES),
   camera: isMode,
   exposure: num,

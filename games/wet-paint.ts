@@ -130,7 +130,7 @@ defineGame({
     ];
     for (const p of game.players) p.data = { home: p.look };
     for (let i = 0; i < game.settings.dummies; i++) {
-      const n = game.npc({ look: { hair: 'none', hat: 'none', back: 'none', shape: 'normal' }, data: { dummy: true } });
+      const n = game.npc({ look: { kind: 'person', hair: 'none', hat: 'none', back: 'none', shape: 'normal' }, data: { dummy: true } });
       n.nameHidden = true;
     }
   },
@@ -146,7 +146,7 @@ defineGame({
       if (p.role === 'critic') this.makeSeeker(game, p, true);
       else {
         p.nameHidden = true;
-        p.look = { ...p.data.home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
+        p.look = { ...p.data.home, kind: 'person', hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
         p.paint = { head: BLANK, top: BLANK, legs: BLANK };
         p.pose = 'stand';
         p.give(null);
@@ -189,7 +189,7 @@ defineGame({
     // A bot goes on as whoever has left, and that one wears the disguise now.
     const home = player.isBot ? player.data.home : player.look;
     player.data.home = home;
-    player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
+    player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, kind: 'person', hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
   },
 
   makeSeeker(game: Game, p: Player, first) {

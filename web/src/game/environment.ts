@@ -35,6 +35,8 @@ export class Environment {
   private groundKey = '';
   private water: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private air: THREE.InstancedMesh;
+  private flake = new THREE.BoxGeometry(1, 1, 1);
+  private pearl = new THREE.IcosahedronGeometry(0.6, 2);
   private flakes = Array.from({ length: AIR }, () => ({
     x: Math.random() * 40,
     y: Math.random() * 16,
@@ -169,11 +171,7 @@ export class Environment {
       }),
     );
     this.water.frustumCulled = false;
-    this.air = new THREE.InstancedMesh(
-      new THREE.BoxGeometry(1, 1, 1),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false }),
-      AIR,
-    );
+    this.air = new THREE.InstancedMesh(this.flake, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.8, depthWrite: false }), AIR);
     this.air.frustumCulled = false;
     const s = this.sun.shadow;
     this.sun.castShadow = true;
@@ -290,11 +288,13 @@ export class Environment {
       rain: ['#cfe3ee', 0.35, AIR],
       snow: ['#ffffff', 0.9, 320],
       leaves: ['#ffd98a', 0.9, 26],
+      bubbles: ['#e6fbff', 0.5, 110],
     }[a] as [string, number, number];
     m.color.set(color);
     if (a === 'fireflies') m.color.multiplyScalar(2.4);
     m.opacity = opacity;
     this.air.count = count;
+    this.air.geometry = a === 'bubbles' ? this.pearl : this.flake;
     this.air.visible = count > 0;
   }
 
@@ -370,6 +370,7 @@ export class Environment {
       if (kind === 'rain') f.y -= dt * 17;
       else if (kind === 'snow') f.y -= dt * (1.1 + f.s);
       else if (kind === 'leaves') f.y -= dt * (0.4 + f.s * 0.5);
+      else if (kind === 'bubbles') f.y += dt * (0.9 + f.s);
       const at = (v: number, o: number) => ((((v - o) % 40) + 40) % 40) - 20 + o;
       const drift = kind === 'rain' ? 0 : 0.8;
       const low = kind === 'fireflies' ? 5 : 16;
@@ -388,7 +389,9 @@ export class Environment {
               ? 0.02 + f.s * 0.015
               : kind === 'leaves'
                 ? 0.13
-                : 0.05;
+                : kind === 'bubbles'
+                  ? 0.03 + f.s * 0.06
+                  : 0.05;
       if (kind === 'rain') this.s.set(0.012, 0.55, 0.012);
       else this.s.set(k, kind === 'leaves' ? 0.015 : k, k);
       this.q.setFromEuler(kind === 'rain' ? this.e.set(0.1, 0, 0.12) : this.e.set(t, t * 0.7, 0));

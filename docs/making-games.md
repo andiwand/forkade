@@ -188,6 +188,10 @@ rule may depend on them.
 | `north` | a ship at sea | viking, ink | no ground, water at y = -1.1 |
 | `canyon` | warm rock and dust | racer, ink | flat and wide |
 | `lagoon` | small islands in bright water | pilot, soft | no ground, water at y = -0.6 |
+| `moon` | grey dust under the stars | astronaut, soft | one jumps 2.5 m high and is in the air for long |
+| `candy` | hills of cake and sprinkles | baker, soft | |
+| `castle` | a green hill for walls and towers | knight, paint | |
+| `reef` | the floor of a warm sea | diver, soft | one jumps high and sinks slowly, and sees less far |
 
 ### Kits
 
