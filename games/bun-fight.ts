@@ -192,7 +192,13 @@ defineGame({
       for (const u of [-9.5, -20.5, -31.5]) {
         game.block(at(side, u, -5.7), [7.5, 0.5, 1.1], '#a86f4b');
         for (let k = 0.6; k < 7.5; k += 0.9)
-          game.spawn({ model: 'bush', pos: V.add(at(side, u - 3.75 + k, -5.7), [0, 0.35, 0]), size: [1.2, 0.8, 1.1], turn: rand(360), color: pick(['#ffb3d3', '#ffc9df', '#ff9fc4']) });
+          game.spawn({
+            model: 'bush',
+            pos: V.add(at(side, u - 3.75 + k, -5.7), [0, 0.35, 0]),
+            size: [1.2, 0.8, 1.1],
+            turn: rand(360),
+            color: pick(['#ffb3d3', '#ffc9df', '#ff9fc4']),
+          });
       }
       for (const u of [-15.2, -26]) game.spawn({ model: 'streetlamp', pos: at(side, u, -5.6), solid: true });
       [-11, -18.5, -26].forEach((u, i) =>
