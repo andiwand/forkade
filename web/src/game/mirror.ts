@@ -5,7 +5,8 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 
 /** What is only for the eyes of the player: names, which nobody could read back to front, and the own hands. */
 export const MINE = 1;
-const FAR = 15;
+/** So near one has to be for it to go on showing the world, in metres. */
+const FAR = 20;
 /** Each has a picture of its own in the memory of the graphics card. */
 const MOST = 4;
 let wanted = true;
