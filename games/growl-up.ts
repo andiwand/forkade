@@ -74,7 +74,7 @@ defineGame({
   tags: ['dinosaurs', 'kids', 'growing'],
 
   setup(game) {
-    game.state = { food: [], bends: [], king: null, popcorn: 0 };
+    game.state = { food: [], bends: [], king: null };
     this.jungle(game);
     const kinds = shuffle(NAMES);
     const colors = [...COLORS];
