@@ -337,6 +337,7 @@ export class View {
     forgetDragons();
     forgetDinos();
     this.info = s;
+    this.input.plane = null;
     this.wv = {};
     this.env.wind.set(0, 0, 0);
     this.setMode(s.camera);
@@ -781,7 +782,7 @@ export class View {
     const pace = (this.input.pace = this.wv.pace ?? 1);
     const slow = dt * pace;
     this.clock += slow;
-    this.quality(real);
+    if (!this.paused) this.quality(real);
     this.behind += (Math.max(BEHIND, this.uneven) - this.behind) * (1 - Math.exp(-dt * 4));
     this.renderK = (performance.now() / 1000 - this.offset) * TICK_HZ - this.behind;
     const own = this.actors.get(String(this.info.you));

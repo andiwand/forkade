@@ -62,7 +62,7 @@
       class:on={down[b.act] || (turns(b.act) && second)}
       aria-pressed={turns(b.act) ? second : undefined}
       onpointerdown={(e) => {
-        at = { x: e.clientX, y: e.clientY };
+        if (b.act === 'primary') at = { x: e.clientX, y: e.clientY };
         press(e, b.act);
       }}
       onpointermove={(e) => {

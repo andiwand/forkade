@@ -983,13 +983,13 @@
     .tl {
       left: calc(14px + env(safe-area-inset-left));
       top: calc(10px + env(safe-area-inset-top));
-      max-width: min(300px, 34vw);
+      max-width: min(300px, 34vw - env(safe-area-inset-left));
     }
     .right {
       right: calc(14px + env(safe-area-inset-right));
       top: calc(10px + env(safe-area-inset-top));
-      max-width: min(300px, 32vw);
-      max-height: calc(100% - 210px);
+      max-width: min(300px, 32vw - env(safe-area-inset-right));
+      max-height: calc(100% - 215px - env(safe-area-inset-bottom));
       overflow: hidden;
     }
     .objective {
@@ -1011,7 +1011,7 @@
     }
     .bottom {
       bottom: calc(14px + env(safe-area-inset-bottom));
-      max-width: calc(100vw - 460px);
+      max-width: calc(100vw - 460px - 2 * max(env(safe-area-inset-left), env(safe-area-inset-right)));
       min-width: 220px;
     }
     .bar {
@@ -1032,6 +1032,13 @@
     }
     .stats {
       bottom: 2px;
+    }
+    .eyes {
+      right: auto;
+      left: calc(150px + env(safe-area-inset-left));
+      bottom: calc(6px + env(safe-area-inset-bottom));
+      padding: 2px 8px;
+      font-size: 12px;
     }
   }
   @media (max-height: 520px) {

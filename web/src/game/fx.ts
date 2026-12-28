@@ -191,6 +191,8 @@ export class Fx {
       }
       list.length = n;
       mesh.count = n;
+      mesh.visible = n > 0;
+      if (!n) continue;
       mesh.instanceMatrix.needsUpdate = true;
       mesh.instanceColor!.needsUpdate = true;
     }

@@ -84,6 +84,7 @@ export function open(el: HTMLElement, code: string, onChange: () => void, onSave
   const editor = monaco.editor.create(el, { ...LOOK, value: code, language: 'typescript', tabSize: 2 });
   editor.onDidChangeModelContent(onChange);
   editor.addCommand(SAVE, onSave);
+  let undo: (() => void) | null = null;
   return {
     get: () => editor.getValue(),
     set: (code: string) => editor.setValue(code),
@@ -93,12 +94,16 @@ export function open(el: HTMLElement, code: string, onChange: () => void, onSave
       const diff = monaco.editor.createDiffEditor(el, { ...LOOK, hideUnchangedRegions: { enabled: true }, renderOverviewRuler: false });
       diff.setModel({ original: before, modified: editor.getModel()! });
       diff.getModifiedEditor().addCommand(SAVE, onSave);
-      return () => {
+      undo = () => {
+        undo = null;
         diff.dispose();
         before.dispose();
       };
+      return () => undo?.();
     },
     close: () => {
+      // The comparison shows the same text, so it goes first.
+      undo?.();
       editor.getModel()?.dispose();
       editor.dispose();
     },

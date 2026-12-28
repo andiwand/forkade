@@ -302,7 +302,8 @@ const INK = '#2b2430';
 const faces = new Map<string, THREE.Material>();
 /** A face, also with closed eyes. "dizzy" and "sad" are only for moments. */
 function face(name: string, blink = false, kind: Kind = 'person', light = ''): THREE.Material {
-  const key = name + blink + kind + light;
+  // The colour is only for a snout.
+  const key = name + blink + kind + (kind === 'person' || kind === 'ghost' ? '' : light);
   let m = faces.get(key);
   if (m) return m;
   const [c, g] = canvas(256, 256);
