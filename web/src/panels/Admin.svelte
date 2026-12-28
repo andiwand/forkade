@@ -47,6 +47,8 @@
     }
   }
   let reset = $state.raw<{ id: string; link: string } | null>(null);
+  /** The person whose line is open. */
+  let more = $state('');
   async function forgot(id: string) {
     try {
       const { code } = await api<{ code: string }>('admin/reset', { id });
@@ -213,34 +215,52 @@
           A child sees only published games for everyone, in the version that an admin has published. Phrases replace the chat, and there is no code and no
           computer.
         </p>
-        {#each d.users as u (u.id)}<div class="row">
-            <span class="grow">{u.name} <span class="dim small">{u.blocked ? 'blocked' : '★ ' + u.stars}</span></span>{#if u.id !== app.me?.id}<button
-                class="plain small"
-                title={u.blocked ? 'Lets ' + u.name + ' sign in again' : 'Signs ' + u.name + ' out everywhere, and nobody can sign in with this account'}
-                onclick={() => void run('admin/block', { id: u.id, on: !u.blocked }, 'users')}
-              >
-                {u.blocked ? 'Unblock' : 'Block'}
-              </button>{/if}<select
-              style="width: 110px"
-              value={u.kid ? 'child' : u.role}
-              aria-label={'What ' + u.name + ' may do'}
-              disabled={u.id === app.me?.id}
-              onchange={(e) => void change(u, e.currentTarget)}
-            >
-              {#each PEOPLE as r (r)}<option>{r}</option>{/each}
-            </select>
-          </div>
-          {#if u.id !== app.me?.id && !u.blocked && reset?.id !== u.id}<div class="row may">
-              <button class="plain small" onclick={() => void forgot(u.id)}>Password forgotten</button>
-            </div>{/if}
-          {#if d.lobbies.length > 1}<div class="row small may">
-              {#if u.role === 'admin'}<span class="dim">An admin may go to every lobby</span>{:else}{#each d.lobbies as l (l.id)}<label>
-                    <input type="checkbox" checked={may(u).includes(l.id)} onchange={(e) => void allow(u, l.id, e.currentTarget)} />
-                    {l.name}
-                  </label>{/each}{/if}
-            </div>{/if}
-          {#if reset?.id === u.id}<p class="small dim">Send this to {u.name}, and to nobody else. It works once, for a day:</p>
-            <input {...NO_FILL} readonly value={reset.link} onfocus={(e) => e.currentTarget.select()} aria-label="Link for a new password" />{/if}{/each}
+        <div class="people">
+          {#each d.users as u (u.id)}{@const me = u.id === app.me?.id}
+            <div class="person">
+              <div class="row">
+                <div class="grow who">
+                  {u.name} <span class="dim small">{u.blocked ? 'blocked' : '★ ' + u.stars}</span>
+                  {#if d.lobbies.length > 1}<div class="small dim">{u.role === 'admin' ? 'Every lobby' : may(u).map(lobbyName).join(', ')}</div>{/if}
+                </div>
+                <select
+                  value={u.kid ? 'child' : u.role}
+                  aria-label={'What ' + u.name + ' may do'}
+                  disabled={me}
+                  onchange={(e) => void change(u, e.currentTarget)}
+                >
+                  {#each PEOPLE as r (r)}<option>{r}</option>{/each}
+                </select>
+                <button
+                  class="plain dots"
+                  disabled={me}
+                  aria-label={'More about ' + u.name}
+                  aria-expanded={more === u.id}
+                  onclick={() => ((more = more === u.id ? '' : u.id), (reset = null))}
+                >
+                  ⋯
+                </button>
+              </div>
+              {#if more === u.id}
+                {#if d.lobbies.length > 1 && u.role !== 'admin'}<div class="row small may">
+                    {#each d.lobbies as l (l.id)}<label>
+                        <input type="checkbox" checked={may(u).includes(l.id)} onchange={(e) => void allow(u, l.id, e.currentTarget)} />
+                        {l.name}
+                      </label>{/each}
+                  </div>{/if}
+                <div class="row small acts">
+                  {#if !u.blocked}<button class="soft" onclick={() => void forgot(u.id)}>Password forgotten</button>{/if}
+                  <button class="soft" onclick={() => void run('admin/block', { id: u.id, on: !u.blocked }, 'users')}>{u.blocked ? 'Unblock' : 'Block'}</button>
+                </div>
+                {#if reset?.id === u.id}<p class="small dim">Send this to {u.name}, and to nobody else. It works once, for a day:</p>
+                  <input {...NO_FILL} readonly value={reset.link} onfocus={(e) => e.currentTarget.select()} aria-label="Link for a new password" />
+                {:else}<p class="small dim">
+                    {u.blocked ? 'Nobody can sign in with this account.' : 'Blocking signs ' + u.name + ' out everywhere, until you take it back.'}
+                  </p>{/if}
+              {/if}
+            </div>
+          {/each}
+        </div>
       </section>
       <Resources />
       <section class="card col">
@@ -345,10 +365,38 @@
 </Panel>
 
 <style>
+  .person {
+    display: grid;
+    gap: 10px;
+    padding: 9px 0;
+  }
+  .person + .person {
+    border-top: 1px solid var(--line);
+  }
+  .person select {
+    flex: none;
+    width: 104px;
+  }
+  .who {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .dots {
+    flex: none;
+    padding: 4px 8px;
+    font-size: 20px;
+    line-height: 1;
+  }
+  .dots:disabled {
+    visibility: hidden;
+  }
+  .acts button {
+    font-size: 14px;
+    padding: 5px 12px;
+  }
   .may {
     flex-wrap: wrap;
     gap: 4px 14px;
-    margin: -4px 0 6px;
   }
   .may label {
     display: flex;
