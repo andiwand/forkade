@@ -127,15 +127,15 @@ test('the dead have no ride, and it is there again after the revival', async () 
     setup(g) { g.spawnPoints = [[0, 0, 0]]; }, respawn: 2,
     start(g) { const p = g.players[0]; p.pose = 'flat'; p.pose = 'stand'; p.ride = 'fly'; g.after(1.5, () => p.kill()); }`);
   const a = actors[0];
-  expect(inside.actorView(a)).toMatchObject({ ride: 'fly', pose: 'sit' });
+  expect(inside.shown.actorView(a)).toMatchObject({ ride: 'fly', pose: 'sit' });
   tick(30, { p: { b: BTN.jump } });
   expect(a.c.y).toBeGreaterThan(1);
   expect(a.dead).toBe(true);
   tick(35);
-  expect(inside.actorView(a).ride).toBe(null);
+  expect(inside.shown.actorView(a).ride).toBe(null);
   expect(a.c.y).toBeLessThan(0.2);
   tick(40);
-  expect(inside.actorView(a).ride).toBe('fly');
+  expect(inside.shown.actorView(a).ride).toBe('fly');
   expect(errors).toEqual([]);
 });
 
@@ -151,9 +151,9 @@ test('a wall that only one can see stops nobody and touches only them', async ()
   );
   tick(60, { bob: { mz: -1 } });
   expect(actors[1].c.z).toBeLessThan(-1);
-  expect(inside.hudAll.objective).toBeUndefined();
+  expect(inside.shown.hudAll.objective).toBeUndefined();
   tick(60, { ada: { mz: -1 } });
-  expect(inside.hudAll.objective).toBe('ada');
+  expect(inside.shown.hudAll.objective).toBe('ada');
   expect(errors).toEqual([]);
 });
 
@@ -209,17 +209,17 @@ test('a bow is drawn while the button is held, and shoots when it is let go', as
     setup(g) { g.spawnPoints = [[0, 0, 0]]; }, start(g) { g.players[0].give({ ...WEAPONS.bow, ammo: 1 }); },
     onLoose(g, { player, pull }) { g.hud({ objective: pull + ' ' + player.ammo }); }`);
   tick(10, { p: { b: BTN.primary } });
-  const half = inside.actorView(actors[0]).draw;
+  const half = inside.shown.actorView(actors[0]).draw;
   expect(half).toBeGreaterThan(0.2);
   expect(half).toBeLessThan(0.7);
   tick(30, { p: { b: BTN.primary } });
-  expect(inside.actorView(actors[0]).draw).toBe(1);
+  expect(inside.shown.actorView(actors[0]).draw).toBe(1);
   tick(3);
-  expect(inside.actorView(actors[0]).draw).toBe(0);
-  expect(inside.hudAll.objective).toBe('1 0');
+  expect(inside.shown.actorView(actors[0]).draw).toBe(0);
+  expect(inside.shown.hudAll.objective).toBe('1 0');
   // There is no other arrow.
   tick(20, { p: { b: BTN.primary } });
-  expect(inside.actorView(actors[0]).draw).toBe(0);
+  expect(inside.shown.actorView(actors[0]).draw).toBe(0);
   expect(errors).toEqual([]);
 });
 

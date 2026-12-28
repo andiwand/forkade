@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { Raw, Room } from '../engine/room.ts';
+import { Room } from '../engine/room.ts';
+import { Raw } from '../engine/view.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 import { stepChar, type CharState } from '../shared/physics.ts';
 import type { ClientMsg, MeState, ServerMsg } from '../shared/protocol.ts';

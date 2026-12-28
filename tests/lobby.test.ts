@@ -82,10 +82,10 @@ test('a pet brings back what its person throws', async () => {
   // The small one: it lies there, is thrown, and comes back in a mouth.
   const ball = () => [...inside.ents.values()].find((e) => e.v.model === 'ball' && e.size[0] < 0.4);
   const first = ball();
-  inside.take(me, first, true);
+  inside.matter.take(me, first, true);
   run(0.2);
   me.yaw = 0;
-  inside.letGo(me, [0, 4, -9]);
+  inside.matter.letGo(me, [0, 4, -9]);
   run(0.6);
   let carried = 0;
   let gap = 99;
@@ -118,7 +118,7 @@ test('the ball stays in the field, and stands still after a goal', async () => {
   let goals = 0;
   for (let kick = 0; kick < 90; kick++) {
     const a = kick * 2.4;
-    inside.kick(ball, [Math.sin(a) * 22, kick % 9, Math.cos(a) * 22], null);
+    inside.matter.kick(ball, [Math.sin(a) * 22, kick % 9, Math.cos(a) * 22], null);
     for (let i = 0; i < 40; i++) {
       const z = ball.pos[2];
       room.tick();
@@ -277,10 +277,10 @@ test('only one animal goes for the ball, and none takes it from another or out o
   for (let r = 0; r < 12; r++) {
     for (const p of ['a', 'b']) {
       if (ball.stuck || ball.holder) continue;
-      inside.take(me(p), ball, true);
+      inside.matter.take(me(p), ball, true);
       run(2);
       me(p).yaw = r;
-      inside.letGo(me(p), [Math.sin(r) * 7, 4, Math.cos(r) * 7]);
+      inside.matter.letGo(me(p), [Math.sin(r) * 7, 4, Math.cos(r) * 7]);
       run(10);
     }
     let had = null;
@@ -291,9 +291,9 @@ test('only one animal goes for the ball, and none takes it from another or out o
       if (had && by && by !== had) taken++;
       had = by;
       if (by || ball.holder || i % 90 !== 45 || !ball.v.carry) continue;
-      inside.take(me('a'), ball, true);
+      inside.matter.take(me('a'), ball, true);
       run(68);
-      if (ball.holder === me('a')) inside.letGo(me('a'), [0, 3, -6]);
+      if (ball.holder === me('a')) inside.matter.letGo(me('a'), [0, 3, -6]);
       else taken++;
     }
   }
@@ -346,7 +346,7 @@ test('animals are stroked now and then, and eat out of a hand and from the groun
   // From the ground: a pet runs for it.
   use(basket);
   const snack = me.hold;
-  inside.letGo(me, [0, 4, -6]);
+  inside.matter.letGo(me, [0, 4, -6]);
   run(12);
   expect(inside.ents.has(snack.id)).toBe(false);
   expect(errors).toEqual([]);

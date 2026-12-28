@@ -1,7 +1,8 @@
 // What a hostile script or a changed browser may try, and what must keep on working for a long time.
 import { expect, test } from 'vitest';
 import { cleanEvent, cleanWorld } from '../engine/clean.ts';
-import { Raw, Room } from '../engine/room.ts';
+import { Room } from '../engine/room.ts';
+import { Raw } from '../engine/view.ts';
 import { cleanManifest } from '../engine/manifest.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 import { BTN, type ClientMsg } from '../shared/protocol.ts';

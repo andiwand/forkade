@@ -8,7 +8,7 @@ README.md for what it is, PLAN.md for what comes next.
 - `games/` the built-in games, the lobby, and `forkade.d.ts`: the API of a game. That file is the
   contract. People, the editor and Claude read it, so a change of the API starts there.
 - `engine/` runs a game: `sandbox.ts` (QuickJS), `types.ts` (takes the types out of a script), `script/prelude.ts` (the objects a script sees),
-  `script/kits.ts` (rules that games share; both run in the sandbox, so they import nothing and are checked against `games/forkade.d.ts`), `room.ts` (physics, players, snapshots), `actors.ts` (what it knows about each of them), `bots.ts` (their legs),
+  `script/kits.ts` (rules that games share; both run in the sandbox, so they import nothing and are checked against `games/forkade.d.ts`), `room.ts` (people, their steps, and what the script says), `things.ts` (things: how they change, fly and stick), `view.ts` (the world as players see it, and the snapshots), `shots.ts` (weapons), `actors.ts` (what it knows about each of them), `bots.ts` (their legs),
   `clean.ts` (checks what a script says about the world), `playtest.ts` (bots at
   full speed), `room-process.ts` (the child process of a match).
 - `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.
@@ -32,7 +32,7 @@ README.md for what it is, PLAN.md for what comes next.
 - **The server decides.** A browser sends keys and gets what this player may see. Anonymous games must
   not leak who is a player: no names, teams, or ids in the snapshots.
 - **A script is hostile.** It runs in QuickJS inside a child process with `--permission`, no
-  environment and little memory. Everything that comes out of it is checked in `room.ts` and
+  environment and little memory. Everything that comes out of it is checked in `room.ts`, `things.ts`, `view.ts` and
   `manifest.ts` before it goes to a browser or the database. Text is shown as text, never as HTML.
 - **Children.** What a child may see is decided on the server, in `games.forKids` and `hub.ts`: only
   the version that an admin published, only rating `everyone`, only phrases. A new route is closed for

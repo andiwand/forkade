@@ -1,0 +1,137 @@
+// Weapons: what a blow or a shot hits, and what is in the way.
+import { EYE, HEIGHT, RADIUS, RUNNERS, SADDLE, aimRay, lookDir, makeSolid, rayCylinder, raySolid, rideSize, type Vec3 } from '../shared/physics.ts';
+import { isColor } from '../shared/look.ts';
+import { BTN } from '../shared/protocol.ts';
+import { rideOf, yawOf, type Actor, type Weapon } from './actors.ts';
+import { r2, r3 } from './clean.ts';
+import type { Room } from './room.ts';
+
+/** So many steps back a shot looks for where somebody was. */
+export const REWIND = 12;
+
+export class Shots {
+  private gauss = () => (this.room.rnd() + this.room.rnd() + this.room.rnd() - 1.5) * 1.2;
+  private room: Room;
+
+  constructor(room: Room) {
+    this.room = room;
+  }
+
+  fire(a: Actor, w: Weapon) {
+    if (w.kind === 'gun' && a.ammo === 0) {
+      if (a.buttons & ~a.was & BTN.primary) this.room.shown.at('click', [a.c.x, a.c.y + 1, a.c.z], 0.6);
+      return;
+    }
+    a.cool = w.cooldown;
+    this.room.count(w.kind === 'gun' ? 'shot' : 'swing');
+    this.room.shown.all({ e: 'swing', a: a.pub });
+    // Others stand where the shooter saw them.
+    const back = a.pid ? Math.max(0, Math.min(REWIND - 1, this.room.ticks - a.viewTick)) : 0;
+    const spot = (t: Actor): Vec3 => t.history.at(-1 - back) ?? [t.c.x, t.c.y, t.c.z];
+    if (w.kind === 'melee') {
+      const f = lookDir(a.yaw, 0);
+      this.room.shown.at('swing', [a.c.x, a.c.y + 1, a.c.z], 0.6);
+      let hit = false;
+      for (const t of this.room.actors.values()) {
+        if (t === a || t.dead || t.ghost || t.hidden) continue;
+        const p = spot(t);
+        const dx = p[0] - a.c.x;
+        const dz = p[2] - a.c.z;
+        const d = Math.hypot(dx, dz);
+        if (d > w.range || Math.abs(p[1] - a.c.y) > 1.5 || (d > 0.5 && (dx * f[0] + dz * f[2]) / d < 0.45)) continue;
+        if (!this.clear([a.c.x, a.c.y + 1, a.c.z], [p[0], p[1] + 1, p[2]])) continue;
+        hit = true;
+        this.room.count('hit');
+        this.room.events.push(['hit', t.id, a.id, w, d ? [dx / d, 0, dz / d] : f, r2(d)]);
+      }
+      for (const e of this.room.ents.values()) {
+        if ((!e.v.solid && !e.loose) || e.holder || e.v.hidden) continue;
+        const dx = e.pos[0] - a.c.x;
+        const dz = e.pos[2] - a.c.z;
+        const d = Math.hypot(dx, dz);
+        const reach = w.range + Math.max(e.size[0], e.size[2]) / 2;
+        if (d > reach || d > 6 || (d > 0.4 && (dx * f[0] + dz * f[2]) / d < 0.6) || Math.abs(e.pos[1] - a.c.y) > 2) continue;
+        if (e.loose) this.room.matter.kick(e, [f[0] * 8, 4, f[2] * 8], a);
+        this.room.events.push(['hitThing', a.id, e.id, [r2(e.pos[0]), r2(a.c.y + 1), r2(e.pos[2])]]);
+      }
+      if (hit) this.room.shown.at('punch', [a.c.x + f[0], a.c.y + 1, a.c.z + f[2]], 1);
+      return;
+    }
+    if (a.ammo > 0) a.ammo--;
+    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.room.camera) : 'first', a.ride, a.scale);
+    // On a ride the camera looks somewhere else than the head.
+    const pitch = Math.asin(Math.max(-1, Math.min(1, ray.d[1])));
+    const eye: Vec3 = [a.c.x, a.c.y + (this.room.camera === 'top' ? 0.95 : EYE), a.c.z];
+    if (!this.clear(eye, ray.o)) ray = { o: eye, d: ray.d };
+    const muzzle: Vec3 = [a.c.x - Math.sin(a.yaw) * 0.5 + Math.cos(a.yaw) * 0.25, a.c.y + 1.05, a.c.z - Math.cos(a.yaw) * 0.5 - Math.sin(a.yaw) * 0.25];
+    this.room.shown.at(w.damage > 60 ? 'bigshot' : 'shot', muzzle, 1);
+    for (let n = 0; n < w.pellets; n++) {
+      const s = w.spread / 57.3;
+      const d = lookDir(a.yaw + this.gauss() * s, pitch + this.gauss() * s);
+      const h = this.trace(ray.o, d, w.range, a, spot);
+      const end: Vec3 = [ray.o[0] + d[0] * h.t, ray.o[1] + d[1] * h.t, ray.o[2] + d[2] * h.t];
+      const pos = end.map(r2);
+      this.room.shown.all({ e: 'fx', n: 'tracer', p: muzzle.map(r2) as Vec3, to: pos as Vec3, color: isColor(w.color) ? w.color : '#ffe9a8' });
+      if (h.a) {
+        this.room.count('hit');
+        this.room.events.push(['hit', h.a.id, a.id, w, [r3(d[0]), r3(d[1]), r3(d[2])], r2(h.t)]);
+      } else if (h.e) {
+        const e = this.room.ents.get(h.e);
+        if (e?.loose) this.room.matter.kick(e, [d[0] * 6, 3, d[2] * 6], a);
+        this.room.events.push(['hitThing', a.id, h.e, pos]);
+      }
+      if (n === 0) this.room.events.push(['shot', a.id, pos, h.a?.id ?? null, h.e || null]);
+    }
+  }
+
+  trace(o: Vec3, d: Vec3, max: number, self: Actor | null, spot?: (t: Actor) => Vec3) {
+    const s = this.room.world.raycast(o, d, max);
+    let t = s?.t ?? max;
+    let a: Actor | null = null;
+    let e = s?.id ?? 0;
+    const miss = !s;
+    for (const x of this.room.actors.values()) {
+      if (x === self || x.dead || x.ghost || x.hidden) continue;
+      const [px, py, pz] = spot ? spot(x) : ([x.c.x, x.c.y, x.c.z] as Vec3);
+      // Where one sees them: high on a horse, or behind the sled.
+      const back = rideOf(x) === 'sled' ? RUNNERS : 0;
+      const up = rideOf(x) === 'gallop' ? SADDLE : 0;
+      const p = [px + Math.sin(x.yaw) * back, py, pz + Math.cos(x.yaw) * back] as const;
+      const h = rayCylinder(
+        o,
+        d,
+        p[0],
+        p[1],
+        p[2],
+        (up ? rideSize(x.ride)!.radius : RADIUS * x.scale) + 0.05,
+        up + (x.buttons & BTN.crouch ? 1.2 : HEIGHT + 0.05) * x.scale,
+      );
+      if (h !== null && h < t) {
+        t = h;
+        a = x;
+        e = 0;
+      }
+    }
+    // Things without a body can still be aimed at, but not what one rides or wears.
+    for (const x of this.room.ents.values()) {
+      if (self && x.stuck?.a === self) continue;
+      if (this.room.world.solids.has(x.id) || x.holder || x.v.hidden || x.v.shape === 'none' || (x.only && self && !x.only.has(self.id))) continue;
+      if (x.touch && !x.v.model && x.v.mat === 'ghost') continue;
+      const h = raySolid(makeSolid(x.id, this.room.matter.kind(x), x.pos, x.size, yawOf(x)), o, d);
+      if (h !== null && h < t) {
+        t = h;
+        a = null;
+        e = x.id;
+      }
+    }
+    return { t, a, e, miss: miss && !a && !e };
+  }
+
+  /** Nothing solid in between. through: things that don't count, such as the one that is looked at. */
+  clear(a: Vec3, b: Vec3, through: number[] = []): boolean {
+    const d: Vec3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const l = Math.hypot(...d);
+    if (l < 0.01) return true;
+    return !this.room.world.raycast(a, [d[0] / l, d[1] / l, d[2] / l], l - 0.02, (id) => through.includes(id));
+  }
+}

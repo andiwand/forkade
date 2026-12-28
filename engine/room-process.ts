@@ -6,7 +6,8 @@ import type { Look } from '../shared/look.ts';
 import { TICK } from '../shared/physics.ts';
 import { playtest, type PlaytestReport } from './playtest.ts';
 import { readManifest } from './manifest.ts';
-import { Raw, Room, type Seat } from './room.ts';
+import { Room, type Seat } from './room.ts';
+import { Raw } from './view.ts';
 
 export type ToRoom =
   | { t: 'open'; code: string; match: string | null; settings: unknown; seats: Seat[]; lobby: boolean; teams?: Manifest['teams'] | null; games?: unknown }

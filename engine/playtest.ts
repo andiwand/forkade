@@ -5,7 +5,8 @@ import type { MatchResult } from '../shared/protocol.ts';
 import { BOT_NAMES, randomLook } from '../shared/look.ts';
 import { REALMS } from '../shared/realms.ts';
 import { cleanSettings, readManifest, teamsOf } from './manifest.ts';
-import { Raw, Room } from './room.ts';
+import { Room } from './room.ts';
+import { Raw } from './view.ts';
 import { ScriptError } from './sandbox.ts';
 
 export interface PlaytestReport {

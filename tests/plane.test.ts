@@ -1,6 +1,7 @@
 // Flying a plane: it is the same in the browser and on the server, and it gets nobody stuck.
 import { expect, test } from 'vitest';
-import { Raw, Room } from '../engine/room.ts';
+import { Room } from '../engine/room.ts';
+import { Raw } from '../engine/view.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 import { PLANE, RIDE, SolidWorld, makeSolid, newCharState, stepChar, type CharParams, type CharState } from '../shared/physics.ts';
 import { BTN, type ClientMsg, type MeState, type ServerMsg } from '../shared/protocol.ts';

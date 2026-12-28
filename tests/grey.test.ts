@@ -2,7 +2,8 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { cleanGrey } from '../engine/clean.ts';
-import { Raw, Room } from '../engine/room.ts';
+import { Room } from '../engine/room.ts';
+import { Raw } from '../engine/view.ts';
 import { DEFAULT_ANIMALS } from '../shared/animals.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 
@@ -93,20 +94,20 @@ test('a hostile script gets a small grid with small numbers', async () => {
   );
   run(0.2);
   expect(errors).toEqual([]);
-  expect(inside.grey.cells.length).toBe(64 * 64);
+  expect(inside.shown.grey.cells.length).toBe(64 * 64);
   // What comes straight from the sandbox, without game.grey.
   inside.apply([
     ['grey', { nx: 2, nz: 2 }],
     ['grey=', [0, 1e9, 1, -5, 9, 3, -1, 3, 'x', 3, 2, 'y']],
     ['grey=', 'x'],
   ]);
-  expect([...inside.grey.cells]).toEqual([9, 0, 0, 0]);
+  expect([...inside.shown.grey.cells]).toEqual([9, 0, 0, 0]);
   inside.apply([
     ['grey', 5],
     ['grey=', [0, 9]],
   ]);
   run(0.1);
-  expect(inside.grey).toBe(null);
+  expect(inside.shown.grey).toBe(null);
 });
 
 test('in Neigh More Grey everybody rides a unicorn', { timeout: 30_000 }, async () => {
