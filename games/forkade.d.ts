@@ -1337,7 +1337,7 @@ declare function football(o: { at: Point; size?: [number, number]; ball?: ThingO
 declare function horses(o?: { speed?: number; back?: number; tip?: string | null }): Kit;
 
 /** Animals that walk around, come along and like to be petted, and the own pets of the people who are here. They run
- *  within radius (24) of at, and bring back a loose thing with the tag 'throw'. game.pets.add puts one there. */
+ *  within radius (24) of at, and the dogs bring back a loose thing with the tag 'throw'. game.pets.add puts one there. */
 declare function pets(o?: { at?: Point; radius?: number }): Kit;
 
 /** A cup of races, one on each track: the road, the line, laps, places, points, a map, and the way back for who is

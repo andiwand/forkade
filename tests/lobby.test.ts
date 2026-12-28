@@ -58,6 +58,32 @@ test('a pet comes, changes and goes with its person', async () => {
   expect(errors).toEqual([]);
 }, 60_000);
 
+test('a cat leaves the ball to the dogs', async () => {
+  const { errors, inside, run, me, put } = await visit(4, ['a']);
+  const { pet } = DEFAULT_ANIMALS;
+  inside.setLook('a', DEFAULT_LOOK, 'Ada', { pet: { ...pet, look: { ...pet.look, model: 'cat' } }, horse: null });
+  put('a', 0, 0.3, 5);
+  run(60);
+  const ball = [...inside.ents.values()].find((e) => e.v.model === 'ball' && e.size[0] < 0.4);
+  const by = new Set<string>();
+  for (let r = 0; r < 6; r++) {
+    if (!ball.stuck && !ball.holder) {
+      inside.matter.take(me('a'), ball, true);
+      run(2);
+      inside.matter.letGo(me('a'), [Math.sin(r) * 6, 4, Math.cos(r) * 6]);
+    }
+    for (let i = 0; i < 30 * 14; i++) {
+      run(1);
+      const mouth = ball.stuck?.a;
+      if (!mouth) continue;
+      for (const e of inside.ents.values()) if (e !== ball && e.stuck?.a === mouth) by.add(e.v.model);
+    }
+  }
+  expect(by.size).toBeGreaterThan(0);
+  expect(by.has('cat')).toBe(false);
+  expect(errors).toEqual([]);
+}, 60_000);
+
 test('a pet brings back what its person throws', async () => {
   const errors: string[] = [];
   const room = await Room.open({
@@ -343,11 +369,21 @@ test('animals are stroked now and then, and eat out of a hand and from the groun
   use(head);
   expect(me.hold).toBeNull();
   expect(head.v.use).toBe('Pet');
-  // From the ground: a pet runs for it.
-  use(basket);
+  // Each has its own food: a horse does not take a biscuit, and nobody rides off instead.
+  const biscuits = find((v) => v.use === 'Take a biscuit');
+  use(biscuits);
+  use(head);
+  expect(me.hold?.v.model).toBe('biscuit');
+  // From the ground: the dog runs for it.
   const snack = me.hold;
   inside.matter.letGo(me, [0, 4, -6]);
   run(12);
   expect(inside.ents.has(snack.id)).toBe(false);
+  // But no dog, cat, squirrel or bird eats a carrot.
+  use(basket);
+  const carrot = me.hold;
+  inside.matter.letGo(me, [0, 4, -6]);
+  run(12);
+  expect(inside.ents.has(carrot.id)).toBe(true);
   expect(errors).toEqual([]);
 }, 60_000);

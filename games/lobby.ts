@@ -51,12 +51,15 @@ const HOUSE = 3.4;
 const PEAK = [71, 0, -78];
 const AHEAD = V.norm([LIFT[1][0] - LIFT[0][0], 0, LIFT[1][2] - LIFT[0][2]]);
 const LEFT = [AHEAD[2], 0, -AHEAD[0]];
-/** What animals eat, and where one gets it: at the stable, on the square, and at the forest. */
-const SNACKS = [
-  ['carrot', '#f08a34', '#6fae4a'],
-  ['biscuit', '#d9a562', '#d9a562'],
-  ['nut', '#a8683a', '#6b4226'],
+/** What animals eat, and who eats it. One gets it at the stable, on the square (two of them), and at the forest. */
+const SNACKS: [string, string, string, string[]][] = [
+  ['carrot', '#f08a34', '#6fae4a', ['horse']],
+  ['biscuit', '#d9a562', '#d9a562', ['dog', 'husky']],
+  ['fish', '#7fa8c9', '#5b84a8', ['cat']],
+  ['nut', '#a8683a', '#6b4226', ['squirrel', 'bird']],
 ];
+/** Whether this animal eats this snack. */
+const likes = (it, snack) => SNACKS.some(([model, , , who]) => model === snack.model && who.includes(it.model));
 /** So long an animal has had enough of being stroked. */
 const CONTENT = 10;
 // In the north-west one flies, in the west are the horses, in the east one plays ball, and south-east is the fair.
@@ -1248,7 +1251,7 @@ defineGame({
     for (const horse of game.find('steed')) {
       horse.data.head = game.spawn({ shape: 'none', size: [0.5, 0.5, 0.5], reach: 1.5, tag: 'head', data: { horse }, use: 'Pet' });
     }
-    this.baskets(game, [at(-6, 0, 1.9), [3.4, 0.1, 12.4], V.add(FOREST, [8, 0, -13.4])]);
+    this.baskets(game, [at(-6, 0, 1.9), [3.4, 0.1, 12.4], [-3.4, 0.1, 12.4], V.add(FOREST, [8, 0, -13.4])]);
     game.spawn({ shape: 'none', pos: at(0, 4.4, 0), size: [0.1, 0.1, 0.1], label: 'Horses' });
     game.spawn({ model: 'sign', pos: at(5.9, 0, 1.5), turn: 180, use: 'Your own horse', data: { open: 'horse' } });
     PETS.forEach((look, i) => game.pets.add(V.circle(9 + i * 3, i + 0.4, PETS.length, 0.2), look));
@@ -1300,6 +1303,7 @@ defineGame({
       parts: [cyl([-0.02, 0.07, 0], 0.12, 0.26, 'A', lying), ball(-0.14, 0.14, 'A'), cyl([0.15, 0.07, 0], 0.07, 0.12, 'B', lying)],
     });
     game.model('biscuit', { size: [0.36, 0.14, 0.14], parts: [cyl([0, 0.08, 0], 0.08, 0.22, 'A', lying), ball(-0.12, 0.13, 'A'), ball(0.12, 0.13, 'A')] });
+    game.model('fish', { size: [0.4, 0.14, 0.14], parts: [ball(-0.04, 0.28, 'A'), PART.cone([0.14, 0.08, 0], [0.14, 0.12, 0.05], 'B', { turn: [0, 0, 90] })] });
     game.model('nut', { size: [0.2, 0.16, 0.14], parts: [ball(0, 0.18, 'A'), cyl([0.06, 0.08, 0], 0.14, 0.05, 'B', lying)] });
     game.model('basket', {
       size: [0.8, 0.5, 0.8],
@@ -1324,13 +1328,15 @@ defineGame({
     p.data.snack = snack;
     snack.remove(90);
     p.pickUp(snack);
-    p.tip('Give it to an animal, or throw it and see who comes');
+    const [, , , [who]] = SNACKS.find(([model]) => model === look.model);
+    p.tip('Give it to a ' + who + ', or throw it and see who comes');
     game.sound('pop', p);
   },
-  /** true when somebody had something for this animal. */
+  /** true when somebody held a snack out to this animal, also when it would rather have another one. */
   feed(game: Game, p: Player, it) {
     if (p.holding?.tag !== 'snack') return false;
-    this.eat(game, p.holding, it);
+    if (likes(it, p.holding)) this.eat(game, p.holding, it);
+    else p.tip('It would rather have a ' + SNACKS.find(([, , , who]) => who.includes(it.model))[0]);
     return true;
   },
   eat(game: Game, snack, it) {
@@ -1340,13 +1346,13 @@ defineGame({
     if (it.tag === 'pet' && !it.data.owner) Object.assign(it.data, { friend: by, until: game.time + 120 });
     this.happy(game, it);
   },
-  /** What lies there and can be eaten. */
-  crumbs: (game: Game) => game.find('snack').filter((t) => !t.holder),
+  /** What lies there and this animal eats. */
+  crumbs: (game: Game, it) => game.find('snack').filter((t) => !t.holder && likes(it, t)),
   /** true while a dog or a cat runs for a snack. */
   nibble(game: Game, n, pet) {
     const d = pet.data;
     if (d.fetch?.has) return false;
-    const all = this.crumbs(game).filter((t) => !game.pets.all.some((o) => o.pet !== pet && o.pet.data.snack === t));
+    const all = this.crumbs(game, pet).filter((t) => !game.pets.all.some((o) => o.pet !== pet && o.pet.data.snack === t));
     const t = (d.snack = all.includes(d.snack) ? d.snack : n.nearest(all.filter((t) => V.flat(t, n) < 14)));
     if (!t) return false;
     if (V.flat(t, n) < 1.1) {
@@ -1358,7 +1364,7 @@ defineGame({
   },
   /** Small ones come too, when nobody is near, and a horse takes what lies in front of it. */
   peck(game: Game, o) {
-    const t = this.crumbs(game).find((t) => V.flat(t, o.t) < 7 && this.free(game, o.t.pos, t.pos));
+    const t = this.crumbs(game, o.t).find((t) => V.flat(t, o.t) < 7 && this.free(game, o.t.pos, t.pos));
     if (!t) return false;
     if (V.flat(t, o.t) < 0.35) this.eat(game, t, o.t);
     else o.way = [[V.at(t), V.flat(t, o.t) / 2.6]];
@@ -1367,9 +1373,8 @@ defineGame({
   graze(game: Game) {
     if (!game.players.length || game.time < game.state.graze) return;
     game.state.graze = game.time + 0.5;
-    const free = this.crumbs(game);
-    for (const horse of free.length ? game.find('steed') : []) {
-      const t = !horse.data.by && free.find((t) => V.flat(t, horse.data.head) < 1.4);
+    for (const horse of game.find('steed')) {
+      const t = !horse.data.by && this.crumbs(game, horse).find((t) => V.flat(t, horse.data.head) < 1.4);
       if (t) this.eat(game, t, horse);
     }
   },

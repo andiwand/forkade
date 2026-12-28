@@ -1284,6 +1284,8 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       all.push({ npc, pet });
     };
     const idle = ({ data }: Thing) => !data.friend && !data.area;
+    /** Only dogs play with the ball. */
+    const fetches = (pet: Thing) => pet.model === 'dog' || pet.model === 'husky';
     const voice = (game: G, pet: Thing, volume?: number) => {
       if (pet.model !== 'sheep') return game.sound(pet.model === 'cat' ? 'meow' : 'bark', pet, { volume });
       const tones = [0, 1, 2, 3, 4].map((i): Tone => ({ from: i % 2 ? 330 : 370, secs: 0.09, at: i * 0.08, type: 'sawtooth', volume: 0.25 }));
@@ -1320,7 +1322,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       if (!f) return false;
       const { ball, to, has } = f;
       const over = game.time > f.end || !game.players.includes(to);
-      if (over || ball.holder || (has && V.flat(npc, to) < 2.3)) {
+      if (over || ball.holder || !fetches(pet) || (has && V.flat(npc, to) < 2.3)) {
         if (has) letGo(ball, npc);
         if (has && !over) game.fx('hearts', npc);
         pet.data.fetch = null;
@@ -1330,7 +1332,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       if (has || V.flat(npc, ball) > 1.2 || Math.abs(ball.pos[1] - npc.pos[1]) > 1) return true;
       f.has = true;
       ball.carry = false;
-      ball.attach(npc, [0, pet.model === 'cat' ? 0.55 : 0.72, -0.62]);
+      ball.attach(npc, [0, 0.72, -0.62]);
       return true;
     };
     const live = (game: G, { npc, pet }: Walker) => {
@@ -1383,11 +1385,12 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         game.after(10, () => (thing.use = thing.data.says));
         happy(game, thing);
       },
-      /** Somebody has thrown the small ball: the animal that is with them brings it back. */
+      /** Somebody has thrown the small ball: a dog that is with them, or a free one, brings it back. */
       onDrop(game, { player, thing, thrown }) {
         if (thing.tag !== 'throw' || !thrown) return;
-        const near = player.nearest(all.filter(({ pet }) => pet.data.friend === player || idle(pet)).map((a) => a.npc));
-        const a = all.find(({ pet }) => pet.data.owner === player) ?? all.find(({ npc }) => npc === near);
+        const dogs = all.filter(({ pet }) => fetches(pet));
+        const near = player.nearest(dogs.filter(({ pet }) => pet.data.friend === player || idle(pet)).map((a) => a.npc));
+        const a = dogs.find(({ pet }) => pet.data.owner === player) ?? dogs.find(({ npc }) => npc === near);
         if (!a || player.distance(a.npc) > 25) return;
         // Only one goes for it: another would take it out of the mouth of this one, or out of a hand.
         for (const { pet } of all) if (pet.data.fetch?.ball === thing) pet.data.fetch = null;
