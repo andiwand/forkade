@@ -14,6 +14,11 @@ const TOWER = [-23, 3, -3];
 const HIGH = [3, 2.75, 2.3, 1.8, 1.28, 0.8, 0.42, 0.3];
 const CHUTE = spots([-24, -3, -25.6, -3, -27.6, -2.6, -29.1, -1, -29.1, 0.9, -27.6, 2.2, -25.6, 2.5, -24, 2.5]).map((p, i) => V.add(p, [0, HIGH[i], 0]));
 const BED = Array.from({ length: 57 }, (_, i) => V.curve(CHUTE, Math.min(i / 8, 6.999), false));
+/** A place on it, also between two of its points. */
+const bed = (u) => {
+  const i = clamp(Math.floor(u), 0, BED.length - 2);
+  return V.lerp(BED[i], BED[i + 1], clamp(u - i, 0, 1));
+};
 /** The walls of the maze in cells, from corner to corner. One comes in from below. */
 const CELL = 2.6;
 const WALLS = '0050 0004 5054 0424 3454 1121 3141 1113 4143 1323 3343 2232'.split(' ').map((w) => [...w].map(Number));
@@ -347,7 +352,13 @@ defineGame({
       const i = BED.findIndex((b) => b[1] > 0.6 && V.flat(b, p) < 0.6 && Math.abs(p.pos[1] - b[1]) < 0.5);
       // Not into who has just begun.
       if (i < 0 || s.riders.some((r) => Math.abs(r.u - i) < 7)) continue;
-      const mat = game.spawn({ pos: V.add(BED[i], [0, 0.02, 0]), turn: V.turn(BED[i], BED[i + 1]), size: [1, 0.1, 1], color: pick(RAINBOW), solid: true });
+      const mat = game.spawn({
+        pos: V.add(BED[i], [0, 0.02, 0]),
+        turn: V.turn(BED[i], BED[i + 1]),
+        size: [1, 0.1, 1],
+        color: pick([YELLOW, GREEN, BLUE, PURPLE]),
+        solid: true,
+      });
       p.data.slides = true;
       p.frozen = true;
       p.teleport(V.add(mat.pos, [0, 0.12, 0]), mat.turn);
@@ -360,10 +371,11 @@ defineGame({
       const i = Math.min(BED.length - 2, Math.floor(r.u));
       r.u += (r.pace * dt) / V.dist(BED[i], BED[i + 1]);
       const end = r.u >= BED.length - 1.5;
-      const pos = V.lerp(BED[i], BED[i + 1], Math.min(1, r.u - i));
-      r.turn = near(r.turn, V.turn(BED[i], BED[i + 1]));
-      r.mat.moveTo(V.add(pos, [0, 0.02, 0]), dt, r.turn);
-      r.mat.tilt = [steep(BED[i], BED[i + 1]), 0, 0];
+      // It lies on the bed with both its ends, so it follows each bend smoothly.
+      const [back, pos, front] = [-2, 0, 2].map((k) => bed(r.u + k));
+      r.turn = near(r.turn, V.turn(back, front));
+      r.mat.moveTo(V.at(pos, Math.max(pos[1], (back[1] + front[1]) / 2) + 0.02), dt, r.turn);
+      r.mat.tilt = [steep(back, front), 0, 0];
       if (!end) continue;
       r.mat.remove();
       r.done = true;
