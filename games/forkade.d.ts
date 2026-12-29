@@ -359,11 +359,12 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   covers(at: Place, gap?: number): boolean;
   /** Adds speed to a loose thing. */
   push(speed: Point): Thing;
-  /** Fixes it to a player, who then always looks where they aim. `at` counts from the feet: x to the right,
+  /** Fixes it to a player, who then always looks where they aim. With turns: false they go on looking where they walk, as
+   *  with a load that they only carry. `at` counts from the feet: x to the right,
    *  y up, z back, so [0, 0, -1] is one metre ahead. Everybody sees it exactly there, which setting `pos` in
    *  every tick can't do. Parts with `on` come along. lean: how many degrees it leans for each m/s, forward and
    *  to the side, as a helicopter does. null, moveTo or a new `pos` set it free. */
-  attach(player: Player | null, at?: Point, o?: { lean?: [number, number] }): Thing;
+  attach(player: Player | null, at?: Point, o?: { lean?: [number, number]; turns?: boolean }): Thing;
   /** Is different for some seconds, and then as it was: box.during(4, { hidden: true }). */
   during(seconds: number, props: Partial<ThingOptions>): Thing;
   /** Now, or after some seconds. What is already gone does no harm. */
@@ -457,6 +458,9 @@ interface Player {
   readonly isNpc: boolean;
   /** Your own notes. */
   data: any;
+  /** With the rescue kit: for how many seconds this one is down, and how far a friend has helped, 0 to 1. Both 0 is up. */
+  readonly down: number;
+  readonly help: number;
   /** With the race kit: { at, lap, place, near, out, help, end }. */
   readonly race: any;
   /** What save() kept for this person in earlier matches of this game. */
@@ -640,6 +644,9 @@ interface Player {
   /** Living players who are not on the same team, the nearest first. */
   foes(): Player[];
   nearest<T extends Place = any>(list: T[]): T | null;
+  /** Those of a list that a move reaches, the nearest first: not farther than `far`, and in front, as facing() counts it
+   *  (what is right beside one counts always). size: how much nearer the side of a big one is than its middle. */
+  within<T extends Place = any>(list: T[], o: { far: number; wide?: number; most?: number; size?: (one: T) => number }): T[];
   /** For bots: the nearest of the list, or the one that is worth most, that no other bot has claimed. It is theirs
    *  until they claim again, so do it in each bot() call. With worth the list may also have objects of your own. */
   claim<T extends Thing | Player = any>(list: T[]): T | null;
@@ -671,6 +678,7 @@ interface Game {
   /** Players of a team, by its number from 0. People choose before the match, and the others are spread
    *  evenly, before setup. So teams may differ in size, but none is empty when there are enough players. */
   team(n: number): Player[];
+  /** The points of a team. When teams differ in size, as if all were as many as the largest one. */
   teamScore(n: number): number;
   /** Where players start and revive. Set it in setup. Who comes back into a lobby from a game stands where they left it. */
   spawnPoints: SpawnPoint[];
@@ -684,6 +692,8 @@ interface Game {
   /** Seconds left, or null. At 0 onTimeUp is called, or the best score wins. */
   timeLeft: number | null;
   setTimer(seconds: number | null): void;
+  /** The last part of a match, once, when so many seconds are left: a banner, a bell, and f for what gets different. */
+  finale(seconds: number, o: { text: string; sub?: string; color?: Color; secs?: number; sound?: SoundName; music?: MusicStyle | Music }, f?: () => void): void;
   readonly playing: boolean;
   readonly ended: boolean;
 
@@ -881,6 +891,8 @@ interface Game {
   // With the arcade kit: true when it was the last life. loseAll takes one from everybody.
   lose(p: Player): boolean;
   loseAll(): boolean;
+  /** With the rescue kit: this one sits down and waits for a friend. */
+  fall(p: Player): void;
   /** One level up: says so, and calls onLevel after a pause. points are for everybody who still plays. */
   nextLevel(o?: { points?: number; text?: string; sub?: string; pause?: number }): void;
   // With the race kit. The road is a list of points, five metres from each other; i goes on over the line.
@@ -1091,6 +1103,8 @@ interface Hooks {
   onRoundEnd?(game: Game, e: { round: number; winners: Player[] }): void;
   /** With the rounds kit and in a race: the round runs. With `ready` that is when the countdown is over. */
   onGo?(game: Game, e: { round: number }): void;
+  /** With the rescue kit: somebody is up again. friend: who has helped, or null. */
+  onRise?(game: Game, e: { player: Player; friend: Player | null }): void;
   /** With the arcade kit, after game.nextLevel(): build the next one. */
   onLevel?(game: Game, e: { level: number }): void;
   /** With the race kit: a new track is there. Build what stands beside it; it goes away with the track. */
@@ -1128,7 +1142,8 @@ interface Kit extends Hooks {
  *  "rounds" (or "wins") and "seconds" by itself. Calls onRound and onRoundEnd. */
 declare function rounds(o?: {
   count?: number;
-  /** Instead of count: the first team, or player when there are no teams, with so many won rounds wins. */
+  /** Instead of count: the first team, or player when there are no teams, with so many won rounds wins.
+   *  When nobody gets there in three times as many rounds, who is ahead. */
   wins?: number;
   /** Ends the round when one player or one team is left. Otherwise call game.endRound(). */
   last?: boolean;
@@ -1241,6 +1256,11 @@ declare function archery(o?: { hits?: string[]; walls?: boolean; floor?: number 
 /** A parachute to see over everybody whose ride is 'glide'. With from it also opens by itself for who falls
  *  from so many metres. when says who may have one. */
 declare function parachutes(o?: { from?: number; color?: Color; when?: (p: Player, game: Game) => boolean }): Kit;
+
+/** Nobody is out for good. game.fall(player) makes somebody sit down and call for help. A friend who stays within `near`
+ *  metres (1.8) for `secs` (1.5) gets them up again, and so does waiting for `alone` seconds (10).
+ *  onRise says who is up: give them their hearts back there. */
+declare function rescue(o?: { near?: number; secs?: number; alone?: number }): Kit;
 
 /** Trees and masts that fall over: call game.topple(f, dt) in each tick for as long as it says true, and then remove f.thing.
  *  Nothing else happens by itself: what is hit, and what is left of it, is up to the game. */
@@ -1423,6 +1443,10 @@ declare const V: {
   go(from: Place, to: Point | number, far: number): Pos;
   /** How far one has to turn to get from one turn to another, -180 to 180. */
   bend(from: number, to: number): number;
+  /** For what is thrown and moves with moveTo: the speed that brings it from one place to another in so many seconds, and
+   *  where it is after t of them. g pulls it down (18). */
+  lob(from: Place, to: Place, seconds: number, g?: number): Pos;
+  flown(from: Place, speed: Point, t: number, g?: number): Pos;
   /** How much two directions agree, without the height: 1 is the same, 0 is across, -1 is against. */
   dot(a: Point, b: Point): number;
   /** For what walks by itself with moveTo: the place where it wants to go, or one beside the circle when that is inside of

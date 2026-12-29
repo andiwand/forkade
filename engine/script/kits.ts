@@ -28,11 +28,12 @@ interface Kits {
   horses: Make<typeof horses>;
   pets: Make<typeof pets>;
   felling: Make<typeof felling>;
+  rescue: Make<typeof rescue>;
   cars: Make<typeof cars>;
   /** For games that say nothing about their bots. */
   brain(): Rules;
 }
-type Later = 'archery' | 'loot' | 'lobby' | 'football' | 'horses' | 'pets' | 'felling' | 'cars';
+type Later = 'archery' | 'loot' | 'lobby' | 'football' | 'horses' | 'pets' | 'felling' | 'rescue' | 'cars';
 type Win = NonNullable<Parameters<Game['endRound']>[0]>;
 /** The rounds have steps of their own, which the races change. */
 interface Rounds extends Rules {
@@ -240,9 +241,10 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
             const n = game.rounds;
             if (o.wins) {
               const best = Math.max(...game.roundWins);
-              if (best >= n || game.round >= n * 3) {
-                const first = game.roundWins.indexOf(best);
-                const tie = game.roundWins.lastIndexOf(best) !== first;
+              const first = game.roundWins.indexOf(best);
+              const tie = game.roundWins.lastIndexOf(best) !== first;
+              // With many sides nobody may get there. Then who is ahead has won, and a tie goes on for some more rounds.
+              if (best >= n || game.round >= n * 3 + (tie ? 4 : 0)) {
                 if (game.teams.length) game.end({ ...(tie ? { winners: [] } : { team: first }), reason: game.roundWins.join(' : ') });
                 else game.end({ winners: tie ? [] : [game.players[first]], reason: best + (best === 1 ? ' round won' : ' rounds won') });
               } else kit.next(game);
@@ -377,6 +379,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           game.zone.radius = from;
           // Not before the countdown is over.
           game.zone.began = Infinity;
+          draw(game);
           out.clear();
         },
         onGo(game) {
@@ -917,7 +920,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
             crosshair: false,
             objective: r.end ? 'Through!' : 'Lap ' + clamp(r.lap + 1, 1, laps) + ' of ' + laps + ', place ' + r.place + ' of ' + game.players.length,
             draw: [
-              ...road.filter((_, i) => i % every === 0).map((v) => ({ kind: 'circle' as const, ...at(v), w: 1.1, h: 1.1, color: '#ffffff55' })),
+              ...road.filter((_, i) => i % every === 0).map((v) => ({ kind: 'circle' as const, ...at(v), w: 1.1, h: 1.1, color: '#8f8aa8' })),
               ...game.players.map((x) => ({
                 kind: 'circle' as const,
                 ...at(x.pos),
@@ -926,7 +929,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
                 color: x === p ? '#ffd23f' : x.look.shirt,
               })),
               ...(best(game, p)
-                ? [{ kind: 'text' as const, x: -66, y: 44, size: 1.9, text: 'Your best: ' + best(game, p)!.toFixed(1) + ' s', color: '#ffffffcc' }]
+                ? [{ kind: 'text' as const, x: -66, y: 44, size: 1.9, text: 'Your best: ' + best(game, p)!.toFixed(1) + ' s', color: '#e4e2ee' }]
                 : []),
             ],
           };
@@ -1405,9 +1408,36 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         if (free.length) Object.assign(pick(free).pet.data, { friend: player, until: game.time + 25 });
       },
       onDress: (game, { player }) => own(game, player),
+      // In a match nobody comes: they are here from the start.
+      start(game) {
+        for (const p of game.players) if (p.pet) own(game, p);
+      },
       onPart: (game, { player }) => own(game, player, null),
     };
   };
+  /** Who has no hearts left sits down until a friend helps. */
+  kits.rescue = ({ near = 1.8, secs = 1.5, alone = 10 } = {}) => ({
+    setup(game) {
+      game.fall = (p: Own<Player>) => {
+        if (p.down) return;
+        Object.assign(p, { down: 0.01, help: 0, frozen: true, pose: 'sit' });
+        p.say('Help me up!', 4);
+      };
+    },
+    tick(game, dt) {
+      for (const p of game.players as Own<Player>[]) {
+        if (!p.down || !p.alive) continue;
+        p.down += dt;
+        const friend = game.players.find((o) => o !== p && o.alive && !o.down && V.flat(o, p) < near) ?? null;
+        p.help = friend ? p.help + dt / secs : 0;
+        if (friend && p.ready('rescue hearts', 0.27)) game.fx('hearts', p, { size: 0.6 });
+        if (p.help < 1 && p.down < alone) continue;
+        Object.assign(p, { down: 0, help: 0, frozen: false, pose: 'stand' });
+        game.fx('hearts', p, { sound: 'powerup' });
+        game.hook('onRise', { player: p, friend });
+      }
+    },
+  });
   /** Trees and masts that fall over: game.topple(f, dt) is one step of one, and what happens then is up to the game. */
   kits.felling = () => {
     const DEG = 180 / Math.PI;
@@ -1718,6 +1748,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           of: (p) => on.get(p) ?? null,
         };
       },
+      onPart: (game, { player }) => game.cars.of(player)?.leave(player, true),
       tick(game) {
         for (const car of game.cars.all)
           car.seats.forEach((p, i) => {

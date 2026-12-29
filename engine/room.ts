@@ -400,12 +400,13 @@ export class Room {
     if (m.t === 'in') {
       // Steps for the room before this one may still be on their way.
       if (!Array.isArray(m.i) || (m.y !== undefined && m.y !== a.pub)) return;
-      a.silent = 0;
       a.viewTick = Math.max(0, count(m.k));
       for (const i of m.i.slice(0, 20)) {
         if (typeof i !== 'object' || !i || count(i.s) <= (a.inputs.at(-1)?.s ?? a.ack)) continue;
         const [mx, mz] = [finite(i.mx), finite(i.mz)];
         const far = Math.max(1, Math.hypot(mx, mz));
+        // Only a step counts: who sends empty lists would hang in the air.
+        a.silent = 0;
         a.inputs.push({
           s: count(i.s),
           mx: mx / far,
@@ -469,7 +470,13 @@ export class Room {
 
     this.nav.spent = 0;
     this.matter.glides(dt);
-    for (const a of this.actors.values()) this.moveActor(a, dt);
+    // All bots look before the first one moves, so nobody knows more because of the order.
+    const bots = new Map<Actor, CharInput>();
+    for (const a of this.actors.values()) {
+      this.wear(a, dt);
+      if (!a.pid) bots.set(a, { ...think(this, a, dt) });
+    }
+    for (const a of this.actors.values()) this.moveActor(a, bots.get(a));
     this.separate();
     for (const a of this.actors.values()) this.act(a, dt);
     this.matter.props(dt);
@@ -509,7 +516,7 @@ export class Room {
   params(a: Actor): CharParams {
     const w = a.hold && !this.shown.model(a.hold.v.model)?.group.startsWith('item') ? 0.8 : 1;
     return {
-      speed: this.move.speed * a.speed * w * (a.buttons & BTN.crouch && !a.ride ? 0.5 : 1),
+      speed: this.move.speed * a.speed * w,
       sprint: this.move.sprint * a.speed * w,
       jump: this.move.jump * a.jump,
       // Who has fallen out of the world stays there, and doesn't take the camera along into the deep.
@@ -525,12 +532,17 @@ export class Room {
     };
   }
 
-  private moveActor(a: Actor, dt: number) {
+  /** What gets less with the time. */
+  private wear(a: Actor, dt: number) {
     a.stun = Math.max(0, a.stun - dt);
     a.cool = Math.max(0, a.cool - dt);
     if (a.emoteT > 0 && (a.emoteT -= dt) <= 0) a.emote = null;
     if (a.sayT > 0 && (a.sayT -= dt) <= 0) a.say = null;
     a.was = a.buttons;
+  }
+
+  /** i: what a bot wants. People have sent their steps. */
+  private moveActor(a: Actor, i?: CharInput) {
     if (a.dead && a.c.y < this.killY) a.c.vx = a.c.vy = a.c.vz = 0;
     const p = this.params(a);
     const step = (i: CharInput) => {
@@ -566,8 +578,7 @@ export class Room {
         a.wish = [0, 0];
         for (let i = 0; i < 2; i++) step({ mx: 0, mz: 0, jump: false, sprint: false });
       }
-    } else {
-      const i = { ...think(this, a, dt) };
+    } else if (i) {
       // Also for whoever stands, or walks somewhere.
       if (a.buttons & BTN.jump && !a.dead && this.phase !== 'countdown') i.jump = true;
       a.cursor = null;
@@ -935,6 +946,7 @@ export class Room {
   }
 
   error(hook: string, text: string, stack = '') {
+    if (this.finished) return;
     text = text.slice(0, MAX_ERROR);
     // A few now and then do no harm in a lobby that runs for weeks.
     if (this.time - this.errorsFrom > 300) {
@@ -978,6 +990,8 @@ export class Room {
         case 'stick': {
           const e = this.ents.get(count(c[1]));
           const lean = Array.isArray(c[4]) ? [0, 1].map((i) => Math.max(-0.2, Math.min(0.2, finite((c[4] as unknown[])[i])))) : [];
+          // Whether its bearer goes on looking where they walk.
+          if (lean.length && (c[4] as unknown[])[2]) lean.push(1);
           if (e) this.matter.stick(e, this.actors.get(count(c[2])) ?? null, vec(c[3]), lean);
           break;
         }
@@ -1103,7 +1117,8 @@ export class Room {
           const a = this.actors.get(count(c[1]));
           const data = c[2];
           if (!a?.pid || !data || typeof data !== 'object' || Array.isArray(data)) break;
-          if (JSON.stringify(data).length <= 8192) this.saves.set(a.pid, data as Record<string, unknown>);
+          if (JSON.stringify(data).length <= 8000) this.saves.set(a.pid, data as Record<string, unknown>);
+          else this.error('save', 'at most 8000 letters for each player');
           break;
         }
         case 'end':

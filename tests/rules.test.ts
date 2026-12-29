@@ -901,3 +901,48 @@ test('the light goes over slowly when asked, and at once the next time', async (
   const fades = t.got.get('p')!.flatMap((m) => (m.w?.exposure === undefined ? [] : [m.w.fade]));
   expect(fades).toEqual([20, 0]);
 });
+
+test('who falls with the rescue kit is helped up by a friend, or gets up alone later', async () => {
+  const { errors, tick } = await play(
+    `
+    use: [rescue({ secs: 1, alone: 4 })],
+    setup(g) { g.spawnPoints = [[0, 0, 0], [1, 0, 0], [9, 0, 0]]; g.state = []; },
+    start(g) { g.players.forEach((p, i) => p.teleport([[0, 0, 0], [1, 0, 0], [9, 0, 0]][i])); g.fall(g.players[0]); g.fall(g.players[2]); if (!g.players[0].down) throw new Error('stands'); },
+    onRise(g, { player, friend }) { g.state.push([player.id, friend?.id ?? 0, Math.round(g.time)].join()); if (player.down || player.frozen) throw new Error('still down'); },
+    tick(g) { if (g.time > 6 && !g.told) { g.told = true; const [a, b, c] = g.players; const want = [[a.id, b.id, 1], [c.id, 0, 4]].join('|'); if (g.state.join('|') !== want) throw new Error(g.state.join('|') + ' not ' + want); } }`,
+    ['p', 'q', 'r'],
+  );
+  tick(400);
+  expect(errors).toEqual([]);
+});
+
+test('the finale comes once, a throw lands where it should, and a move reaches the nearest', async () => {
+  const { errors, tick } = await play(`
+    setup(g) { g.spawnPoints = [[0, 0, 0, 0]]; g.n = 0; g.setTimer(4); g.finale(2, { text: 'Now' }, () => { g.n++; g.at = g.time; }); },
+    start(g) {
+      const v = V.lob([0, 1, 0], [6, 0, 2], 0.8, 12);
+      if (V.dist(V.flown([0, 1, 0], v, 0.8, 12), [6, 0, 2]) > 0.001) throw new Error('lob');
+      const list = [[0, 0, -3], [0, 0, -1], [0, 0, 3], [0, 0, -9]].map((pos) => ({ pos }));
+      const got = g.players[0].within(list, { far: 4, wide: 0.5 }).map((o) => o.pos[2]).join();
+      if (got !== '-1,-3') throw new Error('within ' + got);
+    },
+    onTimeUp(g) { if (g.n !== 1 || Math.abs(g.at - 2) > 0.2) throw new Error('finale ' + g.n + ' at ' + g.at); g.end(); }`);
+  tick(200);
+  expect(errors).toEqual([]);
+});
+
+test('a smaller team gets as much more as it has fewer players', async () => {
+  const { errors } = await play(
+    `
+    teams: [{ name: 'A', color: '#ff0000' }, { name: 'B', color: '#0000ff' }],
+    start(g) {
+      g.players.forEach((p) => (p.score = 6));
+      const n = [0, 1].map((t) => g.team(t).length);
+      const want = [0, 1].map((t) => 6 * Math.max(...n)).join();
+      const got = [g.teamScore(0), g.teamScore(1)].join();
+      if (got !== want) throw new Error(got + ' for ' + n);
+    }`,
+    ['a', 'b', 'c'],
+  );
+  expect(errors).toEqual([]);
+});

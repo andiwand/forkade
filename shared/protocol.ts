@@ -43,7 +43,7 @@ export interface EntView {
   /** The character that holds it. */
   by?: number | null;
   /** The character that it is fixed to, and where. lean: how far it leans for every metre per second, in radians, forward and to the side. */
-  to?: [who: number, x: number, y: number, z: number, lean?: number, side?: number] | null;
+  to?: [who: number, x: number, y: number, z: number, lean?: number, side?: number, walks?: number] | null;
   loose?: boolean;
   shake?: number;
   hidden?: boolean;
@@ -475,8 +475,8 @@ export type ClientMsg =
   /** For oneself, or as the host or an admin for somebody else. null: any team. */
   | { t: 'match.team'; id: string; team: number | null }
   | { t: 'match.join'; id: string }
-  /** Not this game: the answer to what somebody proposes. Who is in it already leaves it. */
-  | { t: 'match.no'; id: string }
+  /** Not this game: the answer to what somebody proposes. Who is in it already leaves it. game: what they were asked about. */
+  | { t: 'match.no'; id: string; game?: string }
   | { t: 'match.leave' }
   /** For the next game: one of those in `next`, or the same again. */
   | { t: 'match.vote'; game: string }

@@ -554,7 +554,8 @@ export function stepChar(c: CharState, input: CharInput, p: CharParams, world: S
     mz /= len;
   }
   const glides = p.ride === 'glide' && !c.ground;
-  const speed = glides ? p.speed * 1.5 : input.sprint ? p.sprint : p.speed;
+  // Who crouches is slow, also with the key for running.
+  const speed = glides ? p.speed * 1.5 : (input.sprint ? p.sprint : p.speed) * (input.down && !p.ride ? 0.5 : 1);
   const wx = mx * speed;
   const wz = mz * speed;
   // A character that was pushed faster than it can run slides on for a moment.

@@ -158,6 +158,15 @@ describe('physics', () => {
     expect(top).toBeCloseTo(0.4, 1);
     expect(c.z).toBeGreaterThan(-5.5);
   });
+  test('who crouches is slow, also with the key for running', () => {
+    const far = (o: object) => {
+      const c = newCharState(0, 0, 0);
+      for (let i = 0; i < 120; i++) stepChar(c, { ...still, mz: -1, ...o }, params, new SolidWorld());
+      return -c.z;
+    };
+    expect(far({ down: true, sprint: true })).toBeLessThan(far({}));
+    expect(far({ down: true })).toBeCloseTo(far({}) / 2, 0);
+  });
 });
 
 describe('people', () => {

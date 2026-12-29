@@ -9,3 +9,6 @@ test('what is held in front, or sat in, turns with the aim', () => {
   expect(turnsBearer([1, 0, 0.8, -0.55], [0.6, 0.1, 0.6])).toBe(true);
   expect(turnsBearer([1, 0, 0, 0], [1.4, 0.8, 2])).toBe(true);
 });
+test('what is only carried along leaves it to the legs', () => {
+  expect(turnsBearer([1, 0, 0.55, 0.42, undefined, undefined, 1], [0.8, 0.6, 0.6])).toBe(false);
+});

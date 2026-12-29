@@ -867,6 +867,10 @@ export class View {
     const floor = { p: [0, 0, 0] as Vec3, r: 0 };
     const now = performance.now();
     const names: Actor[] = [];
+    /** What each of them has with them, so that nobody goes through all things. */
+    const carried = new Map<number, Ent[]>();
+    for (const e of this.ents.values())
+      for (const id of new Set([e.v.by, e.v.to?.[0]])) if (typeof id === 'number') carried.has(id) ? carried.get(id)!.push(e) : carried.set(id, [e]);
     for (const a of this.actors.values()) {
       let old = a.p;
       const me = a === own && this.params;
@@ -920,7 +924,7 @@ export class View {
       let holds = false;
       let stuck = false;
       let saddled = false;
-      for (const e of this.ents.values()) {
+      for (const e of carried.get(Number(a.id)) ?? []) {
         if (e.v.by === Number(a.id)) holds = true;
         if (e.v.to?.[0] === Number(a.id)) {
           stuck ||= turnsBearer(e.v.to, e.v.size ?? e.size);

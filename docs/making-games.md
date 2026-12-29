@@ -207,6 +207,7 @@ rule may depend on them.
 | `archery` | arrows that fly in a curve, targets with rings, and arrows that stay where they hit |
 | `zone` | a circle that hurts outside; it shrinks, or your game moves it |
 | `race` | a cup of races: the road, laps, places, points, a map, and the way back for who is lost |
+| `rescue` | nobody is out: `game.fall(player)` makes somebody sit down until a friend helps or some time has passed |
 | `parachutes` | a parachute over everybody who glides, or who falls from high up |
 | `lobby` | what a lobby needs: panels that open, doors that follow the list of games, and the way back for who falls |
 | `football` | a field with two goals, a ball that stays in it, and a board that counts |
@@ -237,6 +238,11 @@ Things that nearly every game needs, so you don't write them again:
 | bots that all run to the same thing | `bot.claim(list)` |
 | a sound right after an effect at the same place | `game.fx('dust', thing, { sound: 'punch' })` |
 | a bot that looks at somebody and then presses | `bot.press('primary', foe)` |
+| a flag for the last half minute, with a banner and a bell | `game.finale(30, { text: 'Double points' }, () => …)` |
+| who stands in front of a blow, and the nearest first | `player.within(list, { far: 2.5, wide: 0.3 })` |
+| the curve of something that is thrown | `V.lob(from, to, secs)` for its speed, `V.flown(from, speed, t)` for where it is |
+| adding up a team that may be smaller | `game.teamScore(0)`, which gives a smaller team as much more as it has fewer players |
+| a load on the back that turns who carries it | `thing.attach(player, at, { turns: false })` |
 | a crowd that walks through things and itself | `V.around(to, thing, 1)`, the place beside it, before `moveTo` |
 | long lists of `{ shape, at, size, color }` | `const { ball, cyl, box } = PART`, and `game.models({ name: [size, ...parts] })` |
 | each eye and wheel of a model twice | `both: true` in a part of `game.model` puts it at x and at -x |

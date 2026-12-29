@@ -50,7 +50,7 @@ type Patch = Record<string, unknown>;
 /** The kits put the rest into the game. */
 type FromKits =
   | ('horses' | 'pets' | 'round' | 'rounds' | 'live' | 'roundWins' | 'endRound' | 'inRound' | 'zone' | 'inZone' | 'shove' | 'floor' | 'shoot' | 'lose')
-  | ('loseAll' | 'nextLevel' | 'race' | 'topple' | 'woodSound' | 'cars' | 'streets' | 'lastHitter');
+  | ('loseAll' | 'nextLevel' | 'race' | 'topple' | 'woodSound' | 'cars' | 'streets' | 'lastHitter' | 'fall');
 type Core = Own<Omit<ApiGame, FromKits>>;
 type ActorFields =
   | ('id' | 'name' | 'isBot' | 'isNpc' | 'data' | 'saved' | 'race' | 'pos' | 'vel' | 'turn' | 'pitch' | 'onGround' | 'running' | 'crouching' | 'stunned')
@@ -155,6 +155,8 @@ type Aim = { error?: number; delay?: number };
     go: (from, to, far) => V.add(vec(from), V.scale(typeof to === 'number' ? V.dir(to) : to, far)),
     /** How far one has to turn, -180 to 180. */
     bend: (from, to) => ((((to - from) % 360) + 540) % 360) - 180,
+    lob: (from, to, secs, g = 18) => V.add(V.scale(V.sub(V.at(to), V.at(from)), 1 / secs), [0, (g * secs) / 2, 0]),
+    flown: (from, speed, t, g = 18) => V.add(V.add(V.at(from), V.scale(speed, t)), [0, (-g * t * t) / 2, 0]),
     dot: (a, b) => a[0] * b[0] + a[2] * b[2],
     /** Where somebody comes to who goes to a place that may lie in a circle: beside it, and a little farther around it. */
     around(to, at, r) {
@@ -395,10 +397,10 @@ type Aim = { error?: number; delay?: number };
       if (this.exists) cmd('push', this.id, vec(v));
       return this;
     }
-    attach(player: Player | null, at: Point = [0, 0, 0], o: { lean?: [number, number] } = {}) {
+    attach(player: Player | null, at: Point = [0, 0, 0], o: { lean?: [number, number]; turns?: boolean } = {}) {
       if (player !== null && !(player instanceof Actor)) throw new TypeError('attach: a player, or null to set it free');
       const place = vec(at);
-      const lean = o.lean ? o.lean.map((v) => num(v) / DEG) : undefined;
+      const lean = o.lean || o.turns === false ? [...(o.lean ?? [0, 0]).map((v) => num(v) / DEG), +(o.turns === false)] : undefined;
       this._goal = this._goalTurn = null;
       if (player) this.holder?.drop();
       else this._free();
@@ -528,10 +530,14 @@ type Aim = { error?: number; delay?: number };
     _claim?: object | null;
     /** What point() shows. */
     _arrow?: Thing;
+    _marks?: ApiThing[];
     /** What its screen shows, from the hook hud. */
     _sees?: string | null;
   }
   class Actor implements Player {
+    /** With the rescue kit. */
+    down = 0;
+    help = 0;
     constructor(row: Row) {
       this.id = row.id;
       this.name = row.name;
@@ -718,7 +724,9 @@ type Aim = { error?: number; delay?: number };
     }
     /** A ring on the floor around this player, which nobody else sees: who am I? */
     mark(color = '#ffffff') {
-      return game.spawn({ shape: 'ring', size: [1.3, 0.05, 1.3], color, mat: 'glow', only: this }).attach(this, [0, 0.05, 0]);
+      const ring = game.spawn({ shape: 'ring', size: [1.3, 0.05, 1.3], color, mat: 'glow', only: this }).attach(this, [0, 0.05, 0]);
+      (this._marks = (this._marks ?? []).filter((t) => t.exists)).push(ring);
+      return ring;
     }
     /** An arrow over a place, which nobody else sees. */
     point(at: Place | null, { up = 0, color = '#ffd23f' }: { up?: number; color?: Color } = {}) {
@@ -823,6 +831,16 @@ type Aim = { error?: number; delay?: number };
       const dir = V.dir(this.turn);
       return far < 0.01 ? 1 : (x * dir[0] + z * dir[2]) / far;
     }
+    /** Those of a list that a move reaches, the nearest first. */
+    within<T extends Place>(list: T[], o: { far: number; wide?: number; most?: number; size?: (one: T) => number }): T[] {
+      const gap = (x: T) => V.flat(this, x) - (o.size?.(x) ?? 0);
+      return list
+        .map((x) => ({ x, d: gap(x) }))
+        .filter(({ x, d }) => d < o.far && (d < 0.5 || this.facing(x) > (o.wide ?? -1)))
+        .sort((a, b) => a.d - b.d)
+        .slice(0, o.most)
+        .map(({ x }) => x);
+    }
     /** The nearest of a list, or null. */
     nearest<T extends Place>(list: T[]): T | null {
       let best: T | null = null;
@@ -885,6 +903,8 @@ type Aim = { error?: number; delay?: number };
       if (this._hold) this._hold.holder = null;
       this._hold = null;
       this._respawn?.();
+      // Nobody else has ever seen these.
+      for (const t of [...(this._marks ?? []), this._arrow]) t?.remove();
       for (const t of things.values()) if (t._stuck === this) t._free();
       actors.delete(this.id);
     }
@@ -1136,6 +1156,9 @@ type Aim = { error?: number; delay?: number };
     setTimer: (secs) => {
       game.timeLeft = num(secs, null);
     },
+    finale(secs, o, f) {
+      last = { secs: num(secs, 30), o, f };
+    },
     /** Throws everything within the radius away from a point. */
     explode(at, o = {}) {
       const p = vec(at);
@@ -1280,7 +1303,12 @@ type Aim = { error?: number; delay?: number };
         String(o.reason ?? ''),
       );
     },
-    teamScore: (n) => game.team(n).reduce((s, p) => s + p.score, 0),
+    /** As if all teams were as many as the largest one. The list of points in the browser counts the same way. */
+    teamScore(n) {
+      const most = Math.max(...game.teams.map((_, i) => game.team(i).length));
+      const team = game.team(n);
+      return Math.round((team.reduce((s, p) => s + p.score, 0) * most) / (team.length || 1));
+    },
   } satisfies Core as Core as Own<ApiGame>;
 
   // --- Messages from the engine ---
@@ -1457,6 +1485,7 @@ type Aim = { error?: number; delay?: number };
   let sightClock = 0;
   let brain: typeof __brain;
   let botClock = 0;
+  let last: { secs: number; o: Parameters<ApiGame['finale']>[1]; f?: () => void } | null = null;
   const flush = () => {
     for (const t of things.values()) t._patch = null;
     for (const a of actors.values()) a._patch = null;
@@ -1589,6 +1618,14 @@ type Aim = { error?: number; delay?: number };
         }
         if (game.timeLeft !== null && !game.ended) {
           game.timeLeft = Math.max(0, game.timeLeft - f.dt);
+          if (last && game.timeLeft <= last.secs) {
+            const { o, f } = last;
+            last = null;
+            game.banner(o.text, { color: '#ffd23f', secs: 2.5, ...o });
+            game.sound(o.sound ?? 'bell');
+            if (o.music) game.music(o.music);
+            if (f) guard('finale', f);
+          }
           if (game.timeLeft === 0) {
             game.timeLeft = null;
             // A kit that has dealt with it returns false.
