@@ -28,6 +28,7 @@
     // A button that goes away under the finger never hears that it was let go.
     const there = new Set<string>(buttons.map((b) => b.act));
     untrack(() => (Object.keys(down) as Act[]).forEach((a) => there.has(a) || release(a)));
+    if (!there.has('secondary')) second = input.second = false;
   });
   /** From above, this one only changes what a tap does. */
   const turns = (a: Act) => a === 'secondary' && mode === 'top';

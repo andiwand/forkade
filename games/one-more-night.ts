@@ -15,12 +15,26 @@ const CUT = 0.35;
 /** Seconds from the click until the axe hits. */
 const SWING = 0.18;
 const HEARTS = 4;
+/** Arrows on the back. At the fire one makes new ones, so many out of one log. */
+const QUIVER = 12;
+const EACH = 4;
+/** Metres a second, and how far they go when the bow is fully drawn. */
+const ARROW = 26;
+const FAR = 15;
 /** more: the second level of a wall. edge: it stands between two fields, and not on one. */
 const PIECES = {
-  wall: { name: 'Wall', cost: 3, hp: 26, edge: true, solid: [2, 1.6, 0.34], more: { cost: 4, hp: 60 } },
-  gate: { name: 'Gate', cost: 4, hp: 26, edge: true },
-  tower: { name: 'Tower', cost: 7, hp: 40, solid: [1.5, 1.5, 1.5] },
-  torch: { name: 'Torch', cost: 2, hp: 8, solid: [0.3, 1.6, 0.3] },
+  wall: {
+    name: 'Wall',
+    says: 'A wall keeps them out. Build on it again to make it stronger',
+    cost: 3,
+    hp: 26,
+    edge: true,
+    solid: [2, 1.6, 0.34],
+    more: { cost: 4, hp: 60 },
+  },
+  gate: { name: 'Gate', says: 'A gate opens for you, and not for them', cost: 4, hp: 26, edge: true },
+  tower: { name: 'Tower', says: 'Climb onto a tower to throw from above, or to shoot farther and harder', cost: 7, hp: 40, solid: [1.5, 1.5, 1.5] },
+  torch: { name: 'Torch', says: 'They walk slower in the light of a torch', cost: 2, hp: 8, solid: [0.3, 1.6, 0.3] },
 };
 const KINDS = Object.keys(PIECES);
 /** price: how much of a night one is worth. wind: seconds in which one sees the blow coming. */
@@ -47,11 +61,11 @@ const OMENS = [
 ];
 /** What the traders have. do: at once. The others are looked up in state.has. */
 const GIFTS = {
-  axes: { name: 'Sharp axes', says: 'Every hit counts twice', color: '#dfe8ee' },
-  cloaks: { name: 'Warm cloaks', says: 'Two more hearts for everybody', color: '#e0503c' },
-  nails: { name: 'Iron nails', says: 'All that you build holds much longer', color: '#8fa3b5' },
-  oil: { name: 'Whale oil', says: 'The fire burns half as fast', color: '#ffb14a' },
-  rockets: { name: 'Fireworks', says: 'They go off when somebody reaches the fire', color: '#c86bff' },
+  axes: { name: 'Sharp axes', says: 'the axe hits twice as hard, also trees', color: '#dfe8ee' },
+  cloaks: { name: 'Warm cloaks', says: 'two more hearts for everybody', color: '#e0503c' },
+  nails: { name: 'Iron nails', says: 'walls and all else that you build take 60% more hits', color: '#8fa3b5' },
+  oil: { name: 'Whale oil', says: 'the fire needs only half as much wood', color: '#ffb14a' },
+  rockets: { name: 'Fireworks', says: 'when the first one attacks the fire, they hit all of them near it. Only once', color: '#c86bff' },
 };
 const sky = (sun, intensity, dir, above, below, much, fog, near, far, water) => ({
   sun: { color: sun, intensity, dir },
@@ -254,6 +268,13 @@ const MODELS = {
     ball([0.52, 1.7, -0.1], [0.24, 0.42, 0.16], '#a79bb0', BOTH),
   ],
   turnip: [[0.4, 0.5, 0.4], ball([0, 0.2, 0], [0.38, 0.36, 0.38], '#d774bd'), cone([0, 0.42, 0], [0.2, 0.24, 0.2], '#5bb450')],
+  // Longer than a real one, so that one sees it from above.
+  arrow: [
+    [0.24, 0.16, 1.2],
+    cyl([0, 0.08, 0], [0.06, 1.05, 0.06], '#f1e3c6', LYING),
+    cone([0, 0.08, -0.54], [0.15, 0.2, 0.15], '#5b6470', { turn: [-90, 0, 0] }),
+    box([0, 0.08, 0.44], [0.24, 0.03, 0.24], '#ff6a4a'),
+  ],
   cone: [[0.4, 0.5, 0.4], cone([0, 0.25, 0], [0.38, 0.5, 0.38], '#8a5a3c'), cone([0, 0.36, 0], [0.26, 0.34, 0.26], '#b07a4e')],
   eyes: [[0.6, 0.2, 0.1], ball([0.17, 0.1, 0], [0.18, 0.2, 0.08], '#ffe066', { ...BOTH, ...GLOW })],
   prints: [[0.8, 0.03, 1.8], ...[-0.6, 0, 0.6].map((z, i) => ball([i % 2 ? 0.2 : -0.2, 0, z], [0.24, 0.04, 0.38], '#4f6a42'))],
@@ -301,24 +322,34 @@ defineGame({
   use: [felling(), bounds({ size: [46, 33.4], at: [0, 0, 3.8] })],
   settings: { hard: { type: 'choice', label: 'The nights are', default: 'Normal', options: ['Easy', 'Normal', 'Hard'] } },
   controls: [
-    { key: 'Click', label: 'Axe: trees, and who comes at night' },
-    { key: 'Right click', label: 'Build there, repair, make a wall stronger' },
-    { key: '1 2 3 4', label: 'Wall, gate, tower, torch' },
+    { key: 'Click', label: 'Axe. For the bow: hold, aim, let go' },
+    { key: '1 2 3', label: 'Axe, bow, build' },
+    { key: 'Q', label: 'Build, repair, make a wall stronger' },
     { key: 'E', label: 'Feed the fire, climb, trade' },
-    { key: 'Q', label: 'Take down a piece' },
   ],
   tags: ['co-op', 'survival', 'building'],
 
   setup(game) {
     game.models(MODELS, { prefix: 'omn-' });
-    const s: any = { day: 0, night: false, t: 0, wood: 6, fuel: 80, trees: [], falls: [], loose: [], pieces: new Map(), posts: new Map() };
+    const s: any = { day: 0, night: false, t: 0, wood: 6, fuel: 80, trees: [], falls: [], loose: [], arrows: [], pieces: new Map(), posts: new Map() };
     game.state = Object.assign(s, { foes: [], queue: [], shots: [], sides: [], signs: [], has: {}, beat: 0, touched: -99, warned: 0 });
     s.hard = { Easy: 0.65, Normal: 1, Hard: 1.4 }[game.settings.hard];
     this.land(game);
     for (let i = 0; i < 46; i++) this.plant(game, 1, i < 5 ? 7 : 12.4);
     game.players.forEach((p, i) => {
       p.maxHp = p.hp = HEARTS;
-      Object.assign(p.data, { load: 0, kind: 'wall', down: 0, help: 0, extra: 0, did: { trees: 0, built: 0, foes: 0, helps: 0 }, lean: i % 4 });
+      Object.assign(p.data, {
+        load: 0,
+        kind: 'wall',
+        tool: 'axe',
+        builds: false,
+        arrows: QUIVER,
+        down: 0,
+        help: 0,
+        extra: 0,
+        did: { trees: 0, built: 0, foes: 0, helps: 0 },
+        lean: i % 4,
+      });
       this.arm(p);
       p.mark('#ffe9a8');
     });
@@ -326,7 +357,20 @@ defineGame({
     game.world({ ...SKY.dawn, height: 17.5, air: 'leaves', move: { speed: 5, sprint: 5, jump: 0 }, ground: { on: false }, sky: { stars: false } });
     game.world({ water: { on: true, level: -0.7, waves: 0.12, flow: 0.4 } });
   },
-  arm: (p: Player) => p.give({ kind: 'melee', model: 'axe', damage: 0, range: 0.5, cooldown: 0.5, push: 0, stun: 0, auto: true }),
+  /** What is in the hands: the axe, the bow, or nothing while one builds. */
+  arm(p: Player) {
+    const { tool, builds, arrows } = p.data;
+    if (builds) p.give(null);
+    else if (tool === 'bow') p.give({ kind: 'bow', model: 'bow', damage: 0, cooldown: 0.8, ammo: arrows });
+    else p.give({ kind: 'melee', model: 'axe', damage: 0, range: 0.5, cooldown: 0.5, push: 0, stun: 0, auto: true });
+  },
+  take(p: Player, tool: string, builds = false) {
+    const d = p.data;
+    if (d.down || (d.tool === tool && d.builds === builds)) return;
+    Object.assign(d, { tool, builds });
+    this.arm(p);
+    p.sound('click');
+  },
   land(game: Game) {
     const s = game.state;
     // The land ends at the fjord.
@@ -486,7 +530,7 @@ defineGame({
     s.falls = [];
     for (const f of falls) game.topple(f, dt) ? s.falls.push(f) : this.lands(game, f);
     game.players.forEach((p, i) => {
-      if (p.input.primary) this.act(game, p);
+      if (p.input.primary && p.data.tool === 'axe' && !p.data.builds) this.act(game, p);
       if ((s.beat + i) % 3 === 0) this.live(game, p, dt * 3);
     });
     if (s.over) return;
@@ -495,6 +539,8 @@ defineGame({
     s.foes = s.foes.filter((e) => e.hp > 0);
     for (const o of s.shots) this.fly(game, o, dt);
     s.shots = s.shots.filter((o) => o.t < 1);
+    for (const a of s.arrows) this.flight(game, a, dt);
+    s.arrows = s.arrows.filter((a) => a.left > 0);
     if (s.beat % 10 === 0) for (const t of s.trees) if (t.state === 'young') this.swell(t, Math.min(1, t.size + 0.012));
   },
   /** What one sees of the fire and the wood that is there. The score is the time, and a little for what one does. */
@@ -663,7 +709,6 @@ defineGame({
     const s = game.state;
     if (p.data.down || s.over || !p.ready('build', 0.16)) return;
     const { bad, o, cost, p: to, kind: k } = this.plan(game, p, at, kind);
-    p.effect('hammer', 8);
     if (bad) return p.isBot || p.tip(bad);
     s.wood -= cost;
     if (!p.isBot) s.touched = game.time;
@@ -785,16 +830,20 @@ defineGame({
       if (!p.isBot) p.tip('+' + d.load + ' wood for all');
       this.carry(game, p, 0);
     }
+    if (home < 3.4 && d.tool === 'bow' && !d.builds && d.arrows <= QUIVER - EACH && s.wood && p.ready('fletch', 0.4)) {
+      s.wood--;
+      p.setAmmo((d.arrows += EACH));
+      p.sound('click');
+    }
     if (!p.isBot) this.ghost(game, p);
   },
-  /** By day one sees where the next piece would stand, by night only while one builds. */
+  /** Who builds sees where the next piece would stand, and red light when it can't. */
   ghost(game: Game, p: Player) {
     const d = p.data;
     const s = game.state;
-    const plan = !s.over && !p.wait('axe') && (!s.night || p.wait('hammer')) && this.plan(game, p, this.aim(p));
-    const sees = plan && (!plan.bad || (p.wait('hammer') && !plan.poor));
-    d.plan = sees ? plan : null;
-    if (!sees) {
+    const plan = d.builds && !d.down && !s.over && this.plan(game, p, this.aim(p));
+    d.plan = plan || null;
+    if (!plan) {
       if (d.ghost) d.ghost.hidden = true;
       return;
     }
@@ -829,6 +878,49 @@ defineGame({
       this.notch(game, t, n, d);
       if (t.dmg >= t.need) this.fell(game, t, d, p);
     });
+  },
+  /** An arrow flies over walls, but not through trees. */
+  onLoose(game, { player: p, pull }) {
+    const s = game.state;
+    const d = p.data;
+    if (d.down || s.over || d.tool !== 'bow') return;
+    d.arrows = Math.max(0, d.arrows - 1);
+    if (!d.arrows && !p.isBot) p.tip('No arrows left. At the fire you make new ones out of wood');
+    const high = p.pos[1] > 1.2;
+    const far = (0.35 + 0.65 * pull) * (high ? FAR + 4 : FAR);
+    // Without a cursor, on a gamepad, it goes to the next one in front.
+    const e = p.cursor ? null : this.target(game, p, far, 0.85);
+    const to = p.cursor ?? e?.thing.pos ?? V.go(V.at(p), p.turn, far);
+    const turn = V.flat(p, to) > 0.3 ? V.turn(p, to) : p.turn;
+    const pos = V.add(V.go(p.pos, turn, 0.5), [0, 1.1, 0]);
+    const thing = game.spawn({ model: 'omn-arrow', pos, turn });
+    s.arrows.push({ p, thing, turn, far, left: far, up: pos[1], n: (pull > 0.9 ? 2 : 1) + (high ? 1 : 0) });
+    game.synth([{ from: 210, to: 90, secs: 0.16, volume: 0.35, type: 'triangle' }], p);
+    game.sound('whoosh', p, { volume: 0.5 });
+  },
+  flight(game: Game, a, dt: number) {
+    const s = game.state;
+    const from = a.thing.pos;
+    const step = Math.min(a.left, ARROW * dt);
+    const to = V.go(from, a.turn, step);
+    // The nearest place on this step to something.
+    const off = (q) => V.flat(q, V.go(from, a.turn, clamp(V.dot(V.sub(V.at(q), V.at(from)), V.dir(a.turn)), 0, step)));
+    const e = best(
+      s.foes.filter((o) => o.hp > 0 && off(o.thing.pos) < o.wide + 0.3),
+      (o) => -V.flat(from, o.thing),
+    );
+    const tree = s.trees.some((t) => t.state === 'up' && off(t.p) < 0.3 * t.k);
+    if (e || tree) {
+      a.left = 0;
+      a.thing.remove();
+      if (e) return this.hit(game, e, a.p, a.n);
+      return game.woodSound('chop', to, { volume: 0.4 });
+    }
+    a.left -= step;
+    if (a.left <= 0) return a.thing.remove(1.5);
+    // Straight at first, and down to the ground at the end.
+    const y = 0.1 + (a.up - 0.1) * (1 - (1 - a.left / a.far) ** 3);
+    a.thing.moveTo(V.at(to, y), dt);
   },
   throwCone(game: Game, p: Player) {
     const aim = this.target(game, p, 13, 0.8);
@@ -866,21 +958,34 @@ defineGame({
       game.state.loose.push(game.spawn({ model: 'omn-log', pos: V.add(V.at(p), V.circle(1, i, 8)), touch: true, tag: 'wood' }));
     this.carry(game, p, 0);
     d.down = 0.01;
+    if (d.builds) {
+      d.builds = false;
+      this.arm(p);
+    }
     Object.assign(p, { frozen: true, pose: 'sit' });
     p.say('Help me up!', 3);
     game.sound('squish', p);
   },
   onHit: () => false,
   onAction(game, { player: p, action }) {
-    if (action === 'primary') return this.act(game, p);
-    if (action === 'secondary') return this.build(game, p, this.aim(p));
-    const kind = KINDS[+action - 1];
-    if (kind) {
-      p.data.kind = kind;
-      p.effect('hammer', 8);
+    const d = p.data;
+    const n = +action - 1;
+    if (d.down) return;
+    if (action === 'ability') return this.take(p, d.tool, !d.builds);
+    if (!d.builds) {
+      if (action === 'primary') return d.tool === 'axe' ? this.act(game, p) : undefined;
+      if (action === 'secondary' || n === 2) return this.take(p, d.tool, true);
+      if (n === 0 || n === 1) this.take(p, n ? 'bow' : 'axe');
+      return;
+    }
+    if (action === 'primary') return this.build(game, p, this.aim(p));
+    if (KINDS[n]) {
+      d.kind = KINDS[n];
       return p.sound('click');
     }
-    if (action !== 'ability' || p.data.down) return;
+    if (action === 'secondary') this.takeDown(game, p);
+  },
+  takeDown(game: Game, p: Player) {
     const at = this.aim(p);
     const o = p.nearest([...game.state.pieces.values()].filter((o) => V.flat(o.p, at) < 1.5).map((o) => o.thing))?.data;
     if (!o) return p.tip('Nothing to take down here');
@@ -901,7 +1006,8 @@ defineGame({
   },
   onSwap(game, { player: p }) {
     p.data.ghost?.remove();
-    Object.assign(p.data, { ghost: null, plan: null });
+    // Bots know only the axe.
+    Object.assign(p.data, { ghost: null, plan: null, tool: 'axe', builds: false });
     this.arm(p);
   },
 
@@ -1100,7 +1206,7 @@ defineGame({
     game.after(13, () => {
       if (s.ship !== mine || s.night) return;
       game.sound('bell');
-      game.banner('Traders are at the jetty', { sub: 'They give one of two gifts for wood', color: '#8fd0ff' });
+      game.banner('Traders at the jetty', { sub: 'Go there and choose one of two gifts. It is for everybody', color: '#8fd0ff', secs: 4 });
       const cost = 8 + Math.round(4 * this.crowd(game));
       mine.chests = free.map((name, i) => {
         const g = GIFTS[name];
@@ -1111,8 +1217,8 @@ defineGame({
           turn: 180,
           color: g.color,
           solid: true,
-          use: g.name + ' for ' + cost + ' wood',
-          label: g.name,
+          use: 'Take ' + g.name.toLowerCase(),
+          label: g.name + ', ' + cost + ' wood',
           tag: 'chest',
           reach: 1.9,
           data: { name, cost },
@@ -1127,7 +1233,7 @@ defineGame({
     s.has[name] = true;
     if (name === 'cloaks') for (const o of game.players) Object.assign(o, { maxHp: HEARTS + 2, hp: HEARTS + 2 });
     if (name === 'nails') for (const o of s.pieces.values()) Object.assign(o, { hp: o.hp * 1.6, max: o.max * 1.6 });
-    game.banner(GIFTS[name].name + '!', { sub: GIFTS[name].says, color: '#8fd0ff' });
+    game.banner(GIFTS[name].name + '!', { sub: 'From now on: ' + GIFTS[name].says, color: '#8fd0ff', secs: 4 });
     game.sound('powerup');
     this.farewell(game);
   },
@@ -1144,7 +1250,6 @@ defineGame({
     const d = p.data;
     if (s.over) return { objective: 'The fire is out' };
     if (!s.day) return {};
-    const kind = PIECES[d.kind];
     const texts = [
       [d.down, 'A friend can help you up'],
       [s.fuel < 30 && s.wood, 'Put wood on the fire!'],
@@ -1166,10 +1271,28 @@ defineGame({
       return { kind: 'text', x: Math.sign(Math.round(v[0] * 9)) * 66, y: 47 + v[2] * 27, size: 3, text: 'Eyes in the ' + side, color: '#ffd23f' };
     });
     return {
-      objective: texts.find(([is]) => is)[1],
+      objective: d.builds ? PIECES[d.kind].says : texts.find(([is]) => is)[1],
+      lines: [
+        ...(s.ship?.chests ?? []).map((c) => 'For ' + c.data.cost + ' wood, ' + GIFTS[c.data.name].name + ': ' + GIFTS[c.data.name].says),
+        ...Object.keys(GIFTS)
+          .filter((k) => s.has[k])
+          .map((k) => '✓ ' + GIFTS[k].name + ': ' + GIFTS[k].says),
+      ],
       bars: [{ label: 'Fire', value: Math.round(s.fuel), max: 100, color: s.fuel < 30 ? '#ff5d4a' : '#ffb14a' }],
-      slots: KINDS.map((k, i) => ({ key: String(i + 1), label: PIECES[k].name, count: PIECES[k].cost, color: '#d8b07a', active: k === d.kind })),
-      keys: d.plan ? [{ key: 'Right click', label: d.plan.bad ?? d.plan.says + ': ' + d.plan.cost + ' wood' }] : [{ key: 'Right click', label: kind.name }],
+      slots: d.builds
+        ? KINDS.map((k, i) => ({ key: String(i + 1), label: PIECES[k].name, count: PIECES[k].cost, color: '#d8b07a', active: k === d.kind }))
+        : [
+            { key: '1', label: 'Axe', active: d.tool === 'axe' },
+            { key: '2', label: 'Bow', ...(d.tool === 'bow' ? {} : { count: d.arrows }), active: d.tool === 'bow' },
+            { key: '3', label: 'Build' },
+          ],
+      keys: d.builds
+        ? [
+            { key: 'Click', label: d.plan ? (d.plan.bad ?? d.plan.says + ': ' + d.plan.cost + ' wood') : PIECES[d.kind].name },
+            { key: 'Right click', label: 'Take down' },
+            { key: 'Q', label: 'Close' },
+          ]
+        : [{ key: 'Q', label: 'Build' }],
       draw: [
         strip(0, DAY - EVENING, '#ffd76a'),
         strip(DAY - EVENING, DAY, '#f08a4a'),

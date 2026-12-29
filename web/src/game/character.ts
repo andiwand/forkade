@@ -468,10 +468,11 @@ export const putts = (pose: string | undefined) => (pose === 'putt' ? 1 : pose =
 const HANGS = { at: [0, 0.47, -0.08], long: 0.87, lean: 0.8 } as const;
 /** How long that takes. It hits after a third. */
 const CHOP_SECS = 0.65;
-/** When in the swing; right arm forward and out; torso to the left and forward; the axe in the hand. */
+/** From over the right shoulder down to the front, with the edge first. When in the swing; right arm forward and out; torso to
+ *  the left and forward; the axe in the hand. */
 const CHOP: [number, number, number, number, number, number][] = [
   [0, 0.9, 0.12, 0, 0, 0],
-  [0.24, 2.25, 0.7, -0.95, -0.14, 0.35],
+  [0.24, 2.45, 0.95, -0.75, -0.14, 0.2],
   [0.34, 0.95, 0.06, -0.08, 0.34, -0.7],
   [0.42, 0.9, 0.05, -0.04, 0.38, -0.72],
   [0.56, 0.95, 0.06, -0.06, 0.32, -0.65],
@@ -587,8 +588,8 @@ export class Character {
             }
           }
           if (isAxe(weapon)) {
-            // The edge goes first.
-            g.rotation.y = Math.PI;
+            // The edge looks to the front and down, a little to the left: that is where it is swung to.
+            g.rotation.y = Math.PI / 2 + 0.3;
             this.axe = g;
           }
         }
