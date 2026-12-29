@@ -12,6 +12,8 @@
   import { fullscreen } from './lib/fullscreen.svelte.ts';
   import { NO_FILL, api, app, say } from './lib/store.svelte.ts';
   import Admin from './panels/Admin.svelte';
+  import Answers from './panels/Answers.svelte';
+  import Ask from './panels/Ask.svelte';
   import Code from './panels/Code.svelte';
   import Computer from './panels/Computer.svelte';
   import GameCard from './panels/GameCard.svelte';
@@ -99,8 +101,20 @@
   const proposals = $derived(
     app.matches.filter((m) => m.state === 'gathering' && m.id !== app.mine && !app.games.find((g) => g.id === m.game)?.manifest?.lobby),
   );
-  /** In the lobby the box on the left says it already, and what has begun is no news. */
-  const feed = $derived(app.feed.filter((f) => !f.match || (inMatch && proposals.some((m) => m.id === f.match))));
+  /** Those that one has not answered yet. In a match nobody is asked. */
+  const asked = $derived(inMatch || app.guest ? [] : proposals.filter((m) => !m.against.some((x) => x.id === app.me?.id)));
+  function answer(what: 'yes' | 'no' | 'look') {
+    const id = asked[0]?.id;
+    if (!id) return;
+    if (what === 'look') app.panel = { kind: 'party', id };
+    else app.send({ t: what === 'yes' ? 'match.join' : 'match.no', id });
+  }
+  /** In the lobby the card in the middle says it already, unless a panel covers it. What has begun is no news. */
+  const feed = $derived(
+    app.feed.filter(
+      (f) => !f.match || ((inMatch || (app.panel && !(app.panel.kind === 'party' && app.panel.id === f.match))) && proposals.some((m) => m.id === f.match)),
+    ),
+  );
   const invited = $derived([...app.feed].reverse().find((f) => f.match && f.match !== app.mine));
 
   onMount(() => {
@@ -129,7 +143,12 @@
     i.onStick = (s) => (stick = s);
     i.onPoint = (at) => (at || point) && (point = at);
     i.onLock = (l) => (locked = l);
-    i.onAct = (n) => app.send({ t: 'act', n });
+    i.onAct = (n) => {
+      // The cross of a gamepad answers what somebody proposes.
+      const say = playing.how === 'pad' && asked.length ? ({ 1: 'look', 2: 'yes', 4: 'no' } as const)[n as '1' | '2' | '4'] : undefined;
+      if (say) answer(say);
+      else app.send({ t: 'act', n });
+    };
     i.onEmote = (n) => app.send({ t: 'emote', n });
     i.onKey = key;
     const wake = () => v.sound.wake();
@@ -243,6 +262,7 @@
     else if (letter === 'l') app.panel = { kind: 'players' };
     else if (letter === 'm') app.panel = { kind: 'menu' };
     else if (letter === 'p' && app.match && app.match.state !== 'playing') app.panel = { kind: 'party' };
+    else if (asked.length && ['y', 'n', 'i'].includes(letter)) answer(letter === 'y' ? 'yes' : letter === 'n' ? 'no' : 'look');
     else if (letter === 'y' && (invited?.match || proposals[0])) app.panel = { kind: 'party', id: invited?.match ?? proposals[0]!.id };
     else return false;
     return true;
@@ -298,16 +318,21 @@
           {o.name} <span class="dim">{o.where}</span>
         </p>{/each}
       {#if app.match && app.match.state !== 'playing'}<button class="party" onclick={() => (app.panel = { kind: 'party' })}>
-          <b>{app.match.night ? 'Game night' : app.match.title}</b><br />{app.match.members.map((m) => m.name).join(', ')}<br />{#if !touch}<kbd>P</kbd>{/if}
+          <b>{app.match.night ? 'Game night' : app.match.title}</b><Answers m={app.match} />{#if !touch}<kbd>P</kbd>{/if}
           {app.match.host === app.me?.id ? 'Start' : 'Open'}{touch ? ' ›' : ''}
         </button>{/if}
-      {#each proposals.slice(0, 3) as m, i (m.id)}<button class="party proposal" onclick={() => (app.panel = { kind: 'party', id: m.id })}>
-          <b>{m.members.find((x) => x.id === m.host)?.name} {m.night ? 'starts a game night' : 'proposes ' + m.title}</b><br />{m.members.length} in{#if !touch && i === 0}
+      {#each proposals.filter((m) => m !== asked[0]).slice(0, 3) as m, i (m.id)}<button
+          class="party proposal"
+          onclick={() => (app.panel = { kind: 'party', id: m.id })}
+        >
+          <b>{m.members.find((x) => x.id === m.host)?.name} {m.night ? 'starts a game night' : 'proposes ' + m.title}</b><br />{m.members.length} in{#if !touch && i === 0 && !asked.length}
             · <kbd>Y</kbd> look{:else}
             · Look ›{/if}
         </button>{/each}
     {/if}
   </div>
+
+  {#if asked[0] && !app.panel}{#key asked[0].id + asked[0].game}<Ask m={asked[0]} more={asked.length - 1} {answer} />{/key}{/if}
 
   {#if app.watched.count}<button class="eyes small" onclick={() => (app.panel = { kind: 'watch' })}>👁 {app.watched.count} watching</button>{/if}
   {#if inMatch && !intro && app.top.time !== null}<div class="time" class:hurry={app.top.time <= 10}>{time(app.top.time)}</div>{/if}

@@ -31,6 +31,8 @@ export interface Match {
   /** The team of a person, and who has said so: 0 they themselves, 1 the host, 2 an admin. */
   picks: Map<string, { team: number; by: number }>;
   members: string[];
+  /** Who would rather not play this. */
+  against: Set<string>;
   results: MatchResult | null;
   /** The characters of the game that runs now. */
   seats: number;
@@ -91,12 +93,20 @@ export class Matches {
         if (match.members.length >= match.max) throw new Error('This match is full');
         if (c.party) this.quit(c.party, c.user.id);
         match.members.push(c.user.id);
+        match.against.delete(c.user.id);
         c.party = match;
         const to = match.state === 'playing' ? match : null;
         this.hub.wake(c, to);
         if (to && match.members.length > match.seats)
           this.hub.send(c, { t: 'toast', text: 'All places are taken. You watch now, and play from the next game on' });
         if (to && c.match !== to) this.hub.go(c, to);
+        return this.hub.everyoneChanged();
+      }
+      case 'match.no': {
+        const match = typeof m.id === 'string' ? this.all.get(m.id) : undefined;
+        if (!match || match.state !== 'gathering' || (c.party !== match && !this.hub.sees(c, match))) return;
+        match.against.add(c.user.id);
+        if (c.party === match) return this.quit(match, c.user.id);
         return this.hub.everyoneChanged();
       }
       case 'match.leave':
@@ -191,6 +201,7 @@ export class Matches {
         fixed: m.picks.get(id)?.by ?? 0,
         plays: this.playsOn(id),
       })),
+      against: [...m.against].filter((id) => this.hub.clients.get(id)?.lobby === m.lobby).map((id) => ({ id, name: this.hub.name(id) })),
       results: m.results,
       next: inside ? m.next : [],
       votes: inside ? Object.fromEntries(m.votes) : {},
@@ -243,7 +254,14 @@ export class Matches {
     if (next.max < m.members.length) throw new Error(next.title + ' is for ' + next.max + ' players at most');
     if (!this.allPlay({ ...m, ...next })) throw new Error('Not everybody here may play ' + next.title);
     this.schedule(m, null);
-    Object.assign(m, next, { state: 'gathering', results: null, picks: night?.sides && m.night?.sides ? m.picks : new Map(), next: [], votes: new Map() });
+    Object.assign(m, next, {
+      state: 'gathering',
+      results: null,
+      picks: night?.sides && m.night?.sides ? m.picks : new Map(),
+      against: new Set(),
+      next: [],
+      votes: new Map(),
+    });
   }
 
   /** May everybody in it play this version? */
@@ -342,6 +360,7 @@ export class Matches {
       state: 'gathering',
       picks: new Map(),
       members: [c.user.id],
+      against: new Set(),
       results: null,
       seats: 0,
       began: 0,

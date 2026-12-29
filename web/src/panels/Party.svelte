@@ -4,6 +4,7 @@
   import { scoreText } from '../lib/score.ts';
   import { app } from '../lib/store.svelte.ts';
   import About from './About.svelte';
+  import Answers from './Answers.svelte';
   import Devices from './Devices.svelte';
   import Games from './Games.svelte';
   import Panel from './Panel.svelte';
@@ -155,6 +156,7 @@
         <p class="row wrap people">
           {#each p.members as m (m.id)}<span>{m.name}{m.id === p.host ? ' (host)' : ''} <Devices plays={m.plays} /></span>{/each}
         </p>
+        {#if p.state === 'gathering'}<Answers m={p} yes={false} />{/if}
         {#if awkward.length}<p class="small dim">It takes more practice on the device of {awkward.map((m) => m.name).join(', ')}.</p>{/if}
       </div>
       {#if g?.manifest && !p.night}<details class="card" open={p.state === 'gathering'}>
@@ -167,7 +169,7 @@
           />
         </details>{/if}
       {#if !inside}<div class="row wrap actions">
-          <button onclick={() => app.send({ t: 'match.join', id: p.id })}>{p.state === 'playing' ? 'Join the match' : 'Join'}</button>
+          <button onclick={() => app.send({ t: 'match.join', id: p.id })}>{p.state === 'playing' ? 'Join the match' : 'I’m in'}</button>
           {#if p.state === 'playing'}<button
               class="soft"
               onclick={() => {
@@ -179,7 +181,15 @@
             </button>{/if}
           {#if app.match}<span class="small dim">You leave {app.match.title} then.</span>{/if}
           <span class="grow"></span>
-          <button class="soft" onclick={() => (app.panel = null)}>Not now</button>
+          {#if p.state === 'gathering' && !p.against.some((m) => m.id === app.me?.id)}<button
+              class="soft"
+              onclick={() => {
+                app.send({ t: 'match.no', id: p.id });
+                app.panel = null;
+              }}
+            >
+              Not this one
+            </button>{:else}<button class="soft" onclick={() => (app.panel = null)}>Close</button>{/if}
         </div>{:else}<div class="row wrap actions">
           {#if host}<button onclick={() => app.send({ t: 'match.start' })}>{start}</button>{:else}<span class="dim">
               {wait !== null ? 'It goes on by itself' : 'Waiting for the host'}
@@ -190,7 +200,8 @@
           <button
             class="plain"
             onclick={() => {
-              app.send({ t: 'match.leave' });
+              // Who leaves before it starts has answered, and is not asked the same again.
+              app.send(p.state === 'gathering' ? { t: 'match.no', id: p.id } : { t: 'match.leave' });
               app.panel = null;
             }}
           >

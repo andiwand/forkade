@@ -320,6 +320,8 @@ export interface MatchInfo {
   teams: { name: string; color: string }[];
   /** The team that somebody has chosen, or null. Fixed: by the host (1) or an admin (2), who can change it. */
   members: { id: string; name: string; team: number | null; fixed: number; plays: Plays }[];
+  /** Who is asked and would rather not. Another game asks everybody again. */
+  against: { id: string; name: string }[];
   results: MatchResult | null;
   /** What they could play next, and who wants what. Only for who is in it. */
   next: { game: string; title: string }[];
@@ -473,6 +475,8 @@ export type ClientMsg =
   /** For oneself, or as the host or an admin for somebody else. null: any team. */
   | { t: 'match.team'; id: string; team: number | null }
   | { t: 'match.join'; id: string }
+  /** Not this game: the answer to what somebody proposes. Who is in it already leaves it. */
+  | { t: 'match.no'; id: string }
   | { t: 'match.leave' }
   /** For the next game: one of those in `next`, or the same again. */
   | { t: 'match.vote'; game: string }

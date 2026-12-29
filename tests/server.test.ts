@@ -362,6 +362,33 @@ describe('matches', () => {
     expect(r.rows.map((x) => x.name)).toEqual(expect.arrayContaining(['Kim', 'Uwe']));
     expect(r.rows).toHaveLength(3);
   });
+  test('people agree or disagree with what somebody proposes, and another game asks them again', { timeout: 20_000 }, async () => {
+    for (const p of [admin, user, kid]) {
+      p.send({ t: 'match.leave' });
+      p.fresh();
+    }
+    admin.send({ t: 'match.create', game: 'longship', settings: {}, bots: 2 });
+    const id = (await admin.wait('matches', (m) => !!m.mine)).mine!;
+    const says = (yes: string[], no: string[], game = 'longship') =>
+      admin.wait('matches', (m) => {
+        const x = m.matches.find((o) => o.id === id);
+        return x?.game === game && x.members.map((o) => o.name).join() === yes.join() && x.against.map((o) => o.name).join() === no.join();
+      });
+    await user.wait('matches', (m) => m.matches.some((x) => x.id === id));
+    user.send({ t: 'match.no', id });
+    kid.send({ t: 'match.join', id });
+    await says(['Ada', 'Kim'], ['Uwe']);
+    // One may think again, in both directions.
+    user.send({ t: 'match.join', id });
+    await says(['Ada', 'Kim', 'Uwe'], []);
+    kid.send({ t: 'match.no', id });
+    await says(['Ada', 'Uwe'], ['Kim']);
+    expect((await kid.wait('matches', (m) => m.matches.some((x) => x.against.length === 1))).mine).toBe(null);
+    admin.send({ t: 'match.game', game: 'high-noon' });
+    await says(['Ada', 'Uwe'], [], 'high-noon');
+    for (const p of [admin, user]) p.send({ t: 'match.leave' });
+    await admin.wait('matches', (m) => !m.matches.some((x) => x.id === id));
+  });
   test('who becomes a child leaves the wrong match', async () => {
     user.send({ t: 'match.create', game: 'one-bullet', settings: {}, bots: 4 });
     await user.wait('matches', (m) => m.matches.some((x) => x.game === 'one-bullet' && x.id === m.mine));
