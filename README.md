@@ -207,5 +207,6 @@ takes an idea or declines it. A taken idea goes to Claude, and its author is nam
 
 ## Settings
 
-Esc, then *Settings*: glow, shadows, sharpness, smooth edges, the drawing styles of the realms, camera shake and the volume. They are kept
-in the browser. Your password is changed there too, and the keys for your own Claude are made there.
+Esc, then *Settings*: glow, shadows, sharpness, smooth edges, the drawing styles of the realms, camera shake and the volume.
+*Controls* has the sensitivity of the mouse, the stick or the touch screen, whichever you play with, and lets you put every action on another
+key. They are kept in the browser. Your password is changed there too, and the keys for your own Claude are made there.

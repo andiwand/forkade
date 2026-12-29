@@ -1,6 +1,6 @@
 <script lang="ts">
   import { saved } from './lib/saved.ts';
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import type { CameraMode } from '../../shared/physics.ts';
   import { EMOTES } from '../../shared/models.ts';
   import { PHRASES } from '../../shared/protocol.ts';
@@ -159,6 +159,16 @@
     if (input.blocked) input.release();
     // Nobody looks at the world behind these.
     if (view) view.paused = ['code', 'wardrobe', 'mini'].includes(app.panel?.kind ?? '');
+  });
+  $effect(() => {
+    if (input) input.binds = playing.binds;
+  });
+  // Who closes a panel, or comes from a game seen from above, goes on without a click. A browser that wants one says no, and
+  // then "Click to play" is there.
+  $effect(() => {
+    void app.panel;
+    void needsLock;
+    if (untrack(() => toClick)) input?.lock();
   });
   $effect(() => {
     if (!input || !view) return;
@@ -357,7 +367,7 @@
 
   {#if asks}
     <div class="prompt" class:free={!asks.at} style:left={asks.at ? asks.at.x + 'px' : null} style:top={asks.at ? asks.at.y + 'px' : null}>
-      {#if !touch}<kbd>{pad ? 'X' : 'E'}</kbd>{/if}
+      {#if !touch}<kbd>{keyName({ key: 'E', label: '' }, playing.how, mode)}</kbd>{/if}
       {asks.text}{#if asks.using > 0}<i style:width={asks.using * 100 + '%'}></i>{/if}
     </div>
   {/if}

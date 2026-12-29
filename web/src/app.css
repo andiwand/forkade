@@ -152,6 +152,20 @@ kbd {
   gap: 10px;
   align-items: center;
 }
+/* Two columns in a panel, when there is room for them. */
+.halves {
+  display: grid;
+  gap: 14px 18px;
+  align-items: start;
+}
+.halves > * {
+  min-width: 0;
+}
+@media (min-width: 820px) {
+  .halves {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 /* The buttons that decide stay in sight, however long the panel is. */
 .actions {
   position: sticky;

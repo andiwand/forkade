@@ -1,6 +1,8 @@
 // What one plays with, how the keys are called there, and which games fit.
 import { acts, deviceOf, DEVICES, short, type Control, type Device, type Fits, type How, type Plays } from '../../../shared/devices.ts';
 import type { CameraMode } from '../../../shared/physics.ts';
+import { readBinds, rename, type Binds } from '../game/binds.ts';
+import { save, saved } from './saved.ts';
 
 export const DEVICE: Record<Device, string> = { phone: 'Phone', tablet: 'Tablet', laptop: 'Laptop with a trackpad', pc: 'PC with a mouse', gamepad: 'Gamepad' };
 export const WITH: Record<How, string> = { touch: 'touch screen', keys: 'keyboard and mouse', pad: 'gamepad' };
@@ -14,6 +16,12 @@ class Playing {
     with: this.how,
   });
   device = $derived(deviceOf(this.plays));
+  /** The keys that somebody chose for themselves. */
+  binds = $state.raw<Binds>(readBinds(saved('binds')));
+  choose(b: Binds) {
+    this.binds = b;
+    save('binds', JSON.stringify(b));
+  }
 }
 export const playing = new Playing();
 
@@ -41,7 +49,8 @@ const TOUCH: Record<string, string> = { move: 'Stick', jump: 'Jump', sprint: 'St
 /** The name of a key from `controls` on what one plays with. */
 export function keyName(c: Control, how: How, mode: CameraMode): string {
   const does = acts(c.key);
-  if (how === 'keys' || !does.length) return c.key;
+  if (how === 'keys' && does.length) return rename(c.key, playing.binds);
+  if (!does.length) return c.key;
   const hold = /hold/i.test(c.key) ? 'Hold ' : '';
   if (how === 'pad') return /^f$/i.test(c.key.trim()) ? 'R3' : hold + does.map((a) => PAD[a] ?? a).join(' ');
   if (does[0] === 'primary') return mode === 'top' ? 'Tap' : 'Big button';

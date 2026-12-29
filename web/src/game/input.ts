@@ -1,6 +1,7 @@
 // Keys and mouse, a gamepad or a touch screen, turned into the steps that the server understands.
 import { saved } from '../lib/saved.ts';
 import type { How } from '../../../shared/devices.ts';
+import { normal, type Binds } from './binds.ts';
 import * as THREE from 'three';
 import { LEVEL, PLANE, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
 import { BTN, type InputStep } from '../../../shared/protocol.ts';
@@ -43,6 +44,8 @@ const HOLD: Record<string, number> = {
 };
 const EMOTE_KEYS: Record<string, string> = { KeyF: 'bow', KeyG: 'wave', KeyH: 'laugh', KeyJ: 'dance' };
 
+/** Before each had its own, all of them had the one of the mouse. */
+const speedOf = (key: string) => Number(saved(key) ?? saved('mouse') ?? 1) || 1;
 const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
 
 export class Input {
@@ -69,7 +72,12 @@ export class Input {
   private shows = false;
   /** A panel or a text field has the keys. */
   blocked = false;
-  speed = Number(saved('mouse') ?? 1);
+  /** How fast one looks around, with each of them. */
+  speeds: Record<How, number> = { keys: speedOf('mouse'), pad: speedOf('look-pad'), touch: speedOf('look-touch') };
+  /** Up is down, and down is up. */
+  invert = saved('invert') === '1';
+  /** The keys that somebody chose for themselves. */
+  binds: Binds = {};
   /** From above: the place on the floor under the mouse. */
   private floor: [number, number] | null = null;
   onKey: (code: string, letter: string) => boolean = () => false;
@@ -107,7 +115,7 @@ export class Input {
     addEventListener(
       'keyup',
       (e) => {
-        this.down.delete(e.code);
+        this.down.delete(normal(this.binds, e.code).code);
         // macOS says nothing about keys that go up while Cmd is down.
         if (e.key === 'Meta') this.down.clear();
       },
@@ -178,7 +186,8 @@ export class Input {
   turn(yaw: number, pitch: number) {
     if (this.wheels !== null) return;
     if (yaw || pitch) this.turned = performance.now();
-    const k = this.speed * this.zoom;
+    const k = this.speeds[this.how] * this.zoom;
+    if (this.invert) pitch = -pitch;
     this.yaw += yaw * k;
     this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch + pitch * k));
     if (!this.plane || (!yaw && !pitch)) return;
@@ -284,20 +293,22 @@ export class Input {
     // Shortcuts of the browser are not for the game.
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // What a key is called differs between keyboards; where it is, matters only for walking.
-    const letter = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
-    if (!e.repeat && this.onKey(e.code, letter)) {
+    const own = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
+    const { code, letter } = normal(this.binds, e.code, own);
+    if (!e.repeat && this.onKey(code, letter)) {
       e.preventDefault();
       return;
     }
     if (this.blocked) return;
-    if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code)) e.preventDefault();
-    if (e.repeat) return;
-    this.down.add(e.code);
-    this.tapped |= HOLD[e.code] ?? 0;
-    if (e.code === 'KeyQ') this.onAct('ability');
+    // Some browsers search with / and '.
+    if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(e.code) || code !== e.code) e.preventDefault();
+    if (e.repeat || !(code || letter)) return;
+    this.down.add(code);
+    this.tapped |= HOLD[code] ?? 0;
+    if (code === 'KeyQ') this.onAct('ability');
     if (letter === 'r') this.onAct('reload');
-    if (/^Digit[1-9]$/.test(e.code)) this.onAct(e.code.slice(5));
-    const m = EMOTE_KEYS[e.code];
+    if (/^Digit[1-9]$/.test(code)) this.onAct(code.slice(5));
+    const m = EMOTE_KEYS[code];
     if (m) this.onEmote(m);
   }
 

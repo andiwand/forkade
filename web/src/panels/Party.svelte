@@ -11,6 +11,7 @@
   import Standing from './Standing.svelte';
   /** id: what somebody else proposes, to look at before one joins. */
   let { id }: { id?: string } = $props();
+  let look = $state<string | null>(null);
   const p = $derived(id ? (app.matches.find((m) => m.id === id) ?? null) : app.match);
   const inside = $derived(!!p && p.id === app.mine);
   const hostName = $derived(p?.members.find((m) => m.id === p.host)?.name ?? '');
@@ -56,11 +57,13 @@
 </script>
 
 {#if p && other && host && p.state !== 'playing'}
-  <Panel title="Play something else" onback={() => (other = false)}>
+  <Panel title="Play something else" wide onback={() => (look ? (look = null) : (other = false))}>
     <Games
       now={p.game}
+      bind:look
       choose={(game) => {
         other = false;
+        look = null;
         app.send({ t: 'match.game', game });
       }}
     />

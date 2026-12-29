@@ -457,6 +457,8 @@ each part is proven.
 - the kits `lobby`, `football`, `horses` and `pets`, `game.path` and `game.fence`, with the two lobbies
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
   Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. B is C (crouch) and pressing the right stick is F
+- keys of one's own. A game always sees the normal keys, and `controls`, `hud.keys` and slots show those that somebody chose. So write
+  keys there, and not in a tip or an objective
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
   round button. From above, a tap is a click on that place. See [Phones, tablets and gamepads](#phones-tablets-and-gamepads)
 - `player.pet`, `player.horse` and `onDress`, with Giddy Up, Snow Paws, Counting Sheep and the lobby

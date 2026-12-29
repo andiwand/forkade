@@ -9,7 +9,11 @@
   const inMatch = $derived(!!app.scene?.match);
   const pad = $derived(playing.how === 'pad');
   const touch = $derived(playing.how === 'touch');
+  /** Its own keys come first, and then the others are folded away. */
+  const ours = $derived(inMatch && !app.watching && !!app.scene?.controls.length);
+  const roomy = innerWidth >= 820;
   const PATH = {
+    settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
     games: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
     make: 'M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19zM13.500 7l3.500 3.500M5.500 4v4M3.500 6h4M19 16v4M17 18h4',
     wardrobe: 'M8 4l-5 3.500 2 4 2-1V20h10v-9.500l2 1 2-4L16 4c-1 2-2.300 2.700-4 2.700S9 6 8 4z',
@@ -60,63 +64,76 @@
   const logout = () => api('logout', {}).then(() => location.reload(), say);
 </script>
 
-<Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name}>
-  <div class="col">
-    {#if inMatch && !app.watching}<div class="row wrap">
-        <button
-          class="grow"
+{#snippet keys()}
+  <dl class="keylist">
+    {#each pad ? PAD_KEYS : touch ? TOUCH_KEYS : KEYS as [k, what] (k)}<dt><kbd>{pad || touch ? k : keyName({ key: k!, label: '' }, 'keys', mode)}</kbd></dt>
+      <dd>{what}</dd>{/each}
+  </dl>
+{/snippet}
+
+<Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name} mid>
+  <div class="halves">
+    <div class="col">
+      {#if inMatch && !app.watching}<button
           onclick={() => {
             app.send({ t: 'match.leave' });
             app.panel = null;
           }}
         >
           Back to the lobby
+        </button>{/if}
+      <nav>
+        {#each places as [icon, name, color, to] (icon)}<button class="place" onclick={() => (app.panel = to)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke={color}><path d={PATH[icon]} /></svg>{name}
+          </button>{/each}
+        <button class="place" onclick={() => (app.panel = { kind: 'options' })}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke="var(--dim)"><path d={PATH.settings} /></svg>Settings
         </button>
-        {#if shoot}<button class="soft" onclick={shoot}>Picture for the card</button>{/if}
-      </div>{/if}
-    <nav>
-      {#each places as [icon, name, color, to] (icon)}<button class="place" onclick={() => (app.panel = to)}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke={color}><path d={PATH[icon]} /></svg>{name}
-        </button>{/each}
-    </nav>
-    <button
-      class="soft"
-      onclick={() => {
-        app.send(app.watching ? { t: 'play' } : { t: 'see', id: app.mine && inMatch ? app.mine : null });
-        app.panel = null;
-      }}
-    >
-      {app.watching ? 'Play again' : inMatch ? 'Stop playing and only watch' : 'Only watch'}
-    </button>
-    {#if inMatch && !app.watching && app.scene?.controls.length}<div class="card">
-        <h3>In this game</h3>
-        <dl class="keylist">
-          {#each app.scene.controls as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
-            <dd>{c.label}</dd>{/each}
-        </dl>
-      </div>{/if}
-    <div class="card">
-      <h3>{pad ? 'With the gamepad' : touch ? 'On the touch screen' : 'Everywhere'}</h3>
-      <dl class="keylist">
-        {#each pad ? PAD_KEYS : touch ? TOUCH_KEYS : KEYS as [k, what] (k)}<dt><kbd>{k}</kbd></dt>
-          <dd>{what}</dd>{/each}
-      </dl>
+      </nav>
+      <button
+        class="soft"
+        onclick={() => {
+          app.send(app.watching ? { t: 'play' } : { t: 'see', id: app.mine && inMatch ? app.mine : null });
+          app.panel = null;
+        }}
+      >
+        {app.watching ? 'Play again' : inMatch ? 'Stop playing and only watch' : 'Only watch'}
+      </button>
     </div>
-    <footer class="row wrap">
-      <button class="plain" onclick={() => (app.panel = { kind: 'options' })}>Settings</button>
-      {#if fullscreen.can}<button class="plain" onclick={() => void fullscreen.toggle()}>{fullscreen.on ? 'Leave fullscreen' : 'Fullscreen'}</button>{/if}
-      {#if app.me?.role === 'admin'}<button class="plain" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}
-      <span class="grow"></span>
-      <button class="plain" onclick={logout}>Sign out ({app.me?.name})</button>
-    </footer>
+    <div class="col">
+      {#if ours}<div class="card">
+          <h3>In this game</h3>
+          <dl class="keylist">
+            {#each app.scene?.controls ?? [] as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
+              <dd>{c.label}</dd>{/each}
+          </dl>
+        </div>{/if}
+      {#if inMatch && app.match}<div class="row wrap">
+          <button class="soft grow" onclick={() => (app.panel = { kind: 'game', id: app.match!.game })}>About this game</button>
+          {#if shoot}<button class="soft grow" onclick={shoot}>Picture for the card</button>{/if}
+        </div>{/if}
+      <details class="card" open={!ours && roomy}>
+        <summary>{pad ? 'With the gamepad' : touch ? 'On the touch screen' : 'Keys that work everywhere'}</summary>
+        {@render keys()}
+      </details>
+    </div>
   </div>
+  <footer class="row wrap">
+    {#if fullscreen.can}<button class="plain" onclick={() => void fullscreen.toggle()}>{fullscreen.on ? 'Leave fullscreen' : 'Fullscreen'}</button>{/if}
+    {#if app.me?.role === 'admin'}<button class="plain" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}
+    <span class="grow"></span>
+    <button class="plain" onclick={logout}>Sign out ({app.me?.name})</button>
+  </footer>
 </Panel>
 
 <style>
+  summary {
+    cursor: pointer;
+    font-weight: 800;
+  }
   nav {
     display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: 1fr;
+    grid-template-columns: repeat(3, 1fr);
     gap: 8px;
   }
   .place {
@@ -143,12 +160,6 @@
   }
   footer {
     gap: 2px 8px;
-    margin: 0 -8px -6px;
-  }
-  @media (max-width: 480px) {
-    nav {
-      grid-auto-flow: row;
-      grid-template-columns: repeat(auto-fit, minmax(92px, 1fr));
-    }
+    margin: 10px -8px -6px;
   }
 </style>

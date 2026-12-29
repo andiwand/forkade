@@ -1,10 +1,13 @@
 <script lang="ts">
   import { deviceOf } from '../../../shared/devices.ts';
+  import type { GameInfo } from '../../../shared/protocol.ts';
   import { DEVICE, playing } from '../lib/device.svelte.ts';
-  import { app, warm } from '../lib/store.svelte.ts';
+  import { app } from '../lib/store.svelte.ts';
+  import About from './About.svelte';
   import Facts from './Facts.svelte';
-  /** choose: for people who are together already, instead of opening the card of a game. */
-  let { choose, now }: { choose?: (id: string) => void; now?: string } = $props();
+  /** choose: for people who are together already, instead of opening the card of a game. look: which one they read about. */
+  let { choose, now, look = $bindable(null) }: { choose?: (id: string) => void; now?: string; look?: string | null } = $props();
+  const seen = $derived(choose && look ? app.games.find((g) => g.id === look && g.manifest) : null);
   const SORT = { liked: 'Most liked', played: 'Most played', fresh: 'New first', short: 'Short first', name: 'By name' } as const;
   let sort = $state<keyof typeof SORT>('liked');
   let short = $state(false);
@@ -38,45 +41,64 @@
           a.title.localeCompare(b.title),
       ),
   );
-  const open = (id: string) => (choose ? choose(id) : (app.panel = { kind: 'game', id }));
+  const open = (id: string) => (choose ? (look = id) : (app.panel = { kind: 'game', id }));
+  function play(g: GameInfo) {
+    if (choose) return choose(g.id);
+    app.send({ t: 'match.create', game: g.id, settings: {}, bots: g.manifest?.players.fill ?? 0 });
+    app.send({ t: 'match.start' });
+    app.panel = null;
+  }
   const surprise = $derived(list.filter((g) => g.manifest && !g.manifest.lobby));
 </script>
 
-<div class="row wrap filters">
-  <select bind:value={sort} aria-label="Order">
-    {#each Object.entries(SORT) as [k, v] (k)}<option value={k}>{v}</option>{/each}
-  </select>
-  <button class:soft={!fits} aria-pressed={fits} onclick={() => (fits = !fits)}>{people > 1 ? 'Fits the ' + people + ' of us' : 'Fits just me'}</button>
-  <button class:soft={!short} aria-pressed={short} onclick={() => (short = !short)}>Short</button>
-  <button class:soft={!teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Teams</button>
-  <button class:soft={!endless} aria-pressed={endless} onclick={() => (endless = !endless)}>Endless</button>
-  <button class:soft={!handy} aria-pressed={handy} onclick={() => (handy = !handy)}>
-    {devices.length > 1
-      ? 'Good on all our devices'
-      : 'Good on a ' + DEVICE[devices[0]!].split(' ')[0]!.replace('Phone', 'phone').replace('Tablet', 'tablet').replace('Gamepad', 'gamepad')}
-  </button>
-  <span class="grow"></span>
-  {#if !choose && !app.scene?.match}<button class="soft" onclick={() => (app.panel = { kind: 'night' })}>Game night</button>{/if}
-  <button class="soft" disabled={!surprise.length} onclick={() => open(surprise[Math.floor(Math.random() * surprise.length)]!.id)}>Surprise us</button>
-</div>
-<div class="games">
-  {#each list as g (g.id)}
-    {@const m = g.manifest}
-    <article class="card">
-      {#if g.pictures[0]}<img src={'/api/picture/' + g.id + '/' + g.pictures[0]} alt="" loading="lazy" />{/if}
-      <h3>{g.title}</h3>
-      <p class="small dim about">{m?.about ?? 'Does not load'}</p>
-      <Facts {g} />
-      {#if g.likes || g.ownerName}<p class="small dim">
-          {[g.likes ? '♥ ' + g.likes : '', g.ownerName ? 'by ' + g.ownerName : ''].filter(Boolean).join(' · ')}
-        </p>{/if}
-      <div class="row">
-        <button onclick={() => open(g.id)}>{choose ? 'Choose' : m?.lobby ? 'Look' : 'Play'}</button>
-        {#if !choose && !app.me?.kid}<button class="soft" onpointerenter={warm} onclick={() => (app.panel = { kind: 'code', id: g.id })}>Code</button>{/if}
-      </div>
-    </article>
-  {:else}<p class="dim">No game is like that. Take a filter away.</p>{/each}
-</div>
+{#if seen}
+  <div class="col one">
+    <h3>{seen.title}</h3>
+    <About g={seen} />
+    <div class="row wrap actions">
+      <button class="grow" onclick={() => play(seen)}>Choose this one</button>
+      <button class="soft" onclick={() => (look = null)}>Other games</button>
+    </div>
+  </div>
+{:else}
+  <div class="row wrap filters">
+    <select bind:value={sort} aria-label="Order">
+      {#each Object.entries(SORT) as [k, v] (k)}<option value={k}>{v}</option>{/each}
+    </select>
+    <button class:soft={!fits} aria-pressed={fits} onclick={() => (fits = !fits)}>{people > 1 ? 'Fits the ' + people + ' of us' : 'Fits just me'}</button>
+    <button class:soft={!short} aria-pressed={short} onclick={() => (short = !short)}>Short</button>
+    <button class:soft={!teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Teams</button>
+    <button class:soft={!endless} aria-pressed={endless} onclick={() => (endless = !endless)}>Endless</button>
+    <button class:soft={!handy} aria-pressed={handy} onclick={() => (handy = !handy)}>
+      {devices.length > 1
+        ? 'Good on all our devices'
+        : 'Good on a ' + DEVICE[devices[0]!].split(' ')[0]!.replace('Phone', 'phone').replace('Tablet', 'tablet').replace('Gamepad', 'gamepad')}
+    </button>
+    <span class="grow"></span>
+    {#if !choose && !app.scene?.match}<button class="soft" onclick={() => (app.panel = { kind: 'night' })}>Game night</button>{/if}
+    <button class="soft" disabled={!surprise.length} onclick={() => open(surprise[Math.floor(Math.random() * surprise.length)]!.id)}>Surprise us</button>
+  </div>
+  <div class="games">
+    {#each list as g (g.id)}
+      {@const m = g.manifest}
+      <article class="card">
+        <button class="look" onclick={() => open(g.id)}>
+          {#if g.pictures[0]}<img src={'/api/picture/' + g.id + '/' + g.pictures[0]} alt="" loading="lazy" />{/if}
+          <h3>{g.title}</h3>
+        </button>
+        <p class="small dim about">{m?.about ?? 'Does not load'}</p>
+        <Facts {g} />
+        {#if g.likes || g.ownerName}<p class="small dim">
+            {[g.likes ? '♥ ' + g.likes : '', g.ownerName ? 'by ' + g.ownerName : ''].filter(Boolean).join(' · ')}
+          </p>{/if}
+        <div class="row">
+          {#if m && !m.lobby}<button onclick={() => play(g)}>{choose ? 'Choose' : 'Play'}</button>{/if}
+          <button class="soft" onclick={() => open(g.id)}>Details</button>
+        </div>
+      </article>
+    {:else}<p class="dim">No game is like that. Take a filter away.</p>{/each}
+  </div>
+{/if}
 
 <style>
   .filters {
@@ -98,9 +120,34 @@
   article {
     overflow: hidden;
   }
+  .look {
+    display: block;
+    margin: -13px -15px 0;
+    padding: 0 15px;
+    text-align: left;
+    color: inherit;
+    background: none;
+    border-radius: 14px 14px 0 0;
+    box-shadow: none;
+  }
+  .look:active:not(:disabled) {
+    transform: none;
+    box-shadow: none;
+  }
+  .look:focus-visible {
+    outline-offset: -3px;
+  }
+  .look h3 {
+    padding-top: 10px;
+  }
+  .one {
+    max-width: 760px;
+    margin: auto;
+  }
   img {
+    display: block;
     width: calc(100% + 30px);
-    margin: -13px -15px 2px;
+    margin: 0 -15px;
     aspect-ratio: 16 / 9;
     object-fit: cover;
     background: #0003;
