@@ -514,7 +514,7 @@ defineGame({
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },
   modes: ['alone', 'teams'],
-  use: [rounds({ count: 6, seconds: 45, ready: 3, pause: 3.5, banner: false, reason: 'All balls are in the shed' })],
+  use: [rounds({ count: 6, seconds: 45, ready: 5, pause: 3.5, banner: false, reason: 'All balls are in the shed' })],
   controls: [
     { key: 'Hold Click', label: 'Putt: the longer you hold, the harder' },
     { key: 'A D', label: 'Turn a little' },
@@ -801,6 +801,8 @@ defineGame({
       this.stand(game, p, V.turn([x, 0, z], [def.way[1][0] * 0.5 + x * 0.5, 0, def.way[1][1]]));
       p.camera({ at: [def.crowd?.[0] < 0 ? 7 : -7.5, 8.5, 13.5], to: [def.cup[0] * 0.5, 0, -1], fov: 52 });
     }
+    // First the whole hole, and then one's own ball: while it counts, one already looks around and aims.
+    game.inRound.after((round === 1 ? 6 : 5) - 2.7, () => this.behind(game));
     game.banner(big ? 'Last hole: giant balls!' : 'Hole ' + round + ': ' + def.name, {
       sub: big ? def.name + '. Everything counts double' : def.hint,
       color: big ? '#ffd23f' : '#ffffff',
@@ -811,7 +813,8 @@ defineGame({
       game.music({ tune: 'cancan', energy: 0.9 });
     }
   },
-  onGo(game) {
+  /** The view to play with. */
+  behind(game: Game) {
     const { big } = game.state;
     for (const p of game.players) p.camera({ follow: p.data.thing, back: big ? 7 : 5.6, up: big ? 3.1 : 2.3 });
   },
