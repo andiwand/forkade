@@ -307,7 +307,7 @@ defineGame({
       for (const t of s.mats) t.remove();
       for (const p of game.players) p.nameHidden = false;
       game.setTimer(s.long);
-      this.shout(game, 'The bakeries are open!', { sub: 'Go with your buns', color: '#ffd23f', secs: 2.5 });
+      this.shout(game, 'The bakeries are open!', { sub: 'Go with your buns. Every third blow in a row is a big one', color: '#ffd23f', secs: 2.5 });
       game.sound('bell');
     });
   },
@@ -598,13 +598,7 @@ defineGame({
 
   // --- Moves ---
   /** Those that a move reaches, the nearest first. */
-  inside(game: Game, p: Player, { far, wide = -1, most }) {
-    const gap = (x) => V.flat(p, x) - x.data.r;
-    return game.state.foes[p.data.side]
-      .filter((x) => gap(x) < far && (gap(x) < 0.5 || p.facing(x) > wide))
-      .sort((a, b) => gap(a) - gap(b))
-      .slice(0, most);
-  },
+  inside: (game: Game, p: Player, o) => p.within(game.state.foes[p.data.side], { ...o, size: (x) => x.data.r }),
   act(game: Game, p: Player, which) {
     const s = game.state;
     const d = p.data;

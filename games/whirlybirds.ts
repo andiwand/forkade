@@ -52,7 +52,7 @@ defineGame({
     for (const p of game.players) {
       const i = game.players.indexOf(p);
       const at = V.circle(5.4, i, game.players.length, 0.9);
-      p.data = { start: [...at, V.turn(at)], load: [], hoist: null };
+      p.data = { start: [...at, V.turn(at)], load: [], hoist: null, wild: chance(0.3) };
       p.speed = p.isBot ? 0.72 : 1;
       const color = p.look.shirt;
       p.data.heli = p.mount('fly', { model: 'helicopter', color, color2: '#fff3e0' }, [0, 0, 0], { lean: [1.1, 1.1] });
@@ -106,6 +106,7 @@ defineGame({
   },
 
   start(game) {
+    game.finale(40, { text: 'The town goes under', sub: 'Everybody on the raft counts double' }, () => (game.state.rush = true));
     for (let i = 0; i < 9; i++) this.someone(game);
     game.every(2.5, () => game.npcs.length < 7 + game.players.length && this.someone(game));
   },
@@ -208,7 +209,9 @@ defineGame({
   point(game: Game, p: Player) {
     const { mark, load, hoist } = p.data;
     const n = load.length < SEATS && !hoist ? p.nearest(game.npcs.filter((o) => !o.data.by && o.onGround)) : null;
-    mark.hidden = !n || V.flat(n, p) > 22;
+    const far = n && V.flat(n, p) > 22;
+    p.point(load.length === SEATS ? game.state.raft : far ? n : null, { up: 3 });
+    mark.hidden = !n || far;
     if (mark.hidden) return;
     mark.pos = V.add(n.pos, [0, n.data.ring ? 1.3 : 0.08, 0]);
     mark.color = V.flat(n, p) < 2.4 && p.pos[1] - n.pos[1] < REACH ? '#7dff9a' : '#ffd23f';
@@ -253,7 +256,7 @@ defineGame({
     d.full ||= d.load.length === SEATS;
     d.load.pop();
     this.seats(p);
-    p.score++;
+    p.score += game.state.rush ? 2 : 1;
     game.fx('hearts', V.sub(p.pos, [0, 1, 0]), { sound: 'ding' });
     if (d.load.length) return;
     if (d.full) {
@@ -295,6 +298,7 @@ defineGame({
     const look = d.load.pop();
     d.full = false;
     this.seats(other);
+    other.tip('Somebody fell out. Keep away from the others');
     this.wait(game, V.go(other.pos, rand(360), 1.6), look);
     game.feed(player.name + ' shook somebody out of ' + other.name + "'s helicopter");
   },
@@ -304,6 +308,9 @@ defineGame({
     const { level } = game.state;
     const cruise = level + 12;
     if (d.hoist) return bot.stop();
+    // Now and then one goes for a full helicopter.
+    const prey = !d.load.length && bot.nearest(bot.foes().filter((p) => p.data.load.length));
+    if (prey && V.flat(prey, bot) < 14 && d.wild && !bot.wait('ram')) return bot.goTo(prey.pos, { near: 0.2 });
     if (d.goal && (!game.npcs.includes(d.goal) || (d.goal.data.by && d.goal.data.by !== bot))) d.goal = null;
     d.goal ??= bot.claim(game.npcs.filter((n) => !n.data.by && n.onGround));
     const home = d.load.length >= SEATS || !d.goal || (d.load.length && (game.timeLeft < 25 || V.flat(bot, [0, 0, 0]) * 1.6 < V.flat(bot, d.goal)));

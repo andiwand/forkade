@@ -107,7 +107,7 @@ defineGame({
   onRound(game, { round }) {
     if (round > 1) this.lay(game);
     for (const p of game.players) {
-      p.data = { owes: null };
+      p.data = { owes: null, slow: rand(0, 2) };
       p.give({ ...WEAPONS.fists, push: 11 });
     }
     game.sound('bell');
@@ -189,7 +189,8 @@ defineGame({
     if (p.holding) return p.fight(foe);
     if (p.distance(foe) < 5) {
       p.goTo(foe, { near: 1.1, run: chance(0.3) });
-      p.attack(foe, { error: 12, delay: 0.25 });
+      // Some are better at it than others.
+      p.attack(foe, { error: 8 + p.data.slow * 5, delay: 0.2 + p.data.slow * 0.12 });
       return;
     }
     const chair = game.find('room').find((t) => t.carry && !t.holder && p.distance(t) < 4);

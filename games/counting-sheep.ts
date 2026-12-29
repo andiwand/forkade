@@ -97,8 +97,7 @@ defineGame({
   },
 
   // --- The flock ---
-  sheep(game: Game) {
-    const black = chance(0.16);
+  sheep(game: Game, black = chance(0.16)) {
     const at = [rand(-9, 9), 0, rand(-14, 14)];
     const t = game.spawn({ model: 'sheep', pos: at, turn: rand(360), ...(black ? { color: '#4a4452', color2: '#2b2430' } : {}) });
     game.state.sheep.push({ t, x: at[0], z: at[2], vx: 0, vz: 0, worth: black ? 3 : 1, fear: 0, by: null, home: 0, mood: rand(360), next: rand(4) });
@@ -282,6 +281,9 @@ defineGame({
 
   start(game) {
     game.every(33, () => this.prowl(game));
+    game.finale(40, { text: 'The black sheep are loose', sub: 'They are quick, and each counts three' }, () => {
+      for (let i = 0; i < 3; i++) this.sheep(game, true);
+    });
     game.every(3, () => {
       const s = pick(game.state.sheep);
       if (s) this.baa(game, s);

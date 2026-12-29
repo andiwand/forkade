@@ -361,7 +361,7 @@ defineGame({
     this.town(game);
     this.bank(game);
     for (const p of game.players) {
-      p.data = { own: { ...p.look }, gun: 0, skill: rand(0.7, 1.2) };
+      p.data = { own: { ...p.look }, gun: p.isBot ? p.id % 3 : 0, skill: rand(0.7, 1.2) };
     }
     this.heist(game);
   },
@@ -680,7 +680,7 @@ defineGame({
     } else if (driver && !driver.isBot && s.van.idle < 6) {
       s.asks = p;
       p.tip('You asked ' + driver.name + ' for the wheel');
-      return driver.tip(p.name + ' wants to drive. Special (Q) gives the wheel away');
+      return driver.tip(p.name + ' wants to drive. Special gives the wheel away');
     }
     const from = seats.indexOf(to);
     s.asks = null;

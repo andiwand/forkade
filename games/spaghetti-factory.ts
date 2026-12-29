@@ -483,7 +483,7 @@ defineGame({
       return b?.d === d ? [] : [{ ...c, d }];
     });
     if (todo.length) d.job = best(todo, (o) => -V.flat(p, at(o.x, o.z)));
-    else if (game.settings.sabotage && chance(0.02)) {
+    else if (game.settings.sabotage && chance(0.08)) {
       const b = pick([...s.belts.values()].filter((x) => x.team !== p.team));
       if (b) d.job = { x: b.x, z: b.z, d: randInt(0, 3) };
     } else p.wander({ around: at(7, p.team ? 12.5 : 3.5), radius: 5 });

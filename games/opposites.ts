@@ -29,6 +29,9 @@ defineGame({
   controls: [{ key: 'Click', label: 'Switch your pole' }],
   tags: ['party', 'physics', 'timing'],
 
+  start(game) {
+    game.finale(30, { text: 'Double points', sub: 'And the beat is faster', music: { tempo: 150, energy: 1 } }, () => (game.state.late = true));
+  },
   setup(game) {
     const n = game.players.length;
     const r = 3.4 + n * 0.6;
@@ -109,11 +112,6 @@ defineGame({
     if (!game.playing) return;
     s.next -= dt;
     const beat = s.late ? LAST : BEAT;
-    if (!s.late && game.timeLeft! < 30) {
-      s.late = true;
-      game.banner('Double points', { sub: 'And the beat is faster', color: '#ffd23f' });
-      game.music({ tempo: 150, energy: 1 });
-    }
     // The platform gets smaller and smaller.
     const r = s.wide * lerp(0.72, 1, game.timeLeft! / this.duration);
     if (s.r - r > 0.1) {
@@ -173,6 +171,10 @@ defineGame({
     game.fx('sparks', V.add(p.pos, [0, 1, 0]), { color: hue(p.data.q), size: 0.6 });
   },
   onFall(game, { player: p }) {
+    if (!p.data.warned) {
+      p.data.warned = true;
+      p.tip('A red arrow means: over the edge at the next beat. Switch!');
+    }
     const by = p.data.by?.until > game.time ? p.data.by.p : null;
     p.data.by = null;
     game.sound('whoosh', p);

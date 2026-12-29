@@ -54,7 +54,8 @@ defineGame({
     ])
       game.spawn({ model: pick(['barrel', 'crate']), pos: [x, 0, z], size: [0.7, 0.8, 0.7] });
     const s: any = (game.state = { bilge, gone: 0, speed: 1.5, water: 0, trouble: 8, ice: 30, iceHit: 0, sinking: false, level: 0 });
-    s.hard = { calm: 0.75, rough: 1.5, furious: 3 }[game.settings.trouble];
+    // For one alone there is less to do, and a full crew is never idle.
+    s.hard = { calm: 0.5, rough: 1, furious: 2 }[game.settings.trouble] * Math.min(2.7, 0.35 + 0.4 * game.players.length);
     // It turns where it goes through the side of the ship: the grip inside, the blade in the sea.
     game.model('sweep', {
       parts: [
@@ -214,6 +215,9 @@ defineGame({
     // It grows on its way, breaks at the side of the ship and falls back.
     const crest = game.spawn({ model: 'wave', pos: [k * 30, -4.2, 0], turn: k > 0 ? 0 : 180, solid: false });
     crest.moveTo([k * 6.6, -1.1, 0], 2.4);
+    // Most of them see it in time.
+    for (const p of game.bots) p.data.ducks = chance(0.7);
+    game.after(1.7, () => game.bots.forEach((p) => p.data.ducks && (p.pose = 'crouch')));
     game.after(2.4, () => {
       crest.moveTo([k * 5.6, -6, 0], 0.9);
       crest.remove(0.9);
@@ -223,7 +227,8 @@ defineGame({
       for (let z = FRONT; z < BACK; z += 3) game.fx('splash', [k * 2.6, 0.4, z], { size: 2 });
       let wet = 0;
       for (const p of game.alive) {
-        if (p.isBot ? chance(0.7) : p.crouching) continue;
+        if (p.isBot && p.data.ducks) p.pose = 'stand';
+        if (p.isBot ? p.data.ducks : p.crouching) continue;
         wet++;
         p.hit({ dir: [-k, 0, 0], push: 9, up: 4, stun: 0.9 });
       }
@@ -429,10 +434,12 @@ defineGame({
     player.say('Brrr!');
   },
 
-  hud(game) {
+  hud(game, p) {
     const s = game.state;
+    const bad = p === s.traitor;
     return {
-      objective: 'Bring the ship home',
+      objective: bad ? 'Sink the ship, and let nobody notice' : 'Bring the ship home',
+      slots: bad ? [{ key: 'Q', label: 'Drill a hole', color: '#ff5d5d', active: !p.wait('drill') }] : [],
       bars: [
         {
           label: Math.max(0, Math.ceil(game.settings.distance - s.gone)) + ' m to go',
@@ -443,7 +450,6 @@ defineGame({
         { label: 'Water in the ship', value: Math.round(s.water), max: 100, color: s.water > 60 ? '#ff5d5d' : '#5fb7e5' },
         { label: 'Speed', value: Math.round(s.speed * 4) / 4, max: 9, color: '#9be37a' },
       ],
-      keys: s.berg && !s.steered ? [{ key: '!', label: 'Hold the rudder at the stern' }] : [],
     };
   },
 
@@ -454,6 +460,7 @@ defineGame({
 
   bot(game, p) {
     const s = game.state;
+    if (p.pose === 'crouch') return p.stop();
     if (s.traitor === p && !p.wait('drill') && chance(0.03)) return this.onAction(game, { player: p, action: 'ability' });
     const old = p.data.job;
     const beast = p.claim(game.find('tentacle'));

@@ -149,7 +149,7 @@ defineGame({
     }
     for (const p of game.players) {
       if (!p.alive || p.data.out) continue;
-      if (!p.isBot) p.banner('The clock strikes', { sub: p.data.hunts ? 'Who does not join in?' : 'Q: do what everybody does', color: '#ffd23f', secs: 1.6 });
+      if (!p.isBot) p.banner('The clock strikes', { sub: p.data.hunts ? 'Who does not join in?' : 'Do what everybody does', color: '#ffd23f', secs: 1.6 });
       else if (!p.data.hunts && chance(0.75))
         game.after(rand(0.6, 1.8), () => {
           if (!p.alive || p.data.out || game.time < s.panic) return;

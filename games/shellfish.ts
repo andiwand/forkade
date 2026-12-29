@@ -34,6 +34,9 @@ defineGame({
   ],
   tags: ['party', 'greed', 'under water'],
 
+  start(game) {
+    game.finale(25, { text: 'The bell goes up soon', sub: 'Only what you bring back counts' });
+  },
   setup(game) {
     const n = game.players.length;
     const s = (game.state = { clams: [], fish: [], at: 0, next: 3, until: REST + 3 } as any);
@@ -231,7 +234,7 @@ defineGame({
     for (const t of d.shown ?? []) t.remove();
     d.shown = d.bag.map((kind: Kind, i: number) => {
       const t = this.pearl(game, kind, p.pos, { use: null, tag: null });
-      return t.attach(p, [((i % 3) - 1) * 0.3, 0.75 + Math.floor(i / 3) * 0.32, 0.42 + (i % 2) * 0.08]);
+      return t.attach(p, [((i % 3) - 1) * 0.3, 0.75 + Math.floor(i / 3) * 0.32, 0.42 + (i % 2) * 0.08], { turns: false });
     });
   },
   onUse(game, { player: p, thing }) {
@@ -276,11 +279,6 @@ defineGame({
     }
     this.sail(game, dt);
     for (const p of game.players) this.breathe(game, p, dt);
-    if (!s.last && game.timeLeft! < 25) {
-      s.last = true;
-      game.banner('The bell goes up soon', { sub: 'Only what you bring back counts', color: '#ffd23f', secs: 2.5 });
-      game.sound('bell');
-    }
   },
   /** The bell rests, rises a little, and goes on to the ring. Then the ring shows the stop after that. */
   sail(game: Game, dt: number) {

@@ -428,6 +428,9 @@ defineGame({
     // It takes a moment to see the next chance.
     if (!bot.ready('look', rand(0.3, 0.5))) return;
     const spots = this.shades(game);
+    // A parasol close by is worth a few steps.
+    const own = !d.shade && bot.nearest(game.find('parasol').filter((t) => t.touch && V.flat(bot, t) < 5));
+    if (own && this.heat(game, bot, own.pos) < d.nerve) return bot.goTo((d.next = own.pos), { run: true, near: 0.2 });
     const goal = [d.to * (HALF + 1.6), 0, clamp(z, -7, 7)];
     const crowd = (q) => game.players.filter((p) => p !== bot && !p.hidden && V.flat(p, q) < 1.3).length;
     const worth = new Map([goal, ...spots].map((q) => [q, (q[0] - x) * d.to - 2 * crowd(q)]));

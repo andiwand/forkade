@@ -37,7 +37,7 @@ defineGame({
   music: { style: 'bouncy' },
   use: [
     rounds({ count: 3, last: true, points: 5, sub: ['Up! Heads are steps', 'Mind the wind', 'Thunder breaks the ledges'] }),
-    shove({ button: 'primary', every: 0.7, range: 1.7, push: 11, up: 4, stun: 0.3 }),
+    shove({ button: 'primary', every: 1.2, range: 1.7, push: 8, up: 4, stun: 0.3 }),
     collect({ tag: 'star', count: 0 }),
     credit({ points: 2, within: 4, text: (by, who) => by + ' left ' + who + ' to the fish', alone: (who) => who + ' got wet' }),
   ],

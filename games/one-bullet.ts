@@ -79,7 +79,9 @@ defineGame({
     // Everybody for themselves: half of them on each side, and all behind a wall.
     const list = game.teams.length ? game.team(p.team) : game.players.filter((_, n) => n % 2 === i % 2);
     const k = (game.teams.length ? p.team : i % 2) ? 1 : -1;
-    return [k * 15.5, 0.1, (list.indexOf(p) - (list.length - 1) / 2) * 3];
+    // The places in the middle see less, so all take turns.
+    const at = (list.indexOf(p) + game.round) % list.length;
+    return [k * 15.5, 0.1, (at - (list.length - 1) / 2) * 3];
   },
 
   hud: (game, p) => ({

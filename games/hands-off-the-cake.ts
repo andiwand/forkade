@@ -121,7 +121,7 @@ defineGame({
       game.spawn({ model: 'barrel', pos: [k, 0, k], size: [1, 1.2, 1], color: '#6fcf5b', use: 'Take a sack', label: 'Sacks', tag: 'barrel' });
     }
   },
-  crowd: (game: Game) => (0.28 * game.players.length + 0.18) * LEVELS[game.settings.level],
+  crowd: (game: Game) => (0.3 * game.players.length ** 1.17 + 0.15) * LEVELS[game.settings.level],
   /** A wave every 18 seconds, from one or two sides, and never from the last ones. */
   plan(game: Game) {
     const s = game.state;
@@ -202,7 +202,7 @@ defineGame({
   /** More cake, or less. */
   slice(game: Game, n) {
     const s = game.state;
-    s.cake = Math.max(0, s.cake + n);
+    s.cake = clamp(s.cake + n, 0, CAKE);
     const big = 0.8 + 1.2 * Math.min(1.3, s.cake / CAKE);
     s.table.size = [big, big * 0.8, big];
     this.pop(game, s.table, n > 0 ? 'powerup' : 'squish', n > 0 ? 'hearts' : 'dust', { color: '#ff9ecb', size: 1.5 });

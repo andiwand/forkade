@@ -156,7 +156,7 @@ defineGame({
   onTouch(game, { player: p, thing }) {
     if (thing.tag !== 'key' || p.data.key || !game.live || p.stunned) return false;
     Object.assign(thing, { touch: false, tag: 'held', spin: 0, light: null });
-    thing.attach(p, [0, 0.75, 0.42]);
+    thing.attach(p, [0, 0.75, 0.42], { turns: false });
     Object.assign(p, { speed: 0.88, glow: GOLD });
     p.data.key = thing;
     p.tip('To the front door!');

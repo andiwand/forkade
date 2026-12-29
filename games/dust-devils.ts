@@ -2,9 +2,9 @@
 const { box, cyl } = PART;
 
 const ITEMS = {
-  turbo: { label: 'Turbo', color: '#5fe0ff' },
-  tar: { label: 'Tar', color: '#7a5cff' },
-  horn: { label: 'Horn', color: '#ffd23f' },
+  turbo: { label: 'Turbo', tip: 'Turbo: the longest boost there is', color: '#5fe0ff' },
+  tar: { label: 'Tar', tip: 'Tar: drop it behind you', color: '#7a5cff' },
+  horn: { label: 'Horn', tip: 'Horn: who is near you spins', color: '#ffd23f' },
 };
 // The corners of each track, in the order in which one drives.
 const TRACKS = [
@@ -199,7 +199,7 @@ defineGame({
   onTouch(game, { player: p, thing: t }) {
     if (!game.live || p.race.end) return;
     if (t.tag === 'pad') this.boost(game, p, 1);
-    if (t.tag === 'tar' && (p !== t.data.by || game.time > t.data.from)) {
+    if (t.tag === 'tar' && !p.mate(t.data.by) && (p !== t.data.by || game.time > t.data.from)) {
       t.remove();
       this.spin(game, p, t.data.by);
     }
@@ -211,6 +211,10 @@ defineGame({
     const rank = (p.race.place - 1) / Math.max(1, game.players.length - 1);
     p.data.item = rank < 0.3 ? pick(['tar', 'tar', 'horn', 'turbo']) : rank > 0.7 ? pick(['turbo', 'turbo', 'horn']) : pick(['turbo', 'tar', 'horn']);
     p.data.got = game.time;
+    // Once for each.
+    if (p.data['knew' + p.data.item]) return;
+    p.data['knew' + p.data.item] = true;
+    p.tip(ITEMS[p.data.item].tip);
   },
 
   onAction(game, { player, action }) {

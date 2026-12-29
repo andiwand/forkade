@@ -11,7 +11,7 @@ defineGame({
   realm: 'north',
   costume: 'winter',
   rating: 'everyone',
-  players: { min: 1, max: 8, fill: 8 },
+  players: { min: 2, max: 8, fill: 8 },
   modes: ['alone', 'teams'],
   use: [
     rounds({ count: 3, last: true, points: 5, sub: ['Snow makes it grow', 'Big ones break the ice', 'Mind the edge'] }),
@@ -122,7 +122,6 @@ defineGame({
     for (const [place, p] of game.players.entries()) {
       p.data = { ball: this.ball(game, p), dir: V.dir(p.turn), wait: 0, place };
     }
-    game.hud({ objective: 'Roll over snow, then let go. Stay on the ice.' });
   },
 
   ball(game: Game, owner) {
@@ -279,6 +278,15 @@ defineGame({
       if (o.r > b.r - 0.12) return true;
     }
     return false;
+  },
+
+  hud(game, p) {
+    const r = p.data.ball?.r ?? 0;
+    const big = r > 0.72;
+    return {
+      objective: big ? 'Big enough to break the ice. Let go!' : 'Roll over snow, then let go. Stay on the ice',
+      bars: [{ label: big ? 'Breaks the ice' : 'Snowball', value: Math.round(r * 20), max: 23, color: big ? '#ff9f43' : '#bfe6ff' }],
+    };
   },
 
   bot(game, bot) {

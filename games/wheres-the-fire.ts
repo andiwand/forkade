@@ -209,9 +209,8 @@ const { from } = V;
 /** The speed that brings something from one place to another in a curve, and how long it takes. */
 const lob = (a, b, slow = 0.045) => {
   const secs = 0.22 + V.dist(a, b) * slow;
-  return { secs, v: V.add(V.scale(V.sub(b, a), 1 / secs), [0, (G * secs) / 2, 0]) };
+  return { secs, v: V.lob(a, b, secs, G) };
 };
-const flown = (a, v, t) => [a[0] + v[0] * t, a[1] + v[1] * t - (G * t * t) / 2, a[2] + v[2] * t];
 defineGame({
   name: "Where's the Fire?",
   about:
@@ -437,7 +436,7 @@ defineGame({
     if (!game.playing) return;
     s.alarms++;
     const n = game.players.length;
-    s.hard = (0.72 + s.alarms * 0.11) * (0.5 + n * 0.1);
+    s.hard = (0.66 + s.alarms * 0.2) * (0.3 + n * 0.19);
     // Not next door, and not at the other end of the town.
     const ways = s.streets.from(s.e.at, s.e.turn);
     const all = s.houses.filter((h) => !h.spoilt && h !== s.house && (h.i || s.alarms > 3)).map((h) => ({ h, long: ways.to(h.front).long }));
@@ -817,7 +816,7 @@ defineGame({
       if (kind === 'sheet' && t.hidden === left) t.hidden = !left;
     }
     // Not at once, or the driver sends all of them back by mistake.
-    const wheel = on && this.burning(s).length && game.time - s.since > 10 && !s.lines.some((l) => l.pts) ? 'Everybody back on' : null;
+    const wheel = on && this.burning(s).length && game.time - s.since > 10 && !s.lines.some((l) => l.by && !l.by.isBot) ? 'Everybody back on' : null;
     if (s.e.wheel.use !== wheel) s.e.wheel.use = wheel;
     for (const h of s.hydrants) {
       const use = on && !h.open && V.flat(h.thing, s.e.at) < REACH + 5 ? (h.line ? 'Turn on the water' : 'Plug in the big hose') : null;
@@ -883,6 +882,10 @@ defineGame({
       s.phase = 'board';
       s.until = game.time + 6;
       for (const o of game.players) this.drop(game, o);
+      for (const l of s.lines) this.reel(game, l);
+      for (const h of s.hydrants) Object.assign(h, { open: false, line: null });
+      // To what burns further away, when there is something.
+      s.house = this.burning(s).find((h) => V.flat(h.front, s.e.at) >= NEAR + 5) ?? s.house;
       this.tools(game);
       return this.ring(game, s.e.bell);
     }
@@ -1027,15 +1030,15 @@ defineGame({
     if (water.hidden === !!to) water.hidden = !to;
     if (!to) return;
     const { v, secs } = lob(hand, to);
-    if ((w.beat = !w.beat)) water.rope = { points: [1, 2, 3, 4, 5, 6].map((i) => flown(hand, v, (secs * i) / 6)), wide: 0.14 + 0.12 * power, flow: 16 };
+    if ((w.beat = !w.beat)) water.rope = { points: [1, 2, 3, 4, 5, 6].map((i) => V.flown(hand, v, (secs * i) / 6, G)), wide: 0.14 + 0.12 * power, flow: 16 };
     this.wet(game, to, 1.5, 24 * power * dt, p);
     for (const o of game.players) {
       if (o === p || o.data.seat !== null) continue;
-      const near = [0.5, 0.75, 1].some((k) => V.dist(flown(hand, v, secs * k), V.add(o.pos, [0, 0.8, 0])) < 1.1);
+      const near = [0.5, 0.75, 1].some((k) => V.dist(V.flown(hand, v, secs * k, G), V.add(o.pos, [0, 0.8, 0])) < 1.1);
       if (near) o.push(V.scale(V.norm(V.at(v)), 42 * dt));
       if (near && !o.isBot && o.ready('soaked', 6)) o.tip('Splish, splash!');
     }
-    for (const b of s.balls) if (!b.done && [0.4, 0.6, 0.8, 1].some((k) => V.dist(flown(hand, v, secs * k), b.at) < 1.3)) this.fizzle(game, b, p);
+    for (const b of s.balls) if (!b.done && [0.4, 0.6, 0.8, 1].some((k) => V.dist(V.flown(hand, v, secs * k, G), b.at) < 1.3)) this.fizzle(game, b, p);
     if (game.time < (w.fx ?? 0)) return;
     w.fx = game.time + 0.16;
     game.fx('splash', to, { size: 0.45 });
@@ -1078,7 +1081,7 @@ defineGame({
     for (const b of s.balls) {
       if (b.done) continue;
       b.t += dt;
-      b.at = flown(b.a, b.v, Math.min(b.t, b.secs));
+      b.at = V.flown(b.a, b.v, Math.min(b.t, b.secs), G);
       b.thing.pos = b.at;
       const sheet =
         b.kind === 'bun' && b.at[1] < 1.2 && b.t > 0.6 && game.players.find((p) => p.data.tool === 'sheet' && V.flat(V.go(p, p.turn, 1.5), b.at) < 1.4);
@@ -1240,13 +1243,7 @@ defineGame({
     if (s.phase !== 'fight') return p.wander({ around: s.e.at, radius: 6 });
     // Nothing that burns is near enough: somebody rings for the engine.
     const far = this.burning(s).length && !this.burning(s).some((h) => V.flat(h.front, s.e.at) < NEAR + 5);
-    if (far && !s.lines.some((l) => l.by && !l.by.isBot)) {
-      for (const l of s.lines) this.reel(game, l);
-      for (const h of s.hydrants) Object.assign(h, { open: false, line: null });
-      s.house = this.burning(s)[0];
-      this.tools(game);
-      return this.onUse(game, { player: p, thing: s.e.wheel });
-    }
+    if (far && !s.lines.some((l) => l.by && !l.by.isBot)) return this.onUse(game, { player: p, thing: s.e.wheel });
     const job = this.job(game, p);
     d.aim = null;
     if (job.use) {

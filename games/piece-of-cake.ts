@@ -202,7 +202,10 @@ defineGame({
   /** A point for each right layer, and more for the first ones who were done. */
   close(game: Game) {
     const s = game.state;
-    for (const c of s.cakes) for (const p of c.crew) p.gain(this.right(game, c) + (c.place ? Math.max(1, 5 - c.place) : 0));
+    for (const c of s.cakes) {
+      const n = this.right(game, c) + (c.place ? Math.max(1, 5 - c.place) : 0);
+      if (n) for (const p of c.crew) p.gain(n);
+    }
     const first = s.cakes.find((c: any) => c.place === 1);
     game.endRound({ winners: first?.crew ?? [], points: 0, text: first ? 'What a cake!' : 'Nobody got it right' });
   },

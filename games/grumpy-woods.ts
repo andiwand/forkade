@@ -23,6 +23,7 @@ const ROLES = {
     look: { hat: 'viking', back: 'cape' },
     weapon: { kind: 'melee', model: 'sword', cooldown: 0.55 },
     main: { label: 'Swing', every: 0.55, far: 2.6, wide: 0.3, hurt: 2, low: true },
+    sub: 'You hit hard. What a friend has stopped breaks at once',
     extra: { label: 'Whirl', every: 6, far: 3.2, wide: -1, hurt: 1, stop: 2.5, low: true },
   },
   shield: {
@@ -30,6 +31,7 @@ const ROLES = {
     look: { hat: 'helmet', back: 'none' },
     weapon: null,
     main: { label: 'Push over', every: 0.9, far: 2.9, wide: 0.2, hurt: 1, stop: 2.8, low: true },
+    sub: 'Push them over, and a friend breaks them',
     extra: { label: 'Come here!', every: 8, far: 9, wide: -1, call: true },
   },
   archer: {
@@ -37,6 +39,7 @@ const ROLES = {
     look: { hat: 'hood', back: 'backpack' },
     weapon: { kind: 'bow', model: 'bow', cooldown: 0.15 },
     main: { label: 'Shoot', every: 0.6, far: 13, wide: 0.93, most: 1, hurt: 2, arrow: 0.12 },
+    sub: 'You reach the wasps. An arrow through a fire burns',
     extra: { label: 'Big arrow', every: 5, far: 13, wide: 0.93, hurt: 1, stop: 2.5, arrow: 0.3 },
   },
   mage: {
@@ -44,6 +47,7 @@ const ROLES = {
     look: { hat: 'party', back: 'cape' },
     weapon: { kind: 'melee', model: 'grumpy-staff', cooldown: 1.8 },
     main: { label: 'Freeze', every: 1.8, far: 6.5, wide: 0.85, most: 4, hurt: 1, stop: 3, ice: true },
+    sub: 'Freeze them, and a friend breaks the ice',
     extra: { label: 'Light a fire', every: 9, far: 4, wide: 0.7, fire: true },
   },
 };
@@ -136,7 +140,7 @@ defineGame({
   music: 'quirky',
   players: { min: 2, max: 8, fill: 4 },
   duration: 280,
-  use: [bounds({ size: [25, GAP * 4 + 19], at: at(2, 0, 0.5) })],
+  use: [rescue(), bounds({ size: [25, GAP * 4 + 19], at: at(2, 0, 0.5) })],
   settings: { hard: { type: 'choice', label: 'The woods are', default: 'Normal', options: Object.keys(HARD) } },
   controls: [
     { key: 'Click', label: 'Act: what your role does' },
@@ -166,7 +170,6 @@ defineGame({
     s.flame = game.spawn({ model: 'grumpy-flame', pos: at(0, 1.9), use: 'Take the flame', reach: 1.8, light: { color: '#ff9a3a', power: 2.5, range: 9 } });
     s.flame.data = { fuel: 70, by: null };
     game.players.forEach((p, i) => {
-      Object.assign(p.data, { down: 0, help: 0 });
       p.maxHp = p.hp = s.hard.hearts;
       this.dress(game, p, NAMES[i % 4]);
       p.mark();
@@ -231,16 +234,17 @@ defineGame({
     this.dress(game, p, p.role);
   },
   start(game) {
-    game.setTimer(game.state.hard.secs);
+    // Many have the woods clear sooner.
+    game.setTimer(game.state.hard.secs * (1.03 - 0.015 * game.players.length));
     game.players.forEach(this.tell);
   },
-  tell: (p: Player) => p.banner('You are the ' + p.role, { sub: 'A golden ring? A friend has stopped it: hit it now!', color: ROLES[p.role].color, secs: 4 }),
-  up: (game: Game) => game.players.filter((p) => !p.data.down),
+  tell: (p: Player) => p.banner('You are the ' + p.role, { sub: ROLES[p.role].sub, color: ROLES[p.role].color, secs: 4 }),
+  up: (game: Game) => game.players.filter((p) => !p.down),
 
   // --- Who comes ---
   wave(game: Game, kinds, much, z) {
     const s = game.state;
-    const n = Math.round(2 * game.players.length ** 1.45 * s.hard.foes * much * (1 + 0.12 * s.lit));
+    const n = Math.round(1.75 * game.players.length ** 1.58 * s.hard.foes * much * (1 + 0.12 * s.lit));
     for (let k = 0; k < n; k++) s.queue.push([kinds[k % kinds.length], z]);
     game.sound('horn', null, { volume: 0.5 });
   },
@@ -361,7 +365,7 @@ defineGame({
   },
   onUse(game, { player: p, thing }) {
     const s = game.state;
-    if (p.data.down || s.over) return;
+    if (p.down || s.over) return;
     if (thing === s.grip) return this.put(game);
     // Two at the same moment: the first one has it.
     if (s.flame.data.by) return;
@@ -379,24 +383,17 @@ defineGame({
   live(game: Game, p: Player, dt: number) {
     const s = game.state;
     const d = p.data;
-    if (!d.down) {
-      if (p.input.primary) this.act(game, p, 'main');
-      if (V.flat(p, at(s.lit)) < 6) p.hp = Math.min(p.maxHp, p.hp + (s.calm ? 0.5 : 0.1) * dt);
-      return;
-    }
-    d.down += dt;
-    const friend = this.up(game).some((o) => V.flat(o, p) < 1.8);
-    d.help = friend ? d.help + dt / 1.5 : 0;
-    if (friend && s.beat % 8 === 0) game.fx('hearts', p, { size: 0.6 });
-    if (d.help < 1 && d.down < 10) return;
-    Object.assign(d, { down: 0, help: 0 });
-    Object.assign(p, { frozen: false, pose: 'stand', hp: 3 });
+    if (p.down) return;
+    if (p.input.primary) this.act(game, p, 'main');
+    if (V.flat(p, at(s.lit)) < 6) p.hp = Math.min(p.maxHp, p.hp + (s.calm ? 0.5 : 0.1) * dt);
+  },
+  onRise(game, { player: p }) {
+    p.hp = 3;
     p.effect('safe', 2);
-    game.sound('powerup', p);
   },
   ouch(game: Game, p: Player, n) {
     const s = game.state;
-    if (p.data.down || p.wait('safe')) return;
+    if (p.down || p.wait('safe')) return;
     if (p.wait('hold')) return game.sound('tick', p);
     p.effect('safe', 0.8);
     p.hp = Math.max(0.1, p.hp - n);
@@ -405,25 +402,23 @@ defineGame({
     if (p.hp >= 0.9) return;
     if (s.flame.data.by === p) this.put(game);
     s.flame.data.fuel -= 7 * s.hard.burns; // every fall costs light
-    p.data.down = 0.01;
-    Object.assign(p, { hp: 0.1, frozen: true, pose: 'sit' });
-    p.say('Help me up!', 4);
+    p.hp = 0.1;
+    game.fall(p);
   },
 
   // --- Moves ---
   /** Those that a move reaches, the nearest first. */
   inside(game: Game, p: Player, m) {
-    const far = (e) => V.flat(p, e) - (e.data.big ? 1 : 0);
     const high = ({ data: d }) => d.flies && Math.max(d.low, d.off) < game.time;
-    return game.state.foes
-      .filter((e) => e.data.hp > 0 && far(e) < m.far && (far(e) < 0.9 || p.facing(e) > m.wide) && !(m.low && high(e)))
-      .sort((a, b) => far(a) - far(b))
-      .slice(0, m.most);
+    return p.within(
+      game.state.foes.filter((e) => e.data.hp > 0 && !(m.low && high(e))),
+      { ...m, size: (e) => (e.data.big ? 1 : 0) },
+    );
   },
   act(game: Game, p: Player, which) {
     const s = game.state;
     const { color, [which]: m } = ROLES[p.role];
-    if (p.data.down || s.over || s.flame.data.by === p || !p.ready(which, m.every)) return;
+    if (p.down || s.over || s.flame.data.by === p || !p.ready(which, m.every)) return;
     const ahead = (far, up = 0) => V.go(V.at(p, up), p.turn, far);
     if (which === 'extra') game.fx('ring', p, { color, size: Math.min(m.far, 4) });
     if (m.fire) {
@@ -568,7 +563,7 @@ defineGame({
     if (action === 'primary') this.act(game, p, 'main');
     if (action === 'secondary') this.act(game, p, 'extra');
     const role = NAMES[+action - 1];
-    if (!role || role === p.role || p.data.down) return;
+    if (!role || role === p.role || p.down) return;
     if (V.flat(p, at(game.state.lit)) > 6) return p.tip('Change your role at a fire');
     const others = game.players.filter((o) => o.role === role);
     const bot = others.find((o) => o.isBot);
@@ -586,7 +581,7 @@ defineGame({
     if (s.over) return { objective: s.lit === N - 1 ? 'Home!' : 'It is dark now' };
     const { main, extra, color } = ROLES[p.role];
     const texts = [
-      [p.data.down, 'Wait for a friend, they can help you up'],
+      [p.down, 'Wait for a friend, they can help you up'],
       [f.by === p, 'Carry the flame to the next fire. You can not fight now'],
       [s.light, 'The fire begins to burn!'],
       [f.by, 'Keep ' + f.by?.name + ' safe'],
@@ -607,12 +602,12 @@ defineGame({
   bot(game, b) {
     const s = game.state;
     const f = s.flame;
-    if (b.data.down || s.over) return b.stop();
+    if (b.down || s.over) return b.stop();
     const up = this.up(game);
-    const first = (to, of = up) => of.every((p) => p.data.down || V.flat(p, to) >= V.flat(b, to));
+    const first = (to, of = up) => of.every((p) => p.down || V.flat(p, to) >= V.flat(b, to));
     const goal = at(Math.min(N - 1, s.lit + 1));
     if (f.data.by === b) return this.haul(game, b, goal);
-    const hurt = b.nearest(game.players.filter((p) => p.data.down));
+    const hurt = b.nearest(game.players.filter((p) => p.down));
     if (hurt && first(hurt)) return b.goTo(hurt, { near: 1 });
     // Somebody has to carry. People get the first chance.
     const home = V.flat(f, at(s.lit)) < 3;

@@ -779,6 +779,7 @@ defineGame({
     const s = game.state;
     if (s.over || !s.grey) return { crosshair: false };
     return {
+      objective: 'Gallop over what is grey, together, before the sun goes down',
       crosshair: false,
       bars: [{ label: 'Colours', value: Math.round(Math.min(1, s.grey.share() / FULL) * 100), max: 100, color: '#ff8fbd' }],
     };

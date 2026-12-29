@@ -34,6 +34,9 @@ defineGame({
   ],
   tags: ['party', 'stealing', 'greed', 'stand still'],
 
+  start(game) {
+    game.finale(30, { text: 'It sleeps lightly now', sub: 'And everything counts double' }, () => (game.state.last = true));
+  },
   setup(game) {
     const n = game.players.length;
     const s = (game.state = { mood: 'sleep', until: 5 } as any);
@@ -166,11 +169,6 @@ defineGame({
     const s = game.state;
     if (!game.playing) return;
     for (const p of game.players) if (p.data.bag.length && p.pos[2] > HOME && !p.stunned) this.bank(game, p);
-    if (!s.last && game.timeLeft! < 30) {
-      s.last = true;
-      game.banner('It sleeps lightly now', { sub: 'And everything counts double', color: '#ffd23f', secs: 2.5 });
-      game.sound('bell');
-    }
     if (s.mood === 'look')
       for (const p of game.players) {
         // It takes a moment until it sees something.

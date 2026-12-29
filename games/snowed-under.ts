@@ -131,10 +131,7 @@ const SKIES = [
 ];
 const around = (deg, r, y = 0) => V.add(V.scale(V.dir(deg), r), [0, y, 0]);
 /** Everything from the hand to a place: a little longer and higher the farther it is. */
-const speedTo = (from, to) => {
-  const secs = 0.26 + V.dist(from, to) * 0.037;
-  return V.add(V.scale(V.sub(to, from), 1 / secs), [0, (G * secs) / 2, 0]);
-};
+const speedTo = (from, to) => V.lob(from, to, 0.26 + V.dist(from, to) * 0.037, G);
 const reachOf = (pull) => 6 + 20 * pull;
 
 defineGame({
@@ -145,7 +142,7 @@ defineGame({
   costume: 'winter',
   rating: 'everyone',
   music: { style: 'bouncy', tune: 'bells', energy: 0.5 },
-  players: { min: 1, max: 8, fill: 8 },
+  players: { min: 2, max: 8, fill: 8 },
   modes: ['alone', 'teams'],
   duration: 240,
   use: [bounds({ radius: SQUARE, high: 1.7 })],
@@ -257,6 +254,11 @@ defineGame({
 
   start(game) {
     game.setTimer(game.settings.minutes * 60);
+    game.finale(
+      60,
+      { text: 'The last minute', sub: 'Every snowman counts double', music: { tune: 'bells', energy: 0.9, tempo: 150 } },
+      () => (game.state.late = true),
+    );
     const kinds = shuffle([0, 1, 2, 3, 4, 5, 6, 7]);
     game.players.forEach((p, i) => {
       p.data = { snow: 3, hits: 0, melt: 0, still: 0, wind: 0, frozen: 0, dots: null };
@@ -338,7 +340,7 @@ defineGame({
       return;
     }
     const v = speedTo(aim.from, aim.to);
-    const at = (t) => V.add(aim.from, [v[0] * t, v[1] * t - (G * t * t) / 2, v[2] * t]);
+    const at = (t) => V.flown(aim.from, v, t, G);
     // Down to the ground, when nothing is in the way before.
     const secs = aim.who || aim.to[1] > 0.3 ? 0.26 + V.dist(aim.from, aim.to) * 0.037 : (v[1] + Math.sqrt(v[1] ** 2 + 2 * G * aim.from[1])) / G;
     const color = aim.who ? '#ff8a3c' : '#ffd23f';
@@ -615,12 +617,6 @@ defineGame({
     const left = game.timeLeft ?? 999;
     const sky = left < 60 ? 2 : left < game.settings.minutes * 30 ? 1 : 0;
     if (sky > s.sky) game.world(SKIES[(s.sky = sky)]);
-    if (left < 60 && !s.late) {
-      s.late = true;
-      game.banner('The last minute', { sub: 'Every snowman counts double', color: '#ffd23f', secs: 2.6 });
-      game.music({ tune: 'bells', energy: 0.9, tempo: 150 });
-      game.sound('bell');
-    }
   },
 
   hud(game, p) {

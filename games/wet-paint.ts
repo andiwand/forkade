@@ -359,9 +359,9 @@ defineGame({
       by.sound('error');
       return false;
     }
-    by.score += 8;
+    by.score += 16;
     game.fx('confetti', player, { sound: 'fanfare', volume: 0.4 });
-    game.feed(by.name + ' found ' + player.name + ' (+8)');
+    game.feed(by.name + ' found ' + player.name + ' (+16)');
     this.makeSeeker(game, player, false);
     player.banner('Found!', { sub: 'Now you are a critic', color: '#ff2e88' });
     if (game.players.every((p) => p.data.seeks)) this.over(game);

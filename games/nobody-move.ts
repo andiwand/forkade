@@ -72,7 +72,7 @@ defineGame({
     });
     game.players.forEach((p, i) => {
       Object.assign(p.data, { side: i % 2 ? 1 : -1, rest: rand(2, 3.5), hits: 0, dish: game.spawn({ model: 'plates' }) });
-      p.data.dish.attach(p, [0, 0.8, -0.55]);
+      p.data.dish.attach(p, [0, 0.8, -0.55], { turns: false });
       // The camera stands still, so everybody has an arrow over their own head.
       game.spawn({ model: 'marker', only: p, bob: 0.12 }).attach(p, [0, 2.1, 0]);
       this.load(game, p);
@@ -181,7 +181,8 @@ defineGame({
     if (s.order === MENU.length) return this.finish(game, true);
     s.order++;
     Object.assign(s, { done: 0, served: [0, 0] });
-    game.setTimer(game.settings.clock);
+    // Less time for each order.
+    game.setTimer(Math.round(game.settings.clock * (1 - (s.order - 1) * 0.075)));
     game.clear('served');
     for (const p of game.players) {
       p.data.hits = 0;
@@ -189,7 +190,7 @@ defineGame({
     }
     if (s.order === 1) return;
     game.sound('bell');
-    game.banner(MENU[s.order - 1][0] + '!', { sub: 'Order ' + s.order + ' of ' + MENU.length + ': the pies get faster', color: '#ffd23f', secs: 2 });
+    game.banner(MENU[s.order - 1][0] + '!', { sub: 'Order ' + s.order + ' of ' + MENU.length + ': faster pies, and less time', color: '#ffd23f', secs: 2 });
   },
 
   /** One who walks alone does it in slow motion. When all walk at once it gets wild. */

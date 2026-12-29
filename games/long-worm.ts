@@ -130,7 +130,10 @@ defineGame({
     const d = bot.data;
     if (d.lives <= 0) return;
     const [x, y] = d.cells[0];
-    const goal = game.state.cell;
+    const s = game.state;
+    const to = (c) => Math.abs(c[0] - x) + Math.abs(c[1] - y);
+    // The golden one is worth more, when there is time to get it.
+    const goal = !s.gold.hidden && to(s.goldCell) < to(s.cell) + 8 ? s.goldCell : s.cell;
     const free = [
       [1, 0],
       [-1, 0],

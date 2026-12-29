@@ -164,7 +164,7 @@ defineGame({
   },
   start(game) {
     // Many hands are fast.
-    game.setTimer((clamp(255 - game.players.length * 15, 135, 240) * game.settings.families) / 3);
+    game.setTimer(((300 / game.players.length ** 0.43) * game.settings.families) / 3);
     game.after(12, () => {
       this.call(game);
       game.every(CALL, () => this.call(game));

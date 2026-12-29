@@ -319,7 +319,7 @@ defineGame({
   scores: 'time',
   players: { min: 1, max: 8, fill: 4 },
   duration: 0,
-  use: [felling(), bounds({ size: [46, 33.4], at: [0, 0, 3.8] })],
+  use: [felling(), rescue({ secs: 2, alone: 13 }), bounds({ size: [46, 33.4], at: [0, 0, 3.8] })],
   settings: { hard: { type: 'choice', label: 'The nights are', default: 'Normal', options: ['Easy', 'Normal', 'Hard'] } },
   controls: [
     { key: 'Click', label: 'Axe. For the bow: hold, aim, let go' },
@@ -344,8 +344,6 @@ defineGame({
         tool: 'axe',
         builds: false,
         arrows: QUIVER,
-        down: 0,
-        help: 0,
         extra: 0,
         did: { trees: 0, built: 0, foes: 0, helps: 0 },
         lean: i % 4,
@@ -366,7 +364,7 @@ defineGame({
   },
   take(p: Player, tool: string, builds = false) {
     const d = p.data;
-    if (d.down || (d.tool === tool && d.builds === builds)) return;
+    if (p.down || (d.tool === tool && d.builds === builds)) return;
     Object.assign(d, { tool, builds });
     this.arm(p);
     p.sound('click');
@@ -456,7 +454,7 @@ defineGame({
     const kinds = Object.keys(FOES).filter((k) => FOES[k].from <= s.day && (!omen.only || omen.only.includes(k)));
     const fresh = Object.values(FOES).find((f) => f.from === s.day)?.says;
     // More every night, without an end. What is too much for the clearing makes them stronger.
-    const much = this.crowd(game) * (2.6 + 2.2 * s.day) * 1.12 ** (s.day - 1) * (omen.much ?? 1) * s.hard;
+    const much = this.crowd(game) * Math.max(1, 1 + 0.07 * (game.players.length - 4)) * (2.6 + 2.2 * s.day) * 1.12 ** (s.day - 1) * (omen.much ?? 1) * s.hard;
     const list = grumble ? ['old'] : [];
     for (let left = much - (grumble ? FOES.old.price : 0); left > 0; left -= FOES[list.at(-1)].price) list.push(pick(kinds));
     const most = 22 + 3 * game.players.length;
@@ -661,7 +659,7 @@ defineGame({
   onTouch(game, { player: p, thing }) {
     const s = game.state;
     if (thing.tag !== 'wood') return;
-    if (p.data.down || p.data.load >= LOAD) return false;
+    if (p.down || p.data.load >= LOAD) return false;
     thing.remove();
     s.loose = s.loose.filter((t) => t !== thing);
     this.carry(game, p, p.data.load + 1);
@@ -674,7 +672,7 @@ defineGame({
     const model = n && 'omn-load' + (n < 3 ? 2 : n < 6 ? 5 : 8);
     if (d.pack?.model === model) return;
     d.pack?.remove();
-    d.pack = model ? game.spawn({ model }).attach(p, [0, 0.55, 0.42]) : null;
+    d.pack = model ? game.spawn({ model }).attach(p, [0, 0.55, 0.42], { turns: false }) : null;
   },
 
   // --- Building ---
@@ -707,7 +705,7 @@ defineGame({
   },
   build(game: Game, p: Player, at, kind) {
     const s = game.state;
-    if (p.data.down || s.over || !p.ready('build', 0.16)) return;
+    if (p.down || s.over || !p.ready('build', 0.16)) return;
     const { bad, o, cost, p: to, kind: k } = this.plan(game, p, at, kind);
     if (bad) return p.isBot || p.tip(bad);
     s.wood -= cost;
@@ -809,20 +807,7 @@ defineGame({
     const s = game.state;
     const d = p.data;
     const home = V.flat(p, FIRE);
-    if (d.down) {
-      d.down += dt;
-      const friend = game.players.find((o) => !o.data.down && o !== p && V.flat(o, p) < 1.8);
-      d.help = friend ? d.help + dt / 2 : 0;
-      if (d.help < 1 && d.down < 13) return;
-      if (friend) {
-        friend.data.did.helps++;
-        friend.data.extra += 3;
-      } else p.teleport(V.circle(2.6, p.id % 8, 8, 0.1));
-      Object.assign(d, { down: 0, help: 0 });
-      Object.assign(p, { frozen: false, pose: 'stand', hp: friend ? 2 : 3 });
-      p.effect('fresh', 2.5);
-      return game.fx('hearts', p, { sound: 'powerup' });
-    }
+    if (p.down) return;
     if (home < 4.5 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + dt * (s.night ? 0.25 : 0.8));
     if (home < 3.4 && d.load) {
       s.wood += d.load;
@@ -841,7 +826,7 @@ defineGame({
   ghost(game: Game, p: Player) {
     const d = p.data;
     const s = game.state;
-    const plan = d.builds && !d.down && !s.over && this.plan(game, p, this.aim(p));
+    const plan = d.builds && !p.down && !s.over && this.plan(game, p, this.aim(p));
     d.plan = plan || null;
     if (!plan) {
       if (d.ghost) d.ghost.hidden = true;
@@ -862,10 +847,10 @@ defineGame({
   /** The axe, for who comes and for trees; from a tower one throws. */
   act(game: Game, p: Player) {
     const s = game.state;
-    if (p.data.down || s.over || p.stunned || !p.ready('axe', 0.5)) return;
+    if (p.down || s.over || p.stunned || !p.ready('axe', 0.5)) return;
     if (p.pos[1] > 1.2) return this.throwCone(game, p);
     game.after(SWING, () => {
-      if (p.data.down || s.over) return;
+      if (p.down || s.over) return;
       const near = s.foes.filter((e) => V.flat(p, e.thing) - e.wide < 1.7 && p.facing(e.thing) > 0.25 && !(e.kind === 'puff' && e.high));
       const n = s.has.axes ? 2 : 1;
       for (const e of near.slice(0, 3)) this.hit(game, e, p, n);
@@ -883,7 +868,7 @@ defineGame({
   onLoose(game, { player: p, pull }) {
     const s = game.state;
     const d = p.data;
-    if (d.down || s.over || d.tool !== 'bow') return;
+    if (p.down || s.over || d.tool !== 'bow') return;
     d.arrows = Math.max(0, d.arrows - 1);
     if (!d.arrows && !p.isBot) p.tip('No arrows left. At the fire you make new ones out of wood');
     const high = p.pos[1] > 1.2;
@@ -947,9 +932,17 @@ defineGame({
     o.thing.remove();
     o.done(o.to);
   },
+  onRise(game, { player: p, friend }) {
+    if (friend) {
+      friend.data.did.helps++;
+      friend.data.extra += 3;
+    } else p.teleport(V.circle(2.6, p.id % 8, 8, 0.1));
+    p.hp = friend ? 2 : 3;
+    p.effect('fresh', 2.5);
+  },
   ouch(game: Game, p: Player, n, from) {
     const d = p.data;
-    if (d.down || p.wait('fresh')) return;
+    if (p.down || p.wait('fresh')) return;
     p.hp = Math.max(0.1, p.hp - n);
     p.hit({ dir: V.sub(p.pos, from), push: 4, up: 0, stun: 0.15, sound: 'hurt' });
     p.shake(0.4);
@@ -957,20 +950,18 @@ defineGame({
     for (let i = 0; i < d.load; i += 2)
       game.state.loose.push(game.spawn({ model: 'omn-log', pos: V.add(V.at(p), V.circle(1, i, 8)), touch: true, tag: 'wood' }));
     this.carry(game, p, 0);
-    d.down = 0.01;
     if (d.builds) {
       d.builds = false;
       this.arm(p);
     }
-    Object.assign(p, { frozen: true, pose: 'sit' });
-    p.say('Help me up!', 3);
+    game.fall(p);
     game.sound('squish', p);
   },
   onHit: () => false,
   onAction(game, { player: p, action }) {
     const d = p.data;
     const n = +action - 1;
-    if (d.down) return;
+    if (p.down) return;
     if (action === 'ability') return this.take(p, d.tool, !d.builds);
     if (!d.builds) {
       if (action === 'primary') return d.tool === 'axe' ? this.act(game, p) : undefined;
@@ -994,7 +985,7 @@ defineGame({
   },
   onUse(game, { player: p, thing }) {
     const s = game.state;
-    if (p.data.down || s.over) return;
+    if (p.down || s.over) return;
     if (thing.tag === 'tower') return p.teleport(V.add(thing.pos, [0, 1.55, 0]));
     if (thing.tag === 'chest') return this.trade(game, p, thing.data);
     if (thing !== s.fire || !s.wood) return;
@@ -1103,9 +1094,7 @@ defineGame({
     let goal = FIRE;
     if (e.flies && lit.length) goal = best(lit, (o) => -V.flat(o.p, at)).p;
     const far = (p) => V.flat(p, at);
-    const near = game.players
-      .filter((p) => !p.data.down && far(p) < (e.throws ? e.reach : 5) && !this.between(game, at, p.pos))
-      .sort((a, b) => far(a) - far(b))[0];
+    const near = game.players.filter((p) => !p.down && far(p) < (e.throws ? e.reach : 5) && !this.between(game, at, p.pos)).sort((a, b) => far(a) - far(b))[0];
     // They go for the fire, and for who stands in their way.
     if (near && !e.flies && far(near) < far(goal) + 1) goal = near.pos;
     const to = this.way(game, e, goal);
@@ -1251,7 +1240,7 @@ defineGame({
     if (s.over) return { objective: 'The fire is out' };
     if (!s.day) return {};
     const texts = [
-      [d.down, 'A friend can help you up'],
+      [p.down, 'A friend can help you up'],
       [s.fuel < 30 && s.wood, 'Put wood on the fire!'],
       [s.fuel < 30, 'The fire needs wood!'],
       [d.load >= LOAD, 'Bring the wood to the fire'],
@@ -1328,10 +1317,11 @@ defineGame({
   },
   bot(game, b) {
     const s = game.state;
-    if (b.data.down || s.over || !s.day) return b.stop();
+    if (b.down || s.over || !s.day) return b.stop();
     // The first bot builds, the next cuts trees, then come the fire and the defence.
     b.data.lean = [1, 0, 3, 2][game.bots.indexOf(b) % 4];
-    const hurt = b.claim(game.players.filter((p) => p !== b && p.data.down));
+    if (b.data.tool === 'bow' && (b.pos[1] < 1.2 || !b.data.arrows)) this.take(b, 'axe');
+    const hurt = b.claim(game.players.filter((p) => p !== b && p.down));
     if (hurt && V.flat(b, hurt) < 16) return b.goTo(hurt, { near: 1 });
     const { lean } = b.data;
     if (s.wood && s.fuel < (lean === 3 ? 72 : 40) && b.claim([s.fire]) === s.fire)
@@ -1406,7 +1396,13 @@ defineGame({
     if (up) {
       const e = this.target(game, b, 12.5, -1);
       if (e) b.lookAt(e.thing);
-      if (e && b.facing(e.thing) > 0.85 && b.ready('swing', 0.9)) b.press('primary');
+      if (e && b.facing(e.thing) > 0.85 && b.ready('swing', 0.9)) {
+        // One of them is the archer.
+        if (lean === 3 && b.data.arrows) {
+          if (b.data.tool !== 'bow') this.take(b, 'bow');
+          this.onLoose(game, { player: b, pull: 0.95 });
+        } else b.press('primary');
+      }
       return;
     }
     if (b.hp < 1.3 && V.flat(b, FIRE) > 3.5) return b.goTo(FIRE, { near: 2.6 });

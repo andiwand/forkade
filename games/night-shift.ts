@@ -37,7 +37,7 @@ defineGame({
   settings: { loot: { type: 'number', label: 'Treasures that the ghost needs', default: 3, min: 1, max: 6, step: 1 } },
   controls: [
     { key: 'Hold E', label: 'Take a treasure (ghost)' },
-    { key: 'Click', label: 'Boo! (ghost)' },
+    { key: 'Click', label: 'Boo! Puts out the torches near you (ghost)' },
     { key: 'C', label: 'Sneak: nothing trembles' },
   ],
   tags: ['hide and seek', 'one against all'],
@@ -162,7 +162,7 @@ defineGame({
     const lights = game.players.filter((p) => p !== g && this.shines(game, p, g));
     for (const p of lights) p.data.lit += dt;
     // One guard alone has a stronger torch than each of many.
-    const power = 26 / (game.players.length - 1) ** 0.75;
+    const power = 26 / (game.players.length - 1) ** 1.1;
     s.left = clamp(s.left + (lights.length ? -power * (1 + (lights.length - 1) * 0.35) : 8) * dt, 0, 100);
     const seen = lights.length > 0 || game.time < (s.shown ?? 0);
     s.spook.only = seen ? null : g;
@@ -249,12 +249,13 @@ defineGame({
     const bars = [{ label: 'Ghost', value: Math.round(s.left ?? 100), max: 100, color: '#8fd8ff' }];
     const lines = ['Stolen: ' + s.got + ' of ' + game.settings.loot];
     if (p.role !== 'ghost') return { objective: 'Find the ghost, and keep the light on it', bars, lines, crosshair: false };
+    if (game.live) p.point(p.data.loot ? s.mirror : null, { up: 2.6, color: '#8fd8ff' });
     return {
       objective: p.data.loot ? 'Carry it to the mirror that is awake' : 'Steal a treasure, and stay out of the light',
       bars,
       lines,
       crosshair: false,
-      slots: [{ key: 'Click', label: 'Boo!', color: '#8fd8ff', active: !p.wait('boo') }],
+      slots: [{ key: 'Click', label: 'Boo: torches out', color: '#8fd8ff', active: !p.wait('boo') }],
     };
   },
 

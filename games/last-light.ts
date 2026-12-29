@@ -123,6 +123,14 @@ defineGame({
     for (let i = 0; i < Math.max(3, Math.ceil(game.players.length * 0.7)); i++) this.wood(game);
     for (let i = 0; i < game.settings.wraiths; i++) this.wraith(game);
     game.after(15, () => this.call(game));
+    // The night gets worse.
+    for (const k of [1, 2])
+      game.after((this.duration * k) / 3, () => {
+        if (!game.settings.wraiths) return;
+        this.wraith(game);
+        game.banner('Something else has woken up', { sub: 'And the light burns faster', color: '#5fe0ff', secs: 2.2 });
+        game.sound('roar', null, { volume: 0.4 });
+      });
     game.every(0.2, () => game.npcs.forEach((n) => this.haunt(game, n)));
     game.every(1, () => {
       const p = game.state.lamp.holder;
@@ -154,7 +162,7 @@ defineGame({
     const { lamp } = game.state;
     const { zone } = game;
     zone.at = lamp.pos;
-    zone.radius = Math.max(3, zone.radius - (game.settings.burn / 10) * (lamp.holder ? 1 : 1.6) * dt);
+    zone.radius = Math.max(3, zone.radius - (game.settings.burn / 10) * lerp(0.8, 1.6, 1 - game.timeLeft / this.duration) * (lamp.holder ? 1 : 1.6) * dt);
     this.feed(game);
     const { fire } = game.state;
     if (fire && lamp.holder && !lamp.holder.isNpc && V.flat(lamp.holder, fire.logs) < 2.4) this.kindle(game, lamp.holder);

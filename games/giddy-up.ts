@@ -222,7 +222,7 @@ defineGame({
     p.data.row = 0;
     p.effect('slow', 0.9);
     p.effect('fast', 0);
-    p.tip(f.kind === 'brook' ? 'Splash! Jump a little later' : 'Ouch! Jump right before it');
+    p.tip(f.kind === 'brook' ? 'Splash! Jump right before the water' : 'Ouch! Jump right before it');
     game.sound(f.kind === 'brook' ? 'splash' : 'neigh', p, { volume: 0.7 });
     game.fx(f.kind === 'brook' ? 'splash' : 'dust', p, { color: f.kind === 'hedge' ? '#4ea35c' : '#ffffff', size: 1.4 });
     if (f.kind !== 'rails') return;
