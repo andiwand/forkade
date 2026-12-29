@@ -1,4 +1,5 @@
 // The cars kit: who sits where, driving with bots along streets, crashes, and the sound of the engine.
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { cleanEvent } from '../engine/clean.ts';
 import { Room } from '../engine/room.ts';
@@ -50,6 +51,37 @@ test('a crew gets on, a bot finds the way around a shut street, and a wall stops
     ['ride', true, true],
   ]);
 });
+
+test('no car drives by itself while a person has the wheel', async () => {
+  // They get the wheel, and touch nothing for longer than anybody would wait.
+  const games: [string, (code: string) => string][] = [
+    ['wheres-the-fire', (code) => code],
+    ['bank-holiday', (code) => code.replace('\n  start(game) {', () => '\n  start(game) {\n    game.after(1, () => this.board(game, game.players[0]!));')],
+  ];
+  for (const [name, change] of games) {
+    const code = readFileSync('games/' + name + '.ts', 'utf8');
+    const room = await Room.open({
+      code: change(code),
+      match: 't',
+      seed: 2,
+      seats: ['p', null, null].map((pid, i) => ({ pid, name: 'B' + i, look: DEFAULT_LOOK, team: -1 })),
+      send() {},
+      onEnd() {},
+      onLog: (kind, text) => kind === 'error' && expect(text).toBe(''),
+    });
+    let [heard, fast] = [0, 0];
+    for (let i = 0; i < 30 * 45; i++) {
+      room.tick();
+      for (const e of room.ents.values()) {
+        if (typeof e.v.motor !== 'number') continue;
+        heard++;
+        fast = Math.max(fast, e.v.motor);
+      }
+    }
+    expect(heard, name).toBeGreaterThan(300);
+    expect(fast, name).toBe(0);
+  }
+}, 60_000);
 
 test('one hears the engine while it is on, by how fast it goes, and a horn keeps its tone', async () => {
   const room = await Room.open({

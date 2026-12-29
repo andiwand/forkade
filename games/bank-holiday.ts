@@ -9,6 +9,8 @@ const { ball, cyl, cone, box, ring } = PART;
 const GLOW = { mat: 'glow' };
 const METAL = { mat: 'metal' };
 const BOTH = { both: true };
+/** The size for shots, which hit the whole box around a model that is not solid. So these let them through. */
+const THIN = [0.1, 0.1, 0.1];
 // Lines of the letters on the front, on a grid 2 wide and 4 high, from the top.
 const LINES: Record<string, number[][]> = {
   S: [[0, 0, 2, 0], [0, 0, 0, 2], [0, 2, 2, 2], [2, 2, 2, 4], [0, 4, 2, 4]],
@@ -114,7 +116,7 @@ const MODELS = {
   ],
   // It turns around its hinge, on the left.
   vaultdoor: [
-    [3.4, 3.4, 0.5],
+    THIN,
     box([1.7, 1.7, -0.08], [3.38, 3.38, 0.24], '#6f768a', METAL),
     cyl([1.7, 1.7, 0], [3.3, 0.46, 3.3], '#8f98ad', { turn: [90, 0, 0], mat: 'metal' }),
     ring([1.7, 1.7, 0.2], [3.3, 0.2, 3.3], '#c4cad8', { turn: [90, 0, 0], mat: 'metal' }),
@@ -170,7 +172,7 @@ const MODELS = {
   ],
   // The front of the bank: six columns, and a gable on top. It looks to +z, where the street is.
   front: [
-    [31, 10.4, 4],
+    THIN,
     ...[4.5, 8.5, 12.5].flatMap((x) => [
       cyl([x, 3.1, 0], [1, 5.6, 1], '#fff8ea', BOTH),
       box([x, 0.2, 0], [1.5, 0.4, 1.5], '#d8c9ae', BOTH),
@@ -191,19 +193,19 @@ const MODELS = {
     ball([3.5, 3, -0.9], [0.45, 0.6, 0.45], '#ffe6a8', { ...GLOW, both: true }),
   ],
   letters: [[16, 1.1, 0.2], ...write('SUNDAE BANK', 0.25, 0.2, '#8a5a1c')],
-  // It is seen from both sides of the wall.
+  // Around a hole in the wall. It stands open to the inside, which is -z.
   bankwindow: [
-    [2.2, 3.4, 0.9],
-    box([0, 1.7, 0], [1.8, 3, 0.66], '#ffe9b8', GLOW),
-    box([0.98, 1.7, 0], [0.24, 3.4, 0.8], '#fff8ea', BOTH),
-    box([0, 3.3, 0], [2.4, 0.26, 0.9], '#fff8ea'),
-    box([0, 0.12, 0], [2.5, 0.2, 1], '#d8c9ae'),
-    box([0, 1.7, 0], [0.1, 3, 0.74], '#8a7a62'),
-    box([0, 2.2, 0], [1.8, 0.1, 0.74], '#8a7a62'),
+    THIN,
+    box([1.06, 1.6, 0], [0.24, 3.4, 0.8], '#fff8ea', BOTH),
+    box([0, 3.3, 0], [2.6, 0.26, 0.9], '#fff8ea'),
+    box([0, 0.02, 0], [2.7, 0.16, 1], '#d8c9ae'),
+    ...[0.2, 1.65, 3.1].map((y) => box([1, y, -0.86], [0.07, 0.1, 0.95], '#8a7a62', BOTH)),
+    ...[-0.42, -1.3].map((z) => box([1, 1.65, z], [0.07, 3, 0.08], '#8a7a62', BOTH)),
+    box([1, 1.65, -0.86], [0.03, 2.9, 0.85], '#bfe9ff', { mat: 'glass', both: true }),
   ],
   // What a cashier sits behind.
   teller: [
-    [8.4, 1.4, 0.2],
+    THIN,
     ...[-4.1, -1.4, 1.4, 4.1].map((x) => cyl([x, 0.65, 0], [0.12, 1.3, 0.12], '#d9a02c', METAL)),
     box([0, 1.3, 0], [8.4, 0.14, 0.2], '#8a5a44'),
     ...[-3.4, -2.75, -2.1, 2.1, 2.75, 3.4].map((x) => cyl([x, 0.65, 0], [0.05, 1.3, 0.05], '#d9a02c', METAL)),
@@ -229,7 +231,7 @@ const MODELS = {
     ),
   ],
   stanchions: [
-    [0.3, 1, 5],
+    THIN,
     ...[-2.4, 0, 2.4].flatMap((z) => [cyl([0, 0.5, z], [0.08, 1, 0.08], '#d9a02c', METAL), cyl([0, 0.04, z], [0.4, 0.08, 0.4], '#d9a02c', METAL)]),
     ...[-1.2, 1.2].map((z) => box([0, 0.8, z], [0.07, 0.1, 2.3], '#b0394a')),
   ],
@@ -281,6 +283,14 @@ const BANK = [0, 0, -33];
 const FRONT = [0, 0, 0]; // where the truck stops
 const HALL = [27, 22];
 const HIGH = 6;
+/** The windows: a wall, where along it, and where that is. One shoots over the sill, and can climb out. */
+const SILL = 1;
+const WINDOWS = [
+  ...[-10.5, -6.5, 6.5, 10.5].map((at) => ({ side: 's' as const, at, turn: 0 })),
+  ...[-10, 10].map((at) => ({ side: 'n' as const, at, turn: 180 })),
+  ...[-5, 7.5].map((at) => ({ side: 'e' as const, at, turn: 90 })),
+  ...[-5, 1.5, 7.5].map((at) => ({ side: 'w' as const, at, turn: -90 })),
+];
 const VAULT = [0, 0, -40];
 const LISTEN = [-1.05, 0.1, VAULT[2]! + 1.5];
 const PARKS = [[-19, -13], [19, -13], [-11, 6.5]]; // prettier-ignore
@@ -328,7 +338,8 @@ defineGame({
   },
   controls: [
     { key: 'Click', label: 'Fire, or throw the bag' },
-    { key: 'E', label: 'Take, crack the safe, get in' },
+    { key: 'E', label: 'Take, crack the safe, get in and out' },
+    { key: 'Q', label: 'Change who drives' },
     { key: '1 2 3', label: 'Pistol, shotgun, tommy gun' },
   ],
   tags: ['co-op', 'teams', 'shooter', 'driving'],
@@ -407,6 +418,7 @@ defineGame({
       openings: [
         { side: 's', width: 5, height: 3.8 },
         { side: 'e', at: 1, width: 3, height: 3 },
+        ...WINDOWS.map(({ side, at }) => ({ side, at, width: 2, height: SILL + 3.2 })),
       ],
     });
     const front = BANK[2]! + d! / 2;
@@ -421,11 +433,13 @@ defineGame({
     game.spawn({ pos: [0, HIGH + 1.8, BANK[2]!], size: [12.8, 0.3, 9.8], color: '#a5484e' });
     for (const z of [-25.5, -31, -36.5]) game.spawn({ pos: [0, HIGH - 0.4, z], size: [w! - 0.6, 0.4, 0.5], color: '#d8c9ae' });
     // Windows, and the foot of the walls.
-    const window = (x: number, z: number, turn: number) => game.spawn({ model: 'bankwindow', pos: [x, 1.5, z], turn });
+    for (const { side, at, turn } of WINDOWS) {
+      const flat = side === 's' || side === 'n';
+      const pos = flat ? [at, 0, side === 's' ? front : back] : [(side === 'e' ? w! : -w!) / 2, 0, BANK[2]! + at];
+      game.block(pos, flat ? [2, SILL, 0.6] : [0.6, SILL, 2], '#f1e3c8');
+      game.spawn({ model: 'bankwindow', pos: V.add(pos, [0, SILL, 0]), turn });
+    }
     for (const k of [-1, 1]) {
-      for (const x of [6.5, 10.5]) window(k * x, front, 0);
-      window(k * 10, back, 0);
-      for (const z of k > 0 ? [-25.5, -38] : [-25.5, -31.5, -38]) window((k * w!) / 2, z, 90);
       game.spawn({ pos: [k * 8.1, 0, front], size: [11.2, 0.9, 0.76], color: '#c2ab85' });
       game.spawn({ pos: [(k * w!) / 2, 0, k > 0 ? -38.75 : BANK[2]!], size: [0.76, 0.9, k > 0 ? 10.5 : d!], color: '#c2ab85' });
       const at: Point = [k * 20.5, 0, -48];
@@ -501,7 +515,7 @@ defineGame({
     game.clear('bag', 'barrier', 'goal');
     s.streets.shut.clear();
     const crew = this.crooks(game);
-    const hard = (0.5 + crew.length * 0.15) * (0.9 + s.heist * 0.15) * POLICE[game.settings.police];
+    const hard = (0.35 + crew.length * 0.2) * (0.9 + s.heist * 0.15) * POLICE[game.settings.police];
     Object.assign(s, {
       phase: 'drive',
       since: game.time,
@@ -537,6 +551,7 @@ defineGame({
     this.bag(game, [0, 0.05, -43], 'diamond');
     s.all += s.worth;
     s.van = this.truck(game, GARAGE, 0);
+    s.van.on = true;
     for (const p of game.players) {
       p.camera(null);
       p.drop();
@@ -546,7 +561,7 @@ defineGame({
       p.speed = p.jump = 1;
       this.dress(game, p);
     }
-    for (const p of crew) this.board(game, p);
+    crew.forEach((p) => (p.isBot ? this.board(game, p) : p.teleport(this.beside(game, p), s.van.turn)));
     const others = game.teams.length ? this.police(game) : [];
     others.forEach((p, i) => p.teleport([(i - (others.length - 1) / 2) * 2, 0.1, -9], 180));
     if (others.length) for (let i = 0; i < Math.ceil(others.length / 3); i++) this.patrol(game, PARKS[i]!, i ? 90 : -90).mode = 'parked';
@@ -562,8 +577,7 @@ defineGame({
       n.nameHidden = true;
     }
     if (!game.teams.length) for (const x of [-4, 4]) this.officer(game, [x, 0.1, -31], 180);
-    for (const p of crew)
-      p.banner(s.heist > 1 ? 'The next bank' : 'To the bank!', { sub: 'Everybody knows this truck. Nobody suspects it', color: CROOK, secs: 3 });
+    for (const p of crew) p.banner(s.heist > 1 ? 'The next bank' : 'To the bank!', { sub: 'Get into the truck. Who is first drives', color: CROOK, secs: 3 });
     for (const p of others) p.banner('You are the police', { sub: 'Somebody wants to rob this bank. Wait for them', color: COP, secs: 3.5 });
     game.setTimer(SECS);
     game.music({ tune: 'entertainer', energy: 0.5 });
@@ -582,6 +596,7 @@ defineGame({
     });
     van.add({ model: 'truck', pos: [0, 0, 0], color: CROOK, color2: '#fff6e6', tag: 'hull' });
     van.in = van.add({ shape: 'none', pos: [0, 0.5, 0.4], size: [2.4, 0.6, 5], reach: 3.6, tag: 'getin' });
+    van.out = van.add({ shape: 'none', pos: [0, 0.5, 0.4], size: [2.4, 0.6, 5], reach: 5, tag: 'getin' });
     return van;
   },
   patrol(game: Game, [x, z]: Point, turn: number): Car {
@@ -639,8 +654,74 @@ defineGame({
 
   board(game: Game, p: Player) {
     const s = game.state;
-    const i = s.van.enter(p);
-    if (i === 0 && !p.isBot) p.tip(s.phase === 'bank' ? 'You drive. Go, and the others have to hurry' : 'You drive! Follow the arrows on the street');
+    if (s.van.enter(p) === 0) this.drives(game, p);
+  },
+  drives(game: Game, p: Player) {
+    if (!p.isBot) p.tip(game.state.phase === 'bank' ? 'You drive. Go, and the others have to hurry' : 'You drive! Follow the arrows on the street');
+  },
+  /** A place next to the truck, for everybody their own. */
+  beside: (game: Game, p: Player): Pos => game.state.van.spot([p.id % 2 ? 2.8 : -2.8, 0.1, ((p.id >> 1) % 4) * 1.7 - 2.6]),
+  /** The people who are not on the truck. */
+  missing(game: Game): Player[] {
+    return this.crooks(game).filter((p) => !p.isBot && p.alive && game.cars.of(p) !== game.state.van);
+  },
+  /** Somebody wants the wheel, or gives it away. A person is asked, a bot is not. */
+  wheel(game: Game, p: Player) {
+    const s = game.state;
+    const { seats } = s.van;
+    const i = seats.indexOf(p);
+    const [driver] = seats;
+    if (i < 0) return;
+    let to = p;
+    if (!i) {
+      const others = seats.filter((o) => o && o !== p);
+      to = others.includes(s.asks) ? s.asks : (others.find((o) => !o.isBot) ?? others[0]);
+      if (!to) return p.tip('Nobody else is on the truck');
+    } else if (driver && !driver.isBot && s.van.idle < 6) {
+      s.asks = p;
+      p.tip('You asked ' + driver.name + ' for the wheel');
+      return driver.tip(p.name + ' wants to drive. Special (Q) gives the wheel away');
+    }
+    const from = seats.indexOf(to);
+    s.asks = null;
+    if (driver) s.van.leave(driver, true);
+    s.van.put(to, 0);
+    if (driver) s.van.put(driver, from);
+    s.van.idle = 0;
+    this.drives(game, to);
+  },
+  /** Who can get in and out right now, and a lift for who was left behind. */
+  doors(game: Game) {
+    const s = game.state;
+    const { van } = s;
+    const crew = this.crooks(game).filter((p) => !p.isBot);
+    const sign = (t: Thing, use: string | null, who: Player[]) => {
+      const ids = who.map((p) => p.id).join();
+      if (t.data.ids !== ids) t.only = who;
+      t.data.ids = ids;
+      if (t.use !== use) t.use = use;
+    };
+    const on = s.phase !== 'over';
+    sign(
+      van.in,
+      on ? 'Get in' : null,
+      crew.filter((p) => game.cars.of(p) !== van),
+    );
+    sign(
+      van.out,
+      on && Math.abs(van.v) < 3 ? 'Get out' : null,
+      crew.filter((p) => game.cars.of(p) === van),
+    );
+    const away = s.phase === 'drive' || s.phase === 'run' ? this.missing(game) : [];
+    for (const p of crew) {
+      p.data.lost = away.includes(p) && V.flat(p, van.at) > 40 ? (p.data.lost ?? 0) + 0.2 : 0;
+      if (p.data.lost < 4) continue;
+      // To the back, so nobody loses the wheel in the middle of a corner.
+      const free = van.seats.findIndex((o, i) => i && !o);
+      if (free > 0) van.put(p, free);
+      else this.board(game, p);
+      p.tip('A friend gave you a lift to the truck');
+    }
   },
 
   // --- At the bank ---
@@ -651,13 +732,11 @@ defineGame({
     if (!game.teams.length) this.wanted(game, 1);
     s.van.v = 0;
     s.van.on = false;
-    s.van.in.use = 'Get in';
-    s.van.in.only = this.crooks(game);
     s.safe.use = 'Crack the safe';
     s.safe.only = this.crooks(game);
     for (const p of this.crooks(game)) {
-      s.van.leave(p);
-      p.banner('This is a robbery!', { sub: 'One listens at the safe. The others keep the police out', color: CROOK, secs: 3 });
+      if (p.isBot) s.van.leave(p);
+      p.banner('This is a robbery!', { sub: 'Get out! One listens at the safe, the others keep the police away', color: CROOK, secs: 3 });
     }
     for (const p of game.teams.length ? this.police(game) : []) p.banner('There they are!', { sub: 'In an ice cream truck!', color: COP, secs: 2.4 });
     game.music({ style: 'tense', energy: 0.7 });
@@ -763,9 +842,11 @@ defineGame({
     const s = game.state;
     this.listen(game, null);
     Object.assign(s, { phase: 'run', since: game.time });
-    s.van.in.use = s.safe.use = null;
+    s.van.idle = 0;
+    s.safe.use = null;
     s.van.on = true;
     for (const p of this.crooks(game)) {
+      if (!p.isBot) continue;
       if (p.holding?.tag === 'bag') p.drop();
       if (p.alive) this.board(game, p);
     }
@@ -889,7 +970,7 @@ defineGame({
     this.listen(game, null);
     s.phase = 'over';
     s.van.on = false;
-    s.van.in.use = null;
+    s.van.in.use = s.van.out.use = null;
     game.setTimer(null);
     const got = good ? this.load(s) : 0;
     s.haul[s.crook] += got;
@@ -941,12 +1022,17 @@ defineGame({
     if (!game.playing || s.phase === 'wait') return;
     this.drive(game, dt);
     this.patrols(game, dt);
-    if (s.phase === 'bank') {
-      this.turnDial(game, dt);
+    if (s.phase === 'bank' || s.phase === 'run') {
       for (const t of [...s.bags])
         if ((t.holder ? this.crook(game, t.holder) : t.data.thrown) && s.van.base.covers(t.holder ?? t, t.holder ? 1.5 : 0.7))
           this.stow(game, t, t.holder ?? t.data.thrown);
-      if (s.last && game.time > s.last) this.depart(game);
+    }
+    if (s.phase === 'bank') {
+      this.turnDial(game, dt);
+      // It waits a little for people, unless who drives doesn't.
+      const who = s.van.seats[0];
+      const go = who && !who.isBot && s.van.wants(who).go > 0.5;
+      if (s.last && game.time > s.last && (go || game.time > s.last + 9 || !this.missing(game).length)) this.depart(game);
     }
   },
   start(game) {
@@ -958,18 +1044,23 @@ defineGame({
     const { van } = s;
     const who = van.seats[0];
     let want = { go: 0, side: 0 };
+    // On the way to the bank a bot waits for whoever is not on the truck, but not forever.
+    s.waited = s.phase === 'drive' && this.missing(game).length ? (s.waited ?? 0) + dt : 0;
+    const waits = s.waited > 0 && s.waited < 14 && !(who && !who.isBot);
     if (s.phase === 'drive' || s.phase === 'run') {
       if (who && !who.isBot) want = van.wants(who, dt);
       const to = s.phase === 'run' ? s.goal : FRONT;
-      if (who && s.next && (who.isBot || van.idle > 6)) want = van.pilot(s.next, V.flat(van.at, to), dt);
+      if (who?.isBot && s.next && !waits) want = van.pilot(s.next, V.flat(van.at, to), dt);
       const there = V.flat(van.at, to) < (s.phase === 'run' ? 8 : 13);
       s.still = there && (Math.abs(van.v) < 3 || s.phase === 'run') ? (s.still ?? 0) + dt : 0;
       if (s.phase === 'run' && there) return this.over(game, s.stash.length > 0, 'Got away with nothing at all');
       if (s.phase === 'drive' && s.still > 0.4) this.arrive(game);
       // Whoever sits nearest takes the wheel when nobody is there.
-      if (!who && van.seats.some((p) => p) && (s.free = (s.free ?? 0) + dt) > 1.2) {
-        s.free = 0;
-        van.put(van.seats.find((p) => p && !p.isBot) ?? van.seats.find((p) => p), 0);
+      s.free = who || waits ? 0 : (s.free ?? 0) + dt;
+      if (s.free > 1.2 && van.seats.some((p) => p)) {
+        const next = van.seats.find((p) => p && !p.isBot) ?? van.seats.find((p) => p);
+        van.put(next, 0);
+        this.drives(game, next);
       }
     } else if (s.phase === 'bank' && who && !who.isBot && van.wants(who).go > 0.5 && !s.last) {
       if (s.stash.length) this.call(game);
@@ -994,8 +1085,7 @@ defineGame({
       } else if (c.mode === 'chase' && s.phase === 'run' && who) {
         const far = V.flat(c.at, s.van.at);
         if (!who.isBot && !who.isNpc) want = c.wants(who, dt);
-        if (who.isBot || who.isNpc || c.idle > 6)
-          want = c.pilot(far < 20 ? V.go(s.van.at, s.van.turn, s.van.v * 0.35) : (c.next ?? s.van.at), Math.max(far, 12), dt);
+        else want = c.pilot(far < 20 ? V.go(s.van.at, s.van.turn, s.van.v * 0.35) : (c.next ?? s.van.at), Math.max(far, 12), dt);
         // Metal on metal.
         if (far < 7 && s.van.base.covers(c.spot([0, 0, -2.5]), 1.1) && game.time > (c.ram ?? 0)) {
           c.ram = game.time + 1.6;
@@ -1089,9 +1179,10 @@ defineGame({
 
   onUse(game, { player: p, thing }) {
     const s = game.state;
-    if (!this.crook(game, p) || s.phase !== 'bank') return;
-    if (thing === s.van.in) return game.cars.of(p) ? s.van.leave(p) : this.board(game, p);
-    if (thing !== s.safe) return;
+    if (!this.crook(game, p) || s.phase === 'over') return;
+    if (thing === s.van.in) return this.board(game, p);
+    if (thing === s.van.out) return void (Math.abs(s.van.v) < 3 && s.van.leave(p));
+    if (thing !== s.safe || s.phase !== 'bank') return;
     // A person may take over from a bot.
     if (s.crack?.by && !s.crack.by.isBot) return p.tip(s.crack.by.name + ' is listening. Keep the police away');
     this.listen(game, p);
@@ -1124,6 +1215,7 @@ defineGame({
     thing.data.thrown = p;
   },
   onAction(game, { player: p, action }) {
+    if (action === 'ability' && this.crook(game, p) && game.state.phase !== 'over') return this.wheel(game, p);
     const i = Number(action) - 1;
     if (GUNS[i] && i !== p.data.gun && p.ready('swap', 2)) {
       this.arm(p, i);
@@ -1158,7 +1250,7 @@ defineGame({
   spawnPoint(game, p) {
     const s = game.state;
     if (!s.van) return [GARAGE[0]!, 0.1, GARAGE[2]! + 8];
-    if (this.crook(game, p)) return [...s.van.spot(s.phase === 'bank' ? [2.6, 0.1, rand(-1, 2)] : [0, 0.7, 1]), s.van.turn] as Point;
+    if (this.crook(game, p)) return [...(s.phase === 'run' ? s.van.spot([0, 0.7, 1]) : this.beside(game, p)), s.van.turn] as Point;
     if (s.phase === 'run') return V.add(s.van.at, V.go([0, 0.1, 0], s.van.turn, -12));
     // The first ones are at the bank already.
     if (s.phase === 'drive' && game.time < 1) return [((p.id % 8) - 3.5) * 2, 0.1, -9, 180];
@@ -1195,7 +1287,7 @@ defineGame({
   job(game: Game, p: Player): { text: string; at: Point | null; up?: number; thing?: Thing } {
     const s = game.state;
     if (p.holding?.tag === 'bag') return { text: 'Bring it to the truck', at: s.van.at, up: 3 };
-    if (game.cars.of(p)) return { text: s.stash.length ? 'Drive off when you have enough' : 'Get the money first', at: null };
+    if (game.cars.of(p)) return { text: s.stash.length ? 'Drive off when you have enough' : 'Get out, and into the bank', at: null };
     if (!s.open) {
       if (s.crack?.by && !s.crack.by.isBot) return { text: 'Keep the police away from the safe', at: null };
       return { text: s.crack?.by ? 'Keep the police away, or crack the safe yourself' : 'Crack the safe', at: [0, 2.6, VAULT[2]! + 1], thing: s.safe };
@@ -1214,6 +1306,7 @@ defineGame({
     const s = game.state;
     if (!game.playing || !s.van) return;
     const { van } = s;
+    this.doors(game);
     const on = s.phase === 'drive' || s.phase === 'run';
     if (on) {
       const route = s.streets.from(van.at, van.turn).to(s.phase === 'run' ? s.goal : FRONT);
@@ -1230,7 +1323,8 @@ defineGame({
     for (const p of game.players) {
       const job = !p.isBot && s.phase === 'bank' && this.crook(game, p) && p.alive && s.crack?.by !== p ? this.job(game, p) : null;
       p.data.job = job;
-      if (!job && !this.crook(game, p) && s.phase === 'run') p.point(van.at, { up: 4 });
+      if (!job && s.phase !== 'bank' && s.phase !== 'over' && (this.crook(game, p) ? game.cars.of(p) !== van && V.flat(p, van.at) > 6 : s.phase === 'run'))
+        p.point(van.at, { up: 4 });
       else p.point(job?.at ?? null, { up: job?.up });
     }
     // Nothing is left to wait for.
@@ -1253,11 +1347,12 @@ defineGame({
     if (game.teams.length) lines.push(...game.teams.map((t, i) => t.name + ': ' + money(s.haul[i])));
     else if (s.heist > 1) lines.push('In the pocket: ' + money(s.haul[0]));
     if (s.phase === 'bank' && !s.open) lines.push('The safe: ' + (c?.pins ?? 0) + ' of ' + PINS);
+    const seat = s.van.seats.indexOf(p);
     const job: Record<string, string> = crook
       ? {
-          drive: game.cars.of(p)?.seats[0] === p ? 'Follow the arrows, and stop at the green ring' : 'Choose a gun: the bank is not far',
+          drive: seat < 0 ? 'Get into the truck' : seat === 0 ? 'Follow the arrows, and stop at the green ring' : 'Choose a gun: the bank is not far',
           bank: p.data.job?.text ?? '',
-          run: game.cars.of(p)?.seats[0] === p ? 'Follow the arrows to the ferry' : 'Shoot at the police cars',
+          run: seat < 0 ? 'Quick, onto the truck!' : seat === 0 ? 'Follow the arrows to the ferry' : 'Shoot at the police cars',
           over: '',
         }
       : {
@@ -1270,6 +1365,7 @@ defineGame({
       objective: listens ? 'Turn left and right. Let go where it ticks loudest. Step back to leave' : job[s.phase],
       crosshair: !listens,
       lines,
+      keys: crook && seat >= 0 && s.phase !== 'over' ? [{ key: 'Q', label: seat ? 'Take the wheel' : 'Let somebody else drive' }] : [],
       bars: [
         ...(listens ? [{ label: 'How loud it ticks', value: Math.round((c.near ?? 0) * 20) / 20, max: 1, color: c.near > 0.9 ? '#5fd66a' : '#ffd23f' }] : []),
         ...(s.phase === 'run'
@@ -1296,7 +1392,7 @@ defineGame({
       if (car && (!near || chance(0.35))) p.press('primary', V.add(car.pos, [0, 0.6, 0]));
       return;
     }
-    if (s.phase !== 'bank') return;
+    if (s.phase !== 'bank') return this.board(game, p);
     if (s.crack?.by === p) return p.attack(null);
     if (p.holding?.tag === 'bag') return p.goTo(s.van.spot([p.id % 2 ? 1.9 : -1.9, 0, 1]), { run: true, near: 0.6 });
     if (s.last) return p.goTo(s.van.spot([2.2, 0, 1]), { run: true, near: 0.8 });

@@ -731,7 +731,9 @@ interface Game {
   npc(o?: { pos?: Point; turn?: number; name?: string; look?: Partial<Look>; data?: any }): Player;
   randomLook(): Look;
   /** Makes a model of your own out of simple parts; then use its name like any other. Do it in setup.
-   *  at is the middle of a part, y = 0 the floor. The colours 'A' and 'B' are color and color2 of the thing. */
+   *  at is the middle of a part, y = 0 the floor. The colours 'A' and 'B' are color and color2 of the thing.
+   *  A shot hits the whole box of `size` around it, even when nobody bumps into it. So something with a hole, such as a gate,
+   *  needs a tiny size, and solid boxes of shape 'none' where it is really in the way. */
   model(
     name: string,
     o: {
@@ -1276,7 +1278,8 @@ interface Car {
   on: boolean;
   /** Who is where, or null. */
   readonly seats: (Player | null)[];
-  /** Seconds since who steers has touched anything, from wants(p, dt). */
+  /** Seconds since who steers has touched anything, from wants(p, dt). Let somebody else take the wheel then; don't drive for
+   *  a person. */
   readonly idle: number;
   /** Something that goes along, at a place seen from the middle of the car. */
   add(o: ThingOptions & { pos: Point }): Thing;
