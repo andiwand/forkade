@@ -174,6 +174,8 @@ before it is stopped. Each game is a process of its own, so games use all cores,
 - **Records.** Best scores are on the card of each game. *Records* in the menu shows who has won how often, and how
   you do against each of the others.
 - **Fullscreen.** `O`, or the button in the menu.
+- **Install.** *Install* in the menu puts Forkade among your apps, with its own icon and without the bar of the browser. It needs HTTPS (or
+  localhost) and a browser that can do it. On an iPhone or iPad: Share, then *Add to Home Screen*. One still has to be online to play.
 - **Phone and tablet.** Open the same address. The left thumb walks, the right one looks, and the buttons are what the game needs.
 - **Propose a game.** Everybody sees the game, its rules, pictures and settings, and can join before it starts. Icons show how many can play,
   how long it takes, and how well it plays on a phone, a tablet, a laptop, a PC or a gamepad.

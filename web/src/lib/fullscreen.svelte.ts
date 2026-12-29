@@ -1,7 +1,8 @@
 /** The whole screen for the game. With the Esc key for us where the browser allows it, so it still opens the menu. */
 class Fullscreen {
   on = $state(false);
-  readonly can = document.fullscreenEnabled;
+  /** Not for the installed app on a phone, which has no bar of the browser to begin with. */
+  readonly can = document.fullscreenEnabled && !matchMedia('(display-mode: fullscreen)').matches;
   constructor() {
     document.addEventListener('fullscreenchange', () => (this.on = !!document.fullscreenElement));
   }

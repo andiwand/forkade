@@ -2,6 +2,7 @@
   import type { CameraMode } from '../../../shared/physics.ts';
   import { keyName, playing } from '../lib/device.svelte.ts';
   import { fullscreen } from '../lib/fullscreen.svelte.ts';
+  import { install } from '../lib/install.svelte.ts';
   import { api, app, say, type Panel as Kind } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
   /** shoot: takes a picture of the match for the card of the game, for who may do that. */
@@ -12,6 +13,7 @@
   /** Its own keys come first, and then the others are folded away. */
   const ours = $derived(inMatch && !app.watching && !!app.scene?.controls.length);
   const roomy = innerWidth >= 820;
+  let byHand = $state(false);
   const PATH = {
     settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
     games: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
@@ -118,8 +120,12 @@
       </details>
     </div>
   </div>
+  {#if byHand}<p class="card small hand" role="status">
+      Tap Share in the browser, and then “Add to Home Screen”. Open Forkade from there and sign in once more.
+    </p>{/if}
   <footer class="row wrap">
     {#if fullscreen.can}<button class="plain" onclick={() => void fullscreen.toggle()}>{fullscreen.on ? 'Leave fullscreen' : 'Fullscreen'}</button>{/if}
+    {#if install.how}<button class="plain" onclick={() => (install.how === 'ask' ? void install.ask() : (byHand = !byHand))}>Install</button>{/if}
     {#if app.me?.role === 'admin'}<button class="plain" onclick={() => (app.panel = { kind: 'admin' })}>Admin</button>{/if}
     <span class="grow"></span>
     <button class="plain" onclick={logout}>Sign out ({app.me?.name})</button>
@@ -157,6 +163,9 @@
     stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  .hand {
+    margin: 12px 0 0;
   }
   footer {
     gap: 2px 8px;
