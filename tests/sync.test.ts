@@ -75,7 +75,11 @@ test('what does not pass is not taken', { timeout: 60_000 }, async () => {
 });
 
 test('who has changed a game here keeps it', { timeout: 60_000 }, async () => {
+  db.run("INSERT INTO users (id, name, password, role, look, created) VALUES ('x', 'Uwe', '', 'dev', '{}', 0)");
   await games.save({ id: 'x', name: 'Uwe' }, 'dash', code(4), 'My own', 2);
+  // The playtest takes a while: who has been blocked meanwhile saves nothing.
+  db.run("UPDATE users SET blocked = 1 WHERE id = 'x'");
+  await expect(games.save({ id: 'x', name: 'Uwe' }, 'dash', code(6), 'Too late', 3)).rejects.toThrow('not do that');
   expect(await sync.offer('dash', code(5), 'c5')).toContain('changed on this server');
   expect(games.library.latest('dash')).toBe(3);
 });

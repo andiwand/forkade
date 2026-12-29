@@ -1,7 +1,7 @@
 // What people play together: a match from the moment somebody proposes it, through votes, teams and nights with
 // several games, until the last one has left. The hub knows who is here, and this is what they do.
 import { randomUUID } from 'node:crypto';
-import type { ClientMsg, MatchInfo, MatchResult, Settings } from '../shared/protocol.ts';
+import type { ClientMsg, Manifest, MatchInfo, MatchResult, Settings } from '../shared/protocol.ts';
 import { fillTeams } from '../shared/teams.ts';
 import { deviceOf, type Plays } from '../shared/devices.ts';
 import { BOT_NAMES, randomLook } from '../shared/look.ts';
@@ -31,6 +31,8 @@ export interface Match {
   /** The team of a person, and who has said so: 0 they themselves, 1 the host, 2 an admin. */
   picks: Map<string, { team: number; by: number }>;
   members: string[];
+  /** An admin had let children play this version when it was chosen. */
+  forKids: boolean;
   /** Who would rather not play this. */
   against: Set<string>;
   results: MatchResult | null;
@@ -104,9 +106,15 @@ export class Matches {
       }
       case 'match.no': {
         const match = typeof m.id === 'string' ? this.all.get(m.id) : undefined;
-        if (!match || match.state !== 'gathering' || (c.party !== match && !this.hub.sees(c, match))) return;
+        if (!match) return;
+        // It may have changed, or begun, while the answer was on its way.
+        const asked = match.state === 'gathering' && (m.game === undefined || m.game === match.game);
+        if (c.party === match) {
+          if (asked) match.against.add(c.user.id);
+          return this.quit(match, c.user.id);
+        }
+        if (!asked || !this.hub.sees(c, match)) return;
         match.against.add(c.user.id);
-        if (c.party === match) return this.quit(match, c.user.id);
         return this.hub.everyoneChanged();
       }
       case 'match.leave':
@@ -117,8 +125,8 @@ export class Matches {
         if (!p || p.host !== c.user.id || p.state === 'playing') return;
         const man = await this.games.manifest(p.game, p.version);
         if (man && m.settings) {
-          p.settings = cleanSettings(man, m.settings);
-          p.teams = teamsOf(man, p.settings);
+          p.settings = this.settle(man, m.settings, p.night);
+          p.teams = p.night?.sides ?? teamsOf(man, p.settings);
           if (!p.teams.length) p.picks.clear();
         }
         if (m.bots !== undefined) p.bots = Math.max(0, Math.min(p.max, Math.round(Number(m.bots) || 0)));
@@ -230,7 +238,7 @@ export class Matches {
     const version = !u.kid && Number.isInteger(want) && want! > 0 && want! <= latest ? want! : latest;
     const man = await this.games.manifest(g.id, version);
     if (!man) throw new Error('This version does not load');
-    const chosen = cleanSettings(man, night && night.teams !== 'own' ? { ...settings, sides: SIDES.teams } : settings);
+    const chosen = this.settle(man, settings, night);
     const teams = teamsOf(man, chosen);
     if (night?.sides && teams.length !== night.sides.length) throw new Error(man.name + ' has no two teams. This night has the same teams all the time');
     return {
@@ -242,8 +250,14 @@ export class Matches {
       min: man.players.min,
       max: man.players.max,
       teams: night?.sides ?? teams,
+      forKids: this.games.kidsPlay(g.id, version),
       meeting: man.lobby,
     };
+  }
+
+  /** The settings of a match. A night with teams plays everything in teams. */
+  private settle(man: Manifest, settings: Settings, night: Night | null): Settings {
+    return cleanSettings(man, night && night.teams !== 'own' ? { ...settings, sides: SIDES.teams } : settings);
   }
 
   /** Another game for the same people. */
@@ -258,7 +272,7 @@ export class Matches {
       state: 'gathering',
       results: null,
       picks: night?.sides && m.night?.sides ? m.picks : new Map(),
-      against: new Set(),
+      against: next.game === m.game ? m.against : new Set(),
       next: [],
       votes: new Map(),
     });

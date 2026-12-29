@@ -107,7 +107,8 @@
     const id = asked[0]?.id;
     if (!id) return;
     if (what === 'look') app.panel = { kind: 'party', id };
-    else app.send({ t: what === 'yes' ? 'match.join' : 'match.no', id });
+    else if (what === 'yes') app.send({ t: 'match.join', id });
+    else app.send({ t: 'match.no', id, game: asked[0]!.game });
   }
   /** In the lobby the card in the middle says it already, unless a panel covers it. What has begun is no news. */
   const feed = $derived(
@@ -142,7 +143,11 @@
     i.onHow = (how) => (playing.how = how);
     i.onStick = (s) => (stick = s);
     i.onPoint = (at) => (at || point) && (point = at);
-    i.onLock = (l) => (locked = l);
+    i.onLock = (l) => {
+      locked = l;
+      // A panel was faster than the browser.
+      if (l && (app.panel || app.replaced)) i.unlock();
+    };
     i.onAct = (n) => {
       // The cross of a gamepad answers what somebody proposes.
       const say = playing.how === 'pad' && asked.length ? ({ 1: 'look', 2: 'yes', 4: 'no' } as const)[n as '1' | '2' | '4'] : undefined;
@@ -157,6 +162,13 @@
     size.observe(document.body);
     v.resize(innerWidth, innerHeight);
     app.connect();
+    // Nothing is drawn in a hidden tab, so nothing would stop the engines.
+    const quiet = () => {
+      if (!document.hidden) return;
+      v.sound.motor(null, 0);
+      v.sound.running([]);
+    };
+    document.addEventListener('visibilitychange', quiet);
     const beat = setInterval(() => {
       clock = Date.now();
       app.beat();
@@ -164,6 +176,7 @@
     return () => {
       clearInterval(beat);
       size.disconnect();
+      document.removeEventListener('visibilitychange', quiet);
       for (const e of ['pointerdown', 'pointerup', 'keydown']) removeEventListener(e, wake);
       i.dispose();
       v.dispose();
@@ -293,7 +306,7 @@
   <div class="feed" class:over aria-live="polite">
     {#each over ? feed.slice(-3) : feed as f (f.id)}<p>
         {f.text}{#if !over && f.match && f.match !== app.mine}
-          {#if touch}<button class="join" onclick={() => (app.panel = { kind: 'party', id: f.match! })}>Look</button>{:else}<kbd>Y</kbd> look{/if}{/if}
+          {#if touch}<button class="join" onclick={() => (app.panel = { kind: 'party', id: f.match! })}>Look</button>{:else if !pad}<kbd>Y</kbd> look{/if}{/if}
       </p>{/each}
   </div>
 {/snippet}
@@ -318,14 +331,14 @@
           {o.name} <span class="dim">{o.where}</span>
         </p>{/each}
       {#if app.match && app.match.state !== 'playing'}<button class="party" onclick={() => (app.panel = { kind: 'party' })}>
-          <b>{app.match.night ? 'Game night' : app.match.title}</b><Answers m={app.match} />{#if !touch}<kbd>P</kbd>{/if}
-          {app.match.host === app.me?.id ? 'Start' : 'Open'}{touch ? ' ›' : ''}
+          <b>{app.match.night ? 'Game night' : app.match.title}</b><Answers m={app.match} />{#if !touch}<kbd>{pad ? 'Start' : 'P'}</kbd>{/if}
+          {app.match.host === app.me?.id && !pad ? 'Start' : 'Open'}{touch ? ' ›' : ''}
         </button>{/if}
       {#each proposals.filter((m) => m !== asked[0]).slice(0, 3) as m, i (m.id)}<button
           class="party proposal"
           onclick={() => (app.panel = { kind: 'party', id: m.id })}
         >
-          <b>{m.members.find((x) => x.id === m.host)?.name} {m.night ? 'starts a game night' : 'proposes ' + m.title}</b><br />{m.members.length} in{#if !touch && i === 0 && !asked.length}
+          <b>{m.members.find((x) => x.id === m.host)?.name} {m.night ? 'starts a game night' : 'proposes ' + m.title}</b><br />{m.members.length} in{#if playing.how === 'keys' && i === 0 && !asked.length}
             · <kbd>Y</kbd> look{:else}
             · Look ›{/if}
         </button>{/each}

@@ -88,6 +88,12 @@
   :global(.touch) section {
     top: calc(62px + env(safe-area-inset-top));
   }
+  /* A phone held sideways: the lists on both sides stay free. */
+  @media (max-height: 480px) {
+    :global(.touch) section {
+      max-width: 31vw;
+    }
+  }
   @media (max-width: 600px) {
     section,
     :global(.touch) section {

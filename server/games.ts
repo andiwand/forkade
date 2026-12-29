@@ -275,6 +275,13 @@ export class Games {
     this.saves.set(user, n + 1);
   }
 
+  /** The playtest takes a while. Who has been blocked meanwhile saves nothing. */
+  private stillHere(id: string): User {
+    const u = this.db.get<User>('SELECT * FROM users WHERE id = ? AND blocked = 0', id);
+    if (!u || u.kid) throw new HttpError(403, 'This account may not do that any more');
+    return u;
+  }
+
   /** Checks a script with bots, then keeps it as a new version. */
   async save(
     u: { name: string; id: string },
@@ -288,6 +295,8 @@ export class Games {
   ): Promise<{ version: number; report: PlaytestReport | null }> {
     const report = tested ? null : await playtestOf(code);
     if (report && !report.ok) return { version: 0, report };
+    const now = this.stillHere(u.id);
+    if (!this.edits(now, this.need(now, id))) throw new HttpError(403, 'You may not change this game any more');
     this.countSave(u.id);
     const version = await this.library.save(id, code, { author: u.name, note, ideas, base });
     await this.manifest(id, version);
@@ -306,6 +315,7 @@ export class Games {
     if (report && !report.ok) return { id: '', report };
     const m = await manifestOf(code);
     if ('error' in m) throw new HttpError(400, m.error);
+    this.stillHere(u.id);
     this.countSave(u.id);
     // Who can review games doesn't have to wait for a review.
     const status: GameStatus = rank(u.role) >= 1 ? 'beta' : 'draft';

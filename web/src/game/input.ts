@@ -1,7 +1,7 @@
 // Keys and mouse, a gamepad or a touch screen, turned into the steps that the server understands.
 import { saved } from '../lib/saved.ts';
 import type { How } from '../../../shared/devices.ts';
-import { normal, type Binds } from './binds.ts';
+import { letterOf, normal, type Binds } from './binds.ts';
 import * as THREE from 'three';
 import { LEVEL, PLANE, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
 import { BTN, type InputStep } from '../../../shared/protocol.ts';
@@ -293,8 +293,7 @@ export class Input {
     // Shortcuts of the browser are not for the game.
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     // What a key is called differs between keyboards; where it is, matters only for walking.
-    const own = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
-    const { code, letter } = normal(this.binds, e.code, own);
+    const { code, letter } = normal(this.binds, e.code, letterOf(e));
     if (!e.repeat && this.onKey(code, letter)) {
       e.preventDefault();
       return;

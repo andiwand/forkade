@@ -133,7 +133,10 @@ export class Sync {
     const what = lib.compare(id, code);
     const now = lib.history(id).at(-1);
     // An older version counts again when the repository has gone back to it.
-    if (what === 'known' && !(now?.synced && now.builtin !== lib.hash(code))) return null;
+    // Or when an update of the server brought an older one than what was here from the repository.
+    const hash = lib.hash(code);
+    const back = !!now?.builtin && now.builtin !== hash && (!!now.synced || lib.history(id).some((v) => v.builtin === hash && v.synced));
+    if (what === 'known' && !back) return null;
     if (what === 'changed here') return 'changed on this server, so it stays as it is';
     const key = id + ' ' + lib.hash(code);
     const before = this.refused.get(key);

@@ -383,7 +383,7 @@ describe('matches', () => {
     await says(['Ada', 'Kim', 'Uwe'], []);
     kid.send({ t: 'match.no', id });
     await says(['Ada', 'Uwe'], ['Kim']);
-    expect((await kid.wait('matches', (m) => m.matches.some((x) => x.against.length === 1))).mine).toBe(null);
+    await kid.wait('matches', (m) => !m.mine && m.matches.some((x) => x.against.some((o) => o.name === 'Kim')));
     admin.send({ t: 'match.game', game: 'high-noon' });
     await says(['Ada', 'Uwe'], [], 'high-noon');
     for (const p of [admin, user]) p.send({ t: 'match.leave' });

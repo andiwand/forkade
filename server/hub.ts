@@ -228,7 +228,9 @@ export class Hub {
     }
     let party = [...this.matches.all.values()].find((m) => m.members.includes(user.id)) ?? null;
     // An admin may have closed its lobby, or made this the account of a child, in the meantime.
-    if (party && !(this.matches.plays(user, party) && this.lobbies.of(user).some((l) => l.id === party!.lobby))) {
+    // A child that was in it goes on also when a newer version was published since.
+    const goesOn = !!party && party.state === 'playing' && party.forKids && this.games.row(party.game)?.status === 'published';
+    if (party && !((goesOn || this.matches.plays(user, party)) && this.lobbies.of(user).some((l) => l.id === party!.lobby))) {
       this.matches.quit(party, user.id);
       party = null;
     }
@@ -256,7 +258,7 @@ export class Hub {
     void this.checkLobbies();
     this.everyoneChanged();
     ws.on('message', (data, binary) => {
-      if (binary || this.clients.get(user.id) !== c || ++c.burst > 240) return;
+      if (binary || ws.readyState !== 1 || this.clients.get(user.id) !== c || ++c.burst > 240) return;
       let m: ClientMsg;
       try {
         m = JSON.parse(String(data)) as ClientMsg;

@@ -53,9 +53,13 @@ const NAMES: Record<string, string> = {
 const USABLE =
   /^(Key[A-Z]|Space|Shift(Left|Right)|Arrow(Up|Down|Left|Right)|Numpad\w+|Minus|Equal|Bracket(Left|Right)|Semicolon|Quote|Backquote|Backslash|IntlBackslash|Comma|Period|Slash)$/;
 
+/** The letter that a key counts as. A keyboard without Latin letters goes by the place of the key. */
+export const letterOf = (e: { code: string; key: string }): string =>
+  /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : /^Key[A-Z]$/.test(e.code) ? e.code.slice(3).toLowerCase() : '';
+
 /** The key that somebody pressed, or why it can't be chosen. */
 export function choose(e: { code: string; key: string }): Key | string {
-  const letter = e.key.toLowerCase();
+  const letter = letterOf(e);
   if (Object.hasOwn(TAKEN, letter)) return e.key.toUpperCase() + ' is for ' + TAKEN[letter];
   if (!USABLE.test(e.code)) return 'This key can’t be used here';
   const name = NAMES[e.code] ?? (e.code.startsWith('Numpad') ? 'Num ' + e.key : e.key.length === 1 ? e.key.toUpperCase() : e.code.replace(/^Key/, ''));

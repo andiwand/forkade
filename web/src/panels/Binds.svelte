@@ -25,7 +25,18 @@
         problem = '';
         asks = null;
         // Space on a button counts when it goes up.
-        addEventListener('keyup', swallow, { capture: true, once: true });
+        const up = new AbortController();
+        const once = { capture: true, signal: up.signal };
+        addEventListener(
+          'keyup',
+          (x) => {
+            if (x.code !== e.code) return;
+            swallow(x);
+            up.abort();
+          },
+          once,
+        );
+        addEventListener('blur', () => up.abort(), once);
       },
       o,
     );

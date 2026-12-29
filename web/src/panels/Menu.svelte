@@ -84,6 +84,9 @@
         >
           Back to the lobby
         </button>{/if}
+      {#if app.match && app.match.state !== 'playing'}<button onclick={() => (app.panel = { kind: 'party' })}>
+          {app.match.night ? 'Your game night' : 'Your party for ' + app.match.title}
+        </button>{/if}
       <nav>
         {#each places as [icon, name, color, to] (icon)}<button class="place" onclick={() => (app.panel = to)}>
             <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke={color}><path d={PATH[icon]} /></svg>{name}
@@ -101,6 +104,16 @@
       >
         {app.watching ? 'Play again' : inMatch ? 'Stop playing and only watch' : 'Only watch'}
       </button>
+      {#if app.watching}{#each app.seen.games.filter((g) => g.id !== app.seen.now).slice(0, 3) as g (g.id)}<button
+            class="soft"
+            onclick={() => {
+              app.send({ t: 'see', id: g.id });
+              app.panel = null;
+            }}
+          >
+            Watch {g.title}
+          </button>{/each}{/if}
+      {#if app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'phrases' })}>Say something</button>{/if}
     </div>
     <div class="col">
       {#if ours}<div class="card">

@@ -184,7 +184,7 @@
           {#if p.state === 'gathering' && !p.against.some((m) => m.id === app.me?.id)}<button
               class="soft"
               onclick={() => {
-                app.send({ t: 'match.no', id: p.id });
+                app.send({ t: 'match.no', id: p.id, game: p.game });
                 app.panel = null;
               }}
             >

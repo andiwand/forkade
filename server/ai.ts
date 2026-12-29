@@ -382,7 +382,7 @@ export class Ai {
     const mine = !!one && change && this.games.edits(u, one);
     if (one) job.draft = job.start = codes[0]!;
     // Who can't see one of them doesn't see this work either.
-    job.about = ids;
+    job.about = [...new Set([...job.about, ...ids])];
     if (mine) {
       job.target = job.game = one.id;
       job.base = one.version;
@@ -631,6 +631,9 @@ export class Ai {
           b.name === TAKE.name
             ? await this.take(job, b.input)
             : await useTool(this.games, job, b.name, b.input, this.open(this.owner(job)), (what) => this.say(job, 'do', what));
+        // Who can't open a draft doesn't see the work of somebody who has read it either.
+        const read = b.name === 'read_game' && !r.error ? this.games.row(String((b.input as { id?: unknown }).id)) : undefined;
+        if (read && read.status !== 'published' && read.status !== 'beta' && !job.about.includes(read.id)) job.about.push(read.id);
         results.push({ type: 'tool_result', tool_use_id: b.id, content: r.text, ...(r.error ? { is_error: true } : {}) });
       }
       const more = this.listen(job);

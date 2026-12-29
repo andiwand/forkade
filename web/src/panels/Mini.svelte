@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import type { MiniId, MiniScores } from '../../../shared/minis.ts';
   import { GAMES, H, W, type Pad, type Run } from '../arcade/minis.ts';
+  import { normal } from '../game/binds.ts';
+  import { playing } from '../lib/device.svelte.ts';
   import { api, app, say } from '../lib/store.svelte.ts';
   import Panel from './Panel.svelte';
   let { id, sound }: { id: MiniId; sound: (name: string) => void } = $props();
@@ -39,13 +41,15 @@
   const LEFT = ['ArrowLeft', 'KeyA'];
   const RIGHT = ['ArrowRight', 'KeyD'];
   function key(e: KeyboardEvent, down: boolean) {
-    if (![...PRESS, ...LEFT, ...RIGHT].includes(e.code)) return;
+    // Also with the keys that somebody chose. What a normal key is for now doesn't matter here.
+    const code = normal(playing.binds, e.code).code || e.code;
+    if (![...PRESS, ...LEFT, ...RIGHT].includes(code)) return;
     // A button that has the focus must not be pressed as well.
     e.preventDefault();
     e.stopPropagation();
-    if (down && !e.repeat && PRESS.includes(e.code)) press();
-    if (down) keys.add(e.code);
-    else keys.delete(e.code);
+    if (down && !e.repeat && PRESS.includes(code)) press();
+    if (down) keys.add(code);
+    else keys.delete(code);
   }
   const point = (e: PointerEvent) => {
     const r = canvas.getBoundingClientRect();
