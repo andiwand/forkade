@@ -12,10 +12,15 @@ const JOBS = [
   { name: 'Water the tree', emote: 'water', model: 'plant', at: [-11.5, 0, -9] },
 ];
 
+/** What everybody does when the clock strikes. A person has a key for each of them, and Q always does the right one. */
+const CUSTOMS = ['bow', 'wave', 'laugh', 'dance'] as const;
+/** So many seconds it takes. */
+const CUSTOM = 3;
+
 defineGame({
   name: 'Odd One Out',
   about:
-    'Everybody in town looks like an NPC. Do your three secret errands without looking like a player, because a hunter with only a few bullets is watching. When the hunter says hello, wave back like everybody else. When you hunt: who does not belong here?',
+    'Everybody in town looks like an NPC. Do your three secret errands without looking like a player, because a hunter is watching. When the clock strikes, the whole town does the same thing at once: join in. When the hunter says hello, wave back. When you hunt: who does not belong here?',
   realm: 'plaza',
   players: { min: 2, max: 8, fill: 5 },
   use: [
@@ -24,19 +29,20 @@ defineGame({
   ],
   settings: {
     crowd: { type: 'number', label: 'NPCs', default: 18, min: 8, max: 50, step: 1 },
-    bullets: { type: 'number', label: 'Bullets', default: 4, min: 1, max: 9, step: 1 },
+    bullets: { type: 'number', label: 'Bullets', default: 8, min: 1, max: 20, step: 1 },
+    clock: { type: 'number', label: 'Seconds until the clock strikes', default: 20, min: 10, max: 60, step: 5 },
   },
   controls: [
     { key: 'Hold E', label: 'Do an errand (golden rings, only you see them)' },
     { key: 'Click', label: 'Shoot, when you are the hunter' },
-    { key: 'Q', label: 'Greet: the hunter says hello, and people wave back' },
+    { key: 'Q', label: 'Join in when the clock strikes, or greet' },
     { key: 'Walk', label: 'NPCs never run. Usually.' },
   ],
   tags: ['deception', 'stealth'],
 
   setup(game) {
     game.anonymous = true;
-    game.state = { panic: 0, spots: [], hunters: [] };
+    game.state = { panic: 0, spots: [], hunters: [], strike: null, custom: null, until: 0 };
     game.spawn({ model: 'fountain', pos: [0, 0, 0] });
     const houses = ['#f4a261', '#fdf6e3', '#e9c46a', '#e07a5f', '#a8c5b5', '#f2cc8f', '#d8a48f', '#c9d6df'];
     for (let i = 0; i < 12; i++) {
@@ -95,11 +101,79 @@ defineGame({
     if (game.time < game.state.panic) return void this.errand(game, npc);
     const s = npc.data.spot;
     const secs = s ? rand(3.5, 7) : rand(0.5, 3);
+    this.later(game, npc, secs);
+    const { plan } = npc.data;
     if (s) {
       npc.lookAt(s.at);
-      game.after(0.4, () => npc.alive && npc.emote(s.emote, secs - 0.6));
+      game.after(0.4, () => npc.alive && npc.data.plan === plan && npc.emote(s.emote, secs - 0.6));
     }
-    game.after(secs, () => this.errand(game, npc));
+  },
+  /** The next errand, in a while. Only the last one that was planned counts. */
+  later(game: Game, n, secs: number) {
+    const k = (n.data.plan = (n.data.plan ?? 0) + 1);
+    game.after(secs, () => n.data.plan === k && this.errand(game, n));
+  },
+
+  // --- The clock ---
+
+  tick(game) {
+    const s = game.state;
+    if (!game.live) return void (s.strike = null);
+    s.strike ??= game.time + game.settings.clock * 0.7;
+    // Nobody keeps to a custom while there is shooting.
+    if (game.time < s.panic) s.strike = Math.max(s.strike, s.panic + 2);
+    if (game.time >= s.strike) this.strike(game);
+  },
+  /** Everybody in town stops and does the same thing. Who doesn't, or is late, is somebody else. */
+  strike(game: Game) {
+    const s = game.state;
+    const began = game.time;
+    s.custom = pick(CUSTOMS.filter((c) => c !== s.custom));
+    s.until = began + CUSTOM;
+    s.strike = began + game.settings.clock;
+    game.synth(
+      [0, 0.7].flatMap((at) => [
+        { from: 392, secs: 0.9, at, type: 'triangle', volume: 0.3 },
+        { from: 988, secs: 0.5, at, type: 'sine', volume: 0.12 },
+      ]),
+    );
+    for (const n of game.npcs) {
+      if (!n.alive) continue;
+      // A few are slow, so a slow player is not found out at once.
+      game.after(chance(0.12) ? rand(1.2, 1.7) : rand(0.3, 1.1), () => {
+        if (!n.alive || game.time < s.panic) return;
+        n.stop();
+        n.emote(s.custom, s.until - game.time + rand(0.2));
+        this.later(game, n, s.until - game.time + rand(0.2, 1.8));
+      });
+    }
+    for (const p of game.players) {
+      if (!p.alive || p.data.out) continue;
+      if (!p.isBot) p.banner('The clock strikes', { sub: p.data.hunts ? 'Who does not join in?' : 'Q: do what everybody does', color: '#ffd23f', secs: 1.6 });
+      else if (!p.data.hunts && chance(0.75))
+        game.after(rand(0.6, 1.8), () => {
+          if (!p.alive || p.data.out || game.time < s.panic) return;
+          p.stop();
+          p.data.wait = s.until + rand(0.5);
+          this.join(game, p);
+        });
+    }
+    game.after(CUSTOM - 0.4, () => {
+      if (!game.live || game.time < s.panic) return;
+      const odd = game.players.filter((p) => !p.data.hunts && p.alive && !p.data.out && !(p.data.joined >= began));
+      for (const h of s.hunters) {
+        const seen = h.isBot && h.alive ? odd.filter((o) => h.canSee(o, 18)) : [];
+        if (seen.length && chance(0.6)) Object.assign(h.data, { target: pick(seen), until: game.time + 5 });
+      }
+    });
+  },
+  join(game: Game, p: Player) {
+    p.data.joined = game.time;
+    p.emote(game.state.custom, Math.max(1, game.state.until - game.time));
+  },
+  onEmote(game, { player, emote }) {
+    const s = game.state;
+    if (game.live && game.time < s.until && emote === s.custom) player.data.joined = game.time;
   },
 
   spawnPoint: (game, p) => (p.role === 'hunter' ? [game.players.filter((o) => o.role === 'hunter').indexOf(p) * 1.2, 0.1, 3.4] : null),
@@ -129,7 +203,7 @@ defineGame({
           shape: 'normal',
         };
         p.give({ ...WEAPONS.pistol, damage: 100, ammo: game.settings.bullets, spread: 0.1, cooldown: 0.8 });
-        p.banner('You are the hunter', { sub: 'Say hello. Who does not wave back?', color: '#ff5d5d' });
+        p.banner('You are the hunter', { sub: 'Who does not join in when the clock strikes, or wave back?', color: '#ff5d5d' });
       } else {
         p.look = game.randomLook();
         p.give(null);
@@ -161,10 +235,13 @@ defineGame({
   },
 
   hud(game, p) {
-    if (p.data.hunts) return { objective: 'Find who does not belong here' };
+    const s = game.state;
+    const secs = game.live && s.strike ? Math.ceil(s.strike - game.time) : 99;
+    const clock = secs <= 5 ? ['The clock strikes in ' + Math.max(1, secs)] : [];
+    if (p.data.hunts) return { objective: 'Find who does not belong here', lines: clock };
     return {
       objective: p.data.left ? 'Errands left: ' + p.data.left : 'Done! Just keep walking.',
-      lines: (p.data.jobs ?? []).filter((t) => t.exists).map((t) => '• ' + t.data.job.name),
+      lines: [...clock, ...(p.data.jobs ?? []).filter((t) => t.exists).map((t) => '• ' + t.data.job.name)],
     };
   },
 
@@ -203,7 +280,11 @@ defineGame({
   /** The hunter says hello. Citizens wave back at once: who doesn't, or is late, is somebody else. */
   onAction(game, { player, action }) {
     if (action !== 'ability' || !game.live || !player.alive || player.data.out) return;
-    if (!player.data.hunts) return void (player.ready('wave', 1) && player.emote('wave', 1.6));
+    if (!player.data.hunts) {
+      if (game.time < game.state.until) this.join(game, player);
+      else if (player.ready('wave', 1)) player.emote('wave', 1.6);
+      return;
+    }
     if (!player.ready('hello', 9)) return player.tip('Again in ' + Math.ceil(player.wait('hello')) + ' s');
     player.emote('wave', 1.6);
     player.say('Good day!');
