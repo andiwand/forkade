@@ -76,7 +76,7 @@ export class Sound {
     o.stop(t + Math.max(len, 0.07) + 0.02);
   }
 
-  private hiss(x: Out, from: number, to: number, len: number, v: number, type: BiquadFilterType = 'bandpass', at = 0, q = 1) {
+  private hiss(x: Out, from: number, to: number, len: number, v: number, type: BiquadFilterType = 'bandpass', at = 0, q = 1, rise = 0.008) {
     [from, to, len, at] = [from * this.deep, to * this.deep, len / this.deep, at / this.deep];
     const s = x.c.createBufferSource();
     const f = x.c.createBiquadFilter();
@@ -87,8 +87,8 @@ export class Sound {
     f.Q.value = q;
     f.frequency.setValueAtTime(from, t);
     f.frequency.exponentialRampToValueAtTime(Math.max(30, to), t + len);
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(v, t + 0.008);
+    g.gain.setValueAtTime(rise > 0.01 ? v * 0.03 : 0.0001, t);
+    g.gain.exponentialRampToValueAtTime(v, t + rise);
     g.gain.exponentialRampToValueAtTime(0.0001, t + len);
     s.connect(f).connect(g).connect(x.o);
     s.start(t, Math.random());
@@ -144,8 +144,8 @@ export class Sound {
     if (!x) return;
     const r = 0.94 + Math.random() * 0.12;
     const tone = (a: number, b: number, len: number, vol: number, type?: OscillatorType, at?: number) => this.tone(x, a * r, b * r, len, vol, type, at);
-    const hiss = (a: number, b: number, len: number, vol: number, type?: BiquadFilterType, at?: number, q?: number) =>
-      this.hiss(x, a, b, len, vol, type, at, q);
+    const hiss = (a: number, b: number, len: number, vol: number, type?: BiquadFilterType, at?: number, q?: number, rise?: number) =>
+      this.hiss(x, a * r, b * r, len, vol, type, at, q, rise);
     const tune = (notes: number[], gap: number, vol: number, type: OscillatorType) =>
       notes.forEach((n, i) => this.tone(x, 440 * 2 ** (n / 12), 440 * 2 ** (n / 12), gap * 2.2, vol, type, i * gap));
     switch (name) {
@@ -167,7 +167,9 @@ export class Sound {
         hiss(400, 1800, 0.25, 0.4);
         break;
       case 'swing':
-        hiss(900, 350, 0.16, 0.35);
+        // It comes, is loudest when it is fastest, and is gone. The low part is the weight of it.
+        hiss(420, 1150, 0.21, 0.42, 'bandpass', 0, 1.6, 0.13);
+        hiss(170, 340, 0.2, 0.4, 'bandpass', 0.01, 1, 0.12);
         break;
       case 'punch':
         tone(170, 55, 0.16, 0.7);

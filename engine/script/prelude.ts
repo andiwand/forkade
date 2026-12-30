@@ -1683,7 +1683,7 @@ type Aim = { error?: number; delay?: number };
   };
   /** Parts of models, short to write: PART.ball(at, size, color, more). */
   const PART = Object.fromEntries(
-    Object.entries({ ball: 'sphere', cyl: 'cyl', cone: 'cone', box: 'box', ring: 'ring', rock: 'rock' }).map(([name, shape]) => [
+    Object.entries({ ball: 'sphere', cyl: 'cyl', slant: 'slant', cone: 'cone', box: 'box', ring: 'ring', rock: 'rock' }).map(([name, shape]) => [
       name,
       (at: Point, size: Point, color?: Color, more?: Partial<Part>): Part => ({ shape, at, size, color, ...more }),
     ]),

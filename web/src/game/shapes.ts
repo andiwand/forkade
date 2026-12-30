@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { hoop, skin } from './loft.ts';
 
-/** b box, c cylinder, s ball, i rough stone, k cone, t ring, r very round box, o slice of a round box, to go around one like a belt. From loft.ts, with numbers
+/** b box, c cylinder, u cylinder that is cut off at a slant, s ball, i rough stone, k cone, t ring, r very round box, o slice of a round box, to go around one like a belt. From loft.ts, with numbers
  *  instead of a size: w plank of a hull, e its rail, d plank of its deck, v stripe of a sail, q wave */
-export type Shape = 'b' | 'c' | 's' | 'i' | 'k' | 't' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
+export type Shape = 'b' | 'c' | 'u' | 's' | 'i' | 'k' | 't' | 'r' | 'o' | 'w' | 'e' | 'd' | 'v' | 'q';
 export type Mat = 'glow' | 'metal' | 'glass' | 'clear' | 'beam';
 /** A shape of loft.ts, which has its size already. */
 type Own = () => THREE.BufferGeometry;

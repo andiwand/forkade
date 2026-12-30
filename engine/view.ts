@@ -75,7 +75,7 @@ export class View {
   }
 
   private part(shape: unknown): OwnModel['parts'][number]['shape'] {
-    const all = ['box', 'cyl', 'sphere', 'cone', 'ring', 'rock'] as const;
+    const all = ['box', 'cyl', 'slant', 'sphere', 'cone', 'ring', 'rock'] as const;
     if (shape !== undefined) this.room.known('shape', all, words(shape, 20));
     return all.find((s) => s === shape) ?? 'box';
   }

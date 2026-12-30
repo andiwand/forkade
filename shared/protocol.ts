@@ -167,7 +167,7 @@ export interface OwnModel {
   size: Vec3;
   solid: 'box' | 'cyl' | null;
   parts: {
-    shape: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'rock';
+    shape: 'box' | 'cyl' | 'slant' | 'sphere' | 'cone' | 'ring' | 'rock';
     color?: string;
     at: Vec3;
     size: Vec3;

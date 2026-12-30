@@ -384,7 +384,8 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
 
 /** A piece of a model. */
 interface Part {
-  shape?: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'rock' | (string & {});
+  /** slant: a cylinder that is cut off at a slant. It is as high as its size at -z, and nothing is left of it at +z. */
+  shape?: 'box' | 'cyl' | 'slant' | 'sphere' | 'cone' | 'ring' | 'rock' | (string & {});
   /** 'A' and 'B' are color and color2 of the thing. */
   color?: Color | 'A' | 'B';
   at: Point;
@@ -1523,6 +1524,9 @@ declare const V: {
 };
 /** Parts for game.model, short to write: const { ball, box } = PART; ball([0, 1, 0], [0.4, 0.4, 0.4], '#ffd23f', { both: true }).
  *  ball is the shape 'sphere'; the others have the names of their shapes. */
-declare const PART: Record<'ball' | 'cyl' | 'cone' | 'box' | 'ring' | 'rock', (at: Point, size: Point, color: Color | 'A' | 'B', more?: Partial<Part>) => Part>;
+declare const PART: Record<
+  'ball' | 'cyl' | 'slant' | 'cone' | 'box' | 'ring' | 'rock',
+  (at: Point, size: Point, color: Color | 'A' | 'B', more?: Partial<Part>) => Part
+>;
 declare const WEAPONS: Record<string, Weapon>;
 declare const console: { log(...a: any[]): void; warn(...a: any[]): void; error(...a: any[]): void };

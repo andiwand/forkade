@@ -15,7 +15,7 @@ import { Shelf } from './shelf.ts';
 
 /** Models that the script of the running game has made. */
 let own: Record<string, OwnModel> = {};
-const OWN_SHAPE = { box: 'b', cyl: 'c', sphere: 's', cone: 'k', ring: 't', rock: 'i' } as const;
+const OWN_SHAPE = { box: 'b', cyl: 'c', slant: 'u', sphere: 's', cone: 'k', ring: 't', rock: 'i' } as const;
 export function ownModels(list: Record<string, OwnModel>) {
   own = list;
 }
@@ -84,6 +84,18 @@ function basic(shape: Shape, size: [number, number, number]): THREE.BufferGeomet
       .absarc(x, -z, r, Math.PI * 1.5, Math.PI * 2);
     g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false, curveSegments: 5 }).translate(0, 0, -h / 2).rotateX(Math.PI / 2);
     return g.index ? g.toNonIndexed() : g;
+  }
+  if (shape === 'u') {
+    // As high as it is at -z, and nothing is left of it at +z.
+    g = new THREE.CylinderGeometry(0.5, 0.5, 1, 16).toNonIndexed().scale(w, h, d);
+    const [p, n] = [g.getAttribute('position'), g.getAttribute('normal')];
+    const long = Math.hypot(h, d);
+    for (let i = 0; i < p.count; i++) {
+      if (p.getY(i) < 0) continue;
+      p.setY(i, -h * (p.getZ(i) / d));
+      if (n.getY(i) > 0.5) n.setXYZ(i, 0, d / long, h / long);
+    }
+    return g;
   }
   if (shape === 'c') g = new THREE.CylinderGeometry(0.5, 0.5, 1, 16);
   else if (shape === 's') g = new THREE.SphereGeometry(0.5, 16, 11);

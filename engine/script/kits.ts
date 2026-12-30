@@ -1482,11 +1482,14 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
     const noise = (from: number, to: number, secs: number, at: number, volume: number): Tone => ({ from, to, secs, at, volume, type: 'noise' });
     /** No two sound the same: r is how high. */
     const SOUNDS: Record<'chop' | 'creak' | 'crash', (r: number) => Tone[]> = {
-      // The edge, and the trunk that answers.
+      // The edge goes in, chips fly, and the trunk answers: wood rings with tones that stay as high as they are, the high ones shortest.
       chop: (r) => [
-        noise(2400 * r, 700, 0.035, 0, 0.7),
-        { from: 330 * r, to: 150 * r, secs: 0.09, at: 0.004, type: 'triangle', volume: 0.7 },
-        { from: 760 * r, to: 610 * r, secs: 0.05, at: 0.004, volume: 0.22 },
+        noise(3800 * r, 1700, 0.022, 0, 0.45),
+        noise(950 * r, 480, 0.06, 0.004, 0.4),
+        { from: 176 * r, to: 164 * r, secs: 0.19, at: 0.002, type: 'sine', volume: 0.52 },
+        { from: 415 * r, to: 402 * r, secs: 0.1, at: 0.002, type: 'sine', volume: 0.25 },
+        { from: 790 * r, to: 775 * r, secs: 0.055, at: 0.002, type: 'sine', volume: 0.13 },
+        noise(2600 * r, 1500, 0.05, 0.05 + rand(0.03), 0.12),
       ],
       // A crack, fibres that tear faster and faster, and the wind in the leaves on the way down.
       creak: (r) => [
@@ -1507,30 +1510,34 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       setup(game) {
         game.woodSound = (name, at, o) => game.synth(SOUNDS[name](rand(0.88, 1.12)), at, o);
         game.stump = (cut, { wide, high, root, bark, wood }) => {
-          const { cyl, cone } = PART;
-          const low = high * 0.36;
-          const gap = high - low;
-          const whole = !cut;
-          const parts = [
-            cyl([0, (whole ? high : low) / 2, 0], [wide, whole ? high : low, wide], bark),
-            cone([0, root[1] / 2, 0], [root[0], root[1], root[0]], bark),
-          ];
-          if (whole) return [...parts, cyl([0, high, 0], [wide * 0.87, 0.03, wide * 0.87], wood)];
-          if (cut > 3)
+          const { cyl, cone, slant } = PART;
+          const base = (y: number) => cone([0, y / 2, 0], [root[0], y, root[0]], bark);
+          if (!cut) return [base(root[1]), cyl([0, high / 2, 0], [wide, high, wide], bark), cyl([0, high, 0], [wide * 0.87, 0.03, wide * 0.87], wood)];
+          // A wedge from one side: how deep it goes, how wide it is open, and two cuts at a slant that meet at its end.
+          const deep = [0.34, 0.54, 0.74][Math.min(cut, 3) - 1];
+          const open = Math.min(high * 0.6, wide * (0.2 + deep * 0.75));
+          const low = high * 0.62 - open / 2;
+          const up = low + open;
+          const tall = open / 2 / deep;
+          /** The bark, and inside of it the fresh wood, a little higher. */
+          const half = (y: number, side: 1 | -1): Part[] => {
+            const more = side > 0 ? {} : { turn: [180, 180, 0] as Point };
             return [
-              ...parts,
-              cone([0, low + gap * 0.14, 0], [wide * 0.97, gap * 0.28, wide * 0.97], wood),
-              ...[-0.14, 0.02, 0.13].map((x, i) => cone([wide * x, low + gap * 0.22, wide * -0.28], [wide * 0.2, gap * (0.62 - i * 0.12), wide * 0.16], wood)),
+              slant([0, y + (side * tall) / 2, 0], [wide, tall, wide], bark, more),
+              slant([0, y + side * (tall * 0.5 + 0.012), 0], [wide * 0.86, tall * 0.86, wide * 0.86], wood, more),
             ];
-          // Two cones, one on the other, and behind them what still holds the tree.
-          const tall = gap / 2 / (1 - [0.8, 0.55, 0.3][cut - 1]);
-          const size: Point = [wide * 0.98, tall, wide * 0.98];
+          };
+          // The tip of the foot must not come out of the cut.
+          const below = [base(Math.min(root[1], low + tall * 0.42)), cyl([0, low / 2, 0], [wide, low, wide], bark), ...half(low, 1)];
+          if (cut < 4) return [...below, ...half(up, -1), cyl([0, (up + high) / 2, 0], [wide, high - up, wide], bark)];
+          // What held it last has torn, and stands up at the back.
           return [
-            ...parts,
-            cone([0, low + tall / 2, 0], size, wood),
-            cone([0, high - tall / 2, 0], size, wood, { turn: [180, 0, 0] }),
-            cyl([0, low + gap / 2, -wide * 0.2], [wide * 0.6, gap, wide * 0.6], bark),
-            cyl([0, low + gap / 2, -wide * 0.17], [wide * 0.58, gap, wide * 0.58], wood),
+            ...below,
+            ...[-0.27, -0.08, 0.1, 0.26].map((x, i) =>
+              cone([wide * x, low + tall * 0.95, wide * (-0.3 + (i % 2) * 0.06)], [wide * 0.2, high * [0.34, 0.5, 0.28, 0.4][i], wide * 0.14], wood, {
+                turn: [-8, 0, x * -30],
+              }),
+            ),
           ];
         };
         game.topple = (f, dt) => {
