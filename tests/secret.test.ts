@@ -133,3 +133,46 @@ test('a thing that one sees through names the other one, until that is gone', as
   expect(errors).toEqual([]);
   room.close();
 });
+
+test('neither a shot nor a hidden thing tells where somebody hidden is', async () => {
+  const { room, got, errors } = await open(
+    game(`
+    start(game) {
+      const [a, b] = game.players;
+      a.teleport([20, 0, 20]);
+      a.hidden = true;
+      a.give({ kind: 'gun', model: 'pistol', damage: 1, cooldown: 0.2, range: 5 });
+      const box = game.spawn({ shape: 'box', pos: [0, 0, 0], tag: 'box', hidden: true });
+      game.after(1, () => box.attach(a));
+      game.after(3, () => (a.hidden = false));
+    }`),
+  );
+  while (room.phase !== 'play') room.tick();
+  const ada = [...room.actors.values()].find((x) => x.name === 'Ada')!;
+  const all = (pid: string) => JSON.stringify(got[pid]!.splice(0));
+  for (let i = 0; i < 5; i++) room.tick();
+  all('Bo');
+  all('Ada');
+  let s = 1;
+  const run = (secs: number) => {
+    const end = room.time + secs;
+    while (room.time < end) {
+      room.message('Ada', { t: 'in', i: [{ s: s++, mx: 0, mz: 0, r: 0, p: 0, b: s % 20 < 10 ? 8 : 0 }], k: room.ticks });
+      room.tick();
+    }
+  };
+  const shots = ada.ammo;
+  run(2.5);
+  const blind = all('Bo');
+  expect(all('Ada')).toContain('tracer');
+  expect(blind).not.toContain('tracer');
+  expect(blind).not.toMatch(/"p":\[(19|20)/);
+  expect(blind).not.toContain('"to":[' + ada.pub);
+  run(1);
+  const seen = all('Bo');
+  expect(seen).toContain('"to":[' + ada.pub);
+  expect(seen).toContain('tracer');
+  expect(shots).toBeDefined();
+  expect(errors).toEqual([]);
+  room.close();
+});

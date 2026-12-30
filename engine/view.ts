@@ -9,9 +9,11 @@ import { cleanWorld, r2, r3, r4, vec, words } from './clean.ts';
 import type { Room } from './room.ts';
 import { Sheets } from './sheets.ts';
 
-/** What tells where somebody is. Of who is hidden, only those get it who see something that is with them. */
-const PLACE = new Set(['p', 'r', 'pitch', 'on']);
-const NOWHERE = '"p":[0,-60,0],"r":0,"pitch":0,"on":0';
+/** What tells where somebody is, and that they are busy there. Of who is hidden, only those get it who see something that is with them. */
+const PLACE = new Set(['p', 'r', 'pitch', 'on', 'f']);
+/** And what tells it of a thing that is with them. */
+const WITH = ['p', 'r', 'to', 'by'] as const;
+const NOWHERE = '"p":[0,-60,0],"r":0,"pitch":0,"on":0,"f":1';
 
 /** A message that is already JSON. */
 export class Raw {
@@ -27,6 +29,8 @@ export class View {
   private ownModels = new Map<string, ModelDef>();
   /** What has changed in the view since the last message. */
   private viewNews: WorldView | null = null;
+  /** Things whose place nobody gets. */
+  private secret = new Set<number>();
   /** The world without colour, and what has changed in it since the last message: each cell once, or all of it. */
   grey: { view: Omit<GreyView, 'cells'>; cells: Uint8Array } | null = null;
   greyNews = new Map<number, number>();
@@ -114,12 +118,13 @@ export class View {
     this.viewNews = { ...this.viewNews, [k]: v };
   }
 
-  all(ev: GameEvent) {
-    for (const v of this.viewers.values()) if (v.events.length < 300) v.events.push(ev);
+  /** by: whoever does it. Who must not know where they are doesn't hear of it. */
+  all(ev: GameEvent, by?: Actor) {
+    for (const v of this.viewers.values()) if (v.events.length < 300 && !(by?.hidden && v.blind.has(by.id))) v.events.push(ev);
   }
 
-  at(n: string, p: Vec3, v: number) {
-    this.all({ e: 'sound', n, p: p.map(r2) as Vec3, v });
+  at(n: string, p: Vec3, v: number, by?: Actor) {
+    this.all({ e: 'sound', n, p: p.map(r2) as Vec3, v }, by);
   }
 
   private heading(a: Actor): number {
@@ -197,14 +202,20 @@ export class View {
     const tells = [...this.room.ents.values()].filter((e) => !e.v.hidden && (e.holder ?? e.stuck?.a)?.hidden);
     const entFull = new Map<number, string>();
     const entPatch = new Map<number, string>();
-    for (const e of this.room.ents.values())
-      if (e.dirty) {
+    for (const e of this.room.ents.values()) {
+      // A hidden thing on somebody hidden would tell it, too.
+      if (e.v.hidden && (e.holder ?? e.stuck?.a)?.hidden) {
+        this.secret.add(e.id);
+        if (e.dirty) for (const k of WITH) delete e.dirty[k];
+      } else if (this.secret.delete(e.id)) for (const k of WITH) ((e.dirty ??= {}) as Record<string, unknown>)[k] = e.v[k] ?? null;
+      if (e.dirty && Object.keys(e.dirty).length) {
         entPatch.set(e.id, '"' + e.id + '":' + JSON.stringify(e.dirty));
         e.dirty = null;
       }
+    }
     const fullOf = (e: Ent) => {
       let s = entFull.get(e.id);
-      if (!s) entFull.set(e.id, (s = '"' + e.id + '":' + JSON.stringify(e.v)));
+      if (!s) entFull.set(e.id, (s = '"' + e.id + '":' + JSON.stringify(this.secret.has(e.id) ? { ...e.v, p: [0, -60, 0], r: 0, to: null, by: null } : e.v)));
       return s;
     };
     const rows = this.room.o.lobby ? null : this.room.rows().map((r) => (this.room.anonymous ? { ...r, id: 0, alive: true, team: -1 } : r));
@@ -260,6 +271,7 @@ export class View {
       }
       for (const id of v.things)
         if (!this.room.ents.has(id)) {
+          this.secret.delete(id);
           v.things.delete(id);
           const p = this.ended.get(id);
           e.push('"' + id + '":' + (p ? JSON.stringify({ p, gone: true }) : 'null'));

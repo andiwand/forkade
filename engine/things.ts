@@ -482,7 +482,7 @@ export class Things {
     this.body(e);
     this.patch(e, 'by', a.pub);
     if (tell) this.room.events.push(['pickup', a.id, e.id]);
-    this.room.shown.at('pop', [a.c.x, a.c.y, a.c.z], 0.5);
+    this.room.shown.at('pop', [a.c.x, a.c.y, a.c.z], 0.5, a);
   }
 
   /** Fixes a thing to a character, or sets it free where it is. */
@@ -532,8 +532,8 @@ export class Things {
       e.thrower = a;
       e.thrownT = this.room.ticks;
       this.room.count('throw');
-      this.room.shown.at('whoosh', o, 0.6);
-      this.room.shown.all({ e: 'swing', a: a.pub });
+      this.room.shown.at('whoosh', o, 0.6, a);
+      this.room.shown.all({ e: 'swing', a: a.pub }, a);
     }
     if (tell) this.room.events.push(['drop', a.id, e.id, !!v]);
   }

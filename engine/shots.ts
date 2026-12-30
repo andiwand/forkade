@@ -19,18 +19,18 @@ export class Shots {
 
   fire(a: Actor, w: Weapon) {
     if (w.kind === 'gun' && a.ammo === 0) {
-      if (a.buttons & ~a.was & BTN.primary) this.room.shown.at('click', [a.c.x, a.c.y + 1, a.c.z], 0.6);
+      if (a.buttons & ~a.was & BTN.primary) this.room.shown.at('click', [a.c.x, a.c.y + 1, a.c.z], 0.6, a);
       return;
     }
     a.cool = w.cooldown;
     this.room.count(w.kind === 'gun' ? 'shot' : 'swing');
-    this.room.shown.all({ e: 'swing', a: a.pub });
+    this.room.shown.all({ e: 'swing', a: a.pub }, a);
     // Others stand where the shooter saw them.
     const back = a.pid ? Math.max(0, Math.min(REWIND - 1, this.room.ticks - a.viewTick)) : 0;
     const spot = (t: Actor): Vec3 => t.history.at(-1 - back) ?? [t.c.x, t.c.y, t.c.z];
     if (w.kind === 'melee') {
       const f = lookDir(a.yaw, 0);
-      this.room.shown.at('swing', [a.c.x, a.c.y + 1, a.c.z], 0.6);
+      this.room.shown.at('swing', [a.c.x, a.c.y + 1, a.c.z], 0.6, a);
       let hit = false;
       for (const t of this.room.actors.values()) {
         if (t === a || t.dead || t.ghost || t.hidden) continue;
@@ -54,7 +54,7 @@ export class Shots {
         if (e.loose) this.room.matter.kick(e, [f[0] * 8, 4, f[2] * 8], a);
         this.room.events.push(['hitThing', a.id, e.id, [r2(e.pos[0]), r2(a.c.y + 1), r2(e.pos[2])]]);
       }
-      if (hit) this.room.shown.at('punch', [a.c.x + f[0], a.c.y + 1, a.c.z + f[2]], 1);
+      if (hit) this.room.shown.at('punch', [a.c.x + f[0], a.c.y + 1, a.c.z + f[2]], 1, a);
       return;
     }
     if (a.ammo > 0) a.ammo--;
@@ -64,14 +64,14 @@ export class Shots {
     const eye: Vec3 = [a.c.x, a.c.y + (this.room.camera === 'top' ? 0.95 : EYE), a.c.z];
     if (!this.clear(eye, ray.o)) ray = { o: eye, d: ray.d };
     const muzzle: Vec3 = [a.c.x - Math.sin(a.yaw) * 0.5 + Math.cos(a.yaw) * 0.25, a.c.y + 1.05, a.c.z - Math.cos(a.yaw) * 0.5 - Math.sin(a.yaw) * 0.25];
-    this.room.shown.at(w.damage > 60 ? 'bigshot' : 'shot', muzzle, 1);
+    this.room.shown.at(w.damage > 60 ? 'bigshot' : 'shot', muzzle, 1, a);
     for (let n = 0; n < w.pellets; n++) {
       const s = w.spread / 57.3;
       const d = lookDir(a.yaw + this.gauss() * s, pitch + this.gauss() * s);
       const h = this.trace(ray.o, d, w.range, a, spot);
       const end: Vec3 = [ray.o[0] + d[0] * h.t, ray.o[1] + d[1] * h.t, ray.o[2] + d[2] * h.t];
       const pos = end.map(r2);
-      this.room.shown.all({ e: 'fx', n: 'tracer', p: muzzle.map(r2) as Vec3, to: pos as Vec3, color: isColor(w.color) ? w.color : '#ffe9a8' });
+      this.room.shown.all({ e: 'fx', n: 'tracer', p: muzzle.map(r2) as Vec3, to: pos as Vec3, color: isColor(w.color) ? w.color : '#ffe9a8' }, a);
       if (h.a) {
         this.room.count('hit');
         this.room.events.push(['hit', h.a.id, a.id, w, [r3(d[0]), r3(d[1]), r3(d[2])], r2(h.t)]);
