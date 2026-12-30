@@ -26,10 +26,10 @@
     onback?: () => void;
   } = $props();
   const back = () => (onback ? onback() : app.back());
-  let box: HTMLElement;
+  let box = $state<HTMLElement>();
   const close = () => (onclose ? onclose() : (app.panel = null));
   $effect(() => {
-    if (!dock) box.focus();
+    if (!dock) box?.focus();
   });
   /** Esc goes back also from a field. In the editor it belongs to the editor. */
   function esc(e: KeyboardEvent) {
@@ -55,7 +55,7 @@
     aria-label={title}
     bind:this={box}
     onfocusin={() => (app.coding = true)}
-    onfocusout={(e) => !box.contains(e.relatedTarget as Node | null) && (app.coding = false)}
+    onfocusout={(e) => !box?.contains(e.relatedTarget as Node | null) && (app.coding = false)}
   >
     {@render inside()}
   </section>

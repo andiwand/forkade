@@ -61,6 +61,17 @@
     app.panel = null;
   }
   const surprise = $derived(list.filter((g) => g.manifest && !g.manifest.lobby));
+
+  /** How long a text goes until its end, so that a long one is not faster than a short one: a line takes a second and a half. */
+  function pace(box: HTMLElement) {
+    const text = box.firstElementChild as HTMLElement;
+    const size = new ResizeObserver(() => {
+      const line = box.clientHeight / 3;
+      if (line) box.style.setProperty('--long', Math.max(0, (text.scrollHeight / line - 3) * 1.5).toFixed(2) + 's');
+    });
+    size.observe(text);
+    return { destroy: () => size.disconnect() };
+  }
 </script>
 
 {#if seen}
@@ -104,7 +115,7 @@
           {#if m?.tags.includes('prototype')}<span class="chip proto">Prototype</span>{/if}
           <h3>{g.title}</h3>
         </button>
-        <div class="small dim about"><p>{m?.about ?? 'Does not load'}</p></div>
+        <div class="small dim about" use:pace><p>{m?.about ?? 'Does not load'}</p></div>
         <Facts {g} />
         {#if g.likes || g.ownerName}<p class="small dim">
             {[g.likes ? '♥ ' + g.likes : '', g.ownerName ? 'by ' + g.ownerName : ''].filter(Boolean).join(' · ')}
@@ -186,7 +197,7 @@
     object-fit: cover;
     background: #0003;
   }
-  /* Three lines. With the pointer on the card a longer text goes slowly to its end; a scrollbar would take the wheel from the list. */
+  /* Three lines. With the pointer on the card a longer text goes slowly to its end, always at the same speed; a scrollbar would take the wheel from the list. */
   .about {
     height: 3lh;
     margin-bottom: auto;
@@ -205,7 +216,7 @@
   article:focus-within .about p {
     display: block;
     transform: translateY(min(0px, 3lh - 100%));
-    transition: transform 3s linear 0.7s;
+    transition: transform var(--long, 3s) linear 0.7s;
   }
   @media (prefers-reduced-motion: reduce) {
     .about {

@@ -48,6 +48,9 @@ const EMOTE_KEYS: Record<string, string> = { KeyF: 'bow', KeyG: 'wave', KeyH: 'l
 const speedOf = (key: string) => Number(saved(key) ?? saved('mouse') ?? 1) || 1;
 const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
 
+/** So many milliseconds after the mouse was caught, it does not turn the view yet. */
+const SETTLES = 120;
+
 export class Input {
   zoom = 1;
   yaw = 0;
@@ -95,6 +98,8 @@ export class Input {
   /** It is given back by us, and not taken away. */
   private gives = false;
   private takenAt = -Infinity;
+  /** Since when we know that the mouse is caught. */
+  private lockedAt = Infinity;
   private again = 0;
   /** What one plays with right now: what was used last. */
   how: How = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
@@ -175,8 +180,10 @@ export class Input {
         if (this.touch.recent()) return;
         const free = this.seeks && this.how === 'keys' && e.target === el;
         if (this.locked || free || (this.guest && e.buttons && e.target === el)) {
-          // Without the lock it can come back into the window at another place.
-          const most = this.locked ? Infinity : 120;
+          // What piled up while the mouse was caught, and the jump of the pointer that comes with it, is nobody's movement.
+          if (this.locked && e.timeStamp < this.lockedAt + SETTLES) return;
+          // Without the lock it can come back into the window at another place. With it, a browser that was busy tells of a leap.
+          const most = this.locked ? 500 : 120;
           if (Math.abs(e.movementX) < most && Math.abs(e.movementY) < most) this.turn(-e.movementX * 0.0022, -e.movementY * 0.0022);
         } else {
           const r = el.getBoundingClientRect();
@@ -193,7 +200,11 @@ export class Input {
         const taken = !this.locked && !this.gives && document.hasFocus() && !document.hidden;
         this.gives = false;
         if (taken) this.takenAt = performance.now();
-        if (!this.locked) this.release();
+        if (this.locked) this.lockedAt = performance.now();
+        else {
+          this.lockedAt = Infinity;
+          this.release();
+        }
         this.onLock(this.locked, taken);
       },
       o,
