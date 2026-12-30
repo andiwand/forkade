@@ -20,8 +20,8 @@ defineGame({
 
     Tense: which egg do I save? And catch it with the edge, to get at the last brick, or safely in the middle?
     The end: when the last egg is on the floor, it costs a life. Without lives the game is over, there is no clock.
-    For two: they share the shelf and the eggs, and lose their lives together. A brick counts for whose tray had the egg last,
-    or for the first player when nobody has touched it yet. Who has more points wins.
+    For two: they share the shelf and the eggs, and lose their lives together. A brick counts for whose tray had the egg last.
+    An egg that nobody has touched yet belongs to who broke its brick, or to each in turn. Who has more points wins.
     Never: a life lost while another egg is still in the air. An egg that only flies from side to side.
   `,
   realm: 'neon',
@@ -62,11 +62,14 @@ defineGame({
       }
   },
 
-  lay(game: Game, from?) {
+  /** An egg out of a brick belongs to who broke it, the first one of a shelf to each in turn, until a tray has it. */
+  lay(game: Game, from?, by?) {
+    const s = game.state;
+    const up = game.players.filter((p) => p.data.lives > 0);
     const a = rand(-0.5, 0.5);
     const egg = game.spawn({ shape: 'sphere', pos: from ?? [0, 4, 0], size: [0.55, 0.65, 0.55], color: '#fff6e0', mat: 'glow' });
-    egg.data = { at: from ?? [0, 4, 0], dir: [Math.sin(a), Math.cos(a)], by: null };
-    game.state.eggs.push(egg);
+    egg.data = { at: from ?? [0, 4, 0], dir: [Math.sin(a), Math.cos(a)], by: by ?? up[(s.laid = (s.laid ?? -1) + 1) % up.length] };
+    s.eggs.push(egg);
   },
 
   tick(game, dt) {
@@ -105,7 +108,7 @@ defineGame({
     // From the side when it was beside the brick before.
     if (Math.abs(old[0] - b.pos[0]) >= b.size[0] / 2 + 0.25) e.dir[0] = Math.sign(x - b.pos[0]) * Math.abs(e.dir[0]);
     else e.dir[1] = Math.sign(y - b.pos[1] - 0.31) * Math.abs(e.dir[1]);
-    this.smash(game, b, e.by ?? game.players.find((p) => p.data.lives > 0));
+    this.smash(game, b, e.by);
   },
 
   smash(game: Game, b, by) {
@@ -114,7 +117,7 @@ defineGame({
     if (by) by.score += b.data.points;
     game.fx('sparks', b, { color: b.color });
     game.synth([{ from: 520 + b.data.points * 8, to: 260, secs: 0.09, type: 'square', volume: 0.3 }]);
-    if (b.data.extra) this.lay(game, b.pos);
+    if (b.data.extra) this.lay(game, b.pos, by);
     b.remove();
     if (s.bricks.length) return;
     s.hits = 0;

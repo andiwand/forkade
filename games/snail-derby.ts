@@ -45,7 +45,7 @@ defineGame({
 
     1. Everybody gets a snail by chance, and only the owner sees the star over it. Two people can have the same one.
     2. Fetch lettuce and feed a snail: it stops to eat, and then is faster for a while. Who is behind is hungrier, so the race stays close.
-    3. Or turn a snail around, and it creeps back for a moment.
+    3. Or turn a snail around, and it creeps back for a moment, unless somebody turns it the right way again.
     4. Everybody can see who helps whom: a pin in the colour of the feeder stays in the shell for a while. So one also feeds others, as a trick.
     5. Stand beside a snail, look at somebody, and say that it is theirs. Right gives you points and takes some from them,
        wrong costs you a little. There are only a few guesses for each race.
@@ -53,7 +53,7 @@ defineGame({
 
     Tense: help my snail now, or wait until nobody can guess any more?
     The end: the first three are through, or the time is up. Points for the place of your snail, and more if nobody has found you out.
-    Never: a guess in the last sprint. Being found out twice in a race. A snail that is turned again while it is still dizzy.
+    Never: a guess in the last sprint. Being found out twice in a race. A snail that is sent back again while it is still dizzy.
   `,
   realm: 'plaza',
   rating: 'everyone',
@@ -330,9 +330,10 @@ defineGame({
   },
   turn(game: Game, p: Player, t) {
     const d = t.data;
-    if (game.time < d.calm) return p.tip(d.name + ' is still dizzy');
-    if (!p.ready('turn', 8)) return p.tip('Not so fast, wait a little');
+    // While it creeps back, somebody can turn it the right way again.
     const good = game.time < d.back;
+    if (game.time < d.calm && !good) return p.tip(d.name + ' is still dizzy');
+    if (!p.ready('turn', 8)) return p.tip('Not so fast, wait a little');
     d.back = good ? 0 : game.time + 5;
     d.calm = game.time + 9;
     game.fx('ring', t, { color: p.data.color, sound: 'whoosh' });

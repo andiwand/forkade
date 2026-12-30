@@ -821,7 +821,7 @@ defineGame({
     // First the whole hole, and then one's own ball: while it counts, one already looks around and aims.
     game.inRound.after((round === 1 ? 6 : 5) - 2.7, () => this.behind(game));
     game.banner(big ? 'Last hole: giant balls!' : 'Hole ' + round + ': ' + def.name, {
-      sub: big ? def.name + '. Everything counts double' : def.hint,
+      sub: big ? def.name + '. The putts count double' : def.hint,
       color: big ? '#ffd23f' : '#ffffff',
       secs: 2.6,
     });
@@ -1029,7 +1029,7 @@ defineGame({
     if (!s.hurry && s.in.length >= Math.ceil(n * 0.6)) {
       s.hurry = true;
       if (game.timeLeft > 15) game.setTimer(15);
-      for (const o of game.players) if (!o.data.done) o.tip('Most are in. 15 seconds left');
+      for (const o of game.players) if (!o.data.done) o.tip('Most are in. ' + Math.ceil(Math.min(15, game.timeLeft)) + ' seconds left');
     }
   },
 

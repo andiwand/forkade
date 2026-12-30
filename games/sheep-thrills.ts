@@ -45,7 +45,7 @@ const seat = (i) => {
 defineGame({
   name: 'Sheep Thrills',
   about:
-    'Your dragon collects sheep. Swoop low over one, and the claws take it by themselves. Carry it home to your nest, or tug one out of the nest of somebody else. Fire makes others let go, and what they took from you flies back home. And better be quiet: somebody old sleeps on the volcano.',
+    'Your dragon collects sheep. Swoop low over one, and the claws take it by themselves. Carry it home to your nest, or tug one out of the nest of somebody else. Fire makes others let go, and what they took from you flies back home. And somebody old sleeps on the volcano, but not until the end.',
   story: `
     You ride a dragon over a green valley, and each rider has a nest that should be full of sheep.
     Aim: have the most sheep at the end. Only those in the nest count, not the one in the claws.
@@ -485,7 +485,7 @@ defineGame({
     game.shake(0.6);
     game.sound('roar', null, { volume: 0.9 });
     game.fx('explosion', [0, 42, -98], { size: 6 });
-    game.banner('Old Grumble has woken up!', { sub: 'All that bleating! It goes to the fullest nest. Fire sends it away', color: '#ff9b2f', secs: 3.4 });
+    game.banner('Old Grumble has woken up!', { sub: 'It goes to the fullest nest. Fire sends it away', color: '#ff9b2f', secs: 3.4 });
     game.music({ style: 'tense', energy: 0.8 });
     this.choose(game, null);
   },

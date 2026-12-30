@@ -23,7 +23,7 @@ const ROLES = {
     look: { hat: 'viking', back: 'cape' },
     weapon: { kind: 'melee', model: 'sword', cooldown: 0.55 },
     main: { label: 'Swing', every: 0.55, far: 2.6, wide: 0.3, hurt: 2, low: true },
-    sub: 'You hit hard. What a friend has stopped breaks at once',
+    sub: 'You hit hard, and what a friend has stopped much harder',
     extra: { label: 'Whirl', every: 6, far: 3.2, wide: -1, hurt: 1, stop: 2.5, low: true },
   },
   shield: {
@@ -504,7 +504,7 @@ defineGame({
     game.sound('swing', p);
     for (const e of list) game.after(secs(e), () => this.hit(game, e, p, { ...m, burn }));
   },
-  /** Every hit goes through here: what a friend has stopped breaks at once. */
+  /** Every hit goes through here: what a friend has stopped takes far more. */
   hit(game: Game, e, p: Player, m) {
     const d = e.data;
     if (d.hp <= 0 || game.state.over) return;

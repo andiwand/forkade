@@ -53,7 +53,7 @@ defineGame({
   modes: ['alone', 'teams'],
   music: { style: 'bouncy' },
   use: [
-    rounds({ count: 3, last: true, points: 5, sub: ['Up! Heads are steps', 'Mind the wind', 'Thunder breaks the ledges'] }),
+    rounds({ count: 3, last: true, points: 5, sub: 'Up! Heads are steps' }),
     shove({ button: 'primary', every: 1.2, range: 1.7, push: 8, up: 4, stun: 0.3 }),
     collect({ tag: 'star', count: 0 }),
     credit({ points: 2, within: 4, text: (by, who) => by + ' left ' + who + ' to the fish', alone: (who) => who + ' got wet' }),
@@ -151,7 +151,11 @@ defineGame({
     if (round > 1) this.build(game, round);
     Object.assign(game.state, { began: game.time, wind: 0, next: game.time + 7 });
     for (const p of game.players) p.data = {};
+    const news = [null, 'Mind the wind', 'Thunder breaks the ledges'][this.kind(game)];
+    if (news) game.inRound.after(2.8, () => game.banner(news, { secs: 2 }));
   },
+  /** What the weather does in this round: 0 nothing, 1 wind, 2 lightning. */
+  kind: (game: Game) => (game.settings.weather ? (game.round - 1) % 3 : 0),
 
   /** A new way up for every round. */
   build(game: Game, round) {
@@ -196,7 +200,7 @@ defineGame({
   /** The second round has gusts of wind, the third has lightning, and then again. */
   weather(game: Game, dt: number) {
     const s = game.state;
-    const kind = game.settings.weather ? (game.round - 1) % 3 : 0;
+    const kind = this.kind(game);
     // In the air it carries one away, on the ground one can stand against it.
     if (s.wind && game.time < s.calm) for (const p of game.alive) p.push([s.wind * (p.onGround ? 7 : 11) * dt, 0, 0]);
     if (!kind || game.time < s.next) return;

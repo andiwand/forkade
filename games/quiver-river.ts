@@ -36,7 +36,7 @@ const BRIGHT = ['#ff7a59', '#ff8ad1', '#9be37a', '#5fe0ff'];
 defineGame({
   name: 'Quiver River',
   about:
-    'One raft, one river, and everybody has a bow. Targets, balloons, coconuts and tin ducks come by on both sides, and whoever is first gets them. Hit after hit counts more, a miss begins again.',
+    'One raft, one river, and everybody has a bow. Targets come by on both sides, and balloons, coconuts and tin ducks for whoever is first. Hit after hit counts more, a miss begins again.',
   story: `
     You all stand on one raft with bows, and the river carries it past everything that one can shoot at.
     Aim: most points at the end of the river. Nobody steers, and nobody shoots at each other.
@@ -250,8 +250,8 @@ defineGame({
     if (!game.live) return false;
     const d = p.data;
     if (t.tag === 'gong') {
-      // It rings for everybody once.
-      if ((t.data.by ??= []).includes(p)) return false;
+      // It rings for everybody once. After that it gives nothing, but the row goes on: it is no miss.
+      if ((t.data.by ??= []).includes(p)) return void game.sound('bell', t);
       t.data.by.push(p);
     }
     const worth = { target: ring === 5 ? 8 : ring, balloon: t.data.gold ? 10 : 3, nut: 4, duck: 4, gong: 6 }[t.tag];

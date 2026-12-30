@@ -266,6 +266,7 @@ defineGame({
     5. Bring the figure of the murderer to the victim to accuse. That works before all are placed, but not without evidence.
        After a wrong accusation nobody listens for a while.
     6. When the first one has solved it, the police are on their way, and the others have little time left.
+       Who has solved it can still carry figures around, to send the others the wrong way.
 
     Tense: accuse now on a guess, or place one more guest while somebody else gets there first?
     The end: all people have solved the case, or the time is up. Then everybody stands where they were, and the murderer says why.
@@ -414,7 +415,8 @@ defineGame({
   offer(game: Game) {
     const can = (p: Player, { act, guest }: Offer) => {
       const { asked, found, holds, done } = p.data;
-      if (done) return false;
+      // Who has solved it may still carry any figure around, to fool the others.
+      if (done) return act === 'take' && holds !== guest;
       if (act === 'ask') return !asked.includes(guest);
       if (act === 'take') return asked.includes(guest) && holds !== guest && (!found.includes(guest) || this.proves(game, p));
       return holds !== null && (act === 'put' ? !found.includes(holds) : this.proves(game, p));
@@ -513,7 +515,7 @@ defineGame({
     p.gain([10, 7, 5][s.solved.length - 1] ?? 3, 'for finding the murderer');
     p.sound('fanfare');
     p.emote('dance', 2);
-    p.banner('Case solved!', { sub: 'Keep it to yourself, or send the others the wrong way', color: '#ffd23f', secs: 3 });
+    p.banner('Case solved!', { sub: 'Now carry a wrong figure around, and fool the others', color: '#ffd23f', secs: 3 });
     // Nobody waits for a bot.
     const people = game.players.filter((o) => !o.isBot);
     if ((people.length ? people : game.players).every((o) => o.data.done)) return this.reveal(game);
@@ -552,7 +554,7 @@ defineGame({
     return {
       off: { Q: done && 'Your case is solved' },
       objective: done
-        ? 'Case solved! Now fool the others'
+        ? 'Case solved! Fool the others with a wrong figure'
         : asked.length < n - 1
           ? 'Ask the guests in the hall where they were'
           : all

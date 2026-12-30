@@ -75,7 +75,8 @@ const CALL = 25;
 
 defineGame({
   name: 'Moving Day',
-  about: 'Carry everything out of the house and into the truck. A big piece needs two of you, one at each end. Mind the doors, and mind the vases!',
+  about:
+    'Carry everything out of the house and into the truck. A big piece goes twice as fast with two of you, one at each end. Mind the doors, and mind the vases!',
   story: `
     You are movers, and everything in the house has to go into the truck.
     Aim: empty the houses of all families before the time is up. All win together, or nobody does.

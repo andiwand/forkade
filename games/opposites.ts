@@ -203,7 +203,14 @@ defineGame({
     const same = p.data.q === game.state.q;
     return {
       objective: same ? 'The big magnet has your pole: it will push you' : 'The big magnet pulls you to the middle',
-      bars: [{ label: 'Next pulse', value: clamp(1 - game.state.next / BEAT, 0, 1), max: 1, color: game.state.next < LATE ? '#ffd23f' : hue(p.data.q) }],
+      bars: [
+        {
+          label: 'Next pulse',
+          value: clamp(1 - game.state.next / (game.state.late ? LAST : BEAT), 0, 1),
+          max: 1,
+          color: game.state.next < LATE ? '#ffd23f' : hue(p.data.q),
+        },
+      ],
       slots: [{ key: 'Click', label: 'Switch', active: !p.data.used, color: hue(p.data.q) }],
       crosshair: false,
     };

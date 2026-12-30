@@ -312,7 +312,7 @@ defineGame({
     thing.label = word;
     by.label = artist.name;
   },
-  /** At the end all drawings come together, and everybody looks at them. */
+  /** At the end the last drawings come together, and everybody looks at them. */
   show(game: Game) {
     const { frames, n, sheet } = game.state;
     game.state.over = true;

@@ -389,11 +389,12 @@ defineGame({
       game.synth([{ from, to: from * 1.5, secs: 0.12, type: 'triangle', volume: 0.5 }], b.pos);
       // The whole row gives more.
       const all = row.many === 5;
+      const more = Math.min(MOST - p.data.long, all ? 4 : 1);
       if (all) {
-        p.banner('+5 m', { sub: 'the whole row', color: '#ffd23f', secs: 1.2 });
+        p.banner('+' + more + ' m', { sub: 'the whole row', color: '#ffd23f', secs: 1.2 });
         p.sound('powerup', { volume: 0.6 });
       }
-      this.measure(p, Math.min(MOST, p.data.long + (all ? 4 : 1)));
+      this.measure(p, p.data.long + more);
     }
     s.balloons = s.balloons.filter((b) => !b.gone);
   },

@@ -225,6 +225,7 @@ defineGame({
     A bonk counts for who hit last, if that is not long ago. Who falls off alone loses a point.
     In teams: the points count together, and nobody can hit their own team.
     Never: being hit right after coming back, before one strikes. Two stars on the island at the same time.
+    Another fighter in the middle of the fight.
     Going out over the top by one's own jump.
   `,
   author: 'thomsl',
@@ -329,7 +330,6 @@ defineGame({
     p.save({ fighter: p.data.f });
     p.sound('click');
     if (!p.alive) return;
-    p.effect('pick', PICK);
     this.wear(p);
     game.fx('ring', p, { color: FIGHTERS[p.data.f].color, size: 2 });
   },

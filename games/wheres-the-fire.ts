@@ -704,7 +704,7 @@ defineGame({
     for (const f of s.fires) if (f.house === h) this.out(game, f);
     for (const n of s.people) if (n.data.house === h && !n.data.fly) this.jump(game, n, null);
     game.banner('This one is all soot', {
-      sub: 3 - s.lost > 0 ? 'The town can bear ' + (3 - s.lost) + ' more' : 'That was one too many',
+      sub: ['The town can bear one more', 'One more, and it is over', 'That was one too many'][s.lost - 1],
       color: '#ff8a7a',
       secs: 2.6,
     });

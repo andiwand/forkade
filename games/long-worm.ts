@@ -19,7 +19,8 @@ defineGame({
     Tense: go for the golden apple past the own tail, or keep to the safe way? The own length takes the room away.
     The end: it has no goal and only gets harder, until nobody has a life left. Who is out first watches the other.
     With two, the most points win, so the one who lives longer has not won yet.
-    Never: a worm that turns straight back into itself. An apple that is put onto a worm.
+    Never: a worm that turns straight back into itself. An apple that is put onto a worm, or a worm onto an apple or another worm
+    while there is a free row.
   `,
   realm: 'neon',
   rating: 'everyone',
@@ -47,12 +48,18 @@ defineGame({
 
   /** Where a cell lies in the field. */
   at: ([x, y]: Point) => [x - (W - 1) / 2, 0.05, y - (H - 1) / 2],
-  taken: (game: Game, [x, y]: Point) => game.players.some((p) => p.data.cells.some((c) => c[0] === x && c[1] === y)),
+  taken: (game: Game, [x, y]: Point) => game.players.some((p) => p.data.cells?.some((c) => c[0] === x && c[1] === y)),
 
+  /** At its side of the field, in the nearest row where nothing is in the way. */
   hatch(game: Game, p: Player) {
+    const s = game.state;
     const d = p.data;
+    d.cells = [];
     for (const t of d.body) t.remove();
-    const y = (H - 1) / 2 + d.row * 2;
+    const home = (H - 1) / 2 + d.row * 2;
+    const food = [s.cell, s.gold.hidden ? null : s.goldCell].map(String);
+    const free = (y: number) => [2, 3, 4, 5, 6, 7, 8].every((x) => !this.taken(game, [x, y]) && !food.includes([x, y] + ''));
+    const y = best(Array.from({ length: H }, (_, i) => i).filter(free), (i) => -Math.abs(i - home)) ?? home;
     d.cells = [4, 3, 2].map((x) => [x, y]);
     d.dir = d.want = [1, 0];
     d.grow = 0;

@@ -2,7 +2,7 @@
 defineGame({
   name: 'One Bullet',
   about:
-    'On a rooftop at night, everybody has exactly one bullet, and one hit is enough. After a shot the bullet lies where it landed, and anybody can take it. A shove knocks the bullet out of your enemy’s hand.',
+    'On a rooftop at night, everybody has exactly one bullet, and one hit is enough. After a shot the bullet lies where it landed, and whoever has room in the pistol can take it. A shove knocks the bullet out of your enemy’s hand.',
   story: `
     You stand on a rooftop at night with a pistol and a single bullet, and one hit is enough.
     Aim: be the last side standing. Who first wins enough rounds wins the match.

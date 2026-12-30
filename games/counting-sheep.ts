@@ -127,7 +127,7 @@ defineGame({
       z += dz * k;
     };
     const inside = penOf(s.x, s.z);
-    // In front of a gate they mind only the dogs of that team, so nobody can guard it against them.
+    // In front of a gate they mind only the dogs of that team, so nobody can guard it by standing there. A bark still sends them off.
     const gate = Math.abs(s.z) < SIDE && Math.abs(s.x) > GATE - 7 ? (s.x < 0 ? 0 : 1) : null;
     let nearest = 99;
     for (const p of game.players) {

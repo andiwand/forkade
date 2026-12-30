@@ -159,7 +159,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         next(game) {
           if (game.ended) return;
           if (!game.round && o.turns && !o.wins) {
-            // As many rounds as it takes until everybody has had the role, and equally often.
+            // As many rounds as it takes until everybody has had the role. When it does not come out even, some have it once more.
             for (const n of Object.values(o.roles ?? {})) {
               const count = many(game, n);
               const once = Math.ceil(game.players.length / count);

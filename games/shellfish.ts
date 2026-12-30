@@ -52,7 +52,7 @@ defineGame({
   tags: ['party', 'greed', 'under water'],
 
   start(game) {
-    game.finale(25, { text: 'The bell goes up soon', sub: 'Only what you bring back counts' });
+    game.finale(25, { text: 'The dive is over soon', sub: 'Only what you bring back counts' });
   },
   setup(game) {
     const n = game.players.length;

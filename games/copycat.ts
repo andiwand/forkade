@@ -98,7 +98,7 @@ defineGame({
     if (!game.playing) return;
     const n = s.count++;
     const people = game.players.length;
-    // At first there is a figure for everybody who wants one; later one has to share, or to be quick.
+    // At first there are many figures; later one has to share, or to be quick.
     const holes = clamp(Math.round(LANES - 1 - n * 0.35), Math.max(1, Math.ceil(people / 4)), LANES - 1);
     const speed = Math.min(20, game.settings.speed + n * 0.75);
     const blind = game.settings.memory && n >= 4 && n % 3 === 1;
@@ -108,14 +108,14 @@ defineGame({
     add([0, 2.6, 0], [W + 0.4, 0.7, 0.5], color, { pattern: 'stripes' });
     for (const x of [-W / 2 - 0.7, W / 2 + 0.7]) add([x, -0.9, 0], [1, 4.4, 0.7], '#fff3e0');
     const open = shuffle(Array.from({ length: LANES }, (_, i) => i)).slice(0, holes);
-    // Not all the same: two next to each other are different whenever there are two.
+    // Not all the same: from left to right two that follow each other are different.
     const poses = shuffle(POSES.map((_, i) => i));
     const wall = { base, speed, blind, z: FAR, open: {}, met: new Set(), figures: [] };
+    let k = 0;
     for (let i = 0; i < LANES; i++) {
-      const k = open.indexOf(i);
       add([laneX(i), 0, 0], [LANE - 0.06, 2.6, 0.32], color);
-      if (k < 0) continue;
-      const pose = (wall.open[i] = poses[k % poses.length]);
+      if (!open.includes(i)) continue;
+      const pose = (wall.open[i] = poses[k++ % poses.length]);
       wall.figures.push(add([laneX(i), 0.05, 0.12], [1.72, 1.84, 0.42], '#fffbe8', { model: 'figure-' + POSES[pose][0] }));
     }
     s.wall = wall;

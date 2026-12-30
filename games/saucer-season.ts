@@ -7,7 +7,7 @@ const COLORS = ['#ff5d8f', '#c77dff', '#00e5ff', '#7dff6a'];
 
 defineGame({
   name: 'Saucer Season',
-  about: 'Saucers full of slime come down row by row. Shoot them before they land, and dodge what they drop. The big one with the light is worth a lot.',
+  about: 'Saucers full of slime come down row by row. Shoot them before they land, and dodge what they drop. The big golden one is worth a lot.',
   story: `
     You stand at the bottom of an old arcade screen, and saucers full of slime come down in rows. One plays alone, or two side by side.
     Aim: as many points as possible before all lives are gone.

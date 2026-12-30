@@ -223,6 +223,9 @@ defineGame({
     const d = p.data;
     const { pace } = p;
     const { out, help } = p.race;
+    // Being put back onto the road stops the sled too, but costs no dog.
+    if (d.at && V.flat(p, d.at) > 3) p.effect('lose', 2);
+    d.at = V.at(p.pos);
     // From fast to slow in a moment: that was a tree.
     if (d.pace > 8 && pace < d.pace * 0.55 && !p.input.jump) this.lose(game, p);
     d.pace = Math.max(pace, d.pace - 1);

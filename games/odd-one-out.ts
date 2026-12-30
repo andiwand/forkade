@@ -1,4 +1,4 @@
-// Odd One Out: a town full of people with things to do. Some of them are players. One player hunts.
+// Odd One Out: a town full of people with things to do. Some of them are players. One hunts, or two when there are many.
 const JOBS = [
   { name: 'Sweep the square', emote: 'sweep', model: 'broom', at: [-6, 0, 4.5] },
   { name: 'Water the flowers', emote: 'water', model: 'flower', at: [7, 0, 6], color: '#e76f51' },
