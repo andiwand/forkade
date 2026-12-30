@@ -32,6 +32,11 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | Moving Day | a house from above | Everything into the truck, together. Two carry a sofa fast, one only drags it, and the vases stand in the way. |
 | Nobody Move | a canteen full of flying pies | Pies fly only while somebody walks. Carry five orders across together, and know when to stand still. |
 | Where's the Fire? | a toy town in the evening | One fire engine for the whole crew. One drives, the others hang on. Plug the hose into a hydrant, splash, and hold the sheet for whoever jumps. |
+| The Way Back | a glacier with four levels | Down goes fast, on ropes with a handle. The way up is a climb, and the last rope holds only so many: deeper for more, or back while it holds? |
+| Last One Walks | a camp in the snow before a storm | Together. One carries a door on their back through the cold, and it takes everybody out and home, except whoever set it down. |
+| Somebody Else's Door | an institute at night | One hunts. Your door saves everybody but you: let them escape through it, and shut it before the hunter comes through. |
+| Bearing Only | black water, seen from above | Salvage boats that nobody sees. A noise is a line on your chart: it says where to, and never how far. |
+| Three Fuses | a polar station | Power for half of the rooms. Fill your sheet and get out before somebody switches on another room, and locks you in. |
 | Bank Holiday | a town by the sea | Drive the ice cream truck to the bank, crack the safe by ear, and catch the ferry. All against the police, or one team is the police. |
 | Big Feet | a toy town on a play mat | A whole team steers one robot: two feet, a fist and the eyes. Step in time, or it sits down. |
 | Snail Derby | a garden race track | Back a snail in secret, help it along, and guess who backs which one before they guess you. |

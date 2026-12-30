@@ -385,6 +385,10 @@ setup(game) {
 - `thing.ribbon = { long: 12 }` lets anything pull a paper streamer. When it gets shorter, the rest flutters down.
 - `thing.rope = { points: [[1, 0, 2], [3, 0, 2]], to: other }` draws a soft tube from the thing through these places to the other one: a rope, a
   hose, or with `mat: 'glass'` a stream of water. `flow` lets something run through it. How it lies is up to your script.
+- `thing.through = other` makes a portal for the eyes: its front, the side to -z at turn 0, shows live what one would see on the way out of the front of the
+  other one. Name each other for a pair. `shape: 'none'` makes it oval, `tilt: [90, 0, 0]` lays it on the floor. Who has mirrors turned off, as on most phones,
+  sees its color instead, so no rule may depend on the view. Each picture draws the two nearest, so a few are enough. Going through is up to your script:
+  `teleport`, and then `push` with the speed that they had.
 - `thing.motor = 8` is an engine that one hears all the time, as fast as 8 metres a second. `null` is silence. The cars of the kit `cars` have one while
   `car.on` is true. For a horn give the tones of `game.synth` `hold: true`: they stay loud until their end.
 - Name what jump and crouch do in `controls`: `{ key: 'Space', label: 'Up' }` is then the word on the button.
@@ -456,6 +460,8 @@ The kit `lobby` opens what stands in `data: { open: ... }` of a thing (`'wardrob
 - A player can be something else than a character: `p.hidden = true`, and `thing.attach(p)`. The camera stays with them, and
   the thing looks where it runs. In Counting Sheep everybody is a dog that way, and in Night Shift one is a ghost whose
   thing has `only: p`, so that nobody else sees it.
+- Where a `hidden` player is, the browsers of the others are not told, unless they see something that is attached to them or in their hands. Steps are
+  silent then too: play `game.sound('step', p)` when they should be heard.
 - Races keep the best time of each person for each track by themselves.
 - Dogs and cats have a `style`: `{ ears: 'pointed', tail: 'curled', wears: 'harness' }`. A `husky` is a dog with exactly this one.
 - Who comes back from a game, or over a new connection, stands where they were in the lobby, not at a spawn point. The engine does that.
@@ -527,6 +533,7 @@ each part is proven.
 - big things that people move: `thing.slide(place, turn)` keeps them out of the walls, and `thing.covers(player)` says who is in the way
 - `stay`, `reload` and `onWork`
 - `thing.rope`, with Where's the Fire?
+- `thing.through`, with Last One Walks and Somebody Else's Door
 - `game.sheet(thing)`: flat paint on the front of a box, with Scribble Scramble. `line` begins a line, `more` goes on with it,
   `remove` takes it back, and the colour `null` rubs out. A match has room for 12 sheets with 600 lines each
 - `ride`, `player.slip` and the kit `race`, with four games and the lobby. A track can be written flat: `way: [x, z, x, z, ...]`
@@ -616,6 +623,11 @@ that is still being tried out. It comes to other servers as a beta, so an admin 
 | [Copycat](../games/copycat.ts) | `pose`, walls that come closer |
 | [Moving Day](../games/moving-day.ts) | carrying big things together |
 | [Where's the Fire?](../games/wheres-the-fire.ts) | a vehicle with room for everybody on it, a hose with `rope`, jobs that bots leave to people |
+| [The Way Back](../games/the-way-back.ts) | a jump and run from the side: a flying fox, a swing, a trampoline, a lift and a kick off a wall |
+| [Last One Walks](../games/last-one-walks.ts) | portals with `through`, one end of which somebody carries, everybody together |
+| [Somebody Else's Door](../games/somebody-elses-door.ts) | a portal for each player, one hunter, a light that goes ahead |
+| [Bearing Only](../games/bearing-only.ts) | things that only one player sees, `hidden` players, sound as lines |
+| [Three Fuses](../games/three-fuses.ts) | the camera `first`, rooms that lock, bots with habits that one can learn |
 | [Bank Holiday](../games/bank-holiday.ts) | the `cars` kit with a chase and closed streets, one game for all together and for teams with different jobs, a safe that one cracks by ear |
 | [Nobody Move](../games/nobody-move.ts) | time that runs as fast as people walk, and music that follows it |
 | [Snail Derby](../games/snail-derby.ts) | a secret for each player, and guessing it |
