@@ -105,7 +105,6 @@ defineGame({
   /** The levels, darker the deeper they are, with a post of lamps on each. */
   ice(game: Game) {
     const shade = ['#dfe9f0', '#a9c3d6', '#7b9cb7', '#557794', '#3a566f'];
-    game.state = {};
     const lamps: Thing[][] = [];
     for (let level = 0; level <= DEEP; level++) {
       const [x, wide] = level ? [left(level), WIDE] : [-22, 22];
@@ -334,9 +333,17 @@ defineGame({
       p.data.jumped = p.input.jump;
     }
   },
+  /** Nobody keeps a handle for ever. */
+  slips(game: Game, p: Player): boolean {
+    if (game.time - p.data.held < 7) return false;
+    p.tip('Your hands slip');
+    this.letGo(game, p, [0, 0, 0]);
+    return true;
+  },
   glide(game: Game, c, waits: Set<number>, dt: number) {
     const far = V.sub(c.to, c.from);
     const long = V.len(far);
+    if (c.by && c.k === 1) this.slips(game, c.by);
     if (c.by) {
       c.v += (GRAVITY * (-far[1] / long) - 0.07 * c.v * c.v) * dt;
       c.idle = 0;
@@ -365,10 +372,7 @@ defineGame({
     w.a += w.v * dt;
     if (game.state.over) return p ? this.letGo(game, p, [0, 0, 0]) : undefined;
     // Nobody hangs there for ever while others wait.
-    if (p && game.time - p.data.held > 7) {
-      p.tip('Your hands slip');
-      return this.letGo(game, p, [0, 0, 0]);
-    }
+    if (p && this.slips(game, p)) return;
     const at: Point = [4.6 + Math.sin(w.a) * LONG, -2.6 + HANDS + LONG - Math.cos(w.a) * LONG, -0.35];
     // Who jumps on brings their speed along, and that is at least enough to get out on the first swing.
     w.catches = (q: Player) => (w.v = ((q.vel[0] < 0 ? -1 : 1) * Math.max(9, Math.abs(q.vel[0]))) / LONG);
@@ -450,8 +454,10 @@ defineGame({
     game.sound('step', p);
   },
 
-  /** Nobody should get out of the world. If it happens, it costs only the way. */
+  /** Nobody should get out of the world. If it happens, it costs the way and the reading. */
   onFall(game, { player: p }) {
+    Object.assign(p.data, { deep: 0, up: false, think: null });
+    p.glow = null;
     p.teleport([-8, 0.05, 0]);
   },
 
@@ -582,8 +588,5 @@ defineGame({
       lines: [carry],
     };
   },
-  onTimeUp(game) {
-    const top = Math.max(...game.players.map((p) => p.score));
-    game.end({ winners: game.players.filter((p) => p.score === top), reason: 'The plane is here' });
-  },
+  onTimeUp: (game) => game.end({ reason: 'The plane is here' }),
 });

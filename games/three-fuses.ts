@@ -156,6 +156,7 @@ defineGame({
     Object.assign(r, { lit, cranked: 0, crew: 0, call: game.time + 0.35, glow: 0, held: false });
     r.read.clear();
     r.hand.use = lit ? null : 'Switch on';
+    if (lit) r.hand.only = r.crank.only = null;
     Object.assign(r.lever, { color: lit ? OFF : '#7fd0ff', light: null });
     r.crank.use = lit ? null : 'Crank';
     // Shut in, one sees and hears first where the crank is.
@@ -170,6 +171,9 @@ defineGame({
       if (Math.abs(p.pos[0] - r.x - DOOR) < 1.2 && Math.abs(p.pos[2] - z) < 0.55)
         p.teleport([p.pos[0], 0.06, z + (p.data.room === r.i ? 0.7 : -0.7) * r.side], p.turn);
     r.door.solid = true;
+    // The switch is out in the corridor, and the crank inside: nobody reaches through the wall.
+    r.crank.only = game.players.filter((p) => p.data.room === r.i);
+    r.hand.only = game.players.filter((p) => p.data.room !== r.i);
     r.door.pos = [r.x + DOOR, 0, z];
   },
   /** Shows in each room how long it still has. dim: the red one flickers. */
@@ -229,7 +233,7 @@ defineGame({
   onUse(game, { player: p, thing }) {
     if (thing.data?.on !== undefined) this.clack(game, game.state.rooms[thing.data.on], [p]);
   },
-  crew: (game: Game, r) => game.players.filter((p) => p.data.room === r.i && p.busy),
+  crew: (game: Game, r) => game.players.filter((p) => p.data.room === r.i && p.busy && p.data.hand === r.crank),
   /** Seconds until somebody has switched something on, if they go on. */
   due(game: Game) {
     let least = Infinity;

@@ -33,15 +33,6 @@ const HABITS: any = {
 };
 const ORDER = ['reader', 'hunter', 'salvager', 'careful', 'reader', 'salvager', 'hunter'];
 
-const mix = (a: string, b: string, k: number) =>
-  '#' +
-  [1, 3, 5]
-    .map((i) =>
-      Math.round(lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), k))
-        .toString(16)
-        .padStart(2, '0'),
-    )
-    .join('');
 const inside = (p: Point, edge = 2): Pos => [clamp(p[0], edge - HALF, HALF - edge), 0.1, clamp(p[2], edge - HALF, HALF - edge)];
 const somewhere = () => [rand(5 - HALF, HALF - 5), 0, rand(5 - HALF, HALF - 5)];
 
@@ -62,7 +53,8 @@ defineGame({
        Who was hit sees the whole way of the torpedo, back to where it was fired.
 
     From one place a noise stays one line. Who winches sees how far the crate is, and who only watches sees the whole chart.
-    In the first seconds somebody already winches in the middle of the chart, and all others lie around it: their lines cross there.
+    In the first seconds a bot already winches in the middle of the chart, and all others lie around it: their lines cross there.
+    Without bots nobody does, and the wreck in the middle is there for whoever comes first.
     Marks show each of them the way to the middle once.
     Tense: ping here, or first sail away from the wreck I want? A launch is heard: let go of the winch, or finish this crate?
     The end: the air runs out for all at once. Who was hit is soon back at another place.
@@ -147,7 +139,7 @@ defineGame({
       if (p.isBot) continue;
       const turn = V.turn(V.at(p), [0, 0, 0]);
       const marks = [4, 7, 10, 13].map((far) => game.spawn({ model: 'heading', pos: V.at(V.go(p, turn, far), 0.2), turn, only: p }));
-      marks.forEach((t, i) => game.after(6 + i, () => t.remove()));
+      marks.forEach((t, i) => t.remove(6 + i));
     }
   },
   onSwap: (_, { player: p }) => void (p.data.told = false),
@@ -226,14 +218,14 @@ defineGame({
     return wreck;
   },
 
-  /** A wreck comes on the chart of one player, and stays there until they see that it is empty. */
+  /** A wreck comes on the chart of one player, and stays there until they winch and find it empty. */
   find(game: Game, p: Player, wreck: any) {
     if (p.data.known.some((k) => k.wreck === wreck)) return;
     const t = game.spawn({ model: 'hulk', pos: wreck.pos, turn: rand(360), color: '#ffc266', only: p, use: 'Winch up a crate', hold: WINCH, reach: 2.6 });
     p.data.known.push({ wreck, t, pos: wreck.pos });
     if (p.isBot) return;
     const flash = game.spawn({ shape: 'ring', pos: V.at(wreck.pos, 0.2), size: [5, 0.1, 5], color: '#ffc266', mat: 'glow', only: p });
-    game.after(1.4, () => flash.remove());
+    flash.remove(1.4);
     p.sound('ding', { volume: 0.25 });
   },
 
@@ -402,7 +394,7 @@ defineGame({
     if (!p.isBot) {
       const ring = game.spawn({ shape: 'ring', pos: V.at(p, 0.15), size: [4, 0.1, 4], color: NOISE.winch.color, mat: 'glow', only: p });
       game.after(0.35, () => (ring.size = [7, 0.1, 7]));
-      game.after(0.7, () => ring.remove());
+      ring.remove(0.7);
     }
     this.hear(game, 'winch', V.at(p), p);
   },
@@ -467,7 +459,7 @@ defineGame({
         game.spawn({ shape: 'ring', pos: V.at(t.way[0], 0.2), size: [4, 0.1, 4], color, mat: 'glow', only }),
         game.spawn({ shape: 'ring', pos: V.at(at, 0.2), size: [6, 0.1, 6], color: NOISE.blast.color, mat: 'glow', only }),
       ];
-      game.after(OUT + 1, () => signs.forEach((x) => x.remove()));
+      signs.forEach((x) => x.remove(OUT + 1));
     }
     p.shake(1);
     p.banner('Hit', { sub: lost ? `You lost ${lost} of ${lost + p.score} crates` : 'It came from the red ring', color: NOISE.launch.color, secs: 3 });

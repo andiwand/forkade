@@ -27,11 +27,6 @@ const GATE: Pos = [0, 0, -7];
 const SCALE = 1.7 / FAR;
 
 const FIND = { model: 'shard', use: 'Dig it out', hold: 3.5, reach: 2, emote: 'sweep', tag: 'find' } as const;
-/** A color between two others. */
-const mix = (a: string, b: string, k: number) => {
-  const part = (i: number) => Math.round(lerp(parseInt(a.slice(i, i + 2), 16), parseInt(b.slice(i, i + 2), 16), k));
-  return '#' + [1, 3, 5].map((i) => (256 + part(i)).toString(16).slice(1)).join('');
-};
 /** A few notes, one after the other. */
 const chime = (game: Game, at: Place, notes: number[], secs: number, gap = 0.16) => {
   const tones = notes.map((from, i) => ({ from, secs, at: i * gap, volume: 0.45 }));
@@ -78,7 +73,7 @@ defineGame({
   costume: 'winter',
   rating: 'everyone',
   music: { style: 'space', energy: 0.25, tempo: 60 },
-  players: { min: 1, max: 8, fill: 6 },
+  players: { min: 2, max: 8, fill: 6 },
   duration: 0,
   use: [bounds({ radius: FAR + 16 })],
   controls: [
@@ -152,8 +147,8 @@ defineGame({
     hole.through = back.through = inside;
     const [out, ahead] = [eye([0, -9, 0], [5, 3.5, 0.05], stand), eye([0, -9.45, 2.6], [5, 3.5, 0.05], worn)];
 
-    for (let i = 0; i < 60; i++) {
-      const at = V.circle(rand(CAMP + 9, FAR + 12), rand(1), 1);
+    const rocks = Array.from({ length: 60 }, () => V.circle(rand(CAMP + 9, FAR + 12), rand(1), 1));
+    for (const at of rocks) {
       const big = rand(0.7, 2.2);
       if (chance(0.35)) game.spawn({ model: 'deadtree', pos: at, turn: rand(360), color: '#3c4650' });
       else game.spawn({ model: 'rock', pos: at, turn: rand(360), size: [big * 1.4, big, big], color: chance(0.5) ? '#5c6b7a' : '#b9cddd' });
@@ -166,7 +161,7 @@ defineGame({
     game.state = {
       ...{ lamps, all: lamps, need, points: 0, haul: 0, day: 0, len: 1, t: 0, cold: 1, burn: 0.4, calm: 0, live: false, left: false, rung: -99 },
       ...{ gate, view, sill, fire, bell, mark, stand, hole, dark, out, ahead, worn, back, grip, down, dots },
-      ...{ at: 'home', by: null, setter: null, site: null, since: 0, sites: [], near: [], tracks: [], rack: [], logs: [] },
+      ...{ rocks, at: 'home', by: null, setter: null, site: null, since: 0, sites: [], near: [], tracks: [], rack: [], logs: [] },
     };
   },
   onMap: (at: Place): Pos => {
@@ -217,7 +212,7 @@ defineGame({
         const far = i ? lerp(NEAR, FAR, rand(1)) : rand(NEAR, NEAR + 14);
         const a = rand(-0.85, 0.85);
         at = [Math.sin(a) * far, 0, -Math.cos(a) * far];
-        if (s.sites.every((x: Site) => V.flat(x.at, at) > 17)) break;
+        if (s.sites.every((x: Site) => V.flat(x.at, at) > 17) && s.rocks.every((r: Pos) => V.flat(r, at) > 4.6)) break;
       }
       const far = V.len(at);
       const worth = far < FAR * 0.4 ? 1 : far < FAR * 0.7 ? 2 : 3;
@@ -444,6 +439,7 @@ defineGame({
         if (d.home && s.left) {
           this.put(game, [4.2, 0, -4.6], 200, false);
           Object.assign(s, { at: 'home', by: null });
+          s.grip.only = [];
           this.bind(game, null);
         }
       }

@@ -127,7 +127,7 @@ const hum = (game: Game, at: Place, from: number, to: number, secs: number, volu
 defineGame({
   name: "Somebody Else's Door",
   about:
-    'An institute at night. One of you hunts. Everybody else has a door with two ends that takes all the others, but never its owner. Who escapes through your door lights a lamp on it. Shut it before the hunter comes through, and the lamps are yours.',
+    'An institute at night. One of you hunts. Everybody else has a door with two ends that takes all the others, but never its owner. Who escapes the hunter through your door lights a lamp on it. Shut it before the hunter comes through, and the lamps are yours.',
   story: `
     An empty institute at night. One of you hunts. There are doors that lead somewhere else, but your own never takes you.
     Aim: let others escape through your door, and shut it before the hunter comes through.
@@ -340,7 +340,8 @@ defineGame({
     const f = (game.state.frames as Frame[]).find((x) => x.grip === thing);
     if (!f || !game.live || player.data.out) return;
     if (f.owner === player) this.shut(game, player);
-    else this.set(game, player, f);
+    // Not through the wall that it hangs on.
+    else if (V.dot(V.sub(V.at(player), f.at), f.n) > 0) this.set(game, player, f);
   },
   set(game: Game, p: Player, f: Frame) {
     const d = p.data;
@@ -504,10 +505,6 @@ defineGame({
     if (h.ready('map', 0.2)) this.light(game);
     for (const p of game.players) {
       const d = p.data;
-      if (d.out) {
-        if (game.time > d.out) this.back(game, p);
-        continue;
-      }
       if (d.ends.length === 2 && d.closing) {
         const k = clamp(1 - (d.closing - game.time) / CLOSE, 0.02, 1);
         for (const e of d.ends as Frame[]) {
@@ -515,6 +512,11 @@ defineGame({
           e.shutter.pos = V.at(e.shutter, TALL * (1 - k));
         }
         if (game.time >= d.closing) this.closed(game, p);
+      }
+      // It shuts also when its owner is caught meanwhile.
+      if (d.out) {
+        if (game.time > d.out) this.back(game, p);
+        continue;
       }
       if (h.frozen) continue;
       this.doorway(game, p, dt);

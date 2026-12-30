@@ -278,7 +278,7 @@ defineGame({
       for (const h of game.state.hunters) {
         h.data.hint = { at: job.front, until: game.time + 6 };
         const beam = game.spawn({ shape: 'cyl', pos: job.front, size: [0.5, 14, 0.5], color: '#ff5d5d', mat: 'ghost', only: h, tag: 'mark' });
-        game.after(6, () => beam.remove());
+        beam.remove(6);
       }
     });
     if (player.data.left === 0) {

@@ -714,7 +714,7 @@ defineGame({
       });
       thing.moveTo(to, 0.7 + i * 0.07);
       s.sweets.push({ thing, down: game.time + 0.7 + i * 0.07 });
-      game.after(14, () => thing.remove());
+      thing.remove(14);
     }
     s.sweets = s.sweets.filter((w) => w.thing.exists && !w.eaten);
   },
