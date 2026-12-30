@@ -50,7 +50,7 @@ type Patch = Record<string, unknown>;
 /** The kits put the rest into the game. */
 type FromKits =
   | ('horses' | 'pets' | 'round' | 'rounds' | 'live' | 'roundWins' | 'endRound' | 'inRound' | 'zone' | 'inZone' | 'shove' | 'floor' | 'shoot' | 'lose')
-  | ('loseAll' | 'nextLevel' | 'race' | 'topple' | 'woodSound' | 'stump' | 'cars' | 'streets' | 'lastHitter' | 'fall');
+  | ('loseAll' | 'nextLevel' | 'race' | 'jumps' | 'topple' | 'woodSound' | 'stump' | 'cars' | 'streets' | 'lastHitter' | 'fall');
 type Core = Own<Omit<ApiGame, FromKits>>;
 type ActorFields =
   | ('id' | 'name' | 'isBot' | 'isNpc' | 'data' | 'saved' | 'race' | 'pos' | 'vel' | 'turn' | 'pitch' | 'onGround' | 'running' | 'crouching' | 'stunned')
@@ -98,6 +98,10 @@ type Aim = { error?: number; delay?: number };
   };
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+  const mix = (a: string, b: string, t: number) => {
+    const part = (c: string, i: number) => parseInt(c.slice(i, i + 2), 16) || 0;
+    return '#' + [1, 3, 5].map((i) => (256 + clamp(Math.round(lerp(part(a, i), part(b, i), t)), 0, 255)).toString(16).slice(1)).join('');
+  };
   /** The one that is worth most, the first of them when some are worth the same; null for an empty list. */
   const best = <T>(list: readonly T[], worth: (one: T) => number): T | null => {
     let [top, most]: [T | null, number] = [null, -Infinity];
@@ -1700,7 +1704,7 @@ type Aim = { error?: number; delay?: number };
       (at: Point, size: Point, color?: Color, more?: Partial<Part>): Part => ({ shape, at, size, color, ...more }),
     ]),
   );
-  Object.assign(globalThis, { V, PART, rand, randInt, chance, pick, shuffle, best, clamp, lerp, WEAPONS });
+  Object.assign(globalThis, { V, PART, rand, randInt, chance, pick, shuffle, best, clamp, lerp, mix, WEAPONS });
   const log = (...a: unknown[]) =>
     cmd(
       'log',

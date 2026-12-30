@@ -239,6 +239,7 @@ rule may depend on them.
 | `archery` | arrows that fly in a curve, targets with rings, and arrows that stay where they hit |
 | `zone` | a circle that hurts outside; it shrinks, or your game moves it |
 | `race` | a cup of races: the road, laps, places, points, a map, and the way back for who is lost |
+| `jumping` | after `race`, for horses: fences, perfect jumps in a row, and carrots to spur with |
 | `rescue` | nobody is out: `game.fall(player)` makes somebody sit down until a friend helps or some time has passed |
 | `parachutes` | a parachute over everybody who glides, or who falls from high up |
 | `lobby` | what a lobby needs: panels that open, doors that follow the list of games, and the way back for who falls |

@@ -23,6 +23,7 @@ interface Kits {
   archery: Make<typeof archery>;
   parachutes: Make<typeof parachutes>;
   race: Make<typeof race>;
+  jumping: Make<typeof jumping>;
   lobby: Make<typeof lobby>;
   football: Make<typeof football>;
   horses: Make<typeof horses>;
@@ -900,8 +901,8 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
             if (r.end) continue;
             // Who is behind gets a little help, and no bot is perfect.
             r.help = (1 + clamp((lead - r.at) / n, 0, 0.5) * 0.3) * (p.isBot ? r.skill : 1);
-            if (game.has('onDrive')) game.hook('onDrive', { player: p, dt });
-            else p.speed = r.help * (r.out ? 0.6 : 1);
+            p.speed = r.help * (r.out ? 0.6 : 1);
+            game.hook('onDrive', { player: p, dt });
           }
           race.order(game).forEach((p, i) => (p.race.place = i + 1));
         },
@@ -935,6 +936,173 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           };
         },
       } as Partial<Rounds>);
+    },
+
+    /** Fences on the road of a race, and horses that jump them. */
+    jumping({
+      exact = () => 3,
+      stumble = () => 0.9,
+      straight: [limit, after] = [13, 2],
+      bots: { good, miss, worse = 0 } = { good: [0.8, 1.3], miss: [0.1, 0.45] },
+    } = {}) {
+      const HIGH: Record<string, number> = { rails: 0.85, hedge: 1, wall: 1.05, brook: 0.6, row: 1 };
+      type Fence = Game['jumps']['fences'][number];
+      let play: G;
+      /** The fence ahead of everybody, how far it was a moment ago, and for bots how many seconds before it they jump. */
+      const ahead = new Map<Player, { f?: Fence; far: number; leap: number | null }>();
+      let start = 1;
+      let most = 3;
+      const fall = (p: Player, text: string, more = 0) => {
+        p.data.row = 0;
+        p.effect('slow', stumble(p) + more);
+        p.effect('fast', 0);
+        p.tip(text);
+      };
+      /** Builds one across the road, with a flag on each side. Gives back what a horse can knock over. */
+      const build = (kind: string, i: number, tall: number): Thing[] => {
+        const { race } = play;
+        const { row, brook = '#3fa9d6' } = race.track;
+        const turn = race.heading(i);
+        const at = race.at(i);
+        const add = (o: ThingOptions) => play.spawn({ turn, solid: false, ...o });
+        for (const k of [-1, 1]) add({ model: 'flag', pos: race.beside(i, k * 5), color: k > 0 ? '#e4572e' : '#ffffff' });
+        if (kind === 'hedge') add({ model: 'hedge', pos: at });
+        if (kind === 'wall') add({ model: 'stones', pos: at, size: [8, 1.05 * tall, 0.8] });
+        if (kind === 'row') for (let k = -3; k <= 3; k++) add({ ...row, pos: race.beside(i, k * 1.18), size: [row.size[0], row.size[1] * tall, row.size[2]] });
+        if (kind === 'brook') {
+          add({ pos: V.add(at, [0, 0.03, 0]), size: [9.4, 0.09, 3.2], color: brook, mat: 'glow' });
+          for (const k of [-1, 1]) add({ pos: V.go(at, turn, k * 1.7), size: [9.4, 0.18, 0.3], color: '#a7a3b3' });
+        }
+        if (kind !== 'rails') return [];
+        for (const k of [-1, 1]) add({ pos: race.beside(i, k * 4.1), size: [0.24, 1.3, 0.4], color: '#ffffff' });
+        return [0.35, 0.75].map((y, k) => add({ pos: V.add(at, [0, y, 0]), size: [8.1, 0.2, 0.2], color: k ? '#e4572e' : '#ffffff' }));
+      };
+      const crash = (p: Player, f: Fence) => {
+        const wet = f.kind === 'brook';
+        fall(p, wet ? 'Splash! Jump right before the water' : 'Ouch! Jump right before it');
+        play.sound(wet ? 'splash' : 'neigh', p, { volume: 0.7 });
+        play.fx(wet ? 'splash' : 'dust', p, { color: wet ? play.race.track.brook : '#ffffff', size: 1.4 });
+        if (!f.things.length) return;
+        // The rails lie on the ground for a while, and are in nobody's way.
+        f.down = play.time + 3;
+        f.things.forEach((t, k) => {
+          const up = t.pos;
+          t.moveTo(V.at(V.go(up, play.race.heading(f.i), 0.5 + k * 0.6), 0.06), 0.25);
+          play.inRound.after(2.6, () => t.moveTo(up, 0.3));
+        });
+      };
+      const over = (p: Player, f: Fence) => {
+        const d = p.data;
+        if (f.down > play.time) return;
+        // Around it is no jump, and no fall.
+        if (p.race.out) return void (d.row = 0);
+        if (p.pos[1] < f.high * 0.72) return crash(p, f);
+        // Near the top it goes neither up nor down.
+        if (Math.abs(p.vel[1]) > exact(p)) return p.sound('ding', { volume: 0.5 });
+        d.row++;
+        p.effect('fast', 0.7 + Math.min(6, d.row) * 0.1);
+        play.fx('sparks', p, { color: '#ffd23f' });
+        p.sound('powerup');
+        p.tip(d.row > 1 ? 'Perfect, ' + d.row + ' in a row!' : 'Perfect!');
+        play.hook('onJump', { player: p, row: d.row });
+      };
+      return {
+        setup(game) {
+          play = game;
+          game.jumps = { fences: [], stumble: fall };
+          const { ball, box, rock } = PART;
+          const leaf = (_: unknown, i: number) =>
+            ball([i * 0.72 - 3.6, 0.55 + (i % 2) * 0.05, (i % 3) * 0.08 - 0.08], [1, 0.85, 0.95], i % 2 ? '#3f8f4f' : '#4ea35c');
+          const stone = (_: unknown, i: number) => {
+            const y = Math.floor(i / 7);
+            const at = [((i % 7) - 3) * 1.13 + (y % 2 ? 0.25 : -0.1), 0.18 + y * 0.33, 0];
+            return rock(at, [1.1, 0.32, 0.75 - y * 0.08], ['#a7a3b3', '#8f8b9e', '#bcb8c6'][((i % 7) + y) % 3]);
+          };
+          game.models({
+            hedge: [[8, 0.95, 1], box([0, 0.14, 0], [8, 0.28, 0.8], '#7a5236'), ...Array.from({ length: 11 }, leaf)],
+            stones: [[8, 1.05, 0.8], ...Array.from({ length: 21 }, stone)],
+          });
+        },
+        onTrack(game, { track, road }) {
+          const { race } = game;
+          const { gap = 5, high = 1, carrots = {} } = track;
+          const { every = 7, both = false } = carrots;
+          ({ start = 1, most = 3 } = carrots);
+          // Fences where the road goes straight on, never two in one jump.
+          const kinds: string[] = shuffle(track.kinds ?? ['rails', 'hedge', 'wall', 'brook']);
+          const fences: Fence[] = [];
+          game.jumps = { fences, stumble: fall };
+          for (let i = 5; i < road.length - 3; i++) {
+            if (i - (fences.at(-1)?.i ?? -9) < gap || Array.from({ length: after + 2 }, (_, k) => race.bend(i + k - 1)).some((b) => Math.abs(b) > limit))
+              continue;
+            const kind = kinds[fences.length % kinds.length];
+            const tall = kind === 'brook' ? 1 : high;
+            fences.push({ i, kind, high: HIGH[kind] * tall, things: build(kind, i, tall), down: 0 });
+          }
+          // Carrots in the curves, on the way that is a little longer.
+          const look = {
+            shape: 'cone',
+            size: [0.34, 0.8, 0.34],
+            tilt: [180, 0, 0],
+            color: '#ff8c2e',
+            bob: 0.12,
+            spin: 0.4,
+            touch: true,
+            tag: 'carrot',
+          } as const;
+          for (let i = 3; i < road.length; i += every)
+            if (fences.every((f) => Math.abs(f.i - i) >= 2))
+              for (const k of both ? [-2.6, 2.6] : [race.bend(i) > 0 ? 2.6 : -2.6]) game.spawn({ ...look, pos: race.beside(i, k, 0.7) });
+          ahead.clear();
+          for (const p of game.players) Object.assign(p.data, { carrots: start, row: 0 });
+        },
+        onDrive(game, { player: p, dt }) {
+          const d = p.data;
+          const { race } = game;
+          const n = race.road.length;
+          const here = ((p.race.at % n) + n) % n;
+          // The nearest fence, and the metres to it: less than 0 behind it, and then one is over it or through it.
+          const f = game.jumps.fences.find((x) => Math.abs(x.i - here - 2) <= 3);
+          const far = f ? V.dot(V.sub(race.at(f.i), p.pos), V.dir(race.heading(f.i))) : 0;
+          const was = ahead.get(p) ?? { far: 0, leap: null };
+          if (f && was.f === f && was.far > 0 && far <= 0) over(p, f);
+          Object.assign(was, { f, far });
+          ahead.set(p, was);
+          if (p.isBot && f && p.onGround) {
+            // Seconds from the ground to the top of a jump.
+            const { jump = 8.4, gravity = 22 } = race.track.world?.move ?? {};
+            was.leap ??= (jump / gravity) * rand(...((chance(p.race.skill - worse) ? good : miss) as [number, number]));
+            if (far > 0 && far < p.pace * was.leap) {
+              p.press('jump');
+              was.leap = null;
+            }
+          }
+          // Where there are many carrots they spend them faster.
+          if (p.isBot && d.carrots && chance(dt * most * 0.08) && Math.abs(race.bend(p.race.at + 3)) < 8) p.press('primary');
+          p.speed *= p.wait('slow') ? 0.45 : p.wait('fast') ? 1.36 : 1 + Math.min(6, d.row) * 0.03;
+        },
+        onTouch(_, { player: p, thing: t }) {
+          if (t.tag !== 'carrot') return;
+          if (t.hidden || p.data.carrots >= most) return false;
+          p.data.carrots++;
+          p.sound('coin');
+          t.during(6, { hidden: true });
+        },
+        onAction(game, { player: p, action }) {
+          if (action !== 'primary' || !game.live || p.race.end || !p.data.carrots || !p.ready('spur', 1)) return;
+          p.data.carrots--;
+          p.effect('slow', 0);
+          p.effect('fast', 1.6);
+          game.sound('neigh', p, { volume: 0.5 });
+        },
+        onBump(game, { player, other, force }) {
+          if (force > 5 && player.ready('bump', 1)) game.sound('neigh', other, { volume: 0.4 });
+        },
+        hud: (_, { data: d }) => ({
+          slots: [{ key: 'Click', label: 'Carrots', color: '#ff8c2e', count: d.carrots ?? 0, active: d.carrots > 0 }],
+          lines: d.row > 1 ? [d.row + ' perfect jumps in a row'] : [],
+        }),
+      };
     },
 
     /** A bot for games that don't bring one: it fights, collects, uses and wanders. */

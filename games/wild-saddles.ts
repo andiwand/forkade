@@ -13,10 +13,6 @@ const DAY: World = {
   air: 'none',
   move: MOVE,
 };
-/** How high one has to be over the middle of a fence. A row is made of what the world has. */
-const FENCES = { rails: 0.85, hedge: 1, wall: 1.05, brook: 0.6, row: 1 };
-type Kind = keyof typeof FENCES;
-
 interface Land {
   name: string;
   rule: 'show' | 'tumble' | 'ice' | 'moon' | 'pumpkin' | 'feast';
@@ -25,11 +21,13 @@ interface Land {
   road: Color;
   brook: Color;
   hills: Color[];
-  kinds: Kind[];
+  /** For the kit jumping: what stands on the road, what a row is made of, and how many carrots there are. */
+  kinds: ('rails' | 'hedge' | 'wall' | 'brook' | 'row')[];
   /** So much higher than elsewhere are the fences, and so far they are from each other, in points of the road. */
   high?: number;
   gap?: number;
   row?: ThingOptions & { size: Pos };
+  carrots?: { start: number; most: number; every: number; both: boolean };
   /** What grows there, high and low, and the colours of both. */
   tall: ThingOptions[];
   leaf: Color[];
@@ -176,6 +174,7 @@ const TRACKS: Land[] = [
     brook: '#7a4a30',
     hills: ['#ffb3d1', '#c9a7ff', '#a8ecd6'],
     kinds: ['row', 'rails', 'brook'],
+    carrots: { start: 4, most: 8, every: 2, both: true },
     row: { model: 'cake', color: '#ff8fc0', size: [1.1, 0.9, 1.1] },
     tall: [{ model: 'lollipop' }, { model: 'lollipop' }, { shape: 'cone', size: [2.2, 3.4, 2.2] }],
     leaf: ['#ff5d8f', '#5fc8ff', '#ffd23f', '#9b7bff'],
@@ -234,14 +233,6 @@ const POINTS = [10, 8, 6, 5, 4, 3, 2, 1];
 /** The kit lays the road in this colour, and each world gives it its own. */
 const ROAD = '#d8b484';
 
-interface Fence {
-  i: number;
-  kind: Kind;
-  high: number;
-  things: Thing[];
-  /** Until then its rails lie on the ground. */
-  down: number;
-}
 interface Rider {
   horse: Thing;
   mine: Record<Choice, number>;
@@ -249,16 +240,11 @@ interface Rider {
   parts: Thing[];
   /** For bots in the stable: where they still want to go. */
   stand: Thing | null;
+  /** The kit counts them, and the perfect jumps in a row. */
   carrots: number;
-  /** Perfect jumps, one after the other. */
   row: number;
-  /** The fence ahead, and how far it was a moment ago. */
-  before: [Fence | null, number];
-  /** For bots: so many seconds before a fence they jump. */
-  leap: number | null;
 }
 interface State {
-  fences: Fence[];
   hills: Thing[];
   /** When the stable closes. null: it is closed. */
   until: number | null;
@@ -329,7 +315,15 @@ defineGame({
   costume: 'racer',
   players: { min: 1, max: 8, fill: 6 },
   modes: ['alone', 'teams'],
-  use: [afterStable],
+  use: [
+    afterStable,
+    jumping({
+      exact: (p) => nature(p).exact,
+      stumble: (p) => nature(p).stumble,
+      straight: [18, 1],
+      bots: { good: [0.5, 1.5], miss: [0.05, 0.25], worse: 0.08 },
+    }),
+  ],
   settings: {
     stable: { type: 'number', label: 'Seconds in the stable', default: 30, min: 0, max: 90, step: 5 },
     mixed: { type: 'boolean', label: 'Worlds in a surprise order', default: true },
@@ -349,11 +343,11 @@ defineGame({
       const w = rand(34, 60);
       return game.spawn({ shape: 'sphere', pos: V.circle(rand(112, 135), i, 20, -w * 0.22), size: [w, w * 0.6, w] });
     });
-    game.state = { fences: [], hills, until: null, hot: null } satisfies State;
+    game.state = { hills, until: null, hot: null } satisfies State;
     this.models(game);
     if (game.settings.stable) this.stalls(game);
     for (const p of game.players) {
-      p.data = { horse: p.mount('gallop', { model: 'horse' }), mine: {}, parts: [], stand: null, carrots: 1, row: 0, before: [null, 0], leap: null };
+      p.data = { horse: p.mount('gallop', { model: 'horse' }), mine: {}, parts: [], stand: null, carrots: 1, row: 0 };
       this.bring(game, p);
     }
   },
@@ -382,19 +376,6 @@ defineGame({
     const glow = { mat: 'glow' } as const;
     game.models(
       {
-        hedge: [
-          [8, 0.95, 1],
-          box([0, 0.14, 0], [8, 0.28, 0.8], '#7a5236'),
-          ...Array.from({ length: 11 }, (_, i) => ball([i * 0.72 - 3.6, 0.55, (i % 3) * 0.08 - 0.08], [1, 0.85, 0.95], i % 2 ? '#3f8f4f' : '#4ea35c')),
-        ],
-        stones: [
-          [8, 1.05, 0.8],
-          ...Array.from({ length: 21 }, (_, i) => {
-            const y = Math.floor(i / 7);
-            const at = [((i % 7) - 3) * 1.13 + (y % 2 ? 0.2 : -0.1), 0.18 + y * 0.33, 0];
-            return rock(at, [1.1, 0.32, 0.75 - y * 0.08], ['#a7a3b3', '#8f8b9e', '#bcb8c6'][(i + y) % 3]);
-          }),
-        ],
         pumpkin: [
           [1.1, 1, 1.1],
           ball([0, 0.42, 0], [0.6, 0.84, 1], 'A'),
@@ -483,44 +464,13 @@ defineGame({
     for (const t of game.find('road')) if (t.color === ROAD) t.color = track.road;
     for (const h of s.hills) h.color = pick(track.hills);
 
-    // Fences where the road goes straight on, never two in one jump.
-    const kinds: Kind[] = shuffle(track.kinds);
-    s.fences = [];
-    for (let i = 5; i < n - 3; i++) {
-      const bends = [-1, 0, 1].some((k) => Math.abs(race.bend(i + k)) > 18);
-      if (bends || i - (s.fences.at(-1)?.i ?? -9) < (track.gap ?? 5)) continue;
-      const kind = kinds[s.fences.length % kinds.length];
-      const tall = kind === 'brook' ? 1 : (track.high ?? 1);
-      s.fences.push({ i, kind, high: FENCES[kind] * tall, things: this.fence(game, kind, i, tall), down: 0 });
-      if (rule === 'moon')
-        add({
-          model: 'star',
-          pos: race.beside(i, pick([-1.5, 0, 1.5]), 3.7),
-          size: [1.1, 1.1, 0.4],
-          color: '#ffd23f',
-          mat: 'glow',
-          spin: 0.4,
-          touch: true,
-          tag: 'star',
-        });
-    }
-    const free = (i: number) => s.fences.every((f) => Math.abs(f.i - i) >= 2);
-    // Carrots in the curves, on the way that is a little longer.
-    for (let i = 3; i < n; i += rule === 'feast' ? 2 : 7) {
-      if (!free(i)) continue;
-      for (const k of rule === 'feast' ? [-2.6, 2.6] : [race.bend(i) > 0 ? 2.6 : -2.6])
-        add({
-          shape: 'cone',
-          pos: race.beside(i, k, 0.7),
-          size: [0.34, 0.8, 0.34],
-          tilt: [180, 0, 0],
-          color: '#ff8c2e',
-          bob: 0.12,
-          spin: 0.4,
-          touch: true,
-          tag: 'carrot',
-        });
-    }
+    const { fences } = game.jumps;
+    if (rule === 'moon')
+      for (const { i } of fences) {
+        const pos = race.beside(i, pick([-1.5, 0, 1.5]), 3.7);
+        add({ model: 'star', pos, size: [1.1, 1.1, 0.4], color: '#ffd23f', mat: 'glow', spin: 0.4, touch: true, tag: 'star' });
+      }
+    const free = (i: number) => fences.every((f) => Math.abs(f.i - i) >= 2);
     if (rule === 'tumble')
       for (let i = 7; i < n - 2; i += 6) {
         const at = [i, i + 1, i + 2].find(free);
@@ -560,32 +510,8 @@ defineGame({
       else add({ turn, ...pick(track.small), pos, solid: false, color: pick(track.tint) });
     });
   },
-  /** Builds one across the road, with a flag on each side. Returns what a horse can knock over. */
-  fence(game: Game, kind: Kind, i: number, tall: number): Thing[] {
-    const { race } = game;
-    const track: Land = race.track;
-    const turn = race.heading(i);
-    const at = race.at(i);
-    const add = (o: ThingOptions) => game.spawn({ turn, solid: false, ...o });
-    for (const k of [-1, 1]) add({ model: 'flag', pos: race.beside(i, k * 5), color: k > 0 ? '#e4572e' : '#ffffff' });
-    if (kind === 'hedge') add({ model: 'hedge', pos: at });
-    if (kind === 'wall') add({ model: 'stones', pos: at, size: [8, 1.05 * tall, 0.8] });
-    if (kind === 'row' && track.row) {
-      const [w, h, d] = track.row.size;
-      for (let k = -3; k <= 3; k++) add({ ...track.row, pos: race.beside(i, k * 1.18), size: [w, h * tall, d] });
-    }
-    if (kind === 'brook') {
-      add({ pos: V.add(at, [0, 0.03, 0]), size: [9.4, 0.09, 3.2], color: track.brook, mat: 'glow' });
-      for (const k of [-1, 1]) add({ pos: V.go(at, turn, k * 1.7), size: [9.4, 0.18, 0.3], color: '#a7a3b3' });
-    }
-    if (kind !== 'rails') return [];
-    for (const k of [-1, 1]) add({ pos: race.beside(i, k * 4.1), size: [0.24, 1.3, 0.4], color: '#ffffff' });
-    return [0.35, 0.75].map((y, k) => add({ pos: V.add(at, [0, y, 0]), size: [8.1, 0.2, 0.2], color: k ? '#e4572e' : '#ffffff' }));
-  },
-
   onRound(game, { round }) {
-    const { name, text, rule }: Land = game.race.track;
-    for (const p of game.players) Object.assign(p.data, { carrots: rule === 'feast' ? 4 : 1, row: 0, before: [null, 0], leap: null });
+    const { name, text }: Land = game.race.track;
     const last = round > 1 && round === game.rounds;
     game.inRound.after(2.2, () => game.banner(last ? 'Last world: double points' : name, { sub: text, color: '#ffd23f', secs: 1.6 }));
   },
@@ -630,7 +556,7 @@ defineGame({
     if (left > 0) return;
     game.fx('explosion', V.add(p.pos, [0, 2.5, 0]), { color: '#ff8c2e', sound: 'explosion', volume: 0.6 });
     game.feed('The pumpkin popped on ' + p.name);
-    this.stumble(p, 'Splat! Pass it on sooner', 0.8);
+    game.jumps.stumble(p, 'Splat! Pass it on sooner', 0.8);
   },
   hand(game: Game, p: Player) {
     const { hot }: State = game.state;
@@ -646,79 +572,25 @@ defineGame({
   onDrive(game, { player: p }) {
     const d = data(p);
     const { rule }: Land = game.race.track;
-    // The next fence, and how far it is along the road. Behind it, one is over it or through it.
-    const [f, far] = this.next(game, p);
-    const [old, was] = d.before;
-    if (f && old === f && was > 0 && far <= 0) this.over(game, p, f);
-    d.before = [f, far];
-    if (p.isBot && f && p.onGround) {
-      // Seconds from the ground to the top of a jump.
-      const rise = MOVE.jump / (rule === 'moon' ? 9.5 : MOVE.gravity);
-      d.leap ??= rise * (chance(p.race.skill - 0.08) ? rand(0.5, 1.5) : rand(0.05, 0.25));
-      if (far > 0 && far < p.pace * d.leap) {
-        p.press('jump');
-        d.leap = null;
-      }
-    }
     if (rule === 'ice') p.grip = p.wait('ice') ? 0.2 : 0.5;
-    const boost = p.wait('slow') ? 0.45 : p.wait('fast') ? 1.36 : 1 + d.row * 0.03 + (game.state.hot?.p === p ? 0.16 : 0);
-    p.speed = p.race.help * nature(p).speed * boost * (p.race.out ? 0.6 : 1);
+    const hot = game.state.hot?.p === p && !p.wait('slow') && !p.wait('fast');
+    p.speed *= nature(p).speed * (hot ? 1.16 : 1);
     if (!p.wait('fast') || !p.ready('trail', 0.2)) return;
     const { fx, color } = TRAILS[d.mine.trail];
     game.fx(fx, V.go(p, p.turn, -1.2), { color, size: 0.8 });
   },
-  /** The nearest fence, and the metres to it: less than 0 behind it. */
-  next(game: Game, p: Player): Rider['before'] {
-    const { race } = game;
-    const n = race.road.length;
-    const here = ((p.race.at % n) + n) % n;
-    const f: Fence | undefined = game.state.fences.find((x: Fence) => Math.abs(x.i - here - 2) <= 3);
-    return f ? [f, V.dot(V.sub(race.at(f.i), p.pos), V.dir(race.heading(f.i)))] : [null, 0];
-  },
-  over(game: Game, p: Player, f: Fence) {
-    const d = data(p);
-    if (f.down > game.time) return;
-    // Around it is no jump, and no fall.
-    if (p.race.out) return void (d.row = 0);
-    if (p.pos[1] < f.high * 0.72) return this.crash(game, p, f);
-    // Near the top it goes neither up nor down.
-    if (Math.abs(p.vel[1]) > nature(p).exact) return p.sound('ding', { volume: 0.5 });
-    d.row++;
-    p.effect('fast', 0.7 + Math.min(6, d.row) * 0.1);
-    game.fx('sparks', p, { color: '#ffd23f' });
-    p.sound('powerup');
-    if (game.race.track.rule === 'show' && d.row % 3 === 0) {
-      p.gain(1, 'for three perfect jumps');
-      game.fx('confetti', p);
-    } else p.tip(d.row > 1 ? 'Perfect, ' + d.row + ' in a row!' : 'Perfect!');
-    if (d.row === 6) d.row = 3;
-  },
-  stumble(p: Player, text: string, more = 0) {
-    data(p).row = 0;
-    p.effect('slow', nature(p).stumble + more);
-    p.effect('fast', 0);
-    p.tip(text);
-  },
-  crash(game: Game, p: Player, f: Fence) {
-    const wet = f.kind === 'brook';
-    this.stumble(p, wet ? 'Splash! Jump right before it' : 'Ouch! Jump right before it');
-    game.fx(wet ? 'splash' : 'dust', p, { color: wet ? game.race.track.brook : '#ffffff', size: 1.4, sound: wet ? 'splash' : 'neigh', volume: 0.7 });
-    if (!f.things.length) return;
-    // The rails lie on the ground for a while.
-    f.down = game.time + 3;
-    f.things.forEach((t, k) => {
-      const up = t.pos;
-      t.moveTo(V.at(V.go(up, game.race.heading(f.i), 0.5 + k * 0.6), 0.06), 0.25);
-      game.inRound.after(2.6, () => t.moveTo(up, 0.3));
-    });
+  onJump(game, { player: p, row }) {
+    if (row === 6) p.data.row = 3;
+    if (game.race.track.rule !== 'show' || row % 3) return;
+    p.gain(1, 'for three perfect jumps');
+    game.fx('confetti', p);
   },
 
   onTouch(game, { player: p, thing: t }) {
     if (!game.live || t.hidden) return false;
-    const d = data(p);
     if (t.tag === 'ice') p.effect('ice', 0.8);
     if (t.tag === 'tumble' && p.ready('tumble', 2)) {
-      this.stumble(p, 'A tumbleweed! Jump over it');
+      game.jumps.stumble(p, 'A tumbleweed! Jump over it');
       game.fx('dust', p, { color: '#9a6b3a', size: 1.5, sound: 'crack' });
     }
     if (t.tag === 'star') {
@@ -727,30 +599,14 @@ defineGame({
       game.fx('sparks', t, { color: '#ffd23f' });
       t.during(2, { hidden: true });
     }
-    if (t.tag !== 'carrot') return;
-    if (d.carrots >= (game.race.track.rule === 'feast' ? 8 : 3)) return false;
-    d.carrots++;
-    p.sound('coin');
-    t.during(6, { hidden: true });
   },
-  onBump(game, { player: p, other, force }) {
-    if (!game.live) return;
-    if (force > 5 && p.ready('bump', 1)) game.sound('neigh', other, { volume: 0.4 });
-    if (game.race.track.rule !== 'feast' || !p.wait('fast') || p.mate(other) || !other.data.carrots || !p.ready('steal', 1.5)) return;
+  onBump(game, { player: p, other }) {
+    if (!game.live || game.race.track.rule !== 'feast' || !p.wait('fast') || p.mate(other) || !other.data.carrots || !p.ready('steal', 1.5)) return;
     other.data.carrots--;
     p.data.carrots++;
     p.sound('coin');
     game.feed(p.name + ' stole a carrot from ' + other.name);
   },
-  onAction(game, { player: p, action }) {
-    const d = data(p);
-    if (action !== 'primary' || !game.live || p.race.end || !d.carrots || !p.ready('spur', 1)) return;
-    d.carrots--;
-    p.effect('slow', 0);
-    p.effect('fast', 1.6);
-    game.sound('neigh', p, { volume: 0.5 });
-  },
-
   hud(game, p) {
     const d = data(p);
     const { until, hot }: State = game.state;
@@ -759,9 +615,9 @@ defineGame({
         objective: 'Dress up your horse, then ride through the green gate',
         lines: [Math.max(0, Math.ceil(until - game.time)) + ' s left', nature(p).name],
         draw: [],
+        slots: [],
       };
     return {
-      slots: [{ key: 'Click', label: 'Carrots', color: '#ff8c2e', count: d.carrots, active: d.carrots > 0 }],
       lines: [game.race.track.text, ...(d.row > 1 ? [d.row + ' perfect jumps in a row'] : [])],
       bars: hot?.p === p ? [{ label: 'Hot pumpkin', value: Math.max(0, hot.bang - game.time), max: FUSE, color: '#ff8c2e' }] : [],
     };
@@ -775,8 +631,6 @@ defineGame({
     if (game.find('tumble').some((t) => bot.distance(t) < 5.5) && bot.ready('dodge', 1.2) && chance(0.7)) bot.press('jump');
     // Who has the pumpkin rides at somebody who is near and not behind.
     const prey = game.state.hot?.p === bot && bot.foes().find((o) => !o.race.end && bot.distance(o) < 14 && o.race.at >= bot.race.at);
-    if (!race.follow(bot, prey ? prey.pos : undefined)) return;
-    const spurs = chance(race.track.rule === 'feast' ? 0.12 : 0.05) && Math.abs(race.bend(bot.race.at + 3)) < 8;
-    if (bot.data.carrots && spurs) bot.press('primary');
+    race.follow(bot, prey ? prey.pos : undefined);
   },
 });

@@ -138,7 +138,7 @@ const MODELS = {
 };
 // So big that one sees from above who holds what.
 for (const n of NAMES) MODELS[n] = MODELS[n].map((q) => ({ ...q, at: V.scale(q.at, 1.4), size: V.scale(q.size, 1.4) }));
-const light = (c) => c.replace(/[0-9a-f]{2}/gi, (h) => Math.round(parseInt(h, 16) * 0.45 + 140).toString(16));
+const light = (c) => mix(c, '#ffffff', 0.55);
 /** Which way a side goes, and a place seen from it: ahead, and across. */
 const way = (side) => (side ? -1 : 1);
 const at = (side, ahead, across = 0) => [ahead * way(side), 0, across];

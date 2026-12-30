@@ -16,9 +16,9 @@ const AWAY = 4;
 const W = 30;
 const D = 24;
 
-const mix = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 /** 0 for the same colour, 1 for very different ones. */
-const differs = (a, b) => Math.min(1, Math.hypot(...mix(a).map((v, i) => v - mix(b)[i])) / 220);
+const differs = (a, b) => Math.min(1, Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])) / 220);
 
 defineGame({
   name: 'Wet Paint',

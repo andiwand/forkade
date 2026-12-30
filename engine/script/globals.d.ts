@@ -13,6 +13,7 @@ interface Api {
   best: typeof best;
   clamp: typeof clamp;
   lerp: typeof lerp;
+  mix: typeof mix;
 }
 
 /** Asks the engine at once. Only the prelude has it. */

@@ -955,6 +955,12 @@ interface Game {
     /** Who is through, in this order. */
     readonly done: Player[];
   };
+  /** With the jumping kit. i: at which point of the road. down: until then it lies on the ground. stumble: somebody is slow for a moment,
+   *  and `more` seconds longer, and their row of perfect jumps is over. */
+  readonly jumps: {
+    readonly fences: { i: number; kind: string; high: number; things: Thing[]; down: number }[];
+    stumble(p: Player, text: string, more?: number): void;
+  };
   /** With the felling kit: one step of something that falls over. true for as long as it falls. */
   topple(f: Falling, dt: number): boolean;
   /** With the felling kit: an axe in wood, a tree that begins to fall, and one that has come down. */
@@ -1173,6 +1179,8 @@ interface Hooks {
    *  Without it the kit does that, slower beside the road. */
   onDrive?(game: Game, e: { player: Player; dt: number }): void;
   onLap?(game: Game, e: { player: Player; lap: number }): void;
+  /** With the jumping kit: a perfect jump, and how many there are in a row now. */
+  onJump?(game: Game, e: { player: Player; row: number }): void;
   /** With the race kit: over the last line. */
   onThrough?(game: Game, e: { player: Player; place: number; secs: number }): void;
   /** With the collect and loot kits. Without it, collect gives points. false leaves the thing there. */
@@ -1471,6 +1479,22 @@ declare function race(o: {
   rounds?: Parameters<typeof rounds>[0];
 }): Kit;
 
+/** For horses in a race, after the race kit: fences where the road is straight, and carrots in its curves. Who is highest right over a
+ *  fence is faster for a moment, and faster for each more in a row. Who is too low stumbles, and a carrot spurs the horse.
+ *  player.data.carrots and player.data.row say how many somebody has. In `onDrive` the speed is there already: multiply it.
+ *  A track can say more: { kinds: ['rails', 'hedge', 'wall', 'brook', 'row'], row: what a row is made of, with its size, gap: points of the
+ *  road between two (5), high: so much higher (1), brook: its colour, carrots: { start: 1, most: 3, every: 7, both: false } }. */
+declare function jumping(o?: {
+  /** How fast one may still go up or down over a fence for a perfect jump (3). */
+  exact?: (p: Player) => number;
+  /** For how many seconds one is slow after a stumble (0.9). */
+  stumble?: (p: Player) => number;
+  /** Where a fence may stand: how many degrees the road bends there at most, and up to how many points behind it. [13, 2] */
+  straight?: [number, number];
+  /** When bots jump, as a share of the right time: from, to. good: [0.8, 1.3], miss: [0.1, 0.45]. worse: so much more often they miss (0). */
+  bots?: { good: [number, number]; miss: [number, number]; worse?: number };
+}): Kit;
+
 declare function defineGame<T>(definition: GameDefinition & T & ThisType<T & GameDefinition>): void;
 
 /** Random numbers: rand(5) is 0-5, rand(2, 5) is 2-5, randInt(1, 6) is a die. */
@@ -1483,6 +1507,8 @@ declare function shuffle<T = any>(list: readonly T[]): T[];
 declare function best<T = any>(list: readonly T[], worth: (one: T) => number): T | null;
 declare function clamp(v: number, min: number, max: number): number;
 declare function lerp(a: number, b: number, t: number): number;
+/** A color between two others, all of them as '#rrggbb': 0 is the first one, 1 the second one. */
+declare function mix(a: Color, b: Color, t: number): Color;
 declare const V: {
   add(a: Point, b: Point): Pos;
   sub(a: Point, b: Point): Pos;

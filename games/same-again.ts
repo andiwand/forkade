@@ -16,8 +16,6 @@ const ROOMS = [
   { x: 9.8, plate: [9.8, 0, 4], color: '#4fb86a' },
 ];
 const COLORS = ['#ff4d4d', '#2f7bff', '#ffb000', '#1fae5b', '#b14dff', '#ff5fb0', '#00b8c4', '#8a5a3c'];
-/** A colour, and how much white is in it. */
-const pale = (c, k) => '#' + [1, 3, 5].map((i) => Math.round(lerp(parseInt(c.slice(i, i + 2), 16), 255, k)).toString(16)).join('');
 const roomAt = (pos) => (pos[2] < DOOR ? ROOMS.findIndex((r) => Math.abs(pos[0] - r.x) < 4.9) : -1);
 /** Where somebody was at a step of the loop: [x, y, z, turn]. */
 const at = (tape, i) => tape[clamp(Math.round(i), 0, tape.length - 1)];
@@ -115,7 +113,7 @@ defineGame({
       wall((from + to) / 2, DOOR, to - from, 0.5);
     });
     for (const r of ROOMS) {
-      game.spawn({ pos: [r.x * 1.015, 0, -8.2], size: [9.4, 0.06, 7.1], color: pale(r.color, 0.55), pattern: 'carpet' });
+      game.spawn({ pos: [r.x * 1.015, 0, -8.2], size: [9.4, 0.06, 7.1], color: mix(r.color, '#ffffff', 0.55), pattern: 'carpet' });
       const door = game.block([r.x, 0, DOOR], [3, 1.3, 0.34], r.color, { pattern: 'stripes' });
       game.spawn({ shape: 'cyl', pos: r.plate, size: [2.5, 0.05, 2.5], color: '#ffffff' });
       const plate = game.spawn({ shape: 'cyl', pos: r.plate, size: [2.1, 0.16, 2.1], color: r.color });
@@ -177,7 +175,7 @@ defineGame({
   copy(game: Game, p: Player) {
     const { tape, color } = p.data;
     // Like the person, but as if washed too often.
-    const [light, soft] = [pale(color, 0.85), pale(color, 0.62)];
+    const [light, soft] = [mix(color, '#ffffff', 0.85), mix(color, '#ffffff', 0.62)];
     const body = game.npc({ pos: tape[0].slice(0, 3), look: { ...p.look, skin: light, hairColor: soft, shirt: soft, pants: light, accent: soft } });
     Object.assign(body, { ghost: true, nameHidden: true });
     game.state.copies.push({ body, owner: p, tape, carry: null });
