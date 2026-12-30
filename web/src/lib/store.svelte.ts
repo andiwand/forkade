@@ -1,6 +1,7 @@
 // Everything the page knows from the server, and the connection to it.
 import { isMini, type MiniId } from '../../../shared/minis.ts';
 import type {
+  BuildThing,
   AiJob,
   Idea,
   ClientMsg,
@@ -177,6 +178,19 @@ class Store {
   onWorld: (m: ServerMsg) => void = () => undefined;
   onChat: (from: string, text: string) => void = () => undefined;
   onPing: (ms: number) => void = () => undefined;
+  /** Somebody builds by hand in the workshop. */
+  building = $state(false);
+  thing = $state.raw<BuildThing | null>(null);
+  /** So often something could not be built. */
+  refused = $state(0);
+  /** What was built stands in the script now, or why it does not. */
+  onBuilt: (n: Extract<LabNews, { k: 'built' }>) => void = () => undefined;
+  /** The world goes back to how it was. */
+  onUndo: (again: boolean) => void = () => undefined;
+  /** Shows a line of the code. */
+  onLine: (line: number) => void = () => undefined;
+  /** Something that Claude shall do in the workshop. */
+  wish = $state('');
   /** Claude has changed the code of the workshop. */
   onDraft: (before: string, code: string) => void = () => undefined;
   private ws: WebSocket | null = null;
@@ -329,7 +343,10 @@ class Store {
         this.matches = m.matches;
         this.mine = m.mine;
         const now = this.match;
-        if (!now?.trial) this.labNow = null;
+        if (!now?.trial) {
+          this.labNow = null;
+          this.building = false;
+        }
         // The page was loaded again in the middle of it.
         else if (!this.lab) this.lab = { id: now.game || null };
         if (now?.state === 'results' && before?.state === 'playing') this.panel = { kind: 'party' };
@@ -370,7 +387,11 @@ class Store {
         if (m.news.k === 'now') this.labNow = m.news;
         else if (m.news.k === 'steps') this.labSteps = m.news;
         else if (m.news.k === 'draft') this.onDraft(m.news.before, m.news.code);
-        else this.labSay(m.news.lines);
+        else if (m.news.k === 'thing') this.thing = m.news.thing;
+        else if (m.news.k === 'built') {
+          if (m.news.why) this.refused++;
+          this.onBuilt(m.news);
+        } else this.labSay(m.news.lines);
         break;
       case 'pong':
         this.onPing(performance.now() - m.n);

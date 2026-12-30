@@ -572,6 +572,22 @@ export interface LabLine {
 }
 /** One moment of a script: the line that comes next, and what the names there stand for. */
 export type LabStep = [line: number, names: Record<string, string>];
+/** Somebody builds by hand. all: also what else hangs on the same numbers. */
+export type BuildChange =
+  | { id: number; pos?: Vec3; turn?: number; size?: Vec3; color?: string; gone?: boolean; all?: boolean }
+  /** A new thing, as a script would spawn it. like: with all that the script says about that one. */
+  | { add: Record<string, unknown>; like?: number };
+export interface BuildThing {
+  id: number;
+  /** Where the script makes it. */
+  line: number;
+  /** It stands somewhere else in each match, so nobody can move it. */
+  chance: boolean;
+  /** What moves when its numbers change, itself with it. */
+  all: number[];
+  /** Somebody has put it there by hand. */
+  new: boolean;
+}
 /** What a workshop tells. frame: so many steps of the world, 30 a second, since the match began. */
 export type LabNews =
   | { k: 'log'; lines: LabLine[] }
@@ -594,7 +610,10 @@ export type LabNews =
     }
   /** Claude has changed the code that it had before. */
   | { k: 'draft'; before: string; code: string }
-  | { k: 'steps'; frame: number; steps: LabStep[]; cut: boolean; stop: number };
+  | { k: 'steps'; frame: number; steps: LabStep[]; cut: boolean; stop: number }
+  | { k: 'thing'; thing: BuildThing }
+  /** The script with what was built, which runs already. why: it did not work out. */
+  | { k: 'built'; before: string; code: string; why?: string };
 export type LabOrder =
   /** Stands still, or goes on: with what was played before, as long as there is some, or with `mine` from here on anew. */
   | { do: 'still'; on: boolean; mine?: boolean }
@@ -604,7 +623,10 @@ export type LabOrder =
   /** The script stops where one of these lines is reached. */
   | { do: 'stops'; lines: number[] }
   /** What the script has done in the last step, line by line. */
-  | { do: 'steps' };
+  | { do: 'steps' }
+  /** To the beginning of the match, where one builds, or a change of the world. */
+  | { do: 'build'; change?: BuildChange[] }
+  | { do: 'about'; id: number };
 
 export type ServerMsg =
   | { t: 'lab'; news: LabNews }

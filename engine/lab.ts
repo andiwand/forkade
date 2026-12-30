@@ -1,9 +1,11 @@
 // A match in the workshop of somebody who makes a game. It keeps the tape of all that came from outside, and since a match
 // with the same seed and the same tape always goes the same way, one can go back to any moment, also with other code.
 import { randomLook } from '../shared/look.ts';
-import { TICK_HZ } from '../shared/physics.ts';
-import type { ClientMsg, LabLine, LabNews, LabOrder, LabStep, ServerMsg } from '../shared/protocol.ts';
-import { count, words } from './clean.ts';
+import { TICK_HZ, type Vec3 } from '../shared/physics.ts';
+import type { BuildChange, ClientMsg, LabLine, LabNews, LabOrder, LabStep, ServerMsg } from '../shared/protocol.ts';
+import { Builder, Refused } from './build.ts';
+import { count, finite, vec, words } from './clean.ts';
+import type { Birth } from './origin.ts';
 import { Room, type RoomOptions } from './room.ts';
 import { traced } from './trace.ts';
 import { withoutTypes } from './types.ts';
@@ -36,6 +38,26 @@ const stepsOf = (x: unknown): LabStep[] =>
         .map(([line, names]) => [count(line), Object.fromEntries(pairs(Object.entries((names ?? {}) as object), 60))])
     : [];
 
+/** What a browser says about building, with nothing in it that does not belong there. */
+function tidy(c: BuildChange): BuildChange {
+  const num = (v: unknown, most: number) => Math.max(-most, Math.min(most, Number(v) || 0));
+  const three = (v: unknown, most: number) => [0, 1, 2].map((i) => num((v as number[])[i], most)) as Vec3;
+  if ('add' in c) {
+    const add = { ...c.add };
+    if (JSON.stringify(add).length > 2000) throw new Refused('That is too much for one thing');
+    return { add, ...(c.like === undefined ? {} : { like: Number(c.like) }) };
+  }
+  return {
+    id: Number(c.id),
+    ...(Array.isArray(c.pos) ? { pos: three(c.pos, 1000) } : {}),
+    ...(c.turn === undefined ? {} : { turn: num(c.turn, 3600) }),
+    ...(Array.isArray(c.size) ? { size: three(c.size, 400).map((v) => Math.max(0.05, v)) as Vec3 } : {}),
+    ...(typeof c.color === 'string' && /^#[0-9a-f]{6}$/i.test(c.color) ? { color: c.color } : {}),
+    ...(c.gone ? { gone: true } : {}),
+    ...(c.all ? { all: true } : {}),
+  };
+}
+
 export class Lab {
   room!: Room;
   private o: RoomOptions;
@@ -61,6 +83,11 @@ export class Lab {
   private work: Promise<void> = Promise.resolve();
   /** Where it shall go back to, as long as it has not begun. More of the same wishes only change it. */
   private goal: { frame: number; look: boolean } | null = null;
+  /** The step after which the world of the match is there. */
+  private built = 0;
+  /** So many mistakes the script makes anyway until then. */
+  private faults: number | null = null;
+  private builder = new Builder((code, other) => this.births(code, !!other));
   private tell: (n: LabNews) => void;
 
   private constructor(o: RoomOptions, tell: (n: LabNews) => void) {
@@ -76,22 +103,24 @@ export class Lab {
     // Nobody wants to see the countdown each time.
     while (lab.room.phase === 'countdown') lab.step();
     lab.end = lab.frame;
+    lab.built = lab.frame + 3;
     return lab;
   }
 
   /** The same match from its beginning. */
-  private make(code: string, trace: boolean, mute = false): Promise<Room> {
+  private make(code: string, trace: boolean, mute = false, more: { seed?: number; births?: () => void } = {}): Promise<Room> {
     let at: Room | null = null;
     return Room.open({
       ...this.o,
       code,
-      seed: this.seed,
-      lab: { trace },
+      seed: more.seed ?? this.seed,
+      lab: { trace, births: !!more.births },
       send: (pid, m) => !mute && this.send(pid, m),
       // What is tried out here leaves no trace, and no end is the last one.
       onEnd: undefined,
       onSave: undefined,
       onLog: (kind, text, line) => {
+        if (kind === 'error') more.births?.();
         // What was played already is not said again, but other code makes other mistakes.
         if (!mute && (!this.muted || (this.fresh && kind === 'error'))) this.log(kind, text, line, at);
       },
@@ -268,18 +297,95 @@ export class Lab {
         if (had !== this.stops.length > 0) await this.go(this.frame);
         else this.mark(this.room);
       } else if (o.do === 'steps') await this.look();
+      else if (o.do === 'build') await this.build(o.change);
+      else if (o.do === 'about') {
+        try {
+          this.tell({ k: 'thing', thing: await this.builder.about(this.code, Number(o.id)) });
+        } catch (e) {
+          if (!(e instanceof Refused)) throw e;
+          this.tell({ k: 'thing', thing: { id: Number(o.id), line: 0, chance: true, all: [], new: false } });
+        }
+      }
     });
+  }
+
+  // --- Building by hand ---
+
+  /** The code that somebody has built and that runs already. */
+  private builds = '';
+  private async build(change?: BuildChange[]) {
+    this.still = true;
+    const before = this.code;
+    let code = before;
+    let why: string | undefined;
+    if (change) {
+      try {
+        code = await this.builder.all(before, Array.isArray(change) ? change.slice(0, 60).map(tidy) : []);
+      } catch (e) {
+        if (!(e instanceof Refused)) throw e;
+        why = e.message;
+      }
+    }
+    if (code !== before) {
+      this.code = this.builds = code;
+      this.faults = null;
+    }
+    if (code !== before || !change) await this.go(Math.min(this.built, this.end));
+    if (change) return this.tell({ k: 'built', before, code, ...(why ? { why } : {}) });
+    try {
+      await this.builder.ready(code);
+    } catch (e) {
+      if (!(e instanceof Refused)) throw e;
+      this.tell({ k: 'built', before, code, why: e.message });
+    }
+  }
+  /** What a script makes until the world is there. other: in a match with other chances. */
+  private async births(code: string, other: boolean): Promise<Birth[] | null> {
+    let wrong = 0;
+    let room: Room | null = null;
+    try {
+      room = await this.make(code, false, true, { ...(other ? { seed: this.seed + 1 } : {}), births: () => wrong++ });
+      let next = 0;
+      for (let f = 0; f < this.built && !room.finished; f++) {
+        next = this.feed(room, next, f);
+        room.tick();
+      }
+      // So that the process can say that it is alive.
+      await new Promise((r) => setImmediate(r));
+      if (!other) this.faults ??= wrong;
+      if (room.finished || (!other && wrong > this.faults!)) return null;
+      return (JSON.parse(room.lab({ do: 'births' })) as unknown[][]).slice(0, 4000).map(([id, kind, pos, turn, size, calls, how, was, hidden]) => ({
+        id: count(id),
+        kind: words(kind, 60),
+        pos: vec(pos),
+        turn: finite(turn),
+        size: vec(size),
+        calls: (Array.isArray(calls) ? calls.slice(0, 12) : []).filter(Array.isArray).map(([l, c]) => [Math.min(1e5, count(l)), Math.min(1e5, count(c))]),
+        how: how && typeof how === 'object' && !Array.isArray(how) ? (how as Birth['how']) : {},
+        was: words(was, 120),
+        hidden: !!hidden,
+      }));
+    } catch {
+      return null;
+    } finally {
+      room?.close();
+    }
   }
 
   /** Other code for the same match: everything so far happens again with it, and then it goes on. */
   change(code: string): Promise<void> {
     return this.run(async () => {
       const old = this.code;
+      // What was built by hand runs already when the editor has it.
+      if (code === this.builds) return;
       this.code = code;
+      this.builds = '';
+      this.faults = null;
       this.fresh = true;
       try {
         await this.go(this.frame);
-        this.log('note', 'The new code runs, from the same moment on');
+        // Who builds by hand sees it, and steps back often.
+        if (!this.still || this.frame > this.built) this.log('note', 'The new code runs, from the same moment on');
       } catch (e) {
         this.code = old;
         throw e;

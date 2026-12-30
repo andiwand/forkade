@@ -8,6 +8,8 @@
   let hit = 0;
   let steps: [number, Record<string, string>][] | null = null;
   let left = 0;
+  /** Each thing with its place, and where in the script it was made. Only while somebody wants to know. */
+  let births: unknown[] | null = null;
 
   const cut = (s: string, n: number) => (s.length > n ? s.slice(0, n) + '…' : s);
   /** A value as somebody would write it down. It never throws, whatever a script has made. */
@@ -38,6 +40,38 @@
     }
   };
 
+  /** From the outermost call to the innermost: [line, column] of each place in the script. */
+  const calls = (stack: unknown) => [...String(stack).matchAll(/game\.ts:(\d+)(?::(\d+))?/g)].map((m) => [Number(m[1]), Number(m[2] ?? 1)]).slice(0, 12);
+  /** What was said about a thing, as far as it can be written down again. */
+  const plain = (o: any) => {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(o)) {
+      if (k === 'data' || k === 'on' || k === 'only') continue;
+      const s = typeof v === 'function' ? undefined : JSON.stringify(v);
+      if (s && s.length < 300) out[k] = v;
+    }
+    return out;
+  };
+  const watch = () => {
+    births = [];
+    const spawn = game.spawn;
+    game.spawn = (o) => {
+      const t = spawn(o);
+      if (births && births.length < 4000) {
+        let how = {};
+        try {
+          how = plain(o);
+        } catch {
+          // It goes round in a circle.
+        }
+        const at = V.add(o.pos ?? [0, 0, 0], [0, 0, 0]).map((v) => String(Math.round(v * 100) / 100));
+        const was = [o.model ?? o.shape ?? 'box', ...at].join(' ');
+        births.push([t.id, t.model ?? t.shape, t.pos, t.turn, t.size, calls(new Error().stack), how, was, t.hidden ? 1 : 0]);
+      }
+      return t;
+    };
+  };
+
   globalThis.__line = (line, vars) => {
     if (stops.has(line)) hit ||= line;
     if (!steps) return;
@@ -55,8 +89,10 @@
   };
 
   globalThis.__lab = (json) => {
-    const o = JSON.parse(json) as { do: 'stops' | 'hit' | 'record' | 'take' | 'peek'; lines?: number[] };
+    const o = JSON.parse(json) as { do: 'stops' | 'hit' | 'record' | 'take' | 'peek' | 'watch' | 'births'; lines?: number[] };
     if (o.do === 'stops') stops = new Set(o.lines);
+    else if (o.do === 'watch') watch();
+    else if (o.do === 'births') return JSON.stringify(births ?? []);
     else if (o.do === 'record') {
       steps = [];
       left = MOST;

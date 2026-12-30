@@ -11,7 +11,8 @@ README.md for what it is, PLAN.md for what comes next.
   `script/kits.ts` (rules that games share; both run in the sandbox, so they import nothing and are checked against `games/forkade.d.ts`), `room.ts` (people, their steps, and what the script says), `things.ts` (things: how they change, fly and stick), `view.ts` (the world as players see it, and the snapshots), `shots.ts` (weapons), `actors.ts` (what it knows about each of them), `bots.ts` (their legs),
   `clean.ts` (checks what a script says about the world), `playtest.ts` (bots at
   full speed), `lab.ts` (a match of the workshop: it keeps a tape of what came from outside, goes back, and takes other code; `trace.ts` and
-  `script/lab.ts` say which line a script is at), `room-process.ts` (the child process of a match).
+  `script/lab.ts` say which line a script is at; `build.ts` turns what somebody builds by hand into a change of the script, and `origin.ts` finds out which
+  numbers in it a thing hangs on), `room-process.ts` (the child process of a match).
 - `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.
 - `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
   (`hub.ts`), what they play together (`matches.ts`), the agent loop (`ai.ts`), the tools to write a game (`desk.ts`), the same tools for the Claude of a

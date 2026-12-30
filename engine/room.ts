@@ -107,7 +107,7 @@ export interface RoomOptions {
   /** line: where in the script, or 0. */
   onLog?: (kind: 'log' | 'error', text: string, line: number) => void;
   /** For a workshop: the script can be looked into. trace: and says at each line where it is. */
-  lab?: { trace: boolean };
+  lab?: { trace: boolean; births?: boolean };
 }
 
 export class Room {
@@ -172,7 +172,7 @@ export class Room {
   }
 
   private async setup() {
-    this.box = await Sandbox.open(this.o.code, (w, a) => this.ask(w, a), { lab: !!this.o.lab, trace: this.o.lab?.trace });
+    this.box = await Sandbox.open(this.o.code, (w, a) => this.ask(w, a), { lab: !!this.o.lab, trace: this.o.lab?.trace, births: this.o.lab?.births });
     const seed = this.o.seed ?? Math.floor(Math.random() * 2 ** 31);
     // With a seed everything comes out the same each time. Without one nobody can work out who has which number.
     if (this.o.seed !== undefined) this.chance = dice(seed + 2);
@@ -475,7 +475,7 @@ export class Room {
     this.shown.snapshots();
   }
   /** Asks what stands in a workshop's script (script/lab.ts). */
-  lab(order: { do: 'stops' | 'hit' | 'record' | 'take' | 'peek'; lines?: number[] }): string {
+  lab(order: { do: 'stops' | 'hit' | 'record' | 'take' | 'peek' | 'births'; lines?: number[] }): string {
     return this.finished ? '' : this.box.call('__lab', JSON.stringify(order), 400);
   }
 

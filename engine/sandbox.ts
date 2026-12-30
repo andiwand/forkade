@@ -44,8 +44,9 @@ export class Sandbox {
     this.context = context;
   }
 
-  /** lab: for a workshop, which looks into the script. trace: and the script says at each line where it is. */
-  static async open(code: string, ask: Ask, { lab = false, trace = false } = {}): Promise<Sandbox> {
+  /** lab: for a workshop, which looks into the script. trace: and the script says at each line where it is. births: and
+   *  each thing knows where it was made. */
+  static async open(code: string, ask: Ask, { lab = false, trace = false, births = false } = {}): Promise<Sandbox> {
     const quick = await getQuickJS();
     const runtime = quick.newRuntime();
     runtime.setMemoryLimit(64 * 1024 * 1024);
@@ -64,6 +65,7 @@ export class Sandbox {
       box.run(PRELUDE, 'prelude.ts', 1000);
       box.run(KITS, 'kits.ts', 1000);
       if (lab) box.run(LAB, 'lab.ts', 1000);
+      if (births) box.call('__lab', '{"do":"watch"}', 1000);
       box.run('delete globalThis.__game;', 'bridge.js', 1000);
       box.game(code, trace);
     } catch (e) {
