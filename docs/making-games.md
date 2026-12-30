@@ -236,7 +236,7 @@ rule may depend on them.
 | `parachutes` | a parachute over everybody who glides, or who falls from high up |
 | `lobby` | what a lobby needs: panels that open, doors that follow the list of games, and the way back for who falls |
 | `football` | a field with two goals, a ball that stays in it, and a board that counts |
-| `felling` | `game.topple`, a tree or a mast that falls over, step by step, and `game.woodSound` for the axe |
+| `felling` | `game.topple`, a tree or a mast that falls over, step by step, `game.stump` for the notch in it, and `game.woodSound` for the axe |
 | `cars` | cars for a whole crew: one steers, the others stand on it with their hands free. `car.wheel(player)` takes the wheel, and a person gets it from a bot by themselves. `game.streets` finds the way for bots, and `route.next(from, far)` is the corner that comes next |
 | `horses` | horses to ride, that go home when one leaves them |
 | `pets` | animals that walk around and come along, and the own pets of the people |

@@ -1479,20 +1479,60 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
   kits.felling = () => {
     const DEG = 180 / Math.PI;
     const right = (d: Point): Pos => [-d[2], 0, d[0]];
-    const SOUNDS: Record<'chop' | 'creak' | 'crash', Tone[]> = {
-      chop: [
-        { from: 210, to: 95, secs: 0.09, at: 0, type: 'triangle', volume: 0.8 },
-        { from: 1500, to: 500, secs: 0.05, at: 0, type: 'noise', volume: 0.5 },
+    const noise = (from: number, to: number, secs: number, at: number, volume: number): Tone => ({ from, to, secs, at, volume, type: 'noise' });
+    /** No two sound the same: r is how high. */
+    const SOUNDS: Record<'chop' | 'creak' | 'crash', (r: number) => Tone[]> = {
+      // The edge, and the trunk that answers.
+      chop: (r) => [
+        noise(2400 * r, 700, 0.035, 0, 0.7),
+        { from: 330 * r, to: 150 * r, secs: 0.09, at: 0.004, type: 'triangle', volume: 0.7 },
+        { from: 760 * r, to: 610 * r, secs: 0.05, at: 0.004, volume: 0.22 },
       ],
-      creak: [0, 0.14, 0.26, 0.36, 0.44, 0.5].map((at, i) => ({ from: 170 - i * 12, to: 90, secs: 0.12, at, type: 'sawtooth', volume: 0.2 })),
-      crash: [
-        { from: 700, to: 90, secs: 0.6, at: 0, type: 'noise', volume: 0.9 },
-        { from: 95, to: 38, secs: 0.35, at: 0, type: 'sine', volume: 0.9 },
+      // A crack, fibres that tear faster and faster, and the wind in the leaves on the way down.
+      creak: (r) => [
+        noise(1500 * r, 500, 0.07, 0, 0.9),
+        { from: 190 * r, to: 70, secs: 0.12, at: 0, type: 'triangle', volume: 0.6 },
+        ...[0.2, 0.37, 0.51, 0.62, 0.71, 0.78, 0.84, 0.89].map((at, i) => noise((800 + (i % 3) * 330) * r, 420, 0.045, at + rand(0.03), 0.5 + i * 0.06)),
+        noise(420 * r, 1700 * r, 1.1, 0.5, 0.3),
+      ],
+      // The ground, the trunk on it, twigs that break, and leaves that settle.
+      crash: (r) => [
+        { from: 82 * r, to: 34, secs: 0.42, at: 0, volume: 0.9 },
+        noise(300 * r, 90, 0.4, 0, 0.8),
+        ...[0.05, 0.11, 0.2, 0.27].map((at, i) => noise((1300 + (i % 2) * 600) * r, 600, 0.04, at + rand(0.03), 0.4 - i * 0.07)),
+        noise(3200 * r, 1100, 0.85, 0.04, 0.24),
       ],
     };
     return {
       setup(game) {
-        game.woodSound = (name, at, o) => game.synth(SOUNDS[name], at, o);
+        game.woodSound = (name, at, o) => game.synth(SOUNDS[name](rand(0.88, 1.12)), at, o);
+        game.stump = (cut, { wide, high, root, bark, wood }) => {
+          const { cyl, cone } = PART;
+          const low = high * 0.36;
+          const gap = high - low;
+          const whole = !cut;
+          const parts = [
+            cyl([0, (whole ? high : low) / 2, 0], [wide, whole ? high : low, wide], bark),
+            cone([0, root[1] / 2, 0], [root[0], root[1], root[0]], bark),
+          ];
+          if (whole) return [...parts, cyl([0, high, 0], [wide * 0.87, 0.03, wide * 0.87], wood)];
+          if (cut > 3)
+            return [
+              ...parts,
+              cone([0, low + gap * 0.14, 0], [wide * 0.97, gap * 0.28, wide * 0.97], wood),
+              ...[-0.14, 0.02, 0.13].map((x, i) => cone([wide * x, low + gap * 0.22, wide * -0.28], [wide * 0.2, gap * (0.62 - i * 0.12), wide * 0.16], wood)),
+            ];
+          // Two cones, one on the other, and behind them what still holds the tree.
+          const tall = gap / 2 / (1 - [0.8, 0.55, 0.3][cut - 1]);
+          const size: Point = [wide * 0.98, tall, wide * 0.98];
+          return [
+            ...parts,
+            cone([0, low + tall / 2, 0], size, wood),
+            cone([0, high - tall / 2, 0], size, wood, { turn: [180, 0, 0] }),
+            cyl([0, low + gap / 2, -wide * 0.2], [wide * 0.6, gap, wide * 0.6], bark),
+            cyl([0, low + gap / 2, -wide * 0.17], [wide * 0.58, gap, wide * 0.58], wood),
+          ];
+        };
         game.topple = (f, dt) => {
           const { at, tall, k = 1, foot = 0 } = f;
           f.w += (3.2 / k) * Math.sin(f.a) * dt;

@@ -322,8 +322,9 @@ interface ThingOptions {
   loose?: boolean;
   /** 0 to 0.95; a ball has 0.8. */
   bounce?: number;
-  /** Calls onTouch and onLeave when a character goes in and out of its box. */
-  touch?: boolean;
+  /** Calls onTouch and onLeave when a character, or what they ride, goes in and out of its box. A number: already so many metres
+   *  around it. What floats, with bob, is there to be taken, and has 0.4 by itself. */
+  touch?: boolean | number;
   /** Only these players see it and can use it. null is everybody. */
   only?: Player | Player[] | null;
   hidden?: boolean;
@@ -949,6 +950,10 @@ interface Game {
   topple(f: Falling, dt: number): boolean;
   /** With the felling kit: an axe in wood, a tree that begins to fall, and one that has come down. */
   woodSound(name: 'chop' | 'creak' | 'crash', at?: Place | null, o?: { volume?: number }): void;
+  /** With the felling kit: the parts for a model of the lowest piece of a tree. cut: 0 is whole, 1 to 3 has a notch that gets
+   *  deeper, and 4 is what stays when the tree is down. The notch looks to +z: with turn: V.turn(d) it is on the side of who
+   *  hits in the direction d. root: how wide and high the foot is. */
+  stump(cut: number, o: { wide: number; high: number; root: [number, number]; bark: Color | 'A' | 'B'; wood: Color }): Part[];
   // With the cars kit:
   readonly cars: {
     add(o: CarOptions): Car;

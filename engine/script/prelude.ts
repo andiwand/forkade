@@ -50,7 +50,7 @@ type Patch = Record<string, unknown>;
 /** The kits put the rest into the game. */
 type FromKits =
   | ('horses' | 'pets' | 'round' | 'rounds' | 'live' | 'roundWins' | 'endRound' | 'inRound' | 'zone' | 'inZone' | 'shove' | 'floor' | 'shoot' | 'lose')
-  | ('loseAll' | 'nextLevel' | 'race' | 'topple' | 'woodSound' | 'cars' | 'streets' | 'lastHitter' | 'fall');
+  | ('loseAll' | 'nextLevel' | 'race' | 'topple' | 'woodSound' | 'stump' | 'cars' | 'streets' | 'lastHitter' | 'fall');
 type Core = Own<Omit<ApiGame, FromKits>>;
 type ActorFields =
   | ('id' | 'name' | 'isBot' | 'isNpc' | 'data' | 'saved' | 'race' | 'pos' | 'vel' | 'turn' | 'pitch' | 'onGround' | 'running' | 'crouching' | 'stunned')

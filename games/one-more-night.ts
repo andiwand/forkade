@@ -11,7 +11,7 @@ const REACH = 4.8;
 /** Logs that one can carry. */
 const LOAD = 8;
 const TALL = 5;
-const CUT = 0.35;
+const CUT = 0.5;
 /** Seconds from the click until the axe hits. */
 const SWING = 0.18;
 const HEARTS = 4;
@@ -160,21 +160,18 @@ const load = (n) => [
 const MODELS = {
   fir: [
     [2.5, TALL - CUT, 2.5],
-    cyl([0, 0.6, 0], [0.42, 1.2, 0.42], BARK),
-    ...[0, 1, 2, 3].map((i) => cone([0, 1.35 + i * 0.87, 0], [2.5 - i * 0.52, 1.5, 2.5 - i * 0.52], i % 2 ? 'B' : 'A')),
+    cyl([0, 0.55, 0], [0.42, 1.1, 0.42], BARK),
+    ...[0, 1, 2, 3].map((i) => cone([0, 1.2 + i * 0.87, 0], [2.5 - i * 0.52, 1.5, 2.5 - i * 0.52], i % 2 ? 'B' : 'A')),
   ],
   birch: [
     [2.5, TALL - CUT, 2.5],
-    cyl([0, 1.3, 0], [0.38, 2.6, 0.38], '#e4dccb'),
+    cyl([0, 1.25, 0], [0.38, 2.5, 0.38], '#e4dccb'),
     ...[0.5, 1.1, 1.6].map((y, i) => cyl([0, y, 0], [0.39, 0.07 + (i % 2) * 0.05, 0.39], '#4a4540')),
-    rock([0, 3.2, 0], [2.3, 2, 2.3], 'A'),
-    rock([0.6, 2.7, 0.4], [1.4, 1.2, 1.4], 'B'),
-    rock([-0.6, 2.8, -0.3], [1.5, 1.2, 1.5], 'A'),
-    rock([0.05, 4.1, 0], [1.4, 1.1, 1.4], 'B'),
+    rock([0, 3.05, 0], [2.3, 2, 2.3], 'A'),
+    rock([0.6, 2.55, 0.4], [1.4, 1.2, 1.4], 'B'),
+    rock([-0.6, 2.65, -0.3], [1.5, 1.2, 1.5], 'A'),
+    rock([0.05, 3.95, 0], [1.4, 1.1, 1.4], 'B'),
   ],
-  // Higher than one sees, so that a tree has a body.
-  stump: [[0.8, 1.6, 0.8], cyl([0, CUT / 2, 0], [0.46, CUT, 0.46], 'A'), cone([0, 0.13, 0], [0.8, 0.26, 0.8], 'A'), cyl([0, CUT, 0], [0.4, 0.03, 0.4], PALE)],
-  notch: [[0.5, 0.2, 0.5], cyl([0, 0.1, 0], [0.5, 0.2, 0.5], PALE)],
   log: [[0.3, 0.3, 1], cyl([0, 0.15, 0], [0.28, 0.96, 0.28], BARK, LYING), cyl([0, 0.15, 0], [0.23, 1, 0.23], PALE, LYING)],
   ...Object.fromEntries([2, 5, 8].map((n) => ['load' + n, load(n)])),
   hearth: [
@@ -385,6 +382,9 @@ defineGame({
 
   setup(game) {
     game.models(MODELS, { prefix: 'omn-' });
+    // Higher than one sees, so that a tree has a body.
+    for (let cut = 0; cut < 5; cut++)
+      game.model('omn-stump' + cut, { size: [0.8, 1.6, 0.8], parts: game.stump(cut, { wide: 0.46, high: CUT, root: [0.8, 0.26], bark: 'A', wood: PALE }) });
     const s: any = { day: 0, night: false, t: 0, wood: 6, fuel: 80, trees: [], falls: [], loose: [], arrows: [], pieces: new Map(), posts: new Map() };
     game.state = Object.assign(s, { foes: [], queue: [], shots: [], sides: [], signs: [], has: {}, beat: 0, touched: -99, warned: 0 });
     s.hard = { Easy: 0.65, Normal: 1, Hard: 1.4 }[game.settings.hard];
@@ -653,7 +653,7 @@ defineGame({
       const wood = chance(0.72) ? 'fir' : 'birch';
       const [color, color2] = pick(WOODS[wood]);
       const t: any = { p, k: rand(0.85, 1.12), dmg: 0, color, state: 'young' };
-      t.stump = game.spawn({ model: 'omn-stump', pos: p, color: wood === 'fir' ? BARK : '#cdc4b2', data: t });
+      t.stump = game.spawn({ model: 'omn-stump0', pos: p, color: wood === 'fir' ? BARK : '#cdc4b2', data: t });
       t.top = game.spawn({ model: 'omn-' + wood, turn: rand(360), color, color2 });
       this.swell(t, size);
       return trees.push(t);
@@ -667,12 +667,17 @@ defineGame({
     t.top.size = [2.5 * k, (TALL - CUT) * k, 2.5 * k];
     t.top.pos = V.at(t.p, CUT * k);
   },
+  /** How deep the notch is, as game.stump counts it. */
+  hew(t, cut) {
+    const { size } = t.stump;
+    t.stump.model = 'omn-stump' + cut;
+    t.stump.size = size;
+  },
   notch(game: Game, t, n, d) {
     t.dmg += n;
-    t.cut ??= game.spawn({ model: 'omn-notch' });
-    const tall = 0.1 + t.dmg * 0.05;
-    Object.assign(t.cut, { size: [0.5 * t.k, tall, 0.5 * t.k], pos: V.at(t.p, CUT * t.k - tall / 2) });
-    t.top.tilt = V.lean(V.turn(FIRE, d), 1.5 * t.dmg, t.top.turn);
+    if (t.dmg === n) t.stump.turn = V.turn(d);
+    this.hew(t, Math.min(3, t.dmg));
+    t.top.tilt = V.lean(V.turn(d), 0.5 * t.dmg, t.top.turn);
     t.top.during(0.2, { shake: 0.8 });
     game.woodSound('chop', t.p, { volume: 0.6 });
   },
@@ -680,7 +685,7 @@ defineGame({
     const { k } = t;
     t.state = 'falls';
     t.stump.solid = false;
-    t.cut?.remove();
+    this.hew(t, 4);
     by.data.did.trees++;
     by.data.extra++;
     game.woodSound('creak', t.p);
@@ -720,7 +725,7 @@ defineGame({
     }
     while (s.loose.length > 60) s.loose.shift().remove();
   },
-  log: (game: Game, pos: Point) => game.spawn({ model: 'omn-log', pos, turn: rand(360), size: [0.36, 0.36, 1.05], touch: true, tag: 'wood' }),
+  log: (game: Game, pos: Point) => game.spawn({ model: 'omn-log', pos, turn: rand(360), size: [0.36, 0.36, 1.05], touch: 0.4, tag: 'wood' }),
   onTouch(game, { player: p, thing }) {
     const s = game.state;
     if (thing.tag === 'drop') return this.finds(p, thing);
@@ -1063,7 +1068,7 @@ defineGame({
     p.shake(0.4);
     if (p.hp > 0.1) return;
     for (let i = 0; i < d.load; i += 2)
-      game.state.loose.push(game.spawn({ model: 'omn-log', pos: V.add(V.at(p), V.circle(1, i, 8)), touch: true, tag: 'wood' }));
+      game.state.loose.push(game.spawn({ model: 'omn-log', pos: V.add(V.at(p), V.circle(1, i, 8)), touch: 0.4, tag: 'wood' }));
     this.carry(game, p, 0);
     if (d.builds) {
       d.builds = false;

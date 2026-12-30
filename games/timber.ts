@@ -4,7 +4,7 @@ const { box, cone, rock } = PART;
 
 /** How high a tree is, where the axe goes in, and what stays on the ground: how thick, how long, and how far from the stump. */
 const TALL = 7;
-const CUT = 0.42;
+const CUT = 0.55;
 const THICK = 0.3;
 const LONG = 3;
 const GAP = 0.78;
@@ -131,20 +131,18 @@ defineGame({
       game.model(name, {
         size: [3, TALL - CUT, 3],
         parts: [
-          cyl([0, 1.8, 0], 0.6, 3.6, bark),
-          cyl([0, 4, 0], 0.4, 1.6, bark),
+          cyl([0, 1.73, 0], 0.6, 3.46, bark),
+          cyl([0, 3.87, 0], 0.4, 1.6, bark),
           ...marks,
-          blob(0, 4.5, 0, 2.9, 2.2),
-          blob(0.8, 3.8, 0.45, 1.7, 1.3, 'B'),
-          blob(-0.75, 4, -0.4, 1.8, 1.4),
-          blob(-0.2, 3.7, 0.85, 1.4, 1.1),
-          blob(0.1, 5.7, 0, 1.9, 1.7, 'B'),
+          blob(0, 4.37, 0, 2.9, 2.2),
+          blob(0.8, 3.67, 0.45, 1.7, 1.3, 'B'),
+          blob(-0.75, 3.87, -0.4, 1.8, 1.4),
+          blob(-0.2, 3.57, 0.85, 1.4, 1.1),
+          blob(0.1, 5.57, 0, 1.9, 1.7, 'B'),
         ],
       });
-      game.model(name + '-stump', {
-        size: [1, CUT, 1],
-        parts: [cyl([0, CUT / 2, 0], 0.62, CUT, bark), cone([0, 0.2, 0], [1.05, 0.4, 1.05], bark), cyl([0, CUT, 0], 0.54, 0.03, PALE)],
-      });
+      for (let cut = 0; cut < 5; cut++)
+        game.model(name + '-stump' + cut, { size: [1, CUT, 1], parts: game.stump(cut, { wide: 0.62, high: CUT, root: [1.05, 0.3], bark, wood: PALE }) });
       // Its middle is in the middle, so that it can roll.
       game.model(name + '-log', {
         size: [0.6, 0.6, LONG],
@@ -157,7 +155,6 @@ defineGame({
       });
     }
     game.model('wood', { size: [0.24, 0.24, 0.7], parts: [cyl([0, 0.12, 0], 0.24, 0.7, PALE, lying), cyl([0, 0.12, 0], 0.17, 0.72, '#b98549', lying)] });
-    game.model('notch', { size: [0.68, 0.2, 0.68], parts: [cyl([0, 0.1, 0], 0.68, 0.2, PALE), cyl([0, 0.1, 0], 0.7, 0.05, '#a86f38')] });
     game.model('leaves', { size: [1, 0.9, 1], parts: [blob(0, 0.45, 0, 1, 0.9)] });
     for (const { model, color } of AXES)
       game.model(model, {
@@ -246,7 +243,7 @@ defineGame({
     t.wood = pick(['oak', 'oak', 'birch']);
     const [color, color2] = pick(LEAVES[t.wood]);
     Object.assign(t, { state: 'young', dmg: 0, need: t.old ? OLD : Math.round(HITS * t.k), by: null, size, color });
-    t.stump = game.spawn({ model: t.wood + '-stump' });
+    t.stump = game.spawn({ model: t.wood + '-stump0' });
     t.top = game.spawn({ model: t.wood, turn: rand(360), color, color2 });
     this.swell(game, t);
   },
@@ -281,14 +278,18 @@ defineGame({
     for (let by = 0; by < 90; by += 5) for (const k of [1, -1]) if (!bad(swing(d, k * by))) return swing(d, k * by);
     return d;
   },
+  /** How deep the notch is, as game.stump counts it. */
+  hew(t, cut) {
+    const { size } = t.stump;
+    t.stump.model = t.wood + '-stump' + cut;
+    t.stump.size = size;
+  },
   notch(game: Game, t, power, d, by) {
     t.dmg += power;
     t.by ??= by;
-    t.cut ??= game.spawn({ model: 'notch' });
-    const tall = (0.12 + Math.min(0.2, t.dmg * 0.04)) * t.k;
-    t.cut.size = [0.68 * t.k, tall, 0.68 * t.k];
-    t.cut.pos = on(t.p, CUT * t.k - tall / 2);
-    t.top.tilt = V.lean(V.turn(d), (4 * t.dmg) / t.need, t.top.turn);
+    if (t.dmg === power) t.stump.turn = V.turn(d);
+    this.hew(t, clamp(Math.ceil((3 * t.dmg) / t.need), 1, 3));
+    t.top.tilt = V.lean(V.turn(d), (1.5 * t.dmg) / t.need, t.top.turn);
     t.top.during(0.25, { shake: 1 });
     game.woodSound('chop', on(t.p), { volume: 0.5 + power / 3 });
     if (t.old) t.top.label = t.need > t.dmg ? 'The old giant: ' + (t.need - t.dmg) : null;
@@ -296,8 +297,7 @@ defineGame({
   fell(game: Game, t, d, run, fast = 0.3) {
     t.state = 'falls';
     t.body.remove();
-    t.cut?.remove();
-    t.cut = null;
+    this.hew(t, 4);
     t.top.label = null;
     run.n++;
     run.open++;
@@ -466,7 +466,7 @@ defineGame({
     const n = Math.max(1, Math.round((o.long * o.r) / 0.45));
     for (let i = 0; i < n; i++) {
       const at = V.go(o.at, o.d, ((i + 0.5) / n - 0.5) * o.long);
-      const w = game.spawn({ model: 'wood', pos: on(at, 0.4), turn: rand(360), touch: true, tag: 'wood' });
+      const w = game.spawn({ model: 'wood', pos: on(at, 0.4), turn: rand(360), touch: 0.4, tag: 'wood' });
       w.moveTo(on(V.go(at, V.dir(rand(360)), 0.4), 0.02), 0.25);
       w.remove(30);
     }
@@ -508,7 +508,7 @@ defineGame({
       turn: to + 90,
       tilt: [0, 0, 145],
       size: [0.7, 1.1, 0.17],
-      touch: true,
+      touch: 0.4,
       tag: 'axe',
       data: axe,
       label: axe.name,

@@ -468,19 +468,50 @@ export const putts = (pose: string | undefined) => (pose === 'putt' ? 1 : pose =
 const HANGS = { at: [0, 0.47, -0.08], long: 0.87, lean: 0.8 } as const;
 /** How long that takes. It hits after a third. */
 const CHOP_SECS = 0.65;
-/** From over the right shoulder down to the front, with the edge first. When in the swing; right arm forward and out; torso to
- *  the left and forward; the axe in the hand. */
-const CHOP: [number, number, number, number, number, number][] = [
-  [0, 0.9, 0.12, 0, 0, 0],
-  [0.24, 2.45, 0.95, -0.75, -0.14, 0.2],
-  [0.34, 0.95, 0.06, -0.08, 0.34, -0.7],
-  [0.42, 0.9, 0.05, -0.04, 0.38, -0.72],
-  [0.56, 0.95, 0.06, -0.06, 0.32, -0.65],
-  [1, 0.9, 0.12, 0, 0, 0],
+type Three = [number, number, number];
+/** A blow for a tree comes from the side, with both hands in front of the belly: far back on the right, flat around the body, and
+ *  the edge goes into the wood. There it sticks for a moment. When in the swing; where the right hand is, where the handle
+ *  points to and where the edge looks, all as the chest sees it; the chest to the left, and forward. */
+const CHOP: { at: number; hand: Three; handle: Three; edge: Three; turn: number; bend: number }[] = [
+  { at: 0, hand: [0.24, 0.24, -0.32], handle: [0.3, 0.9, -0.3], edge: [0.2, 0, -1], turn: 0, bend: 0 },
+  { at: 0.21, hand: [0.32, 0.4, -0.2], handle: [0.75, 0.6, 0.3], edge: [0.4, 0, -1], turn: -0.85, bend: -0.08 },
+  { at: 0.28, hand: [0.24, 0.27, -0.34], handle: [1, 0.05, -0.35], edge: [-0.35, -0.2, -1], turn: -0.2, bend: 0.16 },
+  { at: 0.34, hand: [0.02, 0.18, -0.4], handle: [0.42, -0.04, -0.9], edge: [-0.9, -0.15, -0.4], turn: 0.42, bend: 0.3 },
+  { at: 0.38, hand: [0.03, 0.19, -0.39], handle: [0.46, -0.02, -0.9], edge: [-0.9, -0.15, -0.4], turn: 0.36, bend: 0.28 },
+  { at: 0.56, hand: [0.03, 0.18, -0.4], handle: [0.44, -0.04, -0.9], edge: [-0.9, -0.15, -0.4], turn: 0.38, bend: 0.3 },
+  { at: 0.72, hand: [0.2, 0.25, -0.33], handle: [0.6, 0.3, -0.6], edge: [-0.6, 0, -0.8], turn: 0.05, bend: 0.08 },
+  { at: 1, hand: [0.24, 0.24, -0.32], handle: [0.3, 0.9, -0.3], edge: [0.2, 0, -1], turn: 0, bend: 0 },
 ];
+/** How an axe is held otherwise, with the edge to the front. */
+const CARRIED = { at: new THREE.Vector3(0, 0, 0.12), turn: new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2 + 0.25, Math.PI / 2 + 0.3, 0)) };
 const HIGHER = new THREE.Vector3(0, 0.24, 0);
 const GRIP = new THREE.Vector3(0, 0, 0);
 const spot = new THREE.Vector3();
+
+const [inHand, turnOnly, spun] = [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Quaternion()];
+const chopped = { hand: new THREE.Vector3(), turned: new THREE.Quaternion(), turn: 0, bend: 0 };
+const [along, edge, flat, other] = [0, 1, 2, 3].map(() => new THREE.Vector3()) as [THREE.Vector3, THREE.Vector3, THREE.Vector3, THREE.Vector3];
+const axes = new THREE.Matrix4();
+/** The axe and the chest at this time of a blow, 0 to 1. */
+function chopAt(u: number) {
+  const i = Math.max(
+    1,
+    CHOP.findIndex((c) => c.at >= u),
+  );
+  const [a, b] = [CHOP[i - 1]!, CHOP[i]!];
+  const w = (u - a.at) / (b.at - a.at);
+  // Faster and faster into the wood, and gently everywhere else.
+  const ease = i === 2 ? w * w : i === 3 ? w : w * w * (3 - 2 * w);
+  const mix = (to: THREE.Vector3, from: Three, on: Three) => to.set(...from).lerp(other.set(...on), ease);
+  mix(chopped.hand, a.hand, b.hand);
+  mix(along, a.handle, b.handle).normalize();
+  // The blade of the model looks to +x, and its handle goes up.
+  mix(edge, a.edge, b.edge).addScaledVector(along, -edge.dot(along)).normalize();
+  chopped.turned.setFromRotationMatrix(axes.makeBasis(edge, along, flat.crossVectors(edge, along)));
+  chopped.turn = a.turn + (b.turn - a.turn) * ease;
+  chopped.bend = a.bend + (b.bend - a.bend) * ease;
+  return chopped;
+}
 
 type BodyMove = (typeof MOVES)[number];
 
@@ -596,8 +627,7 @@ export class Character {
             }
           }
           if (isAxe(weapon)) {
-            // The edge looks to the front and down, a little to the left: that is where it is swung to.
-            g.rotation.y = Math.PI / 2 + 0.3;
+            g.quaternion.copy(CARRIED.turn);
             this.axe = g;
           }
         }
@@ -926,20 +956,10 @@ export class Character {
       }
     // Behind on the runners, with both hands on the bow.
     if (a.ride === 'sled' && !down && !e && (a.pose ?? 'stand') === 'stand') [la, ra, lo, ro, bend, ll, rl] = [1.15, 1.15, 0, 0, 0.16, 0.05, -0.05];
-    let wrist = 0;
-    if (this.swing > 0 && this.axe && !down) {
-      const u = 1 - this.swing;
-      const i = Math.max(
-        1,
-        CHOP.findIndex((c) => c[0] >= u),
-      );
-      const [a, b] = [CHOP[i - 1]!, CHOP[i]!];
-      const w = (u - a[0]) / (b[0] - a[0]);
-      // Faster and faster into the wood, and gently everywhere else.
-      const ease = i === 2 ? w * w : w * w * (3 - 2 * w);
-      const at = (n: number) => a[n]! + (b[n]! - a[n]!) * ease;
-      [ra, ro, spin, wrist] = [at(1), at(2), at(3), at(5)];
-      bend += at(4);
+    const chop = this.swing > 0 && this.axe && !down ? chopAt(1 - this.swing) : null;
+    if (chop) {
+      spin = chop.turn;
+      bend += chop.bend;
       if (!moving) [ll, rl] = [0.28, -0.28];
     } else if (this.swing > 0 && !this.putter) {
       const w = Math.sin(this.swing * Math.PI);
@@ -1040,20 +1060,10 @@ export class Character {
     to(this.legs[0], ll, -apart);
     to(this.legs[1], rl, apart);
     for (const x of this.arms) x.scale.y += (1 - x.scale.y) * k;
-    if (this.axe) this.axe.rotation.x += (wrist - Math.PI / 2 + 0.25 - this.axe.rotation.x) * k;
     if (this.bow) this.archer(this.bow, a.draw ?? 0, dt, pitch + bend, down);
     this.torso.rotation.x += (-bend - this.torso.rotation.x) * k;
     this.torso.rotation.y += (spin - this.torso.rotation.y) * k;
-    // The left hand goes to the handle too, and lets go of it afterwards.
-    if (this.axe) this.arms[0].rotation.y = 0;
-    if (this.axe && this.swing > 0 && !down) {
-      spot.copy(HIGHER);
-      for (const o of [this.axe, this.hand, this.arms[1]]) {
-        o.updateMatrix();
-        spot.applyMatrix4(o.matrix);
-      }
-      reach(this.arms[0], spot, Math.min(1, (1 - this.swing) * 8, this.swing * 4));
-    }
+    if (this.axe) this.chopping(this.axe, chop, k);
     if (this.putter) this.putting(this.putter, side, a.draw ?? 0, dt);
     this.head.rotation.x += (Math.max(-0.6, Math.min(0.6, pitch * 0.6)) + bend * 0.7 - nod - this.head.rotation.x) * k;
     this.lean += (tilt - this.lean) * k;
@@ -1070,6 +1080,29 @@ export class Character {
       to(this.arms[1], 0.3, 1.2 + Math.sin(t) * 0.1);
     }
     if (this.hat) this.hat.rotation.y += dt * (3 + v * 3);
+  }
+
+  /** Both hands are on the handle, and the axe goes where the blow wants it. Without one it hangs in the right hand. */
+  private chopping(axe: THREE.Group, chop: ReturnType<typeof chopAt> | null, k: number) {
+    this.arms[0].rotation.y = this.arms[1].rotation.y = 0;
+    if (!chop) {
+      axe.position.lerp(CARRIED.at, k);
+      axe.quaternion.slerp(CARRIED.turn, k);
+      return;
+    }
+    // At the beginning and the end the hands come to it, and let go of it.
+    const w = Math.min(1, (1 - this.swing) * 8, this.swing * 5);
+    reach(this.arms[1], chop.hand, w);
+    reach(this.arms[0], spot.copy(HIGHER).applyQuaternion(chop.turned).add(chop.hand), w);
+    // From the chest into the hand.
+    inHand.identity();
+    for (const o of [this.hand, this.arms[1]]) {
+      o.updateMatrix();
+      inHand.premultiply(o.matrix);
+    }
+    inHand.invert();
+    axe.position.lerpVectors(CARRIED.at, spot.copy(chop.hand).applyMatrix4(inHand), w);
+    axe.quaternion.slerpQuaternions(CARRIED.turn, spun.setFromRotationMatrix(turnOnly.extractRotation(inHand)).multiply(chop.turned), w);
   }
 
   /** Behind the ball, back as far as it is drawn, and through. */
