@@ -228,7 +228,6 @@
     // Nothing is drawn in a hidden tab, so nothing would stop the engines.
     const quiet = () => {
       if (!document.hidden) return;
-      v.sound.motor(null, 0);
       v.sound.running([]);
     };
     document.addEventListener('visibilitychange', quiet);

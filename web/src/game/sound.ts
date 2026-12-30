@@ -1,10 +1,23 @@
 // All sounds are made here from tones and noise, so there are no files to load.
 import { save, saved } from '../lib/saved.ts';
-import type { Ride, Vec3 } from '../../../shared/physics.ts';
+import type { Vec3 } from '../../../shared/physics.ts';
 import type { Tone } from '../../../shared/protocol.ts';
 import { Music } from './music.ts';
 
 type Out = { c: AudioContext; o: AudioNode; t: number };
+
+interface Motor {
+  set: (speed: number, v: number, pan: number) => void;
+  stop: () => void;
+}
+
+/** Something with an engine. Without a place it is the one that one sits on. */
+export interface Running {
+  id: string;
+  kind: 'truck' | 'drive' | 'fly' | 'sled' | 'plane';
+  p: Vec3 | null;
+  speed: number;
+}
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -12,8 +25,7 @@ export class Sound {
   private noise: AudioBuffer | null = null;
   private bed: { stop: () => void; kind: string } | null = null;
   /** The engines of things, by their ids. */
-  private motors = new Map<number, { set: (speed: number, v: number, pan: number) => void; stop: () => void }>();
-  private engine: { kind: string; o: OscillatorNode; g: GainNode; stop: () => void } | null = null;
+  private motors = new Map<string, Motor>();
   /** What should be heard, also when there is no sound yet. */
   private air = '';
   private last = new Map<string, number>();
@@ -43,7 +55,7 @@ export class Sound {
     this.music.stop();
     void this.ctx?.close();
     this.motors.clear();
-    this.ctx = this.master = this.bed = this.engine = null;
+    this.ctx = this.master = this.bed = null;
   }
 
   setVolume(v: number) {
@@ -95,6 +107,89 @@ export class Sound {
     s.stop(t + len + 0.02);
   }
 
+  /** A voice of an animal: a rough tone from the throat, and a mouth that opens and closes. Each list goes from the beginning to
+   *  the end. pitch: in hertz. mouth: the tones that it lets through. loud: 0 to 1. breath: air next to the tone. rough: how much it growls.
+   *  shake: how much it trembles, eleven times a second. */
+  private voice(
+    x: Out,
+    {
+      at = 0,
+      secs,
+      pitch,
+      mouth,
+      loud,
+      v,
+      breath = 0.2,
+      rough = 0,
+      shake = 0,
+    }: {
+      at?: number;
+      secs: number;
+      pitch: number[];
+      mouth: number[][];
+      loud: number[];
+      v: number;
+      breath?: number;
+      rough?: number;
+      shake?: number;
+    },
+  ) {
+    const c = x.c;
+    const len = secs / this.deep;
+    const t = x.t + at / this.deep;
+    /** Smooth from one to the next. */
+    const curve = (list: number[], k = 1) =>
+      Float32Array.from({ length: 48 }, (_, i) => {
+        const p = (i / 47) * (list.length - 1);
+        const j = Math.min(list.length - 2, Math.floor(p));
+        const u = (1 - Math.cos((p - j) * Math.PI)) / 2;
+        return (list[j]! + (list[j + 1]! - list[j]!) * u) * k;
+      });
+    const throat = c.createOscillator();
+    const air = c.createBufferSource();
+    const [tone, puff, out] = [c.createGain(), c.createGain(), c.createGain()];
+    throat.type = 'sawtooth';
+    throat.frequency.setValueCurveAtTime(curve(pitch, this.deep), t, len);
+    air.buffer = this.noise;
+    puff.gain.value = breath;
+    const parts: AudioScheduledSourceNode[] = [throat, air];
+    for (const [hz, much] of [
+      [62, rough],
+      [11, shake],
+    ] as const) {
+      if (!much) continue;
+      const wave = c.createOscillator();
+      const depth = c.createGain();
+      wave.frequency.value = hz * this.deep;
+      depth.gain.value = much * pitch[0]! * this.deep;
+      wave.connect(depth).connect(throat.frequency);
+      parts.push(wave);
+      if (hz !== 11) continue;
+      // Who trembles is also louder and softer.
+      const swell = c.createGain();
+      swell.gain.value = 0.4;
+      wave.connect(swell).connect(tone.gain);
+    }
+    mouth.forEach((list, i) => {
+      const f = c.createBiquadFilter();
+      const g = c.createGain();
+      f.type = 'bandpass';
+      f.Q.value = 5 + i * 2;
+      f.frequency.setValueCurveAtTime(curve(list, this.deep), t, len);
+      g.gain.value = [1, 0.6, 0.25][i] ?? 0.15;
+      tone.connect(f).connect(g).connect(out);
+    });
+    throat.connect(tone);
+    air.connect(puff).connect(tone);
+    out.gain.setValueCurveAtTime(curve(loud, v), t, len);
+    out.connect(x.o);
+    air.start(t, Math.random());
+    for (const p of parts) {
+      if (p !== air) p.start(t);
+      p.stop(t + len);
+    }
+  }
+
   /** Tones that a game has made up. */
   synth(tones: Tone[], p?: Vec3, volume = 1) {
     if (!Array.isArray(tones)) return;
@@ -114,11 +209,11 @@ export class Sound {
   }
 
   /** How loud something at a place is, 0 to 1, and how far to the left or right. */
-  private from(p: Vec3) {
+  private from(p: Vec3, reach = 7) {
     const dx = p[0] - this.ear.p[0];
     const dz = p[2] - this.ear.p[2];
     const d = Math.hypot(dx, p[1] - this.ear.p[1], dz);
-    return { near: 1 / (1 + (d / 7) ** 2), pan: d > 0.5 ? ((dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d) * Math.min(0.8, d / 6) : 0 };
+    return { near: 1 / (1 + (d / reach) ** 2), pan: d > 0.5 ? ((dx * Math.cos(this.ear.yaw) - dz * Math.sin(this.ear.yaw)) / d) * Math.min(0.8, d / 6) : 0 };
   }
 
   /** Where a sound goes out: nearer is louder, and left is left. null when nobody would hear it. */
@@ -258,59 +353,122 @@ export class Sound {
         tone(2250, 2200, 0.35, 0.18, 'sine', 0.14);
         break;
       case 'hoof':
-        tone(210, 110, 0.05, 0.16, 'triangle');
-        hiss(1100, 500, 0.045, 0.2);
-        tone(180, 100, 0.05, 0.13, 'triangle', 0.09);
-        hiss(900, 420, 0.045, 0.16, 'bandpass', 0.09);
+        // Two hooves, one after the other: a hollow knock, the weight on the ground, and a little earth.
+        for (const [at, k, v] of [
+          [0, 1, 1],
+          [0.09, 0.86, 0.75],
+        ] as const) {
+          tone(430 * k, 405 * k, 0.05, 0.13 * v, 'sine', at);
+          tone(980 * k, 940 * k, 0.025, 0.06 * v, 'sine', at);
+          tone(95, 55, 0.07, 0.2 * v, 'sine', at);
+          hiss(850 * k, 450, 0.05, 0.12 * v, 'bandpass', at);
+        }
         break;
       case 'neigh':
-        for (let i = 0; i < 9; i++) tone(1150 - i * 70 + (i % 2) * 190, 1050 - i * 70, 0.09, 0.13, 'sawtooth', i * 0.075);
-        hiss(1500, 700, 0.7, 0.12);
+        {
+          // High at once, trembling all the way down, and at the end air through the nose.
+          const secs = 1.05 + Math.random() * 0.3;
+          this.voice(x, {
+            secs,
+            pitch: [620, 1180, 1120, 940, 720, 480, 330].map((f) => f * r),
+            mouth: [
+              [700, 1250, 1200, 1000, 800, 600, 480],
+              [1700, 2400, 2300, 2000, 1700, 1400, 1200],
+              [3000, 3600, 3500, 3200, 2900, 2700, 2500],
+            ],
+            loud: [0, 0.9, 1, 0.85, 0.65, 0.4, 0],
+            v: 0.3,
+            breath: 0.16,
+            shake: 0.13,
+          });
+          for (let i = 0; i < 5; i++) hiss(620, 380, 0.05, 0.2 - i * 0.03, 'bandpass', secs - 0.06 + i * 0.045, 0.8);
+        }
         break;
       case 'meow':
-        tone(620, 880, 0.13, 0.13, 'triangle');
-        tone(880, 480, 0.3, 0.13, 'triangle', 0.12);
-        tone(1760, 960, 0.28, 0.03, 'sawtooth', 0.12);
+        {
+          // The mouth is closed, opens wide and closes again: m, i, a, u. Each time a little different, now and then only short.
+          const up = r * (0.92 + Math.random() * 0.2);
+          this.voice(x, {
+            secs: Math.random() < 0.3 ? 0.34 : 0.6 + Math.random() * 0.2,
+            pitch: [470, 610, 690, 640, 520, 430].map((f) => f * up),
+            mouth: [
+              [420, 700, 1150, 1050, 750, 480],
+              [1500, 2500, 2000, 1700, 1250, 950],
+              [3300, 3700, 3500, 3300, 3000, 2800],
+            ],
+            loud: [0, 0.35, 1, 0.85, 0.4, 0],
+            v: 0.75,
+            breath: 0.09,
+          });
+        }
         break;
       case 'chirp':
         for (const at of [0, 0.11, 0.24]) tone(2500 + at * 2600, 3500 - at * 1500, 0.07, 0.07, 'sine', at);
         break;
       case 'baa':
-        // A voice that trembles.
-        for (let i = 0; i < 6; i++) tone(350 - i * 12 + (i % 2) * 48, 318 - i * 12, 0.1, 0.11, 'sawtooth', i * 0.08);
+        {
+          // Lips closed, then a flat, trembling "aeh" through the nose. Some are small and high, some old and deep.
+          const size = r * (0.8 + Math.random() * 0.45);
+          this.voice(x, {
+            secs: 0.6 + Math.random() * 0.35,
+            pitch: [215, 265, 262, 255, 245, 205].map((f) => f * size),
+            mouth: [
+              [320, 720, 780, 760, 700, 480],
+              [1000, 1750, 1850, 1800, 1650, 1300],
+              [2500, 2800, 2850, 2800, 2700, 2500],
+            ],
+            loud: [0, 0.85, 1, 0.9, 0.7, 0],
+            v: 0.5,
+            breath: 0.12,
+            rough: 0.05,
+            shake: 0.07,
+          });
+        }
         break;
       case 'bark':
-        for (const at of [0, 0.19]) {
-          tone(520, 210, 0.11, 0.24, 'sawtooth', at);
-          hiss(1300, 600, 0.09, 0.22, 'bandpass', at);
-        }
+        // Once or twice, the second time a bit lower. The mouth snaps open and shut.
+        for (const [i, k] of (Math.random() < 0.35 ? [1] : [1, 0.92]).entries())
+          this.voice(x, {
+            at: i * (0.23 + Math.random() * 0.05),
+            secs: 0.17,
+            pitch: [230, 390, 340, 250, 190].map((f) => f * r * k),
+            mouth: [
+              [420, 880, 800, 580, 400],
+              [1050, 1550, 1400, 1150, 900],
+              [2500, 2900, 2700, 2500, 2400],
+            ],
+            loud: [0, 1, 0.75, 0.25, 0],
+            v: 0.8 * k,
+            breath: 0.3,
+            rough: 0.22,
+          });
         break;
       default:
         tone(900, 900, 0.03, 0.2, 'square');
     }
   }
 
-  /** The engines of all things that have one. Only the nearest few are heard. */
-  running(list: { id: number; p: Vec3; speed: number }[]) {
+  /** The engines of all rides and things, also the own one. Only the nearest few are heard. */
+  running(list: Running[]) {
     if (!this.ctx || !this.master) return;
     const heard = list
-      .map((m) => ({ ...m, ...this.from(m.p) }))
+      .map((m) => ({ ...m, ...(m.p ? this.from(m.p, m.kind === 'fly' || m.kind === 'plane' ? 14 : 7) : { near: 1, pan: 0 }) }))
       .filter((m) => m.near > 0.03)
       .sort((a, b) => b.near - a.near)
-      .slice(0, 5);
+      .slice(0, 6);
     for (const [id, m] of this.motors) {
       if (heard.some((o) => o.id === id)) continue;
       m.stop();
       this.motors.delete(id);
     }
     for (const m of heard) {
-      if (!this.motors.has(m.id)) this.motors.set(m.id, this.truck(this.ctx, this.master));
+      if (!this.motors.has(m.id)) this.motors.set(m.id, m.kind === 'truck' ? this.truck(this.ctx, this.master) : this.ride(m.kind, this.ctx, this.master));
       this.motors.get(m.id)!.set(m.speed, m.near, m.pan);
     }
   }
 
   /** A big engine: two deep voices, and the air it breathes. */
-  private truck(c: AudioContext, out: AudioNode) {
+  private truck(c: AudioContext, out: AudioNode): Motor {
     const [a, b, f, g, air, breath, puff] = [
       c.createOscillator(),
       c.createOscillator(),
@@ -354,64 +512,54 @@ export class Sound {
     };
   }
 
-  /** The engine under oneself, higher the faster it goes. null switches it off. */
-  motor(ride: Ride | null, speed: number) {
-    // Only the hooves of a horse are heard, and they are steps.
-    const kind = ride === 'drive' || ride === 'fly' || ride === 'sled' || ride === 'plane' ? ride : null;
-    if (this.engine && this.engine.kind !== kind) {
-      this.engine.stop();
-      this.engine = null;
+  /** What somebody rides: a car, a plane, a sled or a helicopter. Higher the faster it goes. */
+  private ride(kind: Exclude<Running['kind'], 'truck'>, c: AudioContext, out: AudioNode): Motor {
+    const [o, f, g, side] = [c.createOscillator(), c.createBiquadFilter(), c.createGain(), c.createStereoPanner()];
+    const parts: AudioScheduledSourceNode[] = [o];
+    /** Air, or snow. */
+    const noise = (to: AudioNode) => {
+      const s = c.createBufferSource();
+      s.buffer = this.noise;
+      s.loop = true;
+      s.connect(f).connect(to).connect(g);
+      parts.push(s);
+    };
+    f.type = 'lowpass';
+    g.gain.value = 0.0001;
+    g.connect(side).connect(out);
+    if (kind === 'drive' || kind === 'plane') {
+      o.type = 'sawtooth';
+      f.frequency.value = kind === 'plane' ? 300 : 420;
+      o.connect(f).connect(g);
+    } else if (kind === 'sled') {
+      // Runners on the snow.
+      f.type = 'bandpass';
+      f.frequency.value = 1500;
+      noise(c.createGain());
+    } else {
+      // The blades chop the wind.
+      const chop = c.createGain();
+      o.type = 'triangle';
+      f.frequency.value = 520;
+      chop.gain.value = 0;
+      o.connect(chop.gain);
+      noise(chop);
     }
-    if (!kind || !this.ctx || !this.master) return;
-    if (!this.engine) {
-      const c = this.ctx;
-      const o = c.createOscillator();
-      const f = c.createBiquadFilter();
-      const g = c.createGain();
-      f.type = 'lowpass';
-      g.gain.value = 0.0001;
-      if (kind === 'drive' || kind === 'plane') {
-        o.type = 'sawtooth';
-        f.frequency.value = kind === 'plane' ? 300 : 420;
-        o.connect(f).connect(g).connect(this.master);
-      } else if (kind === 'sled') {
-        // Runners on the snow.
-        const s = c.createBufferSource();
-        s.buffer = this.noise;
-        s.loop = true;
-        f.type = 'bandpass';
-        f.frequency.value = 1500;
-        s.connect(f).connect(g).connect(this.master);
-        s.start();
-        o.addEventListener('ended', () => s.stop());
-      } else {
-        // The blades chop the wind.
-        const s = c.createBufferSource();
-        const chop = c.createGain();
-        s.buffer = this.noise;
-        s.loop = true;
-        o.type = 'triangle';
-        f.frequency.value = 520;
-        chop.gain.value = 0;
-        o.connect(chop.gain);
-        s.connect(f).connect(chop).connect(g).connect(this.master);
-        s.start();
-        o.addEventListener('ended', () => s.stop());
-      }
-      o.start();
-      this.engine = {
-        kind,
-        o,
-        g,
-        stop: () => {
-          g.gain.setTargetAtTime(0.0001, c.currentTime, 0.06);
-          o.stop(c.currentTime + 0.4);
-        },
-      };
-    }
-    const t = this.ctx.currentTime;
-    this.engine.o.frequency.setTargetAtTime(kind === 'drive' ? 48 + speed * 6 : kind === 'plane' ? 46 + speed * 2.6 : 10 + speed * 0.25, t, 0.12);
-    this.engine.g.gain.setTargetAtTime(kind === 'drive' || kind === 'plane' ? 0.05 : kind === 'sled' ? 0.0001 + Math.min(0.09, speed * 0.006) : 0.11, t, 0.2);
+    for (const p of parts) p.start();
+    return {
+      set: (speed, v, pan) => {
+        const t = c.currentTime;
+        const hz = kind === 'drive' ? 48 + speed * 6 : kind === 'plane' ? 46 + speed * 2.6 : 10 + speed * 0.25;
+        const loud = kind === 'sled' ? Math.min(0.09, speed * 0.006) : kind === 'fly' ? 0.11 : 0.05;
+        o.frequency.setTargetAtTime(hz, t, 0.12);
+        g.gain.setTargetAtTime(0.0001 + loud * v, t, 0.2);
+        side.pan.setTargetAtTime(pan, t, 0.1);
+      },
+      stop: () => {
+        g.gain.setTargetAtTime(0.0001, c.currentTime, 0.06);
+        for (const p of parts) p.stop(c.currentTime + 0.4);
+      },
+    };
   }
 
   /** Wind, rain or crickets below everything else. */

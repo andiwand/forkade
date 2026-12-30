@@ -98,7 +98,10 @@ export class Hole {
   }
 
   hide(plain: boolean) {
-    if (plain) this.mesh.material.uniforms.seen!.value = 0;
+    if (!plain) return;
+    this.mesh.material.uniforms.seen!.value = 0;
+    this.target?.dispose();
+    this.target = null;
   }
 
   draw(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {

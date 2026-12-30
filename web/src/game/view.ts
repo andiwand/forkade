@@ -61,7 +61,7 @@ import { Fx } from './fx.ts';
 import type { Input } from './input.ts';
 import { faint, material } from './materials.ts';
 import { box, COATS, forgetModels, limbsOf, model, modelDef, normalSize, ownModels, round } from './models.ts';
-import { Sound } from './sound.ts';
+import { Sound, type Running } from './sound.ts';
 import { Grey } from './grey.ts';
 import { Ribbon } from './ribbon.ts';
 import { Rope } from './rope.ts';
@@ -933,11 +933,7 @@ export class View {
       this.moveEnts(slow, this.clock);
     }
     this.look(dt, now, own);
-    this.sound.motor(
-      !still && !this.params?.soar && own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null,
-      Math.hypot(this.char.vx, this.char.vz),
-    );
-    this.sound.running([...this.ents].flatMap(([id, e]) => (!still && typeof e.v.motor === 'number' && !e.v.hidden ? [{ id, p: e.p, speed: e.v.motor }] : [])));
+    this.sound.running(still ? [] : this.engines(own));
     this.lamps(slow, this.clock);
     if (!still) this.grey.update(slow);
     this.env.colour(this.grey.share);
@@ -952,8 +948,9 @@ export class View {
     }
     if (this.paused) return;
     this.renderer.info.reset();
-    nextMirror(this.camera);
+    // First these, or they would use up the turn of a mirror.
     drawHoles(this.renderer, this.scene, this.camera);
+    nextMirror(this.camera);
     this.composer.render(dt);
   };
 
@@ -1654,6 +1651,23 @@ export class View {
       const now = a !== own && !!lead && (near || hides(rayCylinder(o, d, x, y, z, 0.55, 1.9)) || (ahead > -0.5 && ahead < 5 && off < 0.6));
       if (now !== a.faint) faint(a.ch.root, (a.faint = now));
     }
+  }
+
+  /** What drives, flies or slides, and is heard. Horses have hooves, and dragons have wings. */
+  private engines(own: Actor | undefined): Running[] {
+    const list: Running[] = [];
+    const flap = new Set<number>();
+    for (const [id, e] of this.ents) {
+      if (e.dragon && e.v.to) flap.add(e.v.to[0]);
+      if (typeof e.v.motor === 'number' && !e.v.hidden) list.push({ id: 'e' + id, kind: 'truck', p: e.p, speed: e.v.motor });
+    }
+    for (const [id, a] of this.actors) {
+      const kind = a.v.ride;
+      if (!kind || kind === 'glide' || kind === 'gallop' || a.v.hidden || flap.has(Number(id))) continue;
+      const mine = a === own;
+      list.push({ id: 'a' + id + kind, kind, p: mine ? null : a.p, speed: mine && !this.watching ? Math.hypot(this.char.vx, this.char.vz) : a.speed });
+    }
+    return list;
   }
 
   /** The eight brightest lamps near the camera become real lights. */
