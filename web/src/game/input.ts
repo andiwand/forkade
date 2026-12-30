@@ -88,7 +88,14 @@ export class Input {
   picks = false;
   private rolled = { sum: 0, at: 0, step: 0 };
   onEmote: (n: string) => void = () => undefined;
-  onLock: (locked: boolean) => void = () => undefined;
+  /** taken: the browser has let the mouse go by itself, because of Esc. No page can keep it from doing that. */
+  onLock: (locked: boolean, taken: boolean) => void = () => undefined;
+  /** The game wants the mouse. While it doesn't have it, moving it still looks around, and each key and click asks for it again. */
+  seeks = false;
+  /** It is given back by us, and not taken away. */
+  private gives = false;
+  private takenAt = -Infinity;
+  private again = 0;
   /** What one plays with right now: what was used last. */
   how: How = matchMedia('(pointer: coarse)').matches ? 'touch' : 'keys';
   onHow: (how: How) => void = () => undefined;
@@ -116,6 +123,16 @@ export class Input {
   constructor(el: HTMLElement) {
     this.el = el;
     const o = { signal: this.off.signal };
+    // Some browsers also send the Esc that has taken the mouse. It has done its work already.
+    addEventListener(
+      'keydown',
+      (e) => {
+        if (e.key !== 'Escape' || performance.now() - this.takenAt > 300) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      },
+      { ...o, capture: true },
+    );
     addEventListener('keydown', (e) => this.key(e), o);
     addEventListener(
       'keyup',
@@ -153,8 +170,11 @@ export class Input {
       'mousemove',
       (e) => {
         if (this.touch.recent()) return;
-        if (this.locked || (this.guest && e.buttons && e.target === el)) {
-          this.turn(-e.movementX * 0.0022, -e.movementY * 0.0022);
+        const free = this.seeks && this.how === 'keys' && e.target === el;
+        if (this.locked || free || (this.guest && e.buttons && e.target === el)) {
+          // Without the lock it can come back into the window at another place.
+          const most = this.locked ? Infinity : 120;
+          if (Math.abs(e.movementX) < most && Math.abs(e.movementY) < most) this.turn(-e.movementX * 0.0022, -e.movementY * 0.0022);
         } else {
           const r = el.getBoundingClientRect();
           this.cursor = { x: ((e.clientX - r.left) / r.width) * 2 - 1, y: 1 - ((e.clientY - r.top) / r.height) * 2 };
@@ -167,8 +187,11 @@ export class Input {
     document.addEventListener(
       'pointerlockchange',
       () => {
+        const taken = !this.locked && !this.gives && document.hasFocus() && !document.hidden;
+        this.gives = false;
+        if (taken) this.takenAt = performance.now();
         if (!this.locked) this.release();
-        this.onLock(this.locked);
+        this.onLock(this.locked, taken);
       },
       o,
     );
@@ -181,11 +204,17 @@ export class Input {
     return document.pointerLockElement === this.el;
   }
   lock() {
-    // The browser refuses for a second after Esc; the next click works.
-    void Promise.resolve(this.el.requestPointerLock()).catch(() => undefined);
+    // The browser refuses for a second after Esc. Later it wants a key or a click, but not a new one.
+    clearTimeout(this.again);
+    void Promise.resolve(this.el.requestPointerLock()).catch(() => {
+      clearTimeout(this.again);
+      if (performance.now() - this.takenAt < 1400) this.again = window.setTimeout(() => this.seeks && !this.locked && this.lock(), 1400);
+    });
   }
   unlock() {
-    if (this.locked) document.exitPointerLock();
+    if (!this.locked) return;
+    this.gives = true;
+    document.exitPointerLock();
   }
 
   /** Looks around, by an angle that fits the mouse at its normal speed. */
@@ -315,6 +344,7 @@ export class Input {
     this.uses('keys');
     // Shortcuts of the browser are not for the game.
     if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (this.seeks && !this.locked && !e.repeat && e.key !== 'Escape') this.lock();
     // What a key is called differs between keyboards; where it is, matters only for walking.
     const { code, letter } = normal(this.binds, e.code, letterOf(e));
     if (!e.repeat && this.onKey(code, letter)) {
@@ -431,6 +461,7 @@ export class Input {
 
   dispose() {
     this.off.abort();
+    clearTimeout(this.again);
     this.unlock();
   }
 }

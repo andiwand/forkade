@@ -1,6 +1,7 @@
 <script lang="ts">
   import { saved } from './lib/saved.ts';
   import { onMount, untrack } from 'svelte';
+  import { fade } from 'svelte/transition';
   import type { CameraMode } from '../../shared/physics.ts';
   import { EMOTES } from '../../shared/models.ts';
   import { PHRASES } from '../../shared/protocol.ts';
@@ -10,6 +11,7 @@
   import type { Stick } from './game/touch.ts';
   import { keyName, playing } from './lib/device.svelte.ts';
   import { fullscreen } from './lib/fullscreen.svelte.ts';
+  import { reveal } from './lib/splash.ts';
   import { NO_FILL, api, app, say } from './lib/store.svelte.ts';
   import Admin from './panels/Admin.svelte';
   import Answers from './panels/Answers.svelte';
@@ -59,6 +61,11 @@
     if (view) view.above = above;
   }
   let failed = $state('');
+  /** The whole world is there, and not only a part of it. */
+  let ready = $state(false);
+  $effect(() => {
+    if (ready || failed || app.ended || app.replaced) reveal();
+  });
 
   const inMatch = $derived(!!app.scene?.match);
   let mode = $state<CameraMode>('third');
@@ -113,6 +120,18 @@
     return Math.abs(x - innerWidth / 2) < 400 && y + 24 > low - tipHigh && y - 24 < low ? innerHeight - y + 28 : null;
   });
   const toClick = $derived(!app.watching && needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && app.connected);
+  /** Nobody has to click: the next key brings the mouse back, too. So it only says so when it takes long. */
+  let held = $state(false);
+  let long = $state(false);
+  $effect(() => {
+    if (input) input.seeks = toClick;
+    if (!toClick) return;
+    const t = setTimeout(() => (long = true), held ? 2500 : 0);
+    return () => {
+      clearTimeout(t);
+      long = false;
+    };
+  });
   /** What a game writes at the top in the middle. On a touch screen all of it moves down together, below the buttons there. */
   const atTop = (d: { x: number; y: number }) => touch && Math.abs(d.x) < 30 && d.y < 25;
   const highest = $derived(Math.min(...(app.hud.draw ?? []).filter(atTop).map((d) => d.y)));
@@ -150,6 +169,7 @@
       view = new View(canvas, i, (m) => app.send(m), {
         onEvent: (e) => app.event(e),
         onMode: (m) => (mode = m),
+        onReady: (r) => (ready = r),
         onJumps: (can) => (jumps = can),
         onPrompt: (p) => (prompt = p),
         onStats: (s) => (stats = s),
@@ -168,8 +188,11 @@
     i.onHow = (how) => (playing.how = how);
     i.onStick = (s) => (stick = s);
     i.onPoint = (at) => (at || point) && (point = at);
-    i.onLock = (l) => {
+    i.onLock = (l, taken) => {
       locked = l;
+      if (l) held = true;
+      // It was Esc, and that is the key for the menu. The page does not always get to know of it.
+      if (taken && !app.panel && !app.typing && app.connected && !app.guest) app.panel = { kind: 'menu' };
       // A panel was faster than the browser.
       if (l && (app.panel || app.replaced)) i.unlock();
     };
@@ -324,7 +347,8 @@
   }
 </script>
 
-<canvas bind:this={canvas}></canvas>
+<canvas bind:this={canvas} class:bare={toClick && held}></canvas>
+{#if !ready}<div class="veil" out:fade={{ duration: 250 }}></div>{/if}
 {#if app.hurt}{#key app.hurt}<div class="hurt"></div>{/key}{/if}
 {#if app.hud.dark}<div class="dark" class:black={app.hud.dark > 0.95} style:opacity={app.hud.dark > 0.95 ? 1 : app.hud.dark}></div>{/if}
 
@@ -386,7 +410,7 @@
               {c.label}
             </span>{/each}
         </p>
-        {#if toClick}<p class="go">Click to play</p>{/if}
+        {#if toClick && long}<p class="go">Click to play</p>{/if}
       </div>
     </div>
   {/if}
@@ -523,7 +547,7 @@
     {#if fullscreen.can && !fullscreen.on}<button aria-label="Fullscreen" onclick={() => void fullscreen.toggle()}>⛶</button>{/if}
   </div>
 {/if}
-{#if toClick && !intro}<div class="click"><p>Click to play</p></div>{/if}
+{#if toClick && long && !intro}<div class="click"><p>Click to play</p></div>{/if}
 {#if failed}<div class="lost"><p>{failed}</p></div>
 {:else if app.ended}<div class="lost"><p>{app.ended}</p></div>
 {:else if app.replaced}<div class="lost">
@@ -599,6 +623,15 @@
     width: 100%;
     height: 100%;
     display: block;
+  }
+  .bare {
+    cursor: none;
+  }
+  .veil {
+    position: fixed;
+    inset: 0;
+    background: #1a1430;
+    pointer-events: none;
   }
   .hurt {
     position: fixed;

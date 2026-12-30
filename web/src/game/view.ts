@@ -205,6 +205,8 @@ interface Ent {
 interface ViewEvents {
   onEvent(e: GameEvent): void;
   onMode(m: CameraMode): void;
+  /** false: another world comes. true: all of it is there, and it is drawn without a jerk. */
+  onReady(ready: boolean): void;
   /** Whether one can jump right now. */
   onJumps(can: boolean): void;
   onPrompt(p: { text: string; using: number; at: { x: number; y: number } | null } | null): void;
@@ -297,6 +299,11 @@ export class View {
   ping = 0;
   /** Set by the page: draws nothing while a big panel covers everything. */
   paused = false;
+  /** Whether the page shows the world, when its first message came, and how many pictures in a row came in time since. */
+  private ready = false;
+  private began = 0;
+  private calm = 0;
+  private worlds = 0;
 
   graphics: Graphics = loadGraphics();
 
@@ -361,6 +368,10 @@ export class View {
     forgetDragons();
     forgetDinos();
     this.info = s;
+    this.ready = false;
+    this.calm = 0;
+    this.worlds++;
+    this.on.onReady(false);
     this.input.plane = null;
     this.wv = {};
     this.env.wind.set(0, 0, 0);
@@ -401,6 +412,7 @@ export class View {
   private snapshot(m: Extract<ServerMsg, { t: 's' }>) {
     const now = performance.now() / 1000;
     const first = !this.k;
+    if (first) this.began = now;
     const since = Math.max(1, m.k - this.k) * TICK * (m.w?.pace ?? this.wv.pace ?? 1);
     this.k = m.k;
     const o = now - m.k * TICK;
@@ -911,6 +923,12 @@ export class View {
     this.fx.upright = this.mode === 'side';
     this.fx.update(slow);
     this.prompt();
+    if (!this.ready && this.k) {
+      this.calm = real < 0.12 ? this.calm + 1 : 0;
+      const waited = now - this.began;
+      // A slow computer shows it as it is. The first world takes longer, because everything is made for the first time.
+      if ((this.calm > 5 && waited > 0.4) || waited > (this.worlds > 1 ? 2.5 : 8)) this.on.onReady((this.ready = true));
+    }
     if (this.paused) return;
     this.renderer.info.reset();
     nextMirror(this.camera);
