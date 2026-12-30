@@ -107,9 +107,9 @@ export class Sound {
     s.stop(t + len + 0.02);
   }
 
-  /** A voice of an animal: a rough tone from the throat, and a mouth that opens and closes. Each list goes from the beginning to
-   *  the end. pitch: in hertz. mouth: the tones that it lets through. loud: 0 to 1. breath: air next to the tone. rough: how much it growls.
-   *  shake: how much it trembles, eleven times a second. */
+  /** The voice of an animal, as in a cartoon: one soft tone with a small melody, and a mouth that opens and closes. Nothing in it is meant
+   *  to sound real. Each list goes from the beginning to the end. pitch: in hertz. mouth: how bright it is, in times of the pitch.
+   *  loud: 0 to 1. shake: how much the pitch trembles, and how often a second. */
   private voice(
     x: Out,
     {
@@ -119,26 +119,14 @@ export class Sound {
       mouth,
       loud,
       v,
-      breath = 0.2,
-      rough = 0,
-      shake = 0,
-    }: {
-      at?: number;
-      secs: number;
-      pitch: number[];
-      mouth: number[][];
-      loud: number[];
-      v: number;
-      breath?: number;
-      rough?: number;
-      shake?: number;
-    },
+      shake,
+    }: { at?: number; secs: number; pitch: number[]; mouth: number[]; loud: number[]; v: number; shake?: [number, number] },
   ) {
     const c = x.c;
     const len = secs / this.deep;
     const t = x.t + at / this.deep;
     /** Smooth from one to the next. */
-    const curve = (list: number[], k = 1) =>
+    const curve = (list: number[], k: number) =>
       Float32Array.from({ length: 48 }, (_, i) => {
         const p = (i / 47) * (list.length - 1);
         const j = Math.min(list.length - 2, Math.floor(p));
@@ -146,48 +134,26 @@ export class Sound {
         return (list[j]! + (list[j + 1]! - list[j]!) * u) * k;
       });
     const throat = c.createOscillator();
-    const air = c.createBufferSource();
-    const [tone, puff, out] = [c.createGain(), c.createGain(), c.createGain()];
-    throat.type = 'sawtooth';
+    const lips = c.createBiquadFilter();
+    const out = c.createGain();
+    // Rounder than a sawtooth, and warmer than a triangle.
+    throat.setPeriodicWave(c.createPeriodicWave(new Float32Array(7), new Float32Array([0, 1, 0.5, 0.28, 0.14, 0.07, 0.03])));
     throat.frequency.setValueCurveAtTime(curve(pitch, this.deep), t, len);
-    air.buffer = this.noise;
-    puff.gain.value = breath;
-    const parts: AudioScheduledSourceNode[] = [throat, air];
-    for (const [hz, much] of [
-      [62, rough],
-      [11, shake],
-    ] as const) {
-      if (!much) continue;
-      const wave = c.createOscillator();
-      const depth = c.createGain();
-      wave.frequency.value = hz * this.deep;
-      depth.gain.value = much * pitch[0]! * this.deep;
-      wave.connect(depth).connect(throat.frequency);
-      parts.push(wave);
-      if (hz !== 11) continue;
-      // Who trembles is also louder and softer.
-      const swell = c.createGain();
-      swell.gain.value = 0.4;
-      wave.connect(swell).connect(tone.gain);
-    }
-    mouth.forEach((list, i) => {
-      const f = c.createBiquadFilter();
-      const g = c.createGain();
-      f.type = 'bandpass';
-      f.Q.value = 5 + i * 2;
-      f.frequency.setValueCurveAtTime(curve(list, this.deep), t, len);
-      g.gain.value = [1, 0.6, 0.25][i] ?? 0.15;
-      tone.connect(f).connect(g).connect(out);
-    });
-    throat.connect(tone);
-    air.connect(puff).connect(tone);
+    lips.type = 'lowpass';
+    lips.Q.value = 3;
+    lips.frequency.setValueCurveAtTime(curve(mouth, Math.max(...pitch) * this.deep), t, len);
     out.gain.setValueCurveAtTime(curve(loud, v), t, len);
-    out.connect(x.o);
-    air.start(t, Math.random());
-    for (const p of parts) {
-      if (p !== air) p.start(t);
-      p.stop(t + len);
-    }
+    throat.connect(lips).connect(out).connect(x.o);
+    throat.start(t);
+    throat.stop(t + len);
+    if (!shake) return;
+    const wave = c.createOscillator();
+    const depth = c.createGain();
+    wave.frequency.value = shake[1] * this.deep;
+    depth.gain.value = shake[0] * pitch[0]! * this.deep;
+    wave.connect(depth).connect(throat.frequency);
+    wave.start(t);
+    wave.stop(t + len);
   }
 
   /** Tones that a game has made up. */
@@ -365,82 +331,55 @@ export class Sound {
         }
         break;
       case 'neigh':
-        {
-          // High at once, trembling all the way down, and at the end air through the nose.
-          const secs = 1.05 + Math.random() * 0.3;
-          this.voice(x, {
-            secs,
-            pitch: [620, 1180, 1120, 940, 720, 480, 330].map((f) => f * r),
-            mouth: [
-              [700, 1250, 1200, 1000, 800, 600, 480],
-              [1700, 2400, 2300, 2000, 1700, 1400, 1200],
-              [3000, 3600, 3500, 3200, 2900, 2700, 2500],
-            ],
-            loud: [0, 0.9, 1, 0.85, 0.65, 0.4, 0],
-            v: 0.3,
-            breath: 0.16,
-            shake: 0.13,
-          });
-          for (let i = 0; i < 5; i++) hiss(620, 380, 0.05, 0.2 - i * 0.03, 'bandpass', secs - 0.06 + i * 0.045, 0.8);
-        }
+        // Up, and laughing all the way down.
+        this.voice(x, {
+          secs: 0.8,
+          pitch: [560, 980, 900, 760, 620, 500].map((f) => f * r),
+          mouth: [1, 2.6, 2.4, 2, 1.5, 1],
+          loud: [0, 1, 0.9, 0.75, 0.5, 0],
+          v: 0.2,
+          shake: [0.16, 9],
+        });
         break;
       case 'meow':
-        {
-          // The mouth is closed, opens wide and closes again: m, i, a, u. Each time a little different, now and then only short.
-          const up = r * (0.92 + Math.random() * 0.2);
-          this.voice(x, {
-            secs: Math.random() < 0.3 ? 0.34 : 0.6 + Math.random() * 0.2,
-            pitch: [470, 610, 690, 640, 520, 430].map((f) => f * up),
-            mouth: [
-              [420, 700, 1150, 1050, 750, 480],
-              [1500, 2500, 2000, 1700, 1250, 950],
-              [3300, 3700, 3500, 3300, 3000, 2800],
-            ],
-            loud: [0, 0.35, 1, 0.85, 0.4, 0],
-            v: 0.75,
-            breath: 0.09,
-          });
-        }
+        // "Mew": a small slide up and down again, with a mouth that opens in the middle.
+        this.voice(x, {
+          secs: 0.42,
+          pitch: [560, 800, 860, 740, 580].map((f) => f * r),
+          mouth: [0.8, 2, 3, 1.8, 0.8],
+          loud: [0, 0.8, 1, 0.7, 0],
+          v: 0.16,
+        });
         break;
       case 'chirp':
         for (const at of [0, 0.11, 0.24]) tone(2500 + at * 2600, 3500 - at * 1500, 0.07, 0.07, 'sine', at);
         break;
       case 'baa':
+        // "Meheheh": three soft bumps on nearly the same note. Each sheep has its own.
         {
-          // Lips closed, then a flat, trembling "aeh" through the nose. Some are small and high, some old and deep.
-          const size = r * (0.8 + Math.random() * 0.45);
+          const size = r * (0.9 + Math.random() * 0.25);
           this.voice(x, {
-            secs: 0.6 + Math.random() * 0.35,
-            pitch: [215, 265, 262, 255, 245, 205].map((f) => f * size),
-            mouth: [
-              [320, 720, 780, 760, 700, 480],
-              [1000, 1750, 1850, 1800, 1650, 1300],
-              [2500, 2800, 2850, 2800, 2700, 2500],
-            ],
-            loud: [0, 0.85, 1, 0.9, 0.7, 0],
-            v: 0.5,
-            breath: 0.12,
-            rough: 0.05,
-            shake: 0.07,
+            secs: 0.62,
+            pitch: [330, 400, 385, 395, 375, 385, 340].map((f) => f * size),
+            mouth: [1, 3.4, 2.4, 3.2, 2.2, 2.8, 1],
+            loud: [0, 1, 0.45, 0.9, 0.4, 0.7, 0],
+            v: 0.15,
           });
         }
         break;
       case 'bark':
-        // Once or twice, the second time a bit lower. The mouth snaps open and shut.
-        for (const [i, k] of (Math.random() < 0.35 ? [1] : [1, 0.92]).entries())
+        // "Wuff-wuff": two round hops that fall quickly, the second one a bit lower.
+        for (const [at, k] of [
+          [0, 1],
+          [0.17, 0.88],
+        ] as const)
           this.voice(x, {
-            at: i * (0.23 + Math.random() * 0.05),
-            secs: 0.17,
-            pitch: [230, 390, 340, 250, 190].map((f) => f * r * k),
-            mouth: [
-              [420, 880, 800, 580, 400],
-              [1050, 1550, 1400, 1150, 900],
-              [2500, 2900, 2700, 2500, 2400],
-            ],
-            loud: [0, 1, 0.75, 0.25, 0],
-            v: 0.8 * k,
-            breath: 0.3,
-            rough: 0.22,
+            at,
+            secs: 0.13,
+            pitch: [330, 520, 400, 260].map((f) => f * r * k),
+            mouth: [0.7, 2.6, 1.6, 0.7],
+            loud: [0, 1, 0.6, 0],
+            v: 0.22,
           });
         break;
       default:
