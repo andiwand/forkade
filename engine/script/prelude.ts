@@ -267,6 +267,8 @@ type Aim = { error?: number; delay?: number };
     /** Its place on the whole, and its turn. */
     _off: Pos;
     _offTurn: number;
+    /** Somebody has moved it by hand: from where to where, and how much it has turned. */
+    _byHand?: { from: Pos; to: Pos; turn: number };
     /** Where moveTo takes it. */
     _goal?: Pos | null;
     _goalTurn?: number | null;
@@ -995,6 +997,16 @@ type Aim = { error?: number; delay?: number };
   let timers: { id: number; at: number; f: () => void; every: number }[] = [];
   let timerId = 0;
   let kits: Kit[] = [];
+  /** What somebody has changed by hand, by what the script says about a thing. */
+  const hands = new Map<string, NonNullable<GameDefinition['handmade']>[number]>();
+  /** Only a list: a game may have something of its own with this name. */
+  const handmade = (): NonNullable<GameDefinition['handmade']> => (Array.isArray(def.handmade) ? def.handmade : []);
+  const called = (o: ThingOptions) =>
+    (o.model ?? o.shape ?? 'box') +
+    ' ' +
+    vec(o.pos ?? [0, 0, 0])
+      .map((v) => String(Math.round(v * 100) / 100))
+      .join(' ');
   const has = (name: string) => typeof def?.[name] === 'function';
   /** The kits come first; one that returns false ends it there. */
   const hook = (name: string, ...args: unknown[]) => {
@@ -1051,7 +1063,24 @@ type Aim = { error?: number; delay?: number };
     clear(...tags) {
       for (const t of [...things.values()]) if (tags.includes(t.tag!)) t.remove();
     },
-    spawn: (o) => new Thing(o),
+    spawn(o) {
+      if (!hands.size) return new Thing(o);
+      const is = V.add(o.pos ?? [0, 0, 0], [0, 0, 0]);
+      let to: ThingOptions = o;
+      // Who moves a thing by hand means also what hangs on it.
+      const lead = (o.on as Thing | null | undefined)?._byHand;
+      if (lead) to = { ...o, pos: V.add(lead.to, spin(V.sub(is, lead.from), lead.turn)), turn: num(o.turn) + lead.turn };
+      const hand = hands.get(called(o));
+      if (hand) {
+        const { was: _, gone, ...more } = hand;
+        to = { ...to, ...more };
+        // It stays in the world of the script, which may still ask for it, but nobody sees or touches it.
+        if (gone) to = { ...to, hidden: true, solid: false, touch: false, use: null, light: null };
+      }
+      const t = new Thing(to);
+      if (to !== o) t._byHand = { from: is, to: t.pos, turn: t.turn - num(o.turn) };
+      return t;
+    },
     /** A place on the floor where nothing stands, or null. */
     freePlace(o = {}) {
       const top = num(o.high);
@@ -1582,6 +1611,7 @@ type Aim = { error?: number; delay?: number };
     for (const r of o.roster) game.players.push(new Actor(r));
     if (def.music) game.music(def.music);
     hook('setup');
+    for (const { was, gone, ...o } of handmade()) if (was === undefined && !gone) guard('handmade', () => game.spawn(o));
     for (const p of game.players) {
       toSpawn(p);
     }
@@ -1695,6 +1725,7 @@ type Aim = { error?: number; delay?: number };
     def = d;
     if (d.use !== undefined && !Array.isArray(d.use)) throw new TypeError('use: is a list of kits, like use: [rounds()]');
     kits = d.use ?? [];
+    for (const h of handmade()) if (h?.was) hands.set(String(h.was), h);
     brain = globalThis.__brain;
   };
   /** Parts of models, short to write: PART.ball(at, size, color, more). */

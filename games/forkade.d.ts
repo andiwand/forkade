@@ -1087,6 +1087,11 @@ interface GameDefinition extends Hooks {
    *  out, start() comes at once, and one reads meanwhile what the game is about. rounds({ ready }) sets it. */
   counts?: number;
 
+  /** What somebody has built by hand in the workshop, which writes this list. With `was` it is a thing that the script makes: its model
+   *  or shape and the place that the script gives it, and here is what is different. `gone` takes it away. Without `was` it is a new thing.
+   *  What the script puts somewhere by chance can't be named like this. */
+  handmade?: (ThingOptions & { was?: string; gone?: boolean })[];
+
   /** Builds the world. The players are there and get their places afterwards. */
   setup(game: Game): void;
   /** Own fields and helpers are fine: this.helper(game). */
