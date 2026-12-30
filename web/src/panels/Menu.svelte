@@ -37,7 +37,7 @@
     ['Space', 'Jump'],
     ['C', 'Crouch'],
     ['E', 'Use, pick up'],
-    ['F G H J', 'Bow, wave, laugh, dance'],
+    ['F G H J', 'Four emotes'],
     ['T', 'Chat'],
     ['B', 'All emotes'],
     ['P', 'Pause the game, go on'],
@@ -68,7 +68,7 @@
 </script>
 
 {#snippet keys()}
-  <dl class="keylist">
+  <dl class="keylist" class:pairs={!pad && !touch}>
     {#each pad ? PAD_KEYS : touch ? TOUCH_KEYS : KEYS as [k, what] (k)}<dt><kbd>{pad || touch ? k : keyName({ key: k!, label: '' }, 'keys', mode)}</kbd></dt>
       <dd>{what}</dd>{/each}
   </dl>
@@ -76,22 +76,33 @@
 
 <Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name}>
   <div class="col">
-    {#if inMatch && !app.watching && (app.top.phase === 'play' || app.top.phase === 'intro')}<button
-        onclick={() => {
-          app.send({ t: 'pause', on: !stopped });
-          app.panel = null;
-        }}
-      >
-        {stopped ? 'Go on with the game' : 'Pause for everybody'}
-      </button>{/if}
-    {#if inMatch && !app.watching}<button
-        onclick={() => {
-          app.send({ t: 'match.leave' });
-          app.panel = null;
-        }}
-      >
-        Back to the lobby
-      </button>{/if}
+    {#if inMatch && !app.watching}<div class="row wrap">
+        {#if app.top.phase === 'play' || app.top.phase === 'intro'}<button
+            class="grow"
+            onclick={() => {
+              app.send({ t: 'pause', on: !stopped });
+              app.panel = null;
+            }}
+          >
+            {stopped ? 'Go on' : 'Pause for all'}
+          </button>{/if}
+        <button
+          class="grow"
+          onclick={() => {
+            app.send({ t: 'match.leave' });
+            app.panel = null;
+          }}
+        >
+          Back to the lobby
+        </button>
+      </div>{/if}
+    {#if ours}<details class="card" open>
+        <summary>How to play this game</summary>
+        <dl class="keylist">
+          {#each app.scene?.controls ?? [] as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
+            <dd>{c.label}</dd>{/each}
+        </dl>
+      </details>{/if}
     {#if app.match && app.match.state !== 'playing'}<button onclick={() => (app.panel = { kind: 'party' })}>
         {app.match.night ? 'Your game night' : 'Your party for ' + app.match.title}
       </button>{/if}
@@ -103,15 +114,6 @@
         <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke="var(--dim)"><path d={PATH.settings} /></svg>Settings
       </button>
     </nav>
-    <button
-      class="soft"
-      onclick={() => {
-        app.send(app.watching ? { t: 'play' } : { t: 'see', id: app.mine && inMatch ? app.mine : null });
-        app.panel = null;
-      }}
-    >
-      {app.watching ? 'Play again' : inMatch ? 'Stop playing and only watch' : 'Only watch'}
-    </button>
     {#if app.watching}{#each app.seen.games.filter((g) => g.id !== app.seen.now).slice(0, 3) as g (g.id)}<button
           class="soft"
           onclick={() => {
@@ -122,18 +124,20 @@
           Watch {g.title}
         </button>{/each}{/if}
     {#if app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'phrases' })}>Say something</button>{/if}
-    {#if inMatch && app.match}<div class="row wrap">
-        <button class="soft grow" onclick={() => (app.panel = { kind: 'game', id: app.match!.game })}>About this game</button>
-        {#if shoot}<button class="soft grow" onclick={shoot}>Picture for the card</button>{/if}
-      </div>{/if}
-    {#if ours}<details class="card">
-        <summary>How to play this game</summary>
-        <dl class="keylist">
-          {#each app.scene?.controls ?? [] as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
-            <dd>{c.label}</dd>{/each}
-        </dl>
-      </details>{/if}
-    <details class="card">
+    <div class="row wrap">
+      <button
+        class="soft grow"
+        onclick={() => {
+          app.send(app.watching ? { t: 'play' } : { t: 'see', id: app.mine && inMatch ? app.mine : null });
+          app.panel = null;
+        }}
+      >
+        {app.watching ? 'Play again' : 'Only watch'}
+      </button>
+      {#if inMatch && app.match}<button class="soft grow" onclick={() => (app.panel = { kind: 'game', id: app.match!.game })}>About this game</button>
+        {#if shoot}<button class="soft grow" onclick={shoot}>Take card picture</button>{/if}{/if}
+    </div>
+    <details class="card" open>
       <summary>{pad ? 'With the gamepad' : touch ? 'On the touch screen' : 'Keys that work everywhere'}</summary>
       {@render keys()}
     </details>
@@ -181,6 +185,15 @@
     stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+  /* Short words: two of them beside each other, so that the menu fits without scrolling. */
+  .pairs {
+    grid-template-columns: auto 1fr auto 1fr;
+  }
+  @media (max-width: 520px) {
+    .pairs {
+      grid-template-columns: auto 1fr;
+    }
   }
   .hand {
     margin: 12px 0 0;

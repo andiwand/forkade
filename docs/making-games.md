@@ -489,7 +489,7 @@ The card of a game shows how well it plays on a phone, a tablet, a laptop, a PC 
 guesses that from the camera and the controls: shooting and dragging need practice without a mouse. If it is
 wrong, say so: `devices: { phone: 'hard', gamepad: 'good' }`, with `good`, `ok` or `hard`.
 
-The card also has pictures. Play a match, open the menu and choose "Picture for the card". It keeps the last four.
+The card also has pictures. Play a match, open the menu and choose "Take card picture". It keeps the last four.
 
 ## What you can rely on
 
