@@ -39,7 +39,7 @@
   const day = (t: number) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 </script>
 
-<Panel title={'History of ' + (g?.title ?? id)} wide>
+<Panel title={'History of ' + (g?.title ?? id)} mid>
   <div class="col">
     {#if error}<p class="error">{error}</p>{/if}
     <section class="card col">

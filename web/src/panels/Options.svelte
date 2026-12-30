@@ -30,20 +30,60 @@
   }
 </script>
 
-<Panel title="Settings" mid>
-  <div class="halves">
-    <div class="col">
-      <div class="card options">
-        <h3>Sound and view</h3>
-        <label>
-          <span>Sounds</span><input type="range" min="0" max="1" step="0.05" bind:value={volume} oninput={() => view?.sound.setVolume(volume)} />
-        </label>
-        <label>
-          <span>Music</span><input type="range" min="0" max="1" step="0.05" bind:value={tunes} oninput={() => view?.sound.music.setVolume(tunes)} />
-        </label>
-      </div>
-      <div class="card options">
-        <h3>Graphics</h3>
+<Panel title="Settings">
+  <div class="col">
+    <div class="card options">
+      <h3>Sound and view</h3>
+      <label>
+        <span>Sounds</span><input type="range" min="0" max="1" step="0.05" bind:value={volume} oninput={() => view?.sound.setVolume(volume)} />
+      </label>
+      <label>
+        <span>Music</span><input type="range" min="0" max="1" step="0.05" bind:value={tunes} oninput={() => view?.sound.music.setVolume(tunes)} />
+      </label>
+      <label class="check">
+        <span>Show the keys of a game</span><input type="checkbox" bind:checked={showKeys} onchange={() => save('keys', showKeys ? '1' : '0')} />
+      </label>
+      <label class="check">
+        <span>Show frame rate</span><input type="checkbox" bind:checked={showStats} onchange={() => save('stats', showStats ? '1' : '0')} />
+      </label>
+    </div>
+    <div class="card options">
+      <h3>Controls</h3>
+      <label>
+        <span>{LOOK[playing.how][0]}</span>
+        <span class="row">
+          <input
+            class="grow"
+            type="range"
+            min="0.1"
+            max="3"
+            step="0.1"
+            bind:value={speeds[playing.how]}
+            oninput={() => {
+              if (input) input.speeds = { ...speeds };
+              save(LOOK[playing.how][1], String(speeds[playing.how]));
+            }}
+          /><b class="value">{speeds[playing.how].toFixed(1)}</b>
+        </span>
+      </label>
+      <label class="check">
+        <span>Invert up and down</span><input
+          type="checkbox"
+          bind:checked={invert}
+          onchange={() => {
+            if (input) input.invert = invert;
+            save('invert', invert ? '1' : '0');
+          }}
+        />
+      </label>
+    </div>
+    {#if playing.how === 'keys'}<details class="card">
+        <summary>Change the keys</summary>
+        <Binds />
+      </details>{/if}
+    <details class="card">
+      <summary>Graphics</summary>
+      <div class="options">
         {#each CHOICES as c (c.key)}<div class="option" role="group" aria-label={c.label}>
             <span>{c.label}</span>
             <div class="picks">
@@ -52,52 +92,10 @@
                 </button>{/each}
             </div>
           </div>{/each}
-        <label class="option">
-          <span>Show the keys of a game</span><input type="checkbox" bind:checked={showKeys} onchange={() => save('keys', showKeys ? '1' : '0')} />
-        </label>
-        <label class="option">
-          <span>Show frame rate</span><input type="checkbox" bind:checked={showStats} onchange={() => save('stats', showStats ? '1' : '0')} />
-        </label>
       </div>
-    </div>
-    <div class="col">
-      <div class="card options">
-        <h3>Controls</h3>
-        <label>
-          <span>{LOOK[playing.how][0]}</span>
-          <span class="row">
-            <input
-              class="grow"
-              type="range"
-              min="0.1"
-              max="3"
-              step="0.1"
-              bind:value={speeds[playing.how]}
-              oninput={() => {
-                if (input) input.speeds = { ...speeds };
-                save(LOOK[playing.how][1], String(speeds[playing.how]));
-              }}
-            /><b class="value">{speeds[playing.how].toFixed(1)}</b>
-          </span>
-        </label>
-        <label class="option">
-          <span>Invert up and down</span><input
-            type="checkbox"
-            bind:checked={invert}
-            onchange={() => {
-              if (input) input.invert = invert;
-              save('invert', invert ? '1' : '0');
-            }}
-          />
-        </label>
-        {#if playing.how === 'keys'}<details open={innerWidth >= 820}>
-            <summary>Change the keys</summary>
-            <Binds />
-          </details>{/if}
-      </div>
-      {#if !app.me?.kid}<Keys />{/if}
-      <Password />
-    </div>
+    </details>
+    {#if !app.me?.kid}<Keys />{/if}
+    <Password />
   </div>
 </Panel>
 
@@ -113,10 +111,15 @@
     align-items: center;
     gap: 14px;
   }
+  .options .check {
+    grid-template-columns: 1fr auto;
+  }
   summary {
     cursor: pointer;
     font-weight: 800;
-    margin-bottom: 8px;
+  }
+  details[open] summary {
+    margin-bottom: 12px;
   }
   .value {
     min-width: 32px;

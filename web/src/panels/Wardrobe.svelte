@@ -24,7 +24,7 @@
   ] as const;
 </script>
 
-<Panel title="Wardrobe" wide>
+<Panel title="Wardrobe" large>
   {#snippet extra()}
     <div class="row">
       {#each TABS as [t, label] (t)}<button class:soft={tab !== t} aria-pressed={tab === t} onclick={() => (app.panel = { kind: 'wardrobe', tab: t })}>

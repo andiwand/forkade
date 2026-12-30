@@ -10,9 +10,7 @@
   const inMatch = $derived(!!app.scene?.match);
   const pad = $derived(playing.how === 'pad');
   const touch = $derived(playing.how === 'touch');
-  /** Its own keys come first, and then the others are folded away. */
   const ours = $derived(inMatch && !app.watching && !!app.scene?.controls.length);
-  const roomy = innerWidth >= 820;
   let byHand = $state(false);
   const PATH = {
     settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
@@ -73,65 +71,61 @@
   </dl>
 {/snippet}
 
-<Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name} mid>
-  <div class="halves">
-    <div class="col">
-      {#if inMatch && !app.watching}<button
-          onclick={() => {
-            app.send({ t: 'match.leave' });
-            app.panel = null;
-          }}
-        >
-          Back to the lobby
-        </button>{/if}
-      {#if app.match && app.match.state !== 'playing'}<button onclick={() => (app.panel = { kind: 'party' })}>
-          {app.match.night ? 'Your game night' : 'Your party for ' + app.match.title}
-        </button>{/if}
-      <nav>
-        {#each places as [icon, name, color, to] (icon)}<button class="place" onclick={() => (app.panel = to)}>
-            <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke={color}><path d={PATH[icon]} /></svg>{name}
-          </button>{/each}
-        <button class="place" onclick={() => (app.panel = { kind: 'options' })}>
-          <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke="var(--dim)"><path d={PATH.settings} /></svg>Settings
-        </button>
-      </nav>
-      <button
-        class="soft"
+<Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name}>
+  <div class="col">
+    {#if inMatch && !app.watching}<button
         onclick={() => {
-          app.send(app.watching ? { t: 'play' } : { t: 'see', id: app.mine && inMatch ? app.mine : null });
+          app.send({ t: 'match.leave' });
           app.panel = null;
         }}
       >
-        {app.watching ? 'Play again' : inMatch ? 'Stop playing and only watch' : 'Only watch'}
+        Back to the lobby
+      </button>{/if}
+    {#if app.match && app.match.state !== 'playing'}<button onclick={() => (app.panel = { kind: 'party' })}>
+        {app.match.night ? 'Your game night' : 'Your party for ' + app.match.title}
+      </button>{/if}
+    <nav>
+      {#each places as [icon, name, color, to] (icon)}<button class="place" onclick={() => (app.panel = to)}>
+          <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke={color}><path d={PATH[icon]} /></svg>{name}
+        </button>{/each}
+      <button class="place" onclick={() => (app.panel = { kind: 'options' })}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" style:stroke="var(--dim)"><path d={PATH.settings} /></svg>Settings
       </button>
-      {#if app.watching}{#each app.seen.games.filter((g) => g.id !== app.seen.now).slice(0, 3) as g (g.id)}<button
-            class="soft"
-            onclick={() => {
-              app.send({ t: 'see', id: g.id });
-              app.panel = null;
-            }}
-          >
-            Watch {g.title}
-          </button>{/each}{/if}
-      {#if app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'phrases' })}>Say something</button>{/if}
-    </div>
-    <div class="col">
-      {#if ours}<div class="card">
-          <h3>In this game</h3>
-          <dl class="keylist">
-            {#each app.scene?.controls ?? [] as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
-              <dd>{c.label}</dd>{/each}
-          </dl>
-        </div>{/if}
-      {#if inMatch && app.match}<div class="row wrap">
-          <button class="soft grow" onclick={() => (app.panel = { kind: 'game', id: app.match!.game })}>About this game</button>
-          {#if shoot}<button class="soft grow" onclick={shoot}>Picture for the card</button>{/if}
-        </div>{/if}
-      <details class="card" open={!ours && roomy}>
-        <summary>{pad ? 'With the gamepad' : touch ? 'On the touch screen' : 'Keys that work everywhere'}</summary>
-        {@render keys()}
-      </details>
-    </div>
+    </nav>
+    <button
+      class="soft"
+      onclick={() => {
+        app.send(app.watching ? { t: 'play' } : { t: 'see', id: app.mine && inMatch ? app.mine : null });
+        app.panel = null;
+      }}
+    >
+      {app.watching ? 'Play again' : inMatch ? 'Stop playing and only watch' : 'Only watch'}
+    </button>
+    {#if app.watching}{#each app.seen.games.filter((g) => g.id !== app.seen.now).slice(0, 3) as g (g.id)}<button
+          class="soft"
+          onclick={() => {
+            app.send({ t: 'see', id: g.id });
+            app.panel = null;
+          }}
+        >
+          Watch {g.title}
+        </button>{/each}{/if}
+    {#if app.me?.kid}<button class="soft" onclick={() => (app.panel = { kind: 'phrases' })}>Say something</button>{/if}
+    {#if inMatch && app.match}<div class="row wrap">
+        <button class="soft grow" onclick={() => (app.panel = { kind: 'game', id: app.match!.game })}>About this game</button>
+        {#if shoot}<button class="soft grow" onclick={shoot}>Picture for the card</button>{/if}
+      </div>{/if}
+    {#if ours}<details class="card">
+        <summary>How to play this game</summary>
+        <dl class="keylist">
+          {#each app.scene?.controls ?? [] as c, i (i)}<dt><kbd>{keyName(c, playing.how, mode)}</kbd></dt>
+            <dd>{c.label}</dd>{/each}
+        </dl>
+      </details>{/if}
+    <details class="card">
+      <summary>{pad ? 'With the gamepad' : touch ? 'On the touch screen' : 'Keys that work everywhere'}</summary>
+      {@render keys()}
+    </details>
   </div>
   {#if byHand}<p class="card small hand" role="status">
       Tap Share in the browser, and then “Add to Home Screen”. Open Forkade from there and sign in once more.

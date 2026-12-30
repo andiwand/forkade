@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { app } from '../lib/store.svelte.ts';
-  /** wide: the whole screen, for the editor. large: a big window. mid: room for two columns, in a .halves.
+  /** Each is as high as what is in it. wide: the whole screen, for the editor. large: a big window for pages with tabs. mid: room for two columns, in a .halves.
    *  onback: for a page inside a panel. Otherwise it goes to the panel before this one. */
   let {
     title,
@@ -27,7 +27,7 @@
 <div class="back" role="presentation" onmousedown={(e) => e.target === e.currentTarget && (app.panel = null)}>
   <div class="panel" class:wide class:large class:mid role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={box} onkeydown={esc}>
     <header class="row">
-      <button class="soft step" onclick={back} aria-label="Back">←<span>&nbsp;Back</span></button>
+      {#if onback || app.deep}<button class="soft step" onclick={back} aria-label="Back">←<span>&nbsp;Back</span></button>{/if}
       <h2 class="grow">{title}</h2>
       {#if extra}<div class="extra">{@render extra()}</div>{/if}<button class="plain" onclick={() => (app.panel = null)} aria-label="Close">✕</button>
     </header>
@@ -62,7 +62,10 @@
   }
   .large {
     width: min(1160px, 100%);
-    height: min(780px, 100%);
+    /* Its top stays where it is, so that the tabs don't jump away from the mouse. */
+    align-self: start;
+    margin-top: min(3dvh, 50px);
+    max-height: calc(100% - 2 * min(3dvh, 50px));
   }
   .wide {
     width: min(1560px, 100%);
@@ -82,7 +85,8 @@
   header {
     padding: 16px 14px 12px 22px;
   }
-  .step {
+  .step,
+  .extra :global(button) {
     white-space: nowrap;
   }
   .body {
@@ -95,6 +99,10 @@
   @media (max-width: 600px), (max-height: 520px) {
     .back {
       padding: max(6px, env(safe-area-inset-top)) max(6px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left));
+    }
+    .large {
+      margin-top: 0;
+      max-height: 100%;
     }
     .panel {
       border-radius: 14px;

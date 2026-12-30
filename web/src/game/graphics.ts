@@ -22,7 +22,7 @@ const ON_OFF: ['off' | 'on', string][] = [
 export const CHOICES: Choice[] = [
   {
     key: 'glow',
-    label: 'Glow (bloom)',
+    label: 'Glow',
     options: [
       ['off', 'Off'],
       ['soft', 'Soft'],
@@ -50,7 +50,7 @@ export const CHOICES: Choice[] = [
   },
   {
     key: 'rate',
-    label: 'Frames per second, at most',
+    label: 'Frames a second',
     options: [
       ['30', '30'],
       ['60', '60'],
@@ -59,7 +59,7 @@ export const CHOICES: Choice[] = [
     ],
   },
   { key: 'smooth', label: 'Smooth edges', options: ON_OFF },
-  { key: 'style', label: 'Drawing styles of the realms', options: ON_OFF },
+  { key: 'style', label: 'Drawing styles', options: ON_OFF },
   { key: 'mirrors', label: 'Real mirrors', options: ON_OFF },
   { key: 'shake', label: 'Camera shake', options: ON_OFF },
 ];

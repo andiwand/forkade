@@ -75,11 +75,15 @@
   }
 </script>
 
-<Panel title={fresh ? 'A new game' : app.me?.kid ? 'Games' : 'The Computer'} large onback={fresh ? () => (fresh = false) : undefined}>
+<Panel
+  title={fresh ? 'A new game' : now === 'games' ? 'Games' : now === 'ideas' ? 'Ideas for games' : 'Make a game'}
+  large
+  onback={fresh ? () => (fresh = false) : undefined}
+>
   {#snippet extra()}
     {#if !app.me?.kid}<div class="row">
-        <button class:soft={now !== 'make'} onclick={() => show('make')}>Make</button><button class:soft={now !== 'games'} onclick={() => show('games')}>
-          All games
+        <button class:soft={now !== 'games'} onclick={() => show('games')}>Games</button><button class:soft={now !== 'make'} onclick={() => show('make')}>
+          Make
         </button><button class:soft={now !== 'ideas'} onclick={() => show('ideas')}>
           Ideas{open ? ' (' + open + ')' : ''}
         </button><button class="soft" onpointerenter={warm} onclick={() => (app.panel = { kind: 'code', id: null })}>Write code</button>
@@ -106,7 +110,7 @@
       <Ideas />
     </div>
   {:else}
-    <div class="make">
+    <div class="make" class:full={!!going}>
       <div
         class="log card"
         bind:this={log}
@@ -175,8 +179,11 @@
 </Panel>
 
 <style>
+  /* What the computer says gets longer and longer, so the window has its size from the beginning. */
+  .full {
+    height: min(620px, calc(100dvh - 200px));
+  }
   .make {
-    height: 100%;
     display: grid;
     grid-template: minmax(0, 1fr) / 1fr auto;
     gap: 14px 0;

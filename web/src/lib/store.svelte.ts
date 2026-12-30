@@ -131,6 +131,10 @@ class Store {
     else if (old?.kind === p.kind) this.open = [...this.open.slice(0, -2), p];
     else this.open = [...this.open.slice(-7), p];
   }
+  /** Whether there is a panel before this one. */
+  get deep(): boolean {
+    return this.open.length > 1;
+  }
   /** To the panel before this one, or back into the world. */
   back() {
     this.open = this.open.slice(0, -1);
