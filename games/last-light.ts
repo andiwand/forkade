@@ -7,6 +7,20 @@ defineGame({
   name: 'Last Light',
   about:
     'It is a very dark night, there is one lantern, and it burns down. Whoever carries it scores and leads the way. The others go out into the dark for wood, not too far, because something waits there. Bring the light to the fire that calls, and everybody in it scores.',
+  story: `
+    You are lost in a dark forest with one lantern, and it burns down.
+    Aim: most points when the sun comes up. But nobody gets them without the light, so everybody needs the others.
+
+    1. Who carries the lantern scores all the time and leads the way, but walks slower. After a while others may take it over.
+    2. The light gets smaller. Wood makes it bigger again, and lies a few steps out in the dark. Who brings it scores.
+    3. In the dark one loses health, and wraiths wait there. They don't dare to go into the light.
+    4. Now and then a cold fire far out calls. Who brings the lantern there scores a lot, and everybody else in the light a little.
+    5. Twice something else wakes up, and the light burns faster.
+
+    Tense: how far do I go for the wood? Does the leader wait for me?
+    The end: the sun comes up after a fixed time. Who was lost in the dark is soon back, near the lantern.
+    Never: fighting each other. A lantern that nobody can reach, or that goes out for good.
+  `,
   realm: 'nightwood',
   players: { min: 1, max: 8, fill: 6 },
   duration: 180,

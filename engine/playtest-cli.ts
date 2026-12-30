@@ -13,4 +13,5 @@ const report = await playtest(readFileSync(file, 'utf8'), {
   ...(seed ? { seed: Number(seed) } : {}),
 });
 console.log(report.text);
+if (report.ok) console.log(report.story ? '\nThe story, to compare with the code and with what happened:\n' + report.story : '\nIt has no story yet.');
 process.exit(report.ok ? 0 : 1);

@@ -325,6 +325,25 @@ defineGame({
   name: 'Bank Holiday',
   about:
     'Drive the ice cream truck to the bank, crack the safe by ear, throw the money aboard and catch the ferry. All together against the whole police, or one team as the robbers and one as the police, and then the other way around.',
+  story: `
+    You are bank robbers with an ice cream truck, and the ferry out of town does not wait.
+    Aim: bring as much of the bank's money as possible onto the ferry. All together you need most of it to win.
+
+    1. The way there. Everybody gets onto the truck, one drives to the bank. The police know nothing yet.
+    2. The bank. Two guards stand inside, and else it is quiet at first. One listens at the safe and turns the dial, the others keep watch.
+       Then the police come in teams, and the screen says when. Who beats a whole team gets a pause before the next, larger one.
+       When the safe is open, everybody carries bags to the truck. Later teams bring officers who want the money back:
+       they take bags from the street and from the truck. Who is stopped drops the bag, else it lies in the vault again.
+       The diamond is worth the most, and wakes up everybody.
+    3. The way out. Who drives says when it goes, or the clock does. A few police cars follow, and road blocks stand in the way: shoot them free,
+       ram them, which hurts the truck, or go around. A battered truck loses bags. The more they are wanted, the more stands in the way.
+
+    Tense: one bag more, or go now? Whoever listens at the safe can't defend themselves.
+    The end: on the ferry the money counts. Without the truck, or too late, all of this heist is lost. Then comes the next bank.
+    In teams: one team robs, the other is the police, then they change. The police wait at the bank, come back when they fall, and send back
+    each bag that they touch. There are no teams of the computer then, only closed streets. The team with more money wins.
+    Never: a car inside the bank. Against the computer: police without a pause or without an end, or coming back right in front of them.
+  `,
   realm: 'plaza',
   costume: 'own',
   rating: '12',

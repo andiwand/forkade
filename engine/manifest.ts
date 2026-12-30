@@ -115,12 +115,17 @@ export function aboutModel(name: string): { size: [number, number, number]; soli
   throw new Error(`unknown model "${name}"` + (like.length ? `; similar: ${like.join(', ')}` : ''));
 }
 
-/** Loads a script and reads its manifest. Throws a ScriptError when it doesn't load. */
-export async function readManifest(code: string): Promise<{ manifest: Manifest; hooks: string[] }> {
+/** Loads a script and reads its manifest. Throws a ScriptError when it doesn't load. The story is for who works on the game, so it
+ *  is not in the manifest, which every browser gets. */
+export async function readManifest(code: string): Promise<{ manifest: Manifest; story: string; hooks: string[] }> {
   const box = await Sandbox.open(code, askWithoutWorld);
   try {
     const raw = JSON.parse(box.call('__manifest', '', 500)) as Record<string, unknown>;
-    return { manifest: cleanManifest(raw), hooks: raw.hooks as string[] };
+    const story = text(raw.story, 4000)
+      .split('\n')
+      .map((l) => l.trim())
+      .join('\n');
+    return { manifest: cleanManifest(raw), story, hooks: raw.hooks as string[] };
   } finally {
     box.close();
   }

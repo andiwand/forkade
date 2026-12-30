@@ -1001,6 +1001,10 @@ interface GameDefinition extends Hooks {
   name: string;
   /** One or two sentences: the aim and the twist. */
   about: string;
+  /** What the game is meant to be, in 10 to 20 plain lines for whoever works on it, up to 4000 letters: who one is and wants what,
+   *  how it goes from beginning to end, what makes it tense, how it ends, and what must never happen. Players don't see it.
+   *  Write it before the code, and change it before the code. No numbers that stand in the code anyway. */
+  story?: string;
   realm: RealmName;
   /** 'everyone': fine for a child of six. '12': guns, frights or fighting to the death, still a cartoon.
    *  Nothing harder than that belongs here. Without a rating it counts as '12'. */

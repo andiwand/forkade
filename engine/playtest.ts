@@ -16,6 +16,8 @@ export interface PlaytestReport {
   errors: string[];
   seconds: number;
   ended: boolean;
+  /** What the game is meant to be, to compare it with what happened. */
+  story?: string;
   /** The computer was too busy, which says nothing about the game. */
   late?: boolean;
 }
@@ -42,7 +44,7 @@ export async function playtest(
   };
   let room: Room | null = null;
   try {
-    const { manifest, hooks } = await readManifest(code);
+    const { manifest, story, hooks } = await readManifest(code);
     // In teams of the same size, as the server does it.
     const teams = Math.max(1, teamsOf(manifest, cleanSettings(manifest, o.settings)).length);
     const some = Math.ceil((o.players ?? Math.max(4, manifest.players.fill)) / teams) * teams;
@@ -111,7 +113,7 @@ export async function playtest(
     if (logs.length) lines.push('Log:', ...logs.map((l) => '  ' + l));
     if (list.length) lines.push('Errors:', ...list.slice(0, 15).map((l) => '  ' + l));
     else lines.push('No errors.');
-    return { ok: !list.length && !crashed, text: lines.join('\n'), errors: list, seconds: t / TICK_HZ, ended: !!end };
+    return { ok: !list.length && !crashed, text: lines.join('\n'), errors: list, seconds: t / TICK_HZ, ended: !!end, story };
   } catch (e) {
     return fail(e);
   } finally {

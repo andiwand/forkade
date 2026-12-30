@@ -134,11 +134,11 @@ function once<T>(ask: ToRoom, ms: number, read: (m: FromRoom) => T | undefined):
   });
 }
 
-export async function manifestOf(code: string): Promise<{ manifest: Manifest } | { error: string; late?: boolean }> {
+export async function manifestOf(code: string): Promise<{ manifest: Manifest; story: string } | { error: string; late?: boolean }> {
   try {
     return await looks.run(() =>
       once({ t: 'manifest', code }, 8000, (m) =>
-        m.t === 'manifest' ? (m.manifest ? { manifest: m.manifest as Manifest } : { error: m.error ?? 'It does not load' }) : undefined,
+        m.t === 'manifest' ? (m.manifest ? { manifest: m.manifest as Manifest, story: m.story ?? '' } : { error: m.error ?? 'It does not load' }) : undefined,
       ),
     );
   } catch (e) {

@@ -3,6 +3,21 @@ defineGame({
   name: 'Last Circle',
   about:
     'You land with nothing but your fists. Find a weapon, stay inside the shrinking circle, and be the last one standing. The best things come down by parachute, and everybody sees where.',
+  story: `
+    You land in a canyon with nothing but your fists, and only one leaves it.
+    Aim: be the last one alive. It takes a few rounds, and a knock-out counts too.
+
+    1. Everybody starts at the edge, equally far from everything, and runs for a weapon. They lie around, new ones come.
+    2. The circle shrinks, and outside of it one loses health. It ends in another place each round.
+    3. Supplies come down by parachute, slowly, and everybody sees where. A strong weapon and armour are inside, so that is where
+       the fight will be.
+    4. Who falls leaves the weapon and first aid, so the winner of a fight can go on.
+    5. At the end there is no circle left, and no place to hide.
+
+    Tense: go for the supplies, or wait for who does?
+    The end: one is left, or one team. Nobody comes back within a round, but a round is short.
+    Never: a last place that one could know before. Supplies that somebody gets without the others knowing.
+  `,
   realm: 'canyon',
   costume: 'own',
   music: { style: 'tense' },

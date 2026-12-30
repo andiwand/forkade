@@ -143,6 +143,31 @@ What it shows:
    Without this hook the engine plays for the bots: they fight, run to things with `touch`, use things
    and wander.
 
+## The story
+
+Before the code, write down what the game is meant to be, in the field `story` under `about`:
+
+```ts
+  story: `
+    You stand in a circle, and one of you holds a potato that is about to go off.
+    Aim: don't be the one who has it. The last one left wins the round.
+
+    1. Somebody gets the potato, and everybody runs.
+    2. Whoever has it is a little faster, and passes it on by running into somebody.
+    3. It ticks faster and faster, and whoever has it at the end is out.
+
+    Tense: run away from everybody, or stay close to people to get rid of it?
+    The end: one is left. Who is out waits for the rest of a short round.
+    Never: a potato that goes off right after it was passed on.
+  `,
+```
+
+Ten to twenty plain lines are enough: who one is and wants what, how it goes, what makes it tense, how it ends, and what must
+never happen. It is for people and for Claude when they work on the game. Players don't see it, though everybody who may read the code does.
+
+When a rule changes, change the story first and then the code. Nothing can test whether a story is true, but the playtest shows it
+again under its report, so read the two together. Leave out numbers that stand in the code: they are what gets out of date first.
+
 ## The basics
 
 - `V` does the sums with places and directions: `V.go(p, p.turn, 2)` is two metres in front of somebody,
@@ -538,6 +563,7 @@ each part is proven.
 | Memory of the script | 64 MB |
 | Errors | the match goes on after an error in a hook; after 60 it is stopped |
 | `settings` / `controls` / `teams` / `tags` | 16 / 10 / 4 / 6 |
+| `about` / `story` | 400 / 4000 letters |
 
 ## What makes it good
 

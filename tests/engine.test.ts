@@ -66,6 +66,12 @@ describe('manifest', () => {
     expect((await readManifest(game("scores: 'time'"))).manifest.scores).toBe('time');
     expect((await readManifest(game("scores: 'miles'"))).manifest.scores).toBe('points');
   });
+  test('the story is for who works on the game, and not among the facts that every browser gets', async () => {
+    const { manifest, story } = await readManifest(game('duration: 5, story: `\n    One.\n\n    Two.\n  `'));
+    expect(story).toBe('One.\n\nTwo.');
+    expect(JSON.stringify(manifest)).not.toContain('Two.');
+    expect((await readManifest(game('duration: 5'))).story).toBe('');
+  });
   test('kits bring their settings', async () => {
     const { manifest } = await readManifest(game('duration: 0, use: [rounds({ count: 5, seconds: 40 })]'));
     expect(manifest.settings.rounds?.default).toBe(5);

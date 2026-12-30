@@ -29,6 +29,8 @@ README.md for what it is, PLAN.md for what comes next.
 
 - **Games stay small.** What two games need belongs in a kit or the engine. But kits use only the
   public API, and a game can always do the same by itself: nothing is possible only for a kit.
+- **The story comes first.** A game says in `story` what it is meant to be. Change that before the code, and read the two
+  together after a playtest. A game without one gets it when you work on it. It never goes to a browser with the facts of a game.
 - **The server decides.** A browser sends keys and gets what this player may see. Anonymous games must
   not leak who is a player: no names, teams, or ids in the snapshots.
 - **A script is hostile.** It runs in QuickJS inside a child process with `--permission`, no

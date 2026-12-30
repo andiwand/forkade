@@ -7,6 +7,20 @@ defineGame({
   name: 'Bad Manners',
   about:
     'A very formal dinner on a floor that falls apart. Shove your friends off the edge, throw the furniture, and be the last guest standing. But if you bump into somebody, bow and apologise, or it costs you a point.',
+  story: `
+    You are guests at a very formal dinner, high above the clouds, and the floor falls apart.
+    Aim: be the last guest on the floor. It takes a few rounds.
+
+    1. The table is laid, the chairs stand along it. Shoving is fine, and so is throwing chairs, bottles and the cake.
+    2. Tile after tile warns, and falls. The room gets smaller, and people get closer.
+    3. Who runs into somebody has to bow and apologise at once, or loses a point. That is the joke: polite words in a brawl,
+       and a bow at the edge of a hole is a risk.
+
+    Tense: bow now, or first get away from the edge?
+    The end: one guest is left, or one team, and bows. Who fell sits out the rest of a short round.
+    Points for the last one, for who sends somebody over the edge, and for a good throw.
+    Never: blood or weapons that kill. A tile that falls without a warning.
+  `,
   realm: 'manor',
   players: { min: 1, max: 8, fill: 6 },
   modes: ['alone', 'teams'],

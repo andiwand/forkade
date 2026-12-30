@@ -78,6 +78,24 @@ test('writes, sees its mistake, repairs, and saves', { timeout: 30_000 }, async 
   for (let i = 1; i < requests.length; i++) expect(requests[i]!.messages.slice(0, requests[i - 1]!.messages.length)).toEqual(requests[i - 1]!.messages);
 });
 
+test('asks for the story, and whether it is still true', { timeout: 30_000 }, async () => {
+  const told = GOOD.replace('Duck Race', 'Duck Tale').replace("about: 'x',", "about: 'x', story: 'Ducks look for five stars.',");
+  await wish([
+    { tools: [['write_game', { code: GOOD.replace('Duck Race', 'Duck Tale') }]] },
+    { tools: [['write_game', { code: told }]] },
+    { tools: [['edit_game', { old: 'count: 5', new: 'count: 6' }]] },
+    { tools: [['edit_game', { old: 'five stars', new: 'six stars' }]] },
+    { tools: [['playtest', {}]] },
+    { say: 'Quack.' },
+  ]);
+  const said = requests.slice(1).map((r) => JSON.stringify(r.messages.at(-1)));
+  expect(said[0]).toContain('no story yet');
+  expect(said[1]).not.toMatch(/story/);
+  expect(said[2]).toContain('story is as it was');
+  expect(said[3]).not.toMatch(/story is/);
+  expect(said[4]).toContain('Ducks look for six stars.');
+});
+
 test('mixes games: gets the code of both, and remembers where it comes from', { timeout: 30_000 }, async () => {
   const { job } = await wish([{ tools: [['write_game', { code: GOOD.replace('Duck Race', 'Duck Ship') }]] }, { say: 'Quack.' }], ['longship', 'bad-manners']);
   expect(job.state).toBe('done');

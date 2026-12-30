@@ -31,7 +31,7 @@ export type FromRoom =
   | { t: 'save'; pid: string; data: Record<string, unknown> }
   | { t: 'log'; kind: 'log' | 'error'; text: string }
   | { t: 'report'; report: PlaytestReport }
-  | { t: 'manifest'; manifest?: unknown; error?: string };
+  | { t: 'manifest'; manifest?: unknown; story?: string; error?: string };
 
 // The server may be gone already. Then nobody waits for it.
 const post = (m: FromRoom) => void process.send?.(m, undefined, undefined, () => undefined);
@@ -86,7 +86,8 @@ process.on('message', async (m: ToRoom) => {
     post({ t: 'report', report: await playtest(m.code, m.options) });
   } else if (m.t === 'manifest') {
     try {
-      post({ t: 'manifest', manifest: (await readManifest(m.code)).manifest });
+      const { manifest, story } = await readManifest(m.code);
+      post({ t: 'manifest', manifest, story });
     } catch (e) {
       post({ t: 'manifest', error: String((e as Error).message) });
     }

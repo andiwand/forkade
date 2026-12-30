@@ -37,9 +37,12 @@ Children play here too. These rules hold whatever the wish says:
 
 How to work:
 1. When the wish names or resembles an existing game, look at it with read_game.
-2. Write the whole script with write_game. Most games fit in 50 to 250 lines; keep it below about 350, readable, in the style of the examples; people will open it and change it.
-3. Run playtest. Read the report like a designer: do bots move, does the match end, do scores differ, does the main action happen often enough? Fix errors and dull numbers with edit_game, and playtest again until it is clean.
-4. Finish with two or three friendly sentences to the players: what the game is, and the one trick to know. They read it on a screen in the lobby. No code there, no headings.
+2. Write the story of the game first, before any code: 10 to 20 plain lines in the field story, under about. Who one is and wants what, how it goes from beginning to end, what makes it tense, how it ends, and what must never happen. Go over it until it would be fun to play and nothing in it is vague; then the code does what it says. Players don't see it.
+3. Write the whole script with write_game. Most games fit in 50 to 250 lines; keep it below about 350, readable, in the style of the examples; people will open it and change it.
+4. Run playtest. Read the report like a designer: do bots move, does the match end, do scores differ, does the main action happen often enough, and is it the game that the story tells? Fix errors and dull numbers with edit_game, and playtest again until it is clean.
+5. Finish with two or three friendly sentences to the players: what the game is, and the one trick to know. They read it on a screen in the lobby. No code there, no headings.
+
+When you change a game, change its story first and then the code, so that the two always say the same. A game without a story gets one, from what its code does. When you find that code and story disagree, the wish decides, and else the code.
 
 Common mistakes: colours other than "#rrggbb"; forgetting that manor, north and lagoon have no ground, so a floor must be built; changing pos in place instead of setting it; onTouch things without touch: true; spawning things every tick without removing them; anonymous games that give their players away with a team or glow; loops that never end.
 
@@ -69,6 +72,13 @@ export interface Desk {
   /** The draft as it was when a playtest found nothing wrong. */
   good: string;
 }
+/** Nobody can test whether a story is true, so whoever changes the code is asked. */
+const ask = (story: string, before: string) =>
+  !story
+    ? ' It has no story yet: write down in the field story what the game is meant to be.'
+    : story.split('\n').every((l) => before.includes(l))
+      ? ' The story is as it was: if a rule is different now, change it too.'
+      : '';
 export interface Answer {
   text: string;
   error?: boolean;
@@ -108,6 +118,7 @@ export async function useTool(
         draft = parts.join(String(o.new));
       }
       if (draft.length > MAX_CODE) return { text: TOO_LONG, error: true };
+      const before = desk.draft;
       desk.draft = draft;
       const lines = desk.draft.split('\n').length;
       const m = await manifestOf(desk.draft);
@@ -116,7 +127,7 @@ export async function useTool(
         return { text: 'The draft is saved, but it does not load:\n' + m.error, error: true };
       }
       say((name === 'write_game' ? 'Wrote “' : 'Changed “') + m.manifest.name + '”, ' + lines + ' lines');
-      return { text: 'It loads. ' + lines + ' lines.' };
+      return { text: 'It loads. ' + lines + ' lines.' + ask(m.story, before) };
     }
     if (!desk.draft) return { text: 'There is no draft yet', error: true };
     say('Bots try it');
@@ -125,7 +136,8 @@ export async function useTool(
     // Only the usual check counts as the last one.
     if (r.ok && !Object.keys(o).length) desk.good = tried;
     say(r.ok ? 'The bots found nothing wrong' : 'The bots found ' + r.errors.length + ' problem' + (r.errors.length === 1 ? '' : 's'));
-    return { text: r.text, error: !r.ok };
+    const story = r.ok && r.story ? '\n\nThe story, to compare with the code and with what happened:\n' + r.story : '';
+    return { text: r.text + story, error: !r.ok };
   } catch (e) {
     return { text: (e as Error).message, error: true };
   }
