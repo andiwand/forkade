@@ -409,7 +409,7 @@ defineGame({
     if (game.state.phase !== 'buy') return;
     if (this.has(p, i) || d.money < price) {
       p.sound('error');
-      return p.tip(d.money < price ? 'Not enough money' : 'You have that already');
+      return p.tip(d.money < price ? 'That is $' + (price - d.money) + ' more than you have' : 'You have that already');
     }
     d.money -= price;
     p.sound('coin');
@@ -509,10 +509,13 @@ defineGame({
     if (!game.round) return;
     const [one, two] = game.teams;
     const lines = [one!.name + ' ' + game.roundWins.join(' : ') + ' ' + two!.name, 'Standing: ' + [0, 1].map((t) => this.standing(game, t).length).join(' : ')];
-    if (game.state.phase === 'buy') lines.push('Money: $' + p.data.money);
+    const money = 'Money: $' + p.data.money;
+    // Large where one looks at the shelves, small afterwards.
+    const buys = game.state.phase === 'buy' && p.alive;
+    if (!buys) lines.push(money);
     if (p.data.ducks) lines.push('Duck grenades: ' + p.data.ducks);
     const off = { 'Right click': p.data.gun !== SNIPER && 'Only the sniper has something to look through', Q: !p.data.ducks && 'You have no duck grenade' };
-    return { objective: this.job(game, p), lines, off };
+    return { objective: this.job(game, p), lines, off, draw: buys ? [{ x: 0, y: 70, size: 6, text: money, color: GOLD }] : [] };
   },
 
   // --- Bots ---
