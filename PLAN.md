@@ -57,6 +57,7 @@ In this order:
    - suggestions to tap for tablets and phones, and pickers for a colour, a model, a sound and a place
    - the documentation of the API as a search beside the code
    - a workshop for two people
+   - going back faster late in a match: at 180 s it takes 5.6 s, because the match is replayed twice
 7. **Faster scripts**, when the numbers in the admin panel ask for it. Measured: compiled by V8 instead of read by QuickJS, the scripts
    of six games ran 1.8 to 8 times faster, and a whole step 1.4 to 7 times. V8 alone is no safe sandbox, so the process around it
    would have to be the wall. Games in another language would need a compiler on the server, and nobody could change them
