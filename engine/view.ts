@@ -123,6 +123,12 @@ export class View {
     for (const v of this.viewers.values()) if (v.events.length < 300 && !(by?.hidden && v.blind.has(by.id))) v.events.push(ev);
   }
 
+  /** The strike of somebody, whose own browser may have shown it already. */
+  strike(ev: Extract<GameEvent, { e: 'swing' | 'sound' }>, by: Actor) {
+    for (const v of this.viewers.values())
+      if (v.events.length < 300 && !(by.hidden && v.blind.has(by.id))) v.events.push(v.actor === by ? { ...ev, own: 1 } : ev);
+  }
+
   at(n: string, p: Vec3, v: number, by?: Actor) {
     this.all({ e: 'sound', n, p: p.map(r2) as Vec3, v }, by);
   }
@@ -302,6 +308,7 @@ export class View {
           params: this.room.params(me),
           hp: me.maxHp > 0 ? [Math.ceil(me.hp), me.maxHp] : null,
           ammo: me.weapon && me.weapon.kind !== 'melee' && me.ammo >= 0 ? me.ammo : null,
+          blow: this.room.shots.blow(me),
           using: r2(using),
           near: me.using?.id ?? (me.dead || me.frozen || this.room.phase !== 'play' ? null : (this.room.findUse(me)?.id ?? null)),
         });

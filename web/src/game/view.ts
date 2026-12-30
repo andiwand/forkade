@@ -55,6 +55,7 @@ import { Critter, CRITTERS, forgetCritters } from './critter.ts';
 import { Dino, DINOS, forgetDinos } from './dino.ts';
 import { Dragon, forgetDragons } from './dragon.ts';
 import { Archer } from './bow.ts';
+import { Blows } from './blows.ts';
 import { Build, degrees, type Pose } from './build.ts';
 import { Character, forgetCharacters, heldAt, pointed, putts } from './character.ts';
 import { Environment } from './environment.ts';
@@ -268,6 +269,7 @@ export class View {
   /** The solids that have moved with the last message. */
   private movers = new Set<number>();
   private params: CharParams | null = null;
+  private blows = new Blows();
   private pending: InputStep[] = [];
   private outbox: InputStep[] = [];
   private seq = 0;
@@ -394,6 +396,7 @@ export class View {
     this.k = 0;
     this.pending = [];
     this.outbox = [];
+    this.blows = new Blows();
     // The steps keep counting: old ones that arrive late must not look newer than the next ones.
     this.params = null;
     this.input.wheels = null;
@@ -798,8 +801,9 @@ export class View {
   }
 
   private event(e: GameEvent) {
-    if (e.e === 'sound') this.sound.play(e.n, e.p, e.v);
-    else if (e.e === 'fx') {
+    if (e.e === 'sound') {
+      if (!(e.own && this.blows.heard())) this.sound.play(e.n, e.p, e.v);
+    } else if (e.e === 'fx') {
       // Nothing is drawn, so nothing would ever go away again.
       if (document.hidden) return;
       const near = Math.hypot(e.p[0] - this.focus.x, e.p[2] - this.focus.z) < 90;
@@ -808,17 +812,7 @@ export class View {
     } else if (e.e === 'shake') this.shaking = Math.max(this.shaking, e.v);
     else if (e.e === 'swing') {
       const a = this.actors.get(String(e.a));
-      if (a) {
-        a.ch.swing = 1;
-        a.turnUntil = performance.now() + 650;
-        // A blade leaves an arc of light in the air. An axe is no blade: it goes into something.
-        const blade = { sword: '#dff3ff', club: '#ffd9a0' }[a.v.weapon ?? ''];
-        if (blade && !document.hidden) {
-          // To where they strike, also when they are still turning there.
-          const [k, y] = [a.v.scale ?? 1, a.v.r ?? a.yaw];
-          this.fx.play('slash', [a.p[0], a.p[1] + 0.85 * k, a.p[2]], blade, 1.55 * k, [a.p[0] - Math.sin(y), 0, a.p[2] - Math.cos(y)]);
-        }
-      }
+      if (a && !(e.own && this.blows.told(this.seq - (this.me?.ack ?? 0)))) this.swing(a, a.v.r ?? a.yaw);
     } else if (e.e === 'move') {
       this.actors.get(String(e.a))?.ch.act(e.n, e.secs);
     } else if (e.e === 'act') this.ents.get(e.id)?.creature?.act(e.n, e.secs);
@@ -828,6 +822,23 @@ export class View {
       this.shot = e.cam;
       this.setMode(e.cam?.mode ?? this.wv.camera ?? this.info!.camera);
     } else this.on.onEvent(e);
+  }
+
+  /** y: where they strike to, also when they are still turning there. */
+  private swing(a: Actor, y: number) {
+    a.ch.swing = 1;
+    a.turnUntil = performance.now() + 650;
+    // A blade leaves an arc of light in the air. An axe is no blade: it goes into something.
+    const blade = { sword: '#dff3ff', club: '#ffd9a0' }[a.v.weapon ?? ''];
+    if (!blade || document.hidden) return;
+    const k = a.v.scale ?? 1;
+    this.fx.play('slash', [a.p[0], a.p[1] + 0.85 * k, a.p[2]], blade, 1.55 * k, [a.p[0] - Math.sin(y), 0, a.p[2] - Math.cos(y)]);
+  }
+  /** The own weapon, before the server knows about it. */
+  private strike(own: Actor) {
+    this.swing(own, this.input.yaw);
+    const how = this.me!.blow![1];
+    if (how !== 'throw') this.sound.play(how, [own.p[0], own.p[1] + 1, own.p[2]], how === 'swing' ? 0.6 : 1);
   }
 
   /** Someone said something in the chat: a bubble, unless the game hides who is who. */
@@ -927,6 +938,7 @@ export class View {
       this.prev = { ...this.char };
       this.step(i);
       this.pending.push(i);
+      if (this.blows.step(i.b, this.me?.blow, this.me?.ammo ?? null)) this.strike(own);
       this.outbox.push(i);
       if (this.pending.length > 120) this.pending.shift();
     }
@@ -1094,7 +1106,8 @@ export class View {
       if (a.v.ride === 'fly') root.position.y += 0.34;
       const flies = !!a.lies;
       // Who sits in a plane or on a dragon holds on when it tumbles. On a dragon one sits as on a horse.
-      const how = flies || saddled ? { ...a.v, ...(saddled && { ride: 'gallop' as const }), f: (a.v.f ?? 1) & ~2 } : a.v;
+      const pulls = me && this.blows.draw !== null ? { ...a.v, draw: this.blows.draw } : a.v;
+      const how = flies || saddled ? { ...pulls, ...(saddled && { ride: 'gallop' as const }), f: (a.v.f ?? 1) & ~2 } : pulls;
       a.ch.animate(
         dt,
         how,
@@ -1575,7 +1588,7 @@ export class View {
     } else if (this.mode === 'first' && f === own) {
       cam.position.set(c.x, c.y + EYE + 0.1, c.z);
       cam.rotation.set(pitch, yaw, 0, 'YXZ');
-      this.archer?.move(own?.v.draw ?? 0, dt, yaw, pitch, own?.speed ?? 0);
+      this.archer?.move(this.blows.draw ?? own?.v.draw ?? 0, dt, yaw, pitch, own?.speed ?? 0);
       // A drawn bow looks closer.
       fov = 74 - 16 * (this.archer?.bow.pull ?? 0);
     } else {

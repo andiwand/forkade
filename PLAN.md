@@ -36,18 +36,17 @@
 - Building the world by hand in the workshop: move, turn, lift, size, colour, copy and add things, also with a finger, and the script
   changes with it
 - Mistakes at their line, a console, and a journal of what went wrong in real matches, for the makers, the admin and Claude
+- One's own weapon strikes, shoots and sounds at the press of the button, whatever the ping; the server still decides what was hit
 
 ## Next
 
 In this order:
 
-1. **One's own hits at once.** An axe blow shows after 65 ms without any delay in the network, and after 200 ms with a ping of 150.
-   The browser could begin the swing, the shot and the sound itself, and the server still decides what was hit.
-2. **A few games that really grip.** Bun Fight, One More Night and Last Circle first: bots that are hard to beat, a match that gets harder,
+1. **A few games that really grip.** Bun Fight, One More Night and Last Circle first: bots that are hard to beat, a match that gets harder,
    and a reason to play again.
-3. **Go through the sounds**, one after the other, by ear.
-4. **Weak laptops and phones**: measure the frame rate, first of a big crowd at night in One More Night.
-5. **More for the workshop**:
+2. **Go through the sounds**, one after the other, by ear.
+3. **Weak laptops and phones**: measure the frame rate, first of a big crowd at night in One More Night.
+4. **More for the workshop**:
    - building by hand: fix the place of things that the game puts there by chance, without Claude; the ground, the light and where
      players begin; a gamepad
    - a debug view: the bodies of things, touch areas, ways and goals of the bots, and what each hook costs
@@ -56,7 +55,7 @@ In this order:
    - the documentation of the API as a search beside the code
    - a workshop for two people
    - going back faster late in a match: at 180 s it takes 5.6 s, because the match is replayed twice
-6. **Faster scripts**, when the numbers in the admin panel ask for it. Measured: compiled by V8 instead of read by QuickJS, the scripts
+5. **Faster scripts**, when the numbers in the admin panel ask for it. Measured: compiled by V8 instead of read by QuickJS, the scripts
    of six games ran 1.8 to 8 times faster, and a whole step 1.4 to 7 times. V8 alone is no safe sandbox, so the process around it
    would have to be the wall. Games in another language would need a compiler on the server, and nobody could change them
    quickly in the browser any more.

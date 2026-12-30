@@ -61,6 +61,8 @@ export interface Actor {
   weapon: Weapon | null;
   ammo: number;
   cool: number;
+  /** Until this tick a new weapon does nothing. */
+  idle: number;
   /** How far the bow is drawn, 0 to 1. */
   draw: number;
   using: Ent | null;

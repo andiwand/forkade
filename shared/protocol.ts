@@ -122,6 +122,9 @@ export interface ScoreRow {
   pid: string | null;
 }
 
+/** every: seconds from one strike to the next, or until it is drawn. how: 'swing' and the shots are also their sounds. auto: goes on while
+ *  the button is held. */
+export type Blow = [every: number, how: 'swing' | 'shot' | 'bigshot' | 'throw' | 'bow', auto?: 1];
 export interface MeState {
   /** The last input that the server has used. */
   ack: number;
@@ -129,6 +132,8 @@ export interface MeState {
   s: [number, number, number, number, number, number, number, number, number, number, number, number?, number?, number?, number?];
   params: CharParams;
   ammo: number | null;
+  /** What the own weapon does at once when one presses the button. Without it there is none, or it can't strike now. */
+  blow?: Blow;
   /** The own health and how much there can be, in games that have it. */
   hp: [number, number] | null;
   /** How far the held "use" is, 0 to 1. */
@@ -191,13 +196,14 @@ export interface MusicWish {
 }
 
 export type GameEvent =
-  | { e: 'sound'; n: string; p?: Vec3; v?: number }
+  /** own: it goes with the strike of whoever gets this, whose browser may have shown it before. */
+  | { e: 'sound'; n: string; p?: Vec3; v?: number; own?: 1 }
   | { e: 'fx'; n: string; p: Vec3; color?: string; to?: Vec3; size?: number }
   | { e: 'banner'; text: string; sub?: string; color?: string; secs?: number }
   | { e: 'feed'; text: string }
   | { e: 'tip'; text: string }
   | { e: 'shake'; v: number }
-  | { e: 'swing'; a: number }
+  | { e: 'swing'; a: number; own?: 1 }
   | { e: 'move'; a: number; n: (typeof MOVES)[number]; secs?: number }
   /** What a thing with limbs does: id is the thing. */
   | { e: 'act'; id: number; n: Act; secs?: number }

@@ -152,7 +152,7 @@ export class Room {
   private saves = new Map<string, Record<string, unknown>>();
   timeLeft: number | null = null;
   /** Slow motion: how fast time runs, where that goes to, and for how many more seconds (0: until the game says so). */
-  private slow = { now: 1, to: 1, left: 0 };
+  slow = { now: 1, to: 1, left: 0 };
   anonymous = false;
   killY = -12;
   phaseT = 0;
@@ -253,6 +253,7 @@ export class Room {
       weapon: null,
       ammo: 0,
       cool: 0,
+      idle: 0,
       draw: 0,
       using: null,
       used: 0,
@@ -803,7 +804,7 @@ export class Room {
   }
 
   /** Whether somebody can do something now. */
-  private live(a: Actor) {
+  live(a: Actor) {
     return !a.dead && a.stun <= 0 && !a.frozen && this.phase === 'play';
   }
 
@@ -850,6 +851,7 @@ export class Room {
         const d = lookDir(a.yaw, Math.max(-0.4, Math.min(1.2, a.pitch + 0.22)));
         this.matter.letGo(a, [d[0] * 13 + a.c.vx * 0.5, d[1] * 13 + 1, d[2] * 13 + a.c.vz * 0.5]);
         a.cool = 0.4;
+        a.idle = this.ticks + 13;
         return;
       }
     }
@@ -861,7 +863,7 @@ export class Room {
         // A quick press is a mistake with a bow, and a short throw with anything else.
         if (a.draw > 0.2 || w.model !== 'bow') {
           if (a.ammo > 0) a.ammo--;
-          if (w.model !== 'bow') this.shown.all({ e: 'swing', a: a.pub });
+          if (w.model !== 'bow') this.shown.strike({ e: 'swing', a: a.pub }, a);
           this.events.push(['loose', a.id, r2(a.draw)]);
         }
         a.draw = 0;
@@ -1328,6 +1330,7 @@ export class Room {
         }
         a.ammo = a.weapon ? finite((x as Record<string, unknown>).ammo, -1) : 0;
         a.cool = 0.2;
+        a.idle = this.ticks + 7;
         a.draw = 0;
         break;
       case 'ammo':

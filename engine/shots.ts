@@ -1,13 +1,15 @@
 // Weapons: what a blow or a shot hits, and what is in the way.
 import { EYE, HEIGHT, RADIUS, RUNNERS, SADDLE, aimRay, lookDir, makeSolid, rayCylinder, raySolid, rideSize, type Vec3 } from '../shared/physics.ts';
 import { isColor } from '../shared/look.ts';
-import { BTN } from '../shared/protocol.ts';
+import { BTN, type Blow } from '../shared/protocol.ts';
 import { rideOf, yawOf, type Actor, type Weapon } from './actors.ts';
 import { r2, r3 } from './clean.ts';
 import type { Room } from './room.ts';
 
 /** So many steps back a shot looks for where somebody was. */
 export const REWIND = 12;
+
+const loud = (w: Weapon) => (w.damage > 60 ? 'bigshot' : 'shot');
 
 export class Shots {
   private gauss = () => (this.room.rnd() + this.room.rnd() + this.room.rnd() - 1.5) * 1.2;
@@ -17,6 +19,15 @@ export class Shots {
     this.room = room;
   }
 
+  /** What the weapon of somebody would do at once, for their browser. */
+  blow(a: Actor): Blow | undefined {
+    const w = a.weapon;
+    if (!w || a.hold || a.idle > this.room.ticks || !this.room.live(a) || this.room.slow.now !== 1) return undefined;
+    if (w.kind === 'bow') return [r3(w.cooldown), w.model === 'bow' ? 'bow' : 'throw'];
+    const how = w.kind === 'melee' ? 'swing' : loud(w);
+    return w.auto ? [r3(w.cooldown), how, 1] : [r3(w.cooldown), how];
+  }
+
   fire(a: Actor, w: Weapon) {
     if (w.kind === 'gun' && a.ammo === 0) {
       if (a.buttons & ~a.was & BTN.primary) this.room.shown.at('click', [a.c.x, a.c.y + 1, a.c.z], 0.6, a);
@@ -24,13 +35,13 @@ export class Shots {
     }
     a.cool = w.cooldown;
     this.room.count(w.kind === 'gun' ? 'shot' : 'swing');
-    this.room.shown.all({ e: 'swing', a: a.pub }, a);
+    this.room.shown.strike({ e: 'swing', a: a.pub }, a);
     // Others stand where the shooter saw them.
     const back = a.pid ? Math.max(0, Math.min(REWIND - 1, this.room.ticks - a.viewTick)) : 0;
     const spot = (t: Actor): Vec3 => t.history.at(-1 - back) ?? [t.c.x, t.c.y, t.c.z];
     if (w.kind === 'melee') {
       const f = lookDir(a.yaw, 0);
-      this.room.shown.at('swing', [a.c.x, a.c.y + 1, a.c.z], 0.6, a);
+      this.room.shown.strike({ e: 'sound', n: 'swing', p: [r2(a.c.x), r2(a.c.y + 1), r2(a.c.z)], v: 0.6 }, a);
       let hit = false;
       for (const t of this.room.actors.values()) {
         if (t === a || t.dead || t.ghost || t.hidden) continue;
@@ -64,7 +75,7 @@ export class Shots {
     const eye: Vec3 = [a.c.x, a.c.y + (this.room.camera === 'top' ? 0.95 : EYE), a.c.z];
     if (!this.clear(eye, ray.o)) ray = { o: eye, d: ray.d };
     const muzzle: Vec3 = [a.c.x - Math.sin(a.yaw) * 0.5 + Math.cos(a.yaw) * 0.25, a.c.y + 1.05, a.c.z - Math.cos(a.yaw) * 0.5 - Math.sin(a.yaw) * 0.25];
-    this.room.shown.at(w.damage > 60 ? 'bigshot' : 'shot', muzzle, 1, a);
+    this.room.shown.strike({ e: 'sound', n: loud(w), p: muzzle.map(r2) as Vec3, v: 1 }, a);
     for (let n = 0; n < w.pellets; n++) {
       const s = w.spread / 57.3;
       const d = lookDir(a.yaw + this.gauss() * s, pitch + this.gauss() * s);
