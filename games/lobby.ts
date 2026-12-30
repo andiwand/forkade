@@ -82,6 +82,8 @@ const SONGS: [TuneName, string][] = [
   ['ode', 'Ode to Joy'],
 ];
 const DANCE = [5.4, 0.14, 7];
+/** The bucket with the balls for the dogs. */
+const BALLS = [2.2, 0.1, 13.2];
 /** Where one plans a game night. */
 const TABLE = [6.4, 0.14, 11];
 /** The archery range: one stands here and shoots to +z. */
@@ -140,7 +142,7 @@ defineGame({
     2. At the computer one makes a new game, at the mirror one changes one's look, and at a table one plans a game night.
     3. To play around: football, a bow and targets, a trampoline, a dance floor, a jukebox, and arcade machines with small games.
     4. To ride: a carousel, a Ferris wheel, a balloon, a cable car up to a lookout, a helicopter for one, and horses.
-    5. Dogs and cats walk around, come along and like snacks. In the forest they chase squirrels and birds, which get away.
+    5. Dogs and cats walk around, come along and like snacks. A dog brings back a ball from the bucket. In the forest they chase squirrels and birds, which get away.
     6. Whoever likes it quiet sits down at the campfire, in the forest or up on the mountain.
 
     Good when: two people who wait find something to do together without a word about rules.
@@ -253,11 +255,15 @@ defineGame({
     this.bigWheel(game);
     this.helicopter(game);
     this.animals(game);
-    // For the pets.
-    game.spawn({
-      ...{ model: 'ball', pos: [6.5, 0.4, 7], size: [0.28, 0.28, 0.28], color: '#c6f04d', color2: '#fff3e0' },
-      ...{ carry: true, bounce: 0.6, stay: 45, tag: 'throw' },
-    });
+    // For the dogs: a bucket full of balls, next to the biscuits. A ball that nobody plays with is back in it after a while.
+    game.spawn({ model: 'bucket', pos: BALLS, size: [0.8, 0.5, 0.8], color: '#4db8ff', color2: '#fff3e0' });
+    game.spawn({ shape: 'none', pos: BALLS, size: [0.76, 0.36, 0.76], solid: true });
+    ['#c6f04d', '#ff8a5c', '#ff8ad1'].forEach((color, i) =>
+      game.spawn({
+        ...{ model: 'ball', pos: this.inBucket(i), size: [0.28, 0.28, 0.28], color, color2: '#fff3e0' },
+        ...{ carry: true, bounce: 0.6, stay: 45, tag: 'throw', data: { i, last: null, lies: 0 } },
+      }),
+    );
 
     // Nothing grows where one plays.
     const keep: any[] = [JUMP, DOCK];
@@ -1252,6 +1258,23 @@ defineGame({
     p.push([p.pos[0] * back, p.pos[1] > 62 ? -30 * dt : 0, p.pos[2] * back]);
   },
 
+  inBucket: (i) => V.add(BALLS, V.circle(0.17, i, 3, 0.37)),
+  /** Every five seconds: a ball that has not moved for half a minute goes back into the bucket. */
+  tidy(game: Game) {
+    for (const ball of game.find('throw')) {
+      const d = ball.data;
+      const home = this.inBucket(d.i);
+      // In the mouth of a dog it can't be picked up.
+      const still = !ball.holder && ball.carry && V.flat(ball, home) > 0.5 && d.last && V.dist(ball.pos, d.last) < 0.05;
+      d.last = ball.pos;
+      d.lies = still ? d.lies + 5 : 0;
+      if (d.lies < 30) continue;
+      game.fx('smoke', ball, { size: 0.4 });
+      ball.pos = home;
+      d.lies = 0;
+    }
+  },
+
   // --- Horses to ride, and dogs and cats that run around ---
 
   animals(game: Game) {
@@ -1454,6 +1477,7 @@ defineGame({
     });
   },
   start(game) {
+    game.every(5, () => this.tidy(game));
     game.every(0.5, () => {
       for (const t of game.state.dance) t.color = chance(0.5) ? pick(['#ff2e88', '#00e5ff', '#ffe14d', '#7a5cff']) : '#30343f';
     });

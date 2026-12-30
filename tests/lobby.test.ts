@@ -84,6 +84,26 @@ test('a cat leaves the ball to the dogs', async () => {
   expect(errors).toEqual([]);
 }, 60_000);
 
+test('the balls lie in their bucket, and a forgotten one is back in it after a while', async () => {
+  const { errors, inside, run, me, put } = await visit(4, ['a']);
+  put('a', 0, 0.3, 5);
+  run(60);
+  const ents = [...inside.ents.values()];
+  const balls = ents.filter((e) => e.v.model === 'ball' && e.size[0] < 0.4);
+  const bucket = ents.find((e) => e.v.model === 'bucket' && e.size[0] > 0.7);
+  const inIt = () => balls.filter((b) => Math.hypot(b.pos[0] - bucket.pos[0], b.pos[2] - bucket.pos[2]) < 0.4 && b.pos[1] > 0.4).length;
+  expect([balls.length, inIt()]).toEqual([3, 3]);
+  // Let go and not thrown: no dog goes for it.
+  inside.matter.take(me('a'), balls[0], true);
+  run(5);
+  inside.matter.letGo(me('a'));
+  run(60);
+  expect(inIt()).toBe(2);
+  run(30 * 60);
+  expect(inIt()).toBe(3);
+  expect(errors).toEqual([]);
+}, 60_000);
+
 test('a pet brings back what its person throws', async () => {
   const errors: string[] = [];
   const room = await Room.open({

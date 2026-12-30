@@ -19,8 +19,8 @@ interface Shape {
   hind?: Part[];
   lower: Part[];
   neck: { at: [number, number, number]; parts: Part[] };
-  /** Where on the neck it holds something, how big that can be, and the lower jaw that is open for it. */
-  mouth?: { at: [number, number, number]; size: number; jaw: Part[] };
+  /** Where on the neck it holds something, at the tip of its closed mouth, and how big that can be. */
+  mouth?: { at: [number, number, number]; size: number };
   /** up: how far it is lifted to the back, in radians. wags: a dog. It is held like that and moves fast,
    *  and the animal sits down when nothing happens. */
   tail: { at: [number, number, number]; parts: Part[]; up: number; wags?: boolean; slow?: boolean };
@@ -167,20 +167,7 @@ const dog = ({ ears, tail, wears }: Style): Shape => ({
       ...(wears === 'collar' ? COLLAR : []),
     ],
   },
-  // Between the jaws, below the nose, so that the eyes look over it.
-  mouth: {
-    at: [0, 0.03, -0.355],
-    size: 0.24,
-    jaw: [
-      skin('B', [
-        [0, 0.13, -0.16, 0.13, 0.07],
-        [0, 0.02, -0.215, 0.125, 0.05],
-        [0, -0.065, -0.29, 0.115, 0.045],
-        [0, -0.105, -0.37, 0.09, 0.04],
-        [0, -0.095, -0.42, 0.03, 0.02],
-      ]),
-    ],
-  },
+  mouth: { at: [0, 0.118, -0.4], size: 0.165 },
   tail: {
     at: [0, 0.62, 0.38],
     up: 0,
@@ -233,7 +220,7 @@ const sized = (s: Shape, k: number): Shape => {
     ...(s.hind ? { hind: all(s.hind) } : {}),
     lower: all(s.lower),
     neck: { at: by(s.neck.at), parts: all(s.neck.parts) },
-    ...(s.mouth ? { mouth: { at: by(s.mouth.at), size: s.mouth.size * k, jaw: all(s.mouth.jaw) } } : {}),
+    ...(s.mouth ? { mouth: { at: by(s.mouth.at), size: s.mouth.size * k } } : {}),
     tail: { ...s.tail, at: by(s.tail.at), parts: all(s.tail.parts) },
   };
 };
@@ -282,18 +269,7 @@ const cat = (style: Style): Shape => {
             : []) as Part[]),
         ],
       },
-      mouth: {
-        at: [0, 0.07, -0.265],
-        size: 0.2,
-        jaw: [
-          skin('B', [
-            [0, 0.16, -0.14, 0.12, 0.06],
-            [0, 0.05, -0.17, 0.11, 0.045],
-            [0, -0.03, -0.24, 0.09, 0.035],
-            [0, -0.03, -0.29, 0.03, 0.02],
-          ]),
-        ],
-      },
+      mouth: { at: [0, 0.13, -0.31], size: 0.16 },
       tail: {
         ...d.tail,
         slow: true,
@@ -720,10 +696,6 @@ export class Beast {
     if (s.mouth) {
       this.mouth = Object.assign(new THREE.Group(), { size: s.mouth.size });
       this.mouth.position.set(...s.mouth.at);
-      const jaw = new THREE.Group();
-      jaw.position.set(...s.mouth.at).negate();
-      add(jaw, 'jaw', s.mouth.jaw);
-      this.mouth.add(jaw);
       this.mouth.visible = false;
       this.neck.add(this.mouth);
     }
