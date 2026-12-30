@@ -438,6 +438,9 @@ export class Things {
           );
           break;
         }
+        case 'through':
+          this.patch(e, 'through', v === null || v === undefined ? null : count(v));
+          break;
         case 'motor':
           this.patch(e, 'motor', v === null ? null : r2(Math.max(0, Math.min(60, Math.abs(finite(v))))));
           break;

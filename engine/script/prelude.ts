@@ -216,6 +216,7 @@ type Aim = { error?: number; delay?: number };
     trail: null,
     motor: null,
     rope: null,
+    through: null,
     label: null,
     use: null,
     hold: 0,
@@ -230,7 +231,17 @@ type Aim = { error?: number; delay?: number };
   };
   const ids = (l: Player | Player[] | null | undefined) => (l === null || l === undefined ? null : (Array.isArray(l) ? l : [l]).map((p) => p.id));
   const out = (k: string, v: any) =>
-    k === 'turn' ? num(v) / DEG : k === 'only' ? ids(v) : k === 'pos' || k === 'size' ? vec(v) : k === 'rope' && v ? { ...v, to: v.to?.id ?? -1 } : v;
+    k === 'turn'
+      ? num(v) / DEG
+      : k === 'only'
+        ? ids(v)
+        : k === 'pos' || k === 'size'
+          ? vec(v)
+          : k === 'rope' && v
+            ? { ...v, to: v.to?.id ?? -1 }
+            : k === 'through'
+              ? (v?.id ?? null)
+              : v;
 
   /** Whether a place is too near to one of these: places, things, or { at, radius }. */
   const close = (list: readonly any[], p: Point, gap: number) => list.some((m) => (m.radius === undefined ? V.flat(m, p) : V.flat(m.at, p) - m.radius) < gap);

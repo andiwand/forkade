@@ -9,6 +9,10 @@ import { cleanWorld, r2, r3, r4, vec, words } from './clean.ts';
 import type { Room } from './room.ts';
 import { Sheets } from './sheets.ts';
 
+/** What tells where somebody is. Of who is hidden, only those get it who see something that is with them. */
+const PLACE = new Set(['p', 'r', 'pitch', 'on']);
+const NOWHERE = '"p":[0,-60,0],"r":0,"pitch":0,"on":0';
+
 /** A message that is already JSON. */
 export class Raw {
   json: string;
@@ -164,21 +168,33 @@ export class View {
     }
     const full = new Map<number, string>();
     const patch = new Map<number, string>();
+    // The same without the place, of those who are hidden.
+    const blindFull = new Map<number, string>();
+    const blindPatch = new Map<number, string>();
     for (const a of this.room.actors.values()) {
       const parts: string[] = [];
       const all: string[] = [];
+      const blindParts: string[] = [];
+      const blindAll: string[] = [];
       for (const [k, v] of Object.entries(this.actorView(a))) {
         const s = JSON.stringify(v ?? null);
         const part = '"' + k + '":' + s;
         all.push(part);
+        if (!PLACE.has(k)) blindAll.push(part);
         if (a.sent.get(k) !== s) {
           a.sent.set(k, s);
           parts.push(part);
+          if (!PLACE.has(k)) blindParts.push(part);
         }
       }
       full.set(a.id, '"' + a.pub + '":{' + all.join(',') + '}');
       if (parts.length) patch.set(a.id, '"' + a.pub + '":{' + parts.join(',') + '}');
+      if (!a.hidden) continue;
+      blindFull.set(a.id, '"' + a.pub + '":{' + [NOWHERE, ...blindAll].join(',') + '}');
+      if (blindParts.length) blindPatch.set(a.id, '"' + a.pub + '":{' + blindParts.join(',') + '}');
     }
+    // What is fixed to them or in their hands shows where they are: the dog that somebody plays, or a treasure that floats.
+    const tells = [...this.room.ents.values()].filter((e) => !e.v.hidden && (e.holder ?? e.stuck?.a)?.hidden);
     const entFull = new Map<number, string>();
     const entPatch = new Map<number, string>();
     for (const e of this.room.ents.values())
@@ -211,14 +227,21 @@ export class View {
       const me = v.actor;
       const a: string[] = [];
       for (const x of crowd) {
-        if (!v.actors.has(x.id)) {
+        const known = !x.hidden || x === me || tells.some((e) => (e.holder ?? e.stuck?.a) === x && (!e.only || (me !== null && e.only.has(me.id))));
+        const all = known ? full : blindFull;
+        const news = known ? patch : blindPatch;
+        // Who comes back into sight is somewhere else by now.
+        const found = known && v.blind.delete(x.id);
+        if (!known) v.blind.add(x.id);
+        if (!v.actors.has(x.id) || found) {
           v.actors.add(x.id);
-          a.push(full.get(x.id)!);
-        } else if (patch.has(x.id)) a.push(patch.get(x.id)!);
+          a.push(all.get(x.id)!);
+        } else if (news.has(x.id)) a.push(news.get(x.id)!);
       }
       for (const id of v.actors)
         if (!this.room.actors.has(id)) {
           v.actors.delete(id);
+          v.blind.delete(id);
           a.push('"' + this.pubOf.get(id) + '":null');
         }
       const e: string[] = [];

@@ -174,6 +174,8 @@ export interface Viewer {
   actor: Actor | null;
   things: Set<number>;
   actors: Set<number>;
+  /** Those of them who are hidden, and whose place they don't get. */
+  blind: Set<number>;
   fresh: boolean;
   events: GameEvent[];
   hud: string;

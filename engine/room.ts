@@ -336,7 +336,7 @@ export class Room {
       a.ack = 0;
       a.silent = 99;
     }
-    this.shown.viewers.set(pid, { pid, actor: a, things: new Set(), actors: new Set(), fresh: true, events: [], hud: '', top: '', me: '' });
+    this.shown.viewers.set(pid, { pid, actor: a, things: new Set(), actors: new Set(), blind: new Set(), fresh: true, events: [], hud: '', top: '', me: '' });
     this.o.send(pid, { t: 'scene', scene: this.scene(a) });
     // The game may have set it before anybody was here, or before a connection broke.
     if (a?.shot) this.shown.viewers.get(pid)!.events.push({ e: 'camera', cam: a.shot });

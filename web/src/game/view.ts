@@ -67,6 +67,7 @@ import { Ribbon } from './ribbon.ts';
 import { Rope } from './rope.ts';
 import { Sheet } from './sheet.ts';
 import { dropMirror, MINE, mirror, mirrors, nextMirror } from './mirror.ts';
+import { drawHoles, Hole, holes } from './hole.ts';
 import { TextSprite } from './text.ts';
 
 /** How far behind the server the others are shown, in ticks. Two messages are then always there. */
@@ -197,6 +198,8 @@ interface Ent {
   ribbon: Ribbon | null;
   faint: boolean;
   rope: Rope | null;
+  /** The view through it. */
+  hole: Hole | null;
   sheet: Sheet | null;
   /** The tick in which it was taken away on its way. It is seen until the picture has come to that moment. */
   gone: number | null;
@@ -531,6 +534,7 @@ export class View {
           ribbon: null,
           faint: false,
           rope: null,
+          hole: null,
           sheet: null,
           gone: null,
         };
@@ -664,6 +668,7 @@ export class View {
     }
     e.body.clear();
     if (e.sheet) e.body.add(e.sheet.mesh);
+    e.hole?.stay();
     e.faint = false;
     // A ball that has rolled turns around its middle.
     e.body.position.set(0, 0, 0);
@@ -772,6 +777,7 @@ export class View {
     e.own.forEach((g) => g.dispose());
     e.ribbon?.dispose();
     e.rope?.dispose();
+    e.hole?.dispose();
     e.sheet?.dispose();
     e.tag?.dispose();
   }
@@ -947,6 +953,7 @@ export class View {
     if (this.paused) return;
     this.renderer.info.reset();
     nextMirror(this.camera);
+    drawHoles(this.renderer, this.scene, this.camera);
     this.composer.render(dt);
   };
 
@@ -1384,8 +1391,16 @@ export class View {
       mouth.getWorldPosition(e.g.position);
       e.g.position.y -= (size[1] * k) / 2;
     }
-    // After all things have their place, because a rope goes from one to another.
+    // After all things have their place, because a rope goes from one to another, and a hole as well.
     for (const e of this.ents.values()) {
+      const out = e.v.through === null || e.v.through === undefined ? null : this.ents.get(e.v.through);
+      if (out && e.g.visible) {
+        e.hole ??= new Hole(e.body);
+        e.hole.set(e.v.size ?? e.size, e.v.shape === 'none', e.v.color ?? '#cccccc', out.body, out.v.size ?? out.size);
+      } else if (e.hole) {
+        e.hole.dispose();
+        e.hole = null;
+      }
       const { rope, color = '#ffffff', color2, hidden, mat = 'matte' } = e.v;
       if (!rope || hidden || !e.g.visible) {
         e.rope?.dispose();
@@ -1713,6 +1728,7 @@ export class View {
     this.graphics = { ...g };
     saveGraphics(this.graphics);
     mirrors(g.mirrors === 'on');
+    holes(g.mirrors === 'on');
     this.scale = 1;
     this.slow = 0;
     this.env.shadows(g.shadows);

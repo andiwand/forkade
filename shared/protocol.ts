@@ -36,6 +36,8 @@ export interface EntView {
   trail?: string | null;
   /** A tube from this thing through these places, to the thing `to` when that is not -1. */
   rope?: { points: Vec3[]; wide: number; flow: number; to: number } | null;
+  /** Its front shows the view out of the front of this thing. */
+  through?: number | null;
   light?: { color: string; power: number; range: number } | null;
   /** An engine that one hears, and how fast it goes. */
   motor?: number | null;

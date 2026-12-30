@@ -306,6 +306,11 @@ interface ThingOptions {
    *  ten times a second is enough. A match can have 60 of them. wide: 0.02 to 1 (0.12). flow: metres a second that something runs through it, which one
    *  sees. It has the color of the thing, with rings in color2. */
   rope?: { points: Point[]; wide?: number; flow?: number; to?: Thing | null } | null;
+  /** Its front shows what one would see on the way out of the front of that thing, as if there were a hole from one to the other,
+   *  for the eyes only: a portal, or a window to somewhere else. Two things that name each other are a pair. The front looks to -z
+   *  at turn 0, and with tilt: [90, 0, 0] it lies on the floor and looks up. With shape: 'none' it is oval. Who has mirrors turned off sees its color
+   *  there, so nothing in a game may depend on the view. Going through is up to the game: teleport, and then push. */
+  through?: Thing | null;
   /** An engine that one hears all the time, deeper or higher by how fast it goes, in metres a second. null is silence. */
   motor?: number | null;
   /** Text that floats above it. */
