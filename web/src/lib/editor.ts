@@ -171,6 +171,8 @@ export function open(el: HTMLElement, code: string, onChange: () => void, onSave
       return true;
     },
     focus: () => editor.focus(),
+    /** The keyboard stays where it is, so that several in a row work. */
+    undo: (again: boolean) => void (again ? model.redo() : model.undo()),
     /** To a line, with the cursor there. */
     show(line: number) {
       editor.revealLineInCenter(line);

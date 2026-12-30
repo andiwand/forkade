@@ -16,6 +16,7 @@
   import Admin from './panels/Admin.svelte';
   import Answers from './panels/Answers.svelte';
   import Ask from './panels/Ask.svelte';
+  import Build from './panels/Build.svelte';
   import Code from './panels/Code.svelte';
   import Computer from './panels/Computer.svelte';
   import GameCard from './panels/GameCard.svelte';
@@ -128,7 +129,16 @@
     return Math.abs(x - w / 2) < 400 && y + 24 > low - tipHigh && y - 24 < low ? h - y + 28 : null;
   });
   const toClick = $derived(
-    !app.watching && needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && !app.coding && !app.labNow?.still && app.connected,
+    !app.watching &&
+      needsLock &&
+      !locked &&
+      playing.how === 'keys' &&
+      !app.panel &&
+      !app.typing &&
+      !app.coding &&
+      !app.building &&
+      !app.labNow?.still &&
+      app.connected,
   );
   /** Nobody has to click: the next key brings the mouse back, too. So it only says so when it takes long. */
   let held = $state(false);
@@ -248,8 +258,8 @@
   // A panel or the chat takes the keys and gives the cursor back.
   $effect(() => {
     if (!input) return;
-    input.blocked = !!app.panel || app.typing || app.coding || !app.connected;
-    if (app.panel || app.coding || app.replaced) input.unlock();
+    input.blocked = !!app.panel || app.typing || app.coding || app.building || !app.connected;
+    if (app.panel || app.coding || app.building || app.replaced) input.unlock();
     if (input.blocked) input.release();
     // Nobody looks at the world behind these.
     if (view) view.paused = ['code', 'wardrobe', 'mini'].includes(app.panel?.kind ?? '');
@@ -388,7 +398,7 @@
   {/snippet}
   {#if app.panel}{@render news(true)}{/if}
 
-  <div class="hud" inert={!!app.panel}>
+  <div class="hud" class:away={app.building} inert={!!app.panel || app.building}>
     <div class="tl">
       {#if inMatch}
         <h3>{app.scene?.title}</h3>
@@ -573,8 +583,9 @@
       {:else}{#key app.top.paused.left}<div class="big">{app.top.paused.left}</div>{/key}{/if}
     </div>{/if}
   {#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}%" style:top="{(1 - point.y) * 50}%"></div>{/if}
-  {#if app.watching && app.connected && !app.panel}<Watching name={followed} {above} {next} onabove={rise} />{/if}
-  {#if touch && !app.guest && input && !app.panel && app.connected && !app.typing}
+  {#if app.building && view}<Build {view} />{/if}
+  {#if app.watching && app.connected && !app.panel && !app.building}<Watching name={followed} {above} {next} onabove={rise} />{/if}
+  {#if touch && !app.guest && input && !app.panel && app.connected && !app.typing && !app.building}
     {#if !app.watching}<Touch {input} {mode} {stick} {jumps} use={prompt?.text ?? null} />{/if}
     <div class="bar3">
       <button aria-label="Menu" onclick={() => (app.panel = { kind: 'menu' })}>☰</button>
@@ -666,6 +677,13 @@
     --dock: clamp(460px, 48vw, 1100px);
     --dock-low: 58dvh;
   }
+  :global(:root.nocode) {
+    --dock: 0px;
+    --dock-low: 0px;
+  }
+  :global(:root.nocode .dock) {
+    visibility: hidden;
+  }
   @media (max-width: 900px) {
     .beside {
       right: 0;
@@ -723,6 +741,9 @@
     border-radius: 50%;
     box-shadow: 0 0 0 2px #0007;
     pointer-events: none;
+  }
+  .away {
+    display: none;
   }
   .hud {
     position: fixed;

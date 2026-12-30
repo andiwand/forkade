@@ -55,6 +55,7 @@ import { Critter, CRITTERS, forgetCritters } from './critter.ts';
 import { Dino, DINOS, forgetDinos } from './dino.ts';
 import { Dragon, forgetDragons } from './dragon.ts';
 import { Archer } from './bow.ts';
+import { Build, degrees, type Pose } from './build.ts';
 import { Character, forgetCharacters, heldAt, pointed, putts } from './character.ts';
 import { Environment } from './environment.ts';
 import { Fx } from './fx.ts';
@@ -302,6 +303,10 @@ export class View {
   ping = 0;
   /** Set by the page: draws nothing while a big panel covers everything. */
   paused = false;
+  /** Somebody builds by hand. */
+  build: Build | null = null;
+  /** The world has just begun anew, and its things are not there yet. */
+  private anew = false;
   /** Since when the match stands still, or null. */
   private halted: number | null = null;
   /** Whether the page shows the world, when its first message came, and how many pictures in a row came in time since. */
@@ -366,6 +371,7 @@ export class View {
     this.fx.clear();
     this.grey.clear();
     this.hold(null);
+    this.anew = true;
     forgetModels();
     forgetCharacters();
     forgetBeasts();
@@ -376,7 +382,10 @@ export class View {
     this.ready = false;
     this.calm = 0;
     this.worlds++;
-    this.on.onReady(false);
+    // Who builds sees no curtain: the next picture has it all.
+    if (this.build) this.ready = true;
+    else this.on.onReady(false);
+    this.halted = null;
     this.input.plane = null;
     this.wv = {};
     this.env.wind.set(0, 0, 0);
@@ -399,6 +408,7 @@ export class View {
     this.tuneSeed = 7 + Math.floor(Math.random() * 1000);
     this.anonymous = false;
     this.realm(true);
+    this.build?.opened();
   }
 
   private realm(atOnce = false) {
@@ -927,7 +937,7 @@ export class View {
     this.slip.multiplyScalar(Math.exp(-dt * 12));
     this.slipTurn *= Math.exp(-dt * 12);
     // What is on its way still arrives, and then all of it stands like in a picture. One can look around.
-    const still = halted && now - this.halted! > 0.3;
+    const still = halted && now - this.halted! > 0.3 && !this.build;
     if (!still) {
       this.moveActors(slow, own, pace);
       this.moveEnts(slow, this.clock);
@@ -1473,7 +1483,63 @@ export class View {
     return this.actors.get(this.watching!) ?? own;
   }
 
+  /** Begins to build, or ends it. */
+  building(on: ConstructorParameters<typeof Build>[0]['on'] | null): Build | null {
+    this.build?.dispose();
+    this.build = null;
+    if (!on) return null;
+    const [x, , z] = this.focus.toArray();
+    const put = (id: number, v: EntView | null) => {
+      const e = this.ents.get(id);
+      if (e) this.dropEnt(e);
+      this.ents.delete(id);
+      if (v) this.snapshot({ t: 's', k: this.k, e: { [id]: v } });
+    };
+    this.build = new Build({ camera: this.camera, scene: this.scene, ents: this.ents, put, at: [x, 0, z], on });
+    this.build.resize(this.size.w, this.size.h);
+    return this.build;
+  }
+  /** The models that the game has made. */
+  models = () => this.wv.models ?? {};
+  /** So many of them stand there. */
+  count = (model: string) => [...this.ents.values()].filter((e) => e.v.model === model).length;
+  /** Where a thing of the match really stands, whatever a hand does with it. */
+  stands(id: number): Pose | null {
+    const e = this.ents.get(id);
+    return e ? { id, pos: [...e.p], turn: degrees(e.v.r ?? e.r), size: [...(e.v.size ?? e.size)] } : null;
+  }
+  /** What stands inside of a thing and has a body but no picture. */
+  inside(p: Pose): Pose[] {
+    const [w, h, d] = p.size;
+    const r = (p.turn * Math.PI) / 180;
+    return [...this.ents.values()].flatMap((e) => {
+      if (e.id === p.id || e.v.shape !== 'none' || e.v.model || !e.v.solid || e.v.hidden) return [];
+      const [x, y, z] = e.p.map((v, i) => v - p.pos[i]!) as Vec3;
+      const size = e.v.size ?? e.size;
+      const [a, b] = [x * Math.cos(r) - z * Math.sin(r), x * Math.sin(r) + z * Math.cos(r)];
+      const far = Math.abs(a) > w / 2 + 0.05 || Math.abs(b) > d / 2 + 0.05 || y < -0.3 || y > h;
+      const big = Math.max(size[0], size[2]) > Math.max(w, d) * 1.15 || size[1] > h * 1.6 + 0.5;
+      return far || big ? [] : [this.stands(e.id)!];
+    });
+  }
+  /** What a thing of the match looks like. */
+  thing = (id: number): EntView | null => this.ents.get(id)?.v ?? null;
+
   private look(dt: number, now: number, own: Actor | undefined) {
+    if (this.build) {
+      this.hold(null);
+      if (this.anew && this.ents.size > 1) {
+        this.anew = false;
+        this.build.settled();
+      }
+      this.build.update(dt);
+      const at = this.build.focused;
+      this.focus.copy(at);
+      this.sound.ear = { p: [at.x, at.y + 1, at.z], yaw: 0 };
+      this.env.update(dt, at, this.camera, 60);
+      this.renderer.toneMappingExposure = this.env.realm.exposure;
+      return;
+    }
     const f = this.followed(own, now);
     const cam = this.camera;
     const p: Vec3 = f ? f.p : [0, 1, 0];
@@ -1735,6 +1801,7 @@ export class View {
     this.size = { w, h };
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.build?.resize(w, h);
     this.apply();
   }
 

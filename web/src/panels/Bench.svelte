@@ -87,6 +87,13 @@
     }
     asking = false;
   }
+  // Who builds by hand has a wish.
+  $effect(() => {
+    if (!app.wish || asking) return;
+    const text = app.wish;
+    app.wish = '';
+    void ask(text);
+  });
   const last = $derived(app.labLines.findLast((l) => l.kind === 'error'));
   /** Mistakes in real matches with this game. */
   let real = $state.raw<JournalLine[]>([]);
@@ -124,6 +131,9 @@
           held = null;
         }}
       />
+      {#if !now.over}<button class="soft" onclick={() => (app.building = true)} title="Move, turn and add things by hand. The code changes with them">
+          Build
+        </button>{/if}
       <span class="small time">{time(Math.floor((held ?? now.frame) / 30))}</span>
       {#if now.again}<button onclick={() => app.order({ do: 'still', on: false, mine: true })} title="Forget what came after, and play">
           Play from here

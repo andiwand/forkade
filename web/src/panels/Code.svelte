@@ -96,6 +96,22 @@ defineGame({
             void send();
           } else void play(false);
         };
+      if (docked) {
+        app.onBuilt = ({ before, code, why }) => {
+          if (why) return say(why);
+          // The match runs it already. What was typed meanwhile and has not run yet comes with it.
+          if (!e.merge(code, before)) say('You have changed the same lines in the code. That stays, and the world goes back');
+          else runs = code;
+          if (e.get() === code) void send();
+          else void play(false);
+        };
+        app.onLine = (line) => e.show(line);
+        app.onUndo = (again) => {
+          const old = e.get();
+          e.undo(again);
+          if (e.get() !== old) void play(false);
+        };
+      }
       changed = !c || !!d || shown !== newest;
       typed = !!d;
       since = from ?? 0;
@@ -120,6 +136,8 @@ defineGame({
     return () => {
       gone = true;
       removeEventListener('pagehide', keep);
+      // What comes too late meets no editor any more.
+      if (docked) app.onBuilt = app.onUndo = app.onLine = () => undefined;
       if (keep() && !app.lab) app.note('Your changes are kept for when you open the code again');
       ed?.close();
       ed = null;

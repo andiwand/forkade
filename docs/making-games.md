@@ -49,6 +49,19 @@ Or tell the computer what you want and let Claude write it; that needs a Claude 
 match goes on from the same moment with the new code. Stop the time, go back to any moment and play on from there. *Console* shows
 `console.log` and every mistake with its line, also those from real matches. *State* shows `game.state` and the `data` of the players.
 *Line by line* shows what the script did in one step, with the values. Click to the left of a line number, and the match stops when it gets there.
+*Build* stops the time at the beginning and lets you build the world by hand: drag things, turn, lift and size them with the handles, copy
+them, and take new ones from the list below. The script changes with it. Where a thing has its place written down as numbers, those numbers
+change. A thing that comes out of a loop gets an entry in the list `handmade` of the game, and so does a new one:
+
+```js
+handmade: [
+  { was: 'streetlamp 4 0 8.5', pos: [6, 0, 8.5] }, // the one that the script puts there stands here
+  { was: 'bench -9.4 0 -9', gone: true },
+  { model: 'tree', pos: [2, 0, 3] }, // a new one
+],
+```
+
+What the game places by chance stands somewhere else in each match, so it can't be moved by hand.
 Under *Claude* you say what should be different, and it changes the same text while you play and type. Nothing is saved
 until you save it.
 
