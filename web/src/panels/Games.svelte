@@ -101,11 +101,10 @@
       <article class="card">
         <button class="look" onclick={() => open(g.id)}>
           {#if g.pictures[0]}<img src={'/api/picture/' + g.id + '/' + g.pictures[0]} alt="" loading="lazy" />{/if}
-          <h3>
-            {g.title}{#if m?.tags.includes('prototype')}<span class="chip proto">Prototype</span>{/if}
-          </h3>
+          {#if m?.tags.includes('prototype')}<span class="chip proto">Prototype</span>{/if}
+          <h3>{g.title}</h3>
         </button>
-        <p class="small dim about">{m?.about ?? 'Does not load'}</p>
+        <div class="small dim about"><p>{m?.about ?? 'Does not load'}</p></div>
         <Facts {g} />
         {#if g.likes || g.ownerName}<p class="small dim">
             {[g.likes ? '♥ ' + g.likes : '', g.ownerName ? 'by ' + g.ownerName : ''].filter(Boolean).join(' · ')}
@@ -143,6 +142,7 @@
     overflow: hidden;
   }
   .look {
+    position: relative;
     display: block;
     margin: -13px -15px 0;
     padding: 0 15px;
@@ -163,9 +163,16 @@
     padding-top: 10px;
   }
   .proto {
-    margin-left: 8px;
-    vertical-align: 2px;
+    margin-top: 12px;
     color: var(--sun);
+  }
+  /* In the corner of the picture, so that the name has its line for itself. */
+  img + .proto {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    margin: 0;
+    background: #1a1430e0;
   }
   .one {
     max-width: 760px;
@@ -179,12 +186,34 @@
     object-fit: cover;
     background: #0003;
   }
+  /* Three lines. With the pointer on the card a longer text goes slowly to its end; a scrollbar would take the wheel from the list. */
   .about {
-    flex: 1;
+    height: 3lh;
+    margin-bottom: auto;
+    overflow: hidden;
+  }
+  .about p {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
     line-clamp: 3;
     overflow: hidden;
+    margin: 0;
+    transition: transform 0.3s;
+  }
+  article:hover .about p,
+  article:focus-within .about p {
+    display: block;
+    transform: translateY(min(0px, 3lh - 100%));
+    transition: transform 3s linear 0.7s;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .about {
+      overflow-y: auto;
+    }
+    article .about p {
+      display: block !important;
+      transform: none !important;
+    }
   }
 </style>
