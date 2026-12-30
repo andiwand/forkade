@@ -33,32 +33,30 @@
 - A story behind each game, a pause for everybody, the game as an app on the home screen
 - The workshop: a game plays beside its code. New code goes on from the same moment, one goes back to any moment and plays on from
   there, stops at a line, and sees each line of a step with its values. Claude changes the same text at the same time
+- Building the world by hand in the workshop: move, turn, lift, size, colour, copy and add things, also with a finger, and the script
+  changes with it
 - Mistakes at their line, a console, and a journal of what went wrong in real matches, for the makers, the admin and Claude
 
 ## Next
 
 In this order:
 
-1. **Build the world by hand, in the workshop.** Time stands still, and one points at a thing, moves, turns or copies it, while Claude
-   does the rest: "a village around this well". Each thing knows which line of the script made it (the stack at `game.spawn`), so
-   moving it changes the numbers on that line, and the world stays what the script says. Easy when the place is written there as
-   numbers. A thing that comes from a loop or from `scatter` has no numbers of its own: then the choice is to move all of them, or to
-   write this one out. Needed: a free camera, handles for moving and turning that also work with a finger, snapping to the ground and to a grid, undo
-   through the editor, a palette of models with pictures. What one points at goes along with a wish to Claude.
-2. **One's own hits at once.** An axe blow shows after 65 ms without any delay in the network, and after 200 ms with a ping of 150.
+1. **One's own hits at once.** An axe blow shows after 65 ms without any delay in the network, and after 200 ms with a ping of 150.
    The browser could begin the swing, the shot and the sound itself, and the server still decides what was hit.
-3. **A few games that really grip.** Bun Fight, One More Night and Last Circle first: bots that are hard to beat, a match that gets harder,
+2. **A few games that really grip.** Bun Fight, One More Night and Last Circle first: bots that are hard to beat, a match that gets harder,
    and a reason to play again.
-4. **Go through the sounds**, one after the other, by ear.
-5. **Weak laptops and phones**: measure the frame rate, first of a big crowd at night in One More Night.
-6. **More for the workshop**:
+3. **Go through the sounds**, one after the other, by ear.
+4. **Weak laptops and phones**: measure the frame rate, first of a big crowd at night in One More Night.
+5. **More for the workshop**:
+   - building by hand: fix the place of things that the game puts there by chance, without Claude; the ground, the light and where
+     players begin; a gamepad
    - a debug view: the bodies of things, touch areas, ways and goals of the bots, and what each hook costs
    - tests in the game: `tests: { 'a cake counts'(t) { ... } }` with players to steer and time to skip, run with every save
    - suggestions to tap for tablets and phones, and pickers for a colour, a model, a sound and a place
    - the documentation of the API as a search beside the code
    - a workshop for two people
    - going back faster late in a match: at 180 s it takes 5.6 s, because the match is replayed twice
-7. **Faster scripts**, when the numbers in the admin panel ask for it. Measured: compiled by V8 instead of read by QuickJS, the scripts
+6. **Faster scripts**, when the numbers in the admin panel ask for it. Measured: compiled by V8 instead of read by QuickJS, the scripts
    of six games ran 1.8 to 8 times faster, and a whole step 1.4 to 7 times. V8 alone is no safe sandbox, so the process around it
    would have to be the wall. Games in another language would need a compiler on the server, and nobody could change them
    quickly in the browser any more.
