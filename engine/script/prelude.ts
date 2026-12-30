@@ -155,8 +155,8 @@ type Aim = { error?: number; delay?: number };
     go: (from, to, far) => V.add(vec(from), V.scale(typeof to === 'number' ? V.dir(to) : to, far)),
     /** How far one has to turn, -180 to 180. */
     bend: (from, to) => ((((to - from) % 360) + 540) % 360) - 180,
-    lob: (from, to, secs, g = 18) => V.add(V.scale(V.sub(V.at(to), V.at(from)), 1 / secs), [0, (g * secs) / 2, 0]),
-    flown: (from, speed, t, g = 18) => V.add(V.add(V.at(from), V.scale(speed, t)), [0, (-g * t * t) / 2, 0]),
+    lob: (from, to, secs, g = 18) => V.add(V.scale(V.sub(vec(to), vec(from)), 1 / secs), [0, (g * secs) / 2, 0]),
+    flown: (from, speed, t, g = 18) => V.add(V.add(vec(from), V.scale(speed, t)), [0, (-g * t * t) / 2, 0]),
     dot: (a, b) => a[0] * b[0] + a[2] * b[2],
     /** Where somebody comes to who goes to a place that may lie in a circle: beside it, and a little farther around it. */
     around(to, at, r) {
@@ -213,6 +213,7 @@ type Aim = { error?: number; delay?: number };
     bob: 0,
     light: null,
     ribbon: null,
+    trail: null,
     motor: null,
     rope: null,
     label: null,
@@ -440,6 +441,11 @@ type Aim = { error?: number; delay?: number };
       }
       return this;
     }
+    /** What one with limbs shows. */
+    act(what: string, secs?: number) {
+      if (this.exists) cmd('tell', null, { e: 'act', id: this.id, n: what, secs });
+      return this;
+    }
     remove(after = 0) {
       if (!this.exists) return;
       if (after > 0) return void game.after(after, () => this.remove());
@@ -561,7 +567,7 @@ type Aim = { error?: number; delay?: number };
       this.ammo = 0;
       this.weapon = null;
       this.role = 'player';
-      this.input = { x: 0, z: 0, jump: false, sprint: false, use: false, primary: false, secondary: false, crouch: false };
+      this.input = { x: 0, z: 0, jump: false, sprint: false, use: false, primary: false, secondary: false, crouch: false, touch: false };
       this.cursor = null;
       this.tank = 1;
       this.looping = false;
@@ -763,6 +769,9 @@ type Aim = { error?: number; delay?: number };
     }
     say(text: string, secs = 2.5) {
       cmd('A!', this.id, 'say', String(text), secs);
+    }
+    act(what: string, secs?: number) {
+      cmd('A!', this.id, 'act', what, secs);
     }
     emote(name: EmoteName, secs = 2) {
       cmd('A!', this.id, 'emote', name, secs);
@@ -1096,6 +1105,24 @@ type Aim = { error?: number; delay?: number };
       if (o.sound) game.sound(o.sound, at, o);
     },
     shake: (v = 0.4) => cmd('tell', null, { e: 'shake', v }),
+    /** Flat paint on the front of a thing. */
+    sheet(thing) {
+      if (!(thing instanceof Thing)) throw new TypeError('sheet: a thing');
+      let last = 0;
+      const flat = (at: any) => (Array.isArray(at[0]) ? at : [at]).flatMap((p: any) => [num(p[0]), num(p[1])]);
+      const say = (how: number, line = 0, at?: any, look?: object) => {
+        if (thing.exists) cmd('sheet', thing.id, how, line, at && flat(at), look);
+      };
+      return {
+        line(at, o = {}) {
+          say(1, ++last, at, { color: o.color, wide: o.wide });
+          return last;
+        },
+        more: (line, at) => say(2, line, at),
+        remove: (line) => say(3, line),
+        clear: () => say(0),
+      };
+    },
     /** Takes the colour out of the world, and gives it back where the game paints. */
     grey(o: GreyOptions | null): any {
       if (!o) return cmd('grey', null);
@@ -1473,8 +1500,12 @@ type Aim = { error?: number; delay?: number };
   /** What the hook hud says that somebody sees, when it has changed. */
   const sight = (p: Player) => {
     if (p.isBot || p.isNpc || !(has('hud') || kits.some((k) => k.hud))) return;
-    const h = {};
-    for (const k of [...kits, def]) if (k.hud) Object.assign(h, guard('hud', () => k.hud!(game, p)) ?? {});
+    const h: Hud = {};
+    for (const k of [...kits, def]) {
+      const more = k.hud && guard('hud', () => k.hud!(game, p));
+      if (more) Object.assign(h, more, { off: { ...h.off, ...more.off } });
+    }
+    if (!Object.keys(h.off ?? {}).length) delete h.off;
     const now = JSON.stringify(h);
     if (now === (p as Actor)._sees) return;
     (p as Actor)._sees = now;
@@ -1496,7 +1527,7 @@ type Aim = { error?: number; delay?: number };
 
   globalThis.__manifest = () => {
     if (!def) throw new Error('the script never called defineGame({ ... })');
-    const { name, about, realm, camera, costume, players, teams, modes, controls, devices, tags, rating, lobby, arcade, endless, scores } = def;
+    const { name, about, realm, camera, costume, players, teams, modes, controls, devices, tags, author, rating, lobby, arcade, endless, scores } = def;
     const settings = Object.assign({}, ...kits.map((k) => k.settings ?? {}), def.settings);
     const hooks = Object.keys(def).filter((k) => typeof def[k] === 'function');
     return JSON.stringify({
@@ -1514,6 +1545,7 @@ type Aim = { error?: number; delay?: number };
       controls,
       devices,
       tags,
+      author,
       rating,
       lobby,
       arcade,
@@ -1565,6 +1597,7 @@ type Aim = { error?: number; delay?: number };
       i.primary = !!(w & 8);
       i.secondary = !!(w & 16);
       i.crouch = !!(w & 32);
+      i.touch = !!(w & 64);
       i.x = r[12];
       i.z = r[13];
       a.cursor = r[14] === null ? null : [r[14], 0, r[15]];

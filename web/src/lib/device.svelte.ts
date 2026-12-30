@@ -41,10 +41,11 @@ const PAD: Record<string, string> = {
     ability: 'Y',
     reload: 'LB',
     emote: 'Back',
+    pick: '← →',
   },
   ...{ 1: '↑', 2: '→', 3: '↓', 4: '←' },
 };
-const TOUCH: Record<string, string> = { move: 'Stick', jump: 'Jump', sprint: 'Stick, far', use: 'Use', drag: 'Drag', emote: '☺' };
+const TOUCH: Record<string, string> = { move: 'Stick', jump: 'Jump', sprint: 'Stick, far', use: 'Use', drag: 'Drag', emote: '☺', pick: 'Tap' };
 
 /** The name of a key from `controls` on what one plays with. */
 export function keyName(c: Control, how: How, mode: CameraMode): string {

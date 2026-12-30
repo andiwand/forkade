@@ -5,7 +5,7 @@ import { Room } from '../engine/room.ts';
 import { DEFAULT_ANIMALS, type Animals } from '../shared/animals.ts';
 import { DEFAULT_LOOK } from '../shared/look.ts';
 import { TUNES as TUNE_NAMES } from '../shared/models.ts';
-import { BTN, type ClientMsg } from '../shared/protocol.ts';
+import { BTN, TOUCHES, type ClientMsg } from '../shared/protocol.ts';
 import { chord, notes, TUNES } from '../web/src/game/tunes.ts';
 
 const play = async (body: string, people = ['p'], bots = 0) => {
@@ -58,6 +58,43 @@ test('anything but a bow is thrown, also with a quick press, and swings when it 
   expect(errors).toEqual([]);
   expect(before).toBe(0);
   expect(JSON.stringify(got.get('p'))).toContain('"swing"');
+});
+
+test('what is thrown begins in the hand and comes down where it should, also at another height', async () => {
+  const { errors, things } = await play(`
+    setup(g) {
+      const [a, b] = [[1, 1.5, 2], [6, 4, -3]];
+      const v = V.lob(a, b, 0.8, 15);
+      for (const t of [0, 0.8]) g.spawn({ pos: V.flown(a, v, t, 15), size: [1, 1, 1] });
+    }`);
+  expect(errors).toEqual([]);
+  things[0].pos.forEach((x: number, i: number) => expect(x).toBeCloseTo([1, 1.5, 2][i]!));
+  things[1].pos.forEach((x: number, i: number) => expect(x).toBeCloseTo([6, 4, -3][i]!));
+});
+
+test('what flies is told where it ended, and what only stood there is just gone', async () => {
+  const { got, tick, things } = await play(`
+    setup(g) { for (const x of [0, 3]) g.spawn({ pos: [x, 1, 5], size: [1, 1, 1] }); },
+    tick(g) { if (!g.players[0].input.use || !g.things.length) return; g.things[0].pos = [9, 2, 5]; for (const t of [...g.things]) t.remove(); }`);
+  const [flies, stands] = things.map((t) => t.id);
+  tick(2, { p: { b: BTN.use } });
+  const news = got
+    .get('p')!
+    .flatMap((m) => (m.e && (flies in m.e || stands in m.e) ? [m.e] : []))
+    .at(-1);
+  expect(news[flies]).toEqual({ p: [9, 2, 5], gone: true });
+  expect(news[stands]).toBeNull();
+});
+
+test('a game knows who plays on a touch screen', async () => {
+  const { errors, tick, things } = await play(`
+    setup(g) { g.spawn({ pos: [0, 0, 5], size: [1, 1, 1] }); },
+    tick(g) { g.things[0].size = [g.players[0].input.touch ? 2 : 1, 1, 1]; }`);
+  tick(3);
+  expect(things[0].size[0]).toBe(1);
+  tick(3, { p: { b: TOUCHES } });
+  expect(things[0].size[0]).toBe(2);
+  expect(errors).toEqual([]);
 });
 
 test('a low invisible fence stops people, and not what flies over it', async () => {
@@ -945,4 +982,34 @@ test('a smaller team gets as much more as it has fewer players', async () => {
     ['a', 'b', 'c'],
   );
   expect(errors).toEqual([]);
+});
+
+test('limbs reach the browser, and so does what a monster and a player do', async () => {
+  const { errors, got, tick } = await play(`
+    setup(g) {
+      g.model('bug', { parts: [{ shape: 'sphere', at: [0, 1, 0], size: [1, 1, 1] }, { at: [0.2, 0.2, 0], size: [0.1, 0.4, 0.1], both: true, limb: 'leg' }, { at: [0, 1, 0], size: [1, 1, 1], limb: 'nose' }] });
+      g.bug = g.spawn({ model: 'bug', trail: '#ff0000' });
+    },
+    start(g) { g.bug.act('wind', 0.5).act('nothing'); g.players[0].act('slam'); g.players[0].act('nothing'); g.bug.act('fall').remove(0.5); }`);
+  tick(30);
+  expect(errors).toEqual([]);
+  const all = got.get('p')!;
+  expect(JSON.stringify(all).match(/"limb":"\w+"/g)).toEqual(['"limb":"leg"', '"limb":"leg"']);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const events = all.flatMap((m) => m.ev ?? m.events ?? []).filter((e: any) => e.e === 'act' || e.e === 'move');
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  expect(events.map((e: any) => e.n).sort()).toEqual(['fall', 'slam', 'wind']);
+  expect(JSON.stringify(all)).toContain('"trail":"#ff0000"');
+});
+
+test('a button that does nothing says why, from the kits and from the game', async () => {
+  const { errors, got } = await play(
+    `use: [{ hud: () => ({ off: { Q: 'Nothing to drop', R: 'Not yet' } }) }], setup() {}, hud: () => ({ off: { R: '', F: 'Too far away' } })`,
+  );
+  expect(errors).toEqual([]);
+  const seen = got.get('p')!.map((m) => JSON.stringify(m));
+  const last = seen.findLast((s) => s.includes('"off"'));
+  expect(last).toContain('"Q":"Nothing to drop"');
+  expect(last).toContain('"F":"Too far away"');
+  expect(last).not.toContain('Not yet');
 });

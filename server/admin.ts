@@ -5,6 +5,7 @@ import { isRole, type Auth, type User } from './auth.ts';
 import type { Db } from './db.ts';
 import { HttpError, text } from './http.ts';
 import type { Hub } from './hub.ts';
+import type { Games } from './games.ts';
 import type { Lobbies } from './lobbies.ts';
 import { advised, type Resources } from './resources.ts';
 import { tests } from './rooms.ts';
@@ -18,15 +19,16 @@ interface Parts {
   lobbies: Lobbies;
   resources: Resources;
   sync: Sync;
+  games: Games;
   /** Whether the headers of a proxy count. */
   proxy: { on: boolean };
   sameSite: (req: IncomingMessage, trust?: boolean) => boolean;
 }
 type Body = Record<string, unknown>;
 
-export function adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, proxy, sameSite }: Parts) {
+export function adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, games, proxy, sameSite }: Parts) {
   const reads: Record<string, () => unknown> = {
-    '': () => ({
+    '': async () => ({
       users: db.all('SELECT id, name, role, kid, blocked, stars, created, lobbies FROM users ORDER BY created'),
       invites: db.all('SELECT code, role, kid, uses, expires, lobby FROM invites WHERE uses > 0 AND expires > ? ORDER BY expires', Date.now()),
       ai: { ...ai.settings(), models: ai.models, spent: ai.spent(), ready: ai.ready, source: ai.source },
@@ -36,6 +38,7 @@ export function adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, proxy
       }),
       proxy: proxy.on,
       sync: sync.state,
+      shadowed: await games.shadowed(),
     }),
     resources: async () => ({
       computer: await resources.computer(),
@@ -53,6 +56,7 @@ export function adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, proxy
       if (typeof o.url === 'string') sync.set(text(o.url, 300));
       await sync.now();
     },
+    ours: (o) => games.takeOurs(text(o.id, 48)),
 
     async lobby(o, u) {
       const id = await lobbies.save(u, text(o.id, 20), text(o.name, 24), o.game);

@@ -181,7 +181,22 @@ export const SOUNDS = [
 export const MUSIC = ['cosy', 'waltz', 'sunny', 'quirky', 'dark', 'synthwave', 'bouncy', 'shanty', 'tense', 'boss', 'space', 'court'] as const;
 /** Tunes that are written down in web/src/game/tunes.ts. none: what the style makes up. */
 export const TUNES = ['none', 'ode', 'entertainer', 'cancan', 'hall', 'danube', 'bells', 'sailor', 'saints'] as const;
-export const FX = ['explosion', 'sparks', 'smoke', 'splash', 'confetti', 'dust', 'paint', 'tracer', 'ring', 'hearts', 'lightning'] as const;
+export const FX = [
+  'explosion',
+  'sparks',
+  'smoke',
+  'splash',
+  'confetti',
+  'dust',
+  'paint',
+  'tracer',
+  'ring',
+  'hearts',
+  'lightning',
+  'slash',
+  'pillar',
+  'charge',
+] as const;
 export const EMOTES = [
   'wave',
   'bow',

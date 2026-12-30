@@ -11,6 +11,8 @@ export type GameStatus = 'draft' | 'review' | 'beta' | 'published';
 /** What the browser needs to draw a thing. Only what changed is sent after the first time. */
 export interface EntView {
   p?: Vec3;
+  /** It was taken away while it moved, and this is where. */
+  gone?: boolean;
   /** Turn around the upright axis, in radians. */
   r?: number;
   size?: Vec3;
@@ -30,6 +32,8 @@ export interface EntView {
   bob?: number;
   /** A paper streamer behind it, on the way it has gone. */
   ribbon?: { long: number; wide: number } | null;
+  /** A trail of light in this colour, behind something that flies. */
+  trail?: string | null;
   /** A tube from this thing through these places, to the thing `to` when that is not -1. */
   rope?: { points: Vec3[]; wide: number; flow: number; to: number } | null;
   light?: { color: string; power: number; range: number } | null;
@@ -89,6 +93,8 @@ export interface Hud {
   slots?: { key: string; label: string; color?: string; active?: boolean; count?: number }[];
   crosshair?: boolean;
   keys?: { key: string; label: string }[];
+  /** Why a key does nothing right now. */
+  off?: Record<string, string>;
   dark?: number;
   /** Text, boxes and circles anywhere: x, y, w, h and size in percent of the height, x from the middle. */
   draw?: {
@@ -151,10 +157,24 @@ export interface CameraShot {
   back?: number;
   up?: number;
 }
+/** Parts of a model that move by themselves, and what a thing with limbs can show. */
+export const LIMBS = ['leg', 'arm', 'wing', 'tail', 'eye', 'foot'] as const;
+export const ACTS = ['wind', 'strike', 'hurt', 'fall', 'cheer'] as const;
+export type Act = (typeof ACTS)[number];
+/** What a character can do with its whole body, once. */
+export const MOVES = ['strike', 'slam', 'spin', 'cast', 'thrust'] as const;
 export interface OwnModel {
   size: Vec3;
   solid: 'box' | 'cyl' | null;
-  parts: { shape: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'rock'; color?: string; at: Vec3; size: Vec3; turn?: Vec3; mat?: 'glow' | 'metal' | 'glass' }[];
+  parts: {
+    shape: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'rock';
+    color?: string;
+    at: Vec3;
+    size: Vec3;
+    turn?: Vec3;
+    mat?: 'glow' | 'metal' | 'glass';
+    limb?: (typeof LIMBS)[number];
+  }[];
 }
 export interface MusicWish {
   style?: string;
@@ -176,6 +196,9 @@ export type GameEvent =
   | { e: 'tip'; text: string }
   | { e: 'shake'; v: number }
   | { e: 'swing'; a: number }
+  | { e: 'move'; a: number; n: (typeof MOVES)[number]; secs?: number }
+  /** What a thing with limbs does: id is the thing. */
+  | { e: 'act'; id: number; n: Act; secs?: number }
   | { e: 'turn'; r: number }
   | { e: 'camera'; cam: CameraShot | null }
   | { e: 'synth'; tones: Tone[]; p?: Vec3; v?: number }
@@ -207,6 +230,10 @@ export interface GreyView {
   /** Circles where nothing grows: x, z and the radius. */
   bare: Vec3[];
 }
+
+/** What happens on a sheet of paint, in this order: [0] wipes it, [1, line, colour, width, x, y, x, y, ...] is a new line, [2, line, x, y, ...]
+ *  goes on with it, and [3, line] takes it away. Without a colour it rubs out. */
+export type SheetNews = (number | string | null)[][];
 
 export type Scores = 'points' | 'time';
 
@@ -251,6 +278,8 @@ export interface Manifest {
   /** How well it plays on each device: a guess from the controls, or what the game says. */
   devices: Fits;
   tags: string[];
+  /** Who has made it, or ''. */
+  author: string;
   /** Who it is made for. Games that don't say count as "12". */
   rating: 'everyone' | '12';
   /** A place to meet, with no end: it can be the lobby of a server. */
@@ -279,6 +308,7 @@ export interface GameInfo {
   title: string;
   status: GameStatus;
   owner: string | null;
+  /** Whose game it is, or who has made it when it came with Forkade. */
   ownerName: string | null;
   version: number;
   from: string[];
@@ -456,6 +486,8 @@ export interface InputStep {
   /** From above only: the place on the floor under the mouse, x and z. */
   c?: [number, number];
 }
+/** It comes with the buttons: whether somebody plays with a touch screen. */
+export const TOUCHES = 64;
 export const BTN = { jump: 1, sprint: 2, use: 4, primary: 8, secondary: 16, crouch: 32 } as const;
 
 export type ClientMsg =
@@ -518,6 +550,8 @@ export type ServerMsg =
       w?: WorldView;
       /** The whole grid, or what has changed in it: a cell, its new value, and so on. null: there is none any more. */
       g?: GreyView | number[] | null;
+      /** Paint on things, by the id of the thing. */
+      c?: Record<string, SheetNews>;
       hud?: Hud;
       top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: 'countdown' | 'intro' | 'play' | 'over' };
     }

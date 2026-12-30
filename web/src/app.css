@@ -215,6 +215,12 @@ kbd {
   background: #0005;
   color: var(--dim);
 }
+button.chip {
+  box-shadow: none;
+}
+button.chip:hover {
+  color: var(--sun);
+}
 pre {
   font:
     500 12.5px/1.45 ui-monospace,

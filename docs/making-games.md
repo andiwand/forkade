@@ -202,7 +202,7 @@ rule may depend on them.
 | `shove` | everybody can push who stands in front of them |
 | `floor` | tiles that fall apart from the outside, with what stands on them |
 | `collect` | things to run over that come back |
-| `loot` | weapons that lie around, far from each other; with `drop: true` who dies leaves one |
+| `loot` | weapons that lie around, far from each other, and E swaps them; with `drop: true` who dies leaves one, with `put: true` Q puts it down |
 | `arcade` | the screen of an old arcade machine: a frame, a still camera, a big score and lives |
 | `archery` | arrows that fly in a curve, targets with rings, and arrows that stay where they hit |
 | `zone` | a circle that hurts outside; it shrinks, or your game moves it |
@@ -212,7 +212,7 @@ rule may depend on them.
 | `lobby` | what a lobby needs: panels that open, doors that follow the list of games, and the way back for who falls |
 | `football` | a field with two goals, a ball that stays in it, and a board that counts |
 | `felling` | `game.topple`, a tree or a mast that falls over, step by step, and `game.woodSound` for the axe |
-| `cars` | cars for a whole crew: one steers, the others stand on it with their hands free; `game.streets` finds the way for bots |
+| `cars` | cars for a whole crew: one steers, the others stand on it with their hands free. `car.wheel(player)` takes the wheel, and a person gets it from a bot by themselves. `game.streets` finds the way for bots, and `route.next(from, far)` is the corner that comes next |
 | `horses` | horses to ride, that go home when one leaves them |
 | `pets` | animals that walk around and come along, and the own pets of the people |
 | `bounds` | an invisible fence; with `high: 1.7` what is thrown flies over it |
@@ -245,6 +245,7 @@ Things that nearly every game needs, so you don't write them again:
 | a load on the back that turns who carries it | `thing.attach(player, at, { turns: false })` |
 | a crowd that walks through things and itself | `V.around(to, thing, 1)`, the place beside it, before `moveTo` |
 | long lists of `{ shape, at, size, color }` | `const { ball, cyl, box } = PART`, and `game.models({ name: [size, ...parts] })` |
+| moving the legs of a monster, or shaking it when it is hit | `limb: 'leg'` on its parts, and `foe.act('hurt')`. See [Monsters](#monsters) |
 | each eye and wheel of a model twice | `both: true` in a part of `game.model` puts it at x and at -x |
 | a gesture for who works at something | `emote: 'hammer'` next to `use` and `hold` |
 
@@ -257,6 +258,38 @@ nothing else for it, when they
 - ask `player.foes()` for whom to go after, and `player.mate(other)` where somebody of the own team is no target,
 - use `player.hit()`, weapons, throwing or the kits, which leave the own team alone,
 - take names and colours from `game.teams`. A game night can have its own teams.
+
+### Monsters
+
+A model of your own is alive as soon as some of its parts have a `limb`. Nothing else has to be done for it: it walks as fast as
+the thing goes, breathes, blinks and swings its arms.
+
+```js
+const { ball } = PART;
+game.model('grump', {
+  parts: [
+    ball([0, 0.6, 0], [0.9, 0.9, 0.8], 'A'),
+    ball([0.17, 0.7, -0.36], [0.2, 0.24, 0.1], '#ffffff', { both: true, limb: 'eye' }),
+    ball([0.5, 0.6, -0.1], [0.16, 0.44, 0.16], 'A', { turn: [0, 0, 24], both: true, limb: 'arm' }),
+    ball([0.2, 0.1, -0.05], [0.24, 0.18, 0.36], '#5d4a3a', { both: true, limb: 'leg' }),
+  ],
+});
+```
+
+With a `wing` it flies, on a `foot` it crawls like a snail, with only a `tail` it swims, and without any of them it hops. Say what
+happens to it with `act`: `foe.act('wind', 0.6)` before a blow, so that people can get away, then `foe.act('strike')`, `foe.act('hurt')`
+when it is hit, and `foe.act('fall').remove(0.7)` at the end.
+
+### Fights
+
+What somebody does should be seen, not only its result. For each blow, shot and ability take three things together:
+
+- the body: `player.act('strike')`, `'slam'`, `'spin'`, `'cast'` or `'thrust'`. Whoever loses health flinches by itself
+- the effect: `game.fx('slash', at, { to, size })` for a blade, `'ring'` for a wave on the ground, `'pillar'` for what heals or makes
+  stronger, `'charge'` before something big, and `'sparks'` where it hits
+- `trail: color` on everything that flies. When it hits, set its `pos` to that place before you `remove` it, so that it is seen to arrive
+
+Let people aim by themselves. Only where `player.input.touch` is true, on a touch screen, aiming is hard: help them there.
 
 ### Ships, trains and carousels
 
@@ -417,9 +450,14 @@ A game runs on all of them without extra code, because the engine turns thumbs a
 keys. For that it reads `controls`:
 
 - List every key that the game needs, and write it like this: `Click`, `Right click`, `Drag`, `E`, `Hold E`,
-  `Q`, `R`, `C`, `Space`, `1 2 3 4`, `F` (bow). A key that is not listed has no button on a phone.
+  `Q`, `R`, `C`, `Space`, `F` (bow), `Wheel`. A key that is not listed has no button on a phone.
+- Don't make people press numbers. What one chooses in peace stands in the world, large and with a `label` and `use`. What one
+  changes while playing goes into `hud.slots`, with the keys `'1'`, `'2'` and so on, and `active` for the one that is chosen: then the
+  mouse wheel, the cross of a gamepad and a tap go from one to the next, and `onAction` gets its number.
 - Begin the label with a short verb: "Shove: the enemy drops the bullet" makes a button called "Shove".
-  For several keys, split the label by commas: `{ key: '1 2', label: 'All, head' }`.
+- A button stays in its place, also when it does nothing right now: then it is grey, and who presses it reads why. For things to
+  use, for slots that are not active and for an empty weapon this happens by itself. For the rest name the key and the reason in
+  `hud.off`: `{ off: { Q: !p.data.key && 'Find a key first' } }`.
 - Don't write "press Q" in a tip or a banner. Say what to do, and the screen shows how.
 
 The card of a game shows how well it plays on a phone, a tablet, a laptop, a PC and a gamepad. The engine
@@ -457,12 +495,14 @@ each part is proven.
 - big things that people move: `thing.slide(place, turn)` keeps them out of the walls, and `thing.covers(player)` says who is in the way
 - `stay`, `reload` and `onWork`
 - `thing.rope`, with Where's the Fire?
+- `game.sheet(thing)`: flat paint on the front of a box, with Scribble Scramble. `line` begins a line, `more` goes on with it,
+  `remove` takes it back, and the colour `null` rubs out. A match has room for 12 sheets with 600 lines each
 - `ride`, `player.slip` and the kit `race`, with four games and the lobby. A track can be written flat: `way: [x, z, x, z, ...]`
 - `counts`, for a game that counts down by itself instead of the engine
 - the kit `archery`, with Quiver River and the lobby
 - the kits `lobby`, `football`, `horses` and `pets`, `game.path` and `game.fence`, with the two lobbies
 - a gamepad. It works in every game without extra code, because it presses the usual keys: A is Space, X is E,
-  Y is Q, LB is R, the triggers are the mouse buttons, and the cross is 1 to 4. B is C (crouch) and pressing the right stick is F
+  Y is Q, LB is R, the triggers are the mouse buttons, and the cross chooses from the slots, or is 1 to 4 without them. B is C (crouch) and pressing the right stick is F
 - keys of one's own. A game always sees the normal keys, and `controls`, `hud.keys` and slots show those that somebody chose. So write
   keys there, and not in a tip or an objective
 - a touch screen. The left thumb walks, the right one looks around, and each key in `controls` and `hud.keys` gets a
@@ -510,6 +550,9 @@ each part is proven.
 Set the `rating` honestly. `'everyone'` is fine for a child of six. Guns, frights and fights to the
 death are `'12'`, and nothing harder belongs here. Without a rating a game counts as `'12'`, and
 children don't see it.
+
+Give it a few `tags`, best those that other games have: people filter by them. `'prototype'` marks a game
+that is still being tried out. It comes to other servers as a beta, so an admin publishes it there.
 
 ## Read these
 
@@ -561,7 +604,8 @@ your server. It says who made the version, what it was forked from and whose ide
 
 The games in `games/` of *this* repository are the standard games. Every server copies them into its
 library when it starts, and takes newer ones with an update. When somebody has changed a standard game
-on a server, that server keeps its own version from then on.
+on a server, that server keeps its own version from then on, until an admin takes ours in the admin panel.
+The one from there stays in the history.
 
 To make a game from your server a standard game, copy it here and open a pull request:
 
@@ -569,3 +613,5 @@ To make a game from your server a standard game, copy it here and open a pull re
 cp data/games/my-game/game.ts games/my-game.ts
 npm run playtest -- games/my-game.ts
 ```
+
+Write your name in it (`author: 'Uwe'`): the card shows it on every server.

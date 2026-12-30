@@ -1,16 +1,17 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { app } from '../lib/store.svelte.ts';
-  /** wide: the whole screen. mid: room for two columns, in a .halves.
+  /** wide: the whole screen, for the editor. large: a big window. mid: room for two columns, in a .halves.
    *  onback: for a page inside a panel. Otherwise it goes to the panel before this one. */
   let {
     title,
     wide = false,
+    large = false,
     mid = false,
     children,
     extra,
     onback,
-  }: { title: string; wide?: boolean; mid?: boolean; children: Snippet; extra?: Snippet; onback?: () => void } = $props();
+  }: { title: string; wide?: boolean; large?: boolean; mid?: boolean; children: Snippet; extra?: Snippet; onback?: () => void } = $props();
   const back = () => (onback ? onback() : app.back());
   let box: HTMLElement;
   $effect(() => box.focus());
@@ -24,7 +25,7 @@
 </script>
 
 <div class="back" role="presentation" onmousedown={(e) => e.target === e.currentTarget && (app.panel = null)}>
-  <div class="panel" class:wide class:mid role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={box} onkeydown={esc}>
+  <div class="panel" class:wide class:large class:mid role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={box} onkeydown={esc}>
     <header class="row">
       <button class="soft step" onclick={back} aria-label="Back">←<span>&nbsp;Back</span></button>
       <h2 class="grow">{title}</h2>
@@ -57,7 +58,11 @@
     animation: in 0.16s ease-out;
   }
   .mid {
-    width: min(980px, 100%);
+    width: min(840px, 100%);
+  }
+  .large {
+    width: min(1160px, 100%);
+    height: min(780px, 100%);
   }
   .wide {
     width: min(1560px, 100%);
@@ -66,12 +71,12 @@
   /* A large screen is further away, or has more room: everything grows with it. */
   @media (min-width: 1700px) and (min-height: 900px) {
     .panel {
-      zoom: 1.2;
+      zoom: 1.12;
     }
   }
   @media (min-width: 2300px) and (min-height: 1200px) {
     .panel {
-      zoom: 1.5;
+      zoom: 1.35;
     }
   }
   header {

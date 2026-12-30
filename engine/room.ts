@@ -24,7 +24,17 @@ import {
   rideSize,
   steers,
 } from '../shared/physics.ts';
-import { BTN, type ClientMsg, type Manifest, type MatchResult, type SceneInfo, type ScoreRow, type ServerMsg, type Settings } from '../shared/protocol.ts';
+import {
+  BTN,
+  MOVES,
+  type ClientMsg,
+  type Manifest,
+  type MatchResult,
+  type SceneInfo,
+  type ScoreRow,
+  type ServerMsg,
+  type Settings,
+} from '../shared/protocol.ts';
 import type { Animals } from '../shared/animals.ts';
 import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/look.ts';
 import { EMOTES, FX, SOUNDS } from '../shared/models.ts';
@@ -411,7 +421,7 @@ export class Room {
           s: count(i.s),
           mx: mx / far,
           mz: mz / far,
-          b: finite(i.b) & 63,
+          b: finite(i.b) & 127,
           r: finite(i.r),
           p: Math.max(-1.55, Math.min(1.55, finite(i.p))),
           ...(Array.isArray(i.c) ? { c: [finite(i.c[0]), finite(i.c[1])] as [number, number] } : {}),
@@ -982,6 +992,7 @@ export class Room {
           const e = this.ents.get(count(c[1]));
           if (!e) break;
           if (e.holder) e.holder.hold = null;
+          if (e.dirty?.p) this.shown.ended.set(e.id, e.dirty.p as Vec3);
           this.ents.delete(e.id);
           this.matter.fences.remove(e.id);
           this.world.remove(e.id);
@@ -1077,6 +1088,9 @@ export class Room {
           }
           break;
         }
+        case 'sheet':
+          this.shown.sheets.change(count(c[1]), c[2], count(c[3]), c[4], c[5] as Record<string, unknown> | undefined);
+          break;
         case 'hud': {
           const h = cleanHud(c[2]);
           if (c[1] === null) this.shown.hudAll = h;
@@ -1261,6 +1275,11 @@ export class Room {
         a.say = words(x, 120);
         a.sayT = finite(y, 2.5);
         break;
+      case 'act': {
+        const n = MOVES.find((m) => m === x);
+        if (n) this.shown.all({ e: 'move', a: a.pub, n, ...(y ? { secs: r3(Math.max(0.1, Math.min(5, finite(y, 0.5)))) } : {}) });
+        break;
+      }
       case 'emote':
         a.emote = typeof x === 'string' ? x.slice(0, 16) : null;
         a.emoteT = finite(y, 2);

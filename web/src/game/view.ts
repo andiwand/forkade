@@ -50,6 +50,7 @@ import {
   type WorldView,
 } from '../../../shared/protocol.ts';
 import { Beast, BEASTS, forgetBeasts } from './beast.ts';
+import { Creature } from './creature.ts';
 import { Critter, CRITTERS, forgetCritters } from './critter.ts';
 import { Dino, DINOS, forgetDinos } from './dino.ts';
 import { Dragon, forgetDragons } from './dragon.ts';
@@ -59,11 +60,12 @@ import { Environment } from './environment.ts';
 import { Fx } from './fx.ts';
 import type { Input } from './input.ts';
 import { faint, material } from './materials.ts';
-import { box, COATS, forgetModels, model, modelDef, normalSize, ownModels, round } from './models.ts';
+import { box, COATS, forgetModels, limbsOf, model, modelDef, normalSize, ownModels, round } from './models.ts';
 import { Sound } from './sound.ts';
 import { Grey } from './grey.ts';
 import { Ribbon } from './ribbon.ts';
 import { Rope } from './rope.ts';
+import { Sheet } from './sheet.ts';
 import { dropMirror, MINE, mirror, mirrors, nextMirror } from './mirror.ts';
 import { TextSprite } from './text.ts';
 
@@ -89,6 +91,11 @@ class Track {
     if (last && k - last.k > 1) this.list.push({ ...last, k: k - 1 });
     this.list.push({ k, p: p ?? last?.p ?? [0, 0, 0], r: r ?? last?.r ?? 0 });
     if (this.list.length > 24) this.list.splice(0, this.list.length - 16);
+  }
+  /** Whether it was on its way a moment before. */
+  moves(k: number) {
+    const [a, b] = this.list.slice(-2);
+    return !!a && !!b && k - b.k < 3 && Math.hypot(b.p[0] - a.p[0], b.p[1] - a.p[1], b.p[2] - a.p[2]) > 0.05 * (b.k - a.k);
   }
   at(k: number, out: { p: Vec3; r: number }) {
     const l = this.list;
@@ -161,6 +168,8 @@ interface Ent {
   beast: Beast | Critter | null;
   dragon: Dragon | null;
   dino: Dino | null;
+  /** A model of the game that has limbs. */
+  creature: Creature | null;
   /** What it is made of, while one sees through it because it is in front of the camera. */
   thin: [THREE.Mesh, THREE.Material | THREE.Material[]][] | null;
   /** How far its picture is tilted now, and the tilts that the server has told, each with its tick. */
@@ -188,6 +197,9 @@ interface Ent {
   ribbon: Ribbon | null;
   faint: boolean;
   rope: Rope | null;
+  sheet: Sheet | null;
+  /** The tick in which it was taken away on its way. It is seen until the picture has come to that moment. */
+  gone: number | null;
 }
 
 interface ViewEvents {
@@ -200,6 +212,9 @@ interface ViewEvents {
   /** Whom one watches now: empty when they have no name, and null when nobody is there. */
   onFollow(name: string | null): void;
 }
+
+/** Stretches something that is n big to a size. */
+const fit = (o: THREE.Object3D, size: Vec3, n: Vec3) => o.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
 
 export class View {
   readonly renderer: THREE.WebGLRenderer;
@@ -223,6 +238,8 @@ export class View {
   private mode: CameraMode = 'third';
 
   private offset = Infinity;
+  /** Events that wait for something that flies. */
+  private later: [number, GameEvent][] = [];
   /** How many ticks behind the server things are drawn: more while its messages come unevenly. */
   private behind = BEHIND;
   private uneven = 0;
@@ -332,6 +349,7 @@ export class View {
     for (const e of this.ents.values()) this.dropEnt(e);
     this.actors.clear();
     this.ents.clear();
+    this.later = [];
     this.world.clear();
     this.fx.clear();
     this.grey.clear();
@@ -447,10 +465,16 @@ export class View {
     for (const [key, v] of Object.entries(m.e ?? {})) {
       const id = Number(key);
       let e = this.ents.get(id);
-      if (!v) {
-        if (e) this.dropEnt(e);
-        this.ents.delete(id);
+      if (!v || v.gone) {
         this.world.remove(id);
+        if (!e) continue;
+        if (v?.p) e.track.push(m.k, v.p, undefined);
+        // What flies is shown a moment late, so it is seen until it has arrived.
+        if (!document.hidden && e.track.moves(m.k) && !e.v.to && !e.v.hidden && (e.v.by ?? null) === null) e.gone = m.k;
+        else {
+          this.dropEnt(e);
+          this.ents.delete(id);
+        }
         continue;
       }
       if (!e) {
@@ -472,6 +496,7 @@ export class View {
           beast: null,
           dragon: null,
           dino: null,
+          creature: null,
           thin: null,
           speed: 0,
           vy: 0,
@@ -488,6 +513,8 @@ export class View {
           ribbon: null,
           faint: false,
           rope: null,
+          sheet: null,
+          gone: null,
         };
         this.ents.set(id, e);
       }
@@ -519,6 +546,7 @@ export class View {
         v.pattern
       )
         this.shape(e, old);
+      if (v.size) e.sheet?.fit(v.size);
       if (
         v.p ||
         v.r !== undefined ||
@@ -540,6 +568,16 @@ export class View {
         }
       }
     }
+    for (const [id, news] of Object.entries(m.c ?? {})) {
+      const e = this.ents.get(Number(id));
+      if (!e) continue;
+      if (!e.sheet) {
+        e.sheet = new Sheet();
+        e.sheet.fit(e.v.size ?? e.size);
+        e.body.add(e.sheet.mesh);
+      }
+      e.sheet.change(news);
+    }
     for (const id of halt) {
       const s = this.movers.has(id) ? undefined : this.world.solids.get(id);
       if (s) s.vx = s.vz = s.w = 0;
@@ -550,7 +588,14 @@ export class View {
       this.input.yaw += carry(this.char, ...(floor as [Solid, Solid]));
     }
     if (m.me) this.correct(m.me);
-    for (const ev of m.ev ?? []) this.event(ev);
+    const ended = m.ev ? [...this.ents.values()].filter((e) => e.gone === m.k) : [];
+    for (const ev of m.ev ?? []) {
+      // What happens where something flies to waits until it is there in the picture.
+      const at = 'p' in ev && ev.p;
+      const waits = at && ended.some((e) => Math.hypot(...e.track.list.at(-1)!.p.map((x, i) => x - at[i]!)) < 2.5);
+      if (waits) this.later.push([m.k, ev]);
+      else this.event(ev);
+    }
   }
 
   private isMe(a: Actor): boolean {
@@ -571,15 +616,18 @@ export class View {
     const v = e.v;
     const size = v.size ?? [1, 1, 1];
     if (e.dragon && v.model === old.model && v.color === old.color && v.color2 === old.color2) {
-      const n = normalSize('dragon');
-      e.dragon.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+      fit(e.dragon.root, size, normalSize('dragon'));
       e.dragon.breathe(v.color3 ?? null);
       return;
     }
     if (e.dino && v.model === old.model && v.color === old.color && v.color2 === old.color2) return e.dino.grow(size[1] / normalSize(v.model!)[1]);
     if (e.beast && v.model === old.model && v.color === old.color && v.color2 === old.color2 && v.color3 === old.color3 && v.style === old.style) {
-      const n = normalSize(v.model!);
-      e.beast.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+      fit(e.beast.root, size, normalSize(v.model!));
+      return;
+    }
+    const same = v.model === old.model && v.color === old.color && v.color2 === old.color2 && v.mat === old.mat;
+    if (e.creature && same) {
+      fit(e.creature.root.parent!, size, normalSize(v.model!));
       return;
     }
     const only =
@@ -593,10 +641,11 @@ export class View {
     if (only) {
       // Only the size: stretching is cheaper than building.
       const n = v.model ? normalSize(v.model) : e.size;
-      for (const m of e.meshes) m.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+      for (const m of e.meshes) fit(m, size, n);
       return;
     }
     e.body.clear();
+    if (e.sheet) e.body.add(e.sheet.mesh);
     e.faint = false;
     // A ball that has rolled turns around its middle.
     e.body.position.set(0, 0, 0);
@@ -604,15 +653,16 @@ export class View {
     e.beast = null;
     e.dragon = null;
     e.dino = null;
+    const was = v.model === old.model ? e.creature : null;
+    e.creature = null;
     e.thin = null;
     e.own.forEach((g) => g.dispose());
     e.own = [];
     e.meshes = [];
     e.size = [...size];
     if (v.model === 'dragon') {
-      const n = normalSize('dragon');
       const d = (e.dragon = new Dragon(v.color === '#cccccc' || !v.color ? COATS.dragon![0] : v.color, v.color2 ?? COATS.dragon![1]));
-      d.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+      fit(d.root, size, normalSize('dragon'));
       d.breathe(v.color3 ?? null);
       d.onStep = () => this.sound.play('swing', e.p, 0.22);
       e.own.push(d);
@@ -632,16 +682,27 @@ export class View {
       const coat = COATS[v.model]!;
       const [a, b] = [v.color === '#cccccc' || !v.color ? coat[0] : v.color, v.color2 ?? coat[1]];
       e.beast = CRITTERS.has(v.model) ? new Critter(v.model, a, b) : new Beast(v.model, a, b, v.color3 ?? coat[2], v.style);
-      e.beast.root.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+      fit(e.beast.root, size, n);
       e.beast.onStep = () => this.sound.play(v.model === 'horse' ? 'hoof' : 'step', e.p, v.model === 'horse' ? 0.8 : 0.35);
       e.body.add(e.beast.root);
+      return;
+    }
+    const limbs = v.model ? limbsOf(v.model, v.color === '#cccccc' ? undefined : v.color, v.color2 ?? undefined) : null;
+    if (v.model && limbs) {
+      const n = normalSize(v.model);
+      const c = (e.creature = new Creature(limbs, n[1], v.mat, !old.model));
+      if (was) c.goOn(was);
+      if (size[1] > 1.9) c.onStep = () => this.stomp(e, size[1] / 1.4);
+      const g = new THREE.Group().add(c.root);
+      fit(g, size, n);
+      e.body.add(g);
       return;
     }
     if (v.model) {
       const n = normalSize(v.model);
       for (const p of model(v.model, v.color === '#cccccc' ? undefined : v.color, v.color2 ?? undefined)) {
         const m = new THREE.Mesh(p.geometry, material(v.mat === 'ghost' ? 'ghost' : p.kind));
-        m.scale.set(size[0] / n[0], size[1] / n[1], size[2] / n[2]);
+        fit(m, size, n);
         m.castShadow = !['glow', 'glass', 'clear', 'beam'].includes(p.kind);
         m.receiveShadow = p.kind !== 'glow';
         e.meshes.push(m);
@@ -693,6 +754,7 @@ export class View {
     e.own.forEach((g) => g.dispose());
     e.ribbon?.dispose();
     e.rope?.dispose();
+    e.sheet?.dispose();
     e.tag?.dispose();
   }
   private dropActor(a: Actor) {
@@ -715,8 +777,17 @@ export class View {
       if (a) {
         a.ch.swing = 1;
         a.turnUntil = performance.now() + 650;
+        // A blade leaves an arc of light in the air.
+        const blade = { sword: '#dff3ff', club: '#ffd9a0', axe: '#ffe9c0' }[a.v.weapon ?? ''];
+        if (blade && !document.hidden) {
+          const [k, y] = [a.v.scale ?? 1, a.yaw];
+          this.fx.play('slash', [a.p[0], a.p[1] + 0.85 * k, a.p[2]], blade, 1.55 * k, [a.p[0] - Math.sin(y), 0, a.p[2] - Math.cos(y)]);
+        }
       }
-    } else if (e.e === 'turn') this.input.yaw = e.r;
+    } else if (e.e === 'move') {
+      this.actors.get(String(e.a))?.ch.act(e.n, e.secs);
+    } else if (e.e === 'act') this.ents.get(e.id)?.creature?.act(e.n, e.secs);
+    else if (e.e === 'turn') this.input.yaw = e.r;
     else if (e.e === 'synth') this.sound.synth(e.tones, e.p, e.v);
     else if (e.e === 'camera') {
       this.shot = e.cam;
@@ -837,6 +908,7 @@ export class View {
     this.lamps(slow, this.clock);
     this.grey.update(slow);
     this.env.colour(this.grey.share);
+    this.fx.upright = this.mode === 'side';
     this.fx.update(slow);
     this.prompt();
     if (this.paused) return;
@@ -1064,8 +1136,18 @@ export class View {
     const signs: { tag: TextSprite; d: number }[] = [];
     const mouths = new Map<number, NonNullable<Beast['mouth']>>();
     const held: Ent[] = [];
+    while (this.later.length && this.later[0]![0] <= this.renderK) {
+      const [k, ev] = this.later.shift()!;
+      // Not all at once for who comes back from another tab.
+      if (this.renderK - k < 30) this.event(ev);
+    }
     for (const e of this.ents.values()) {
       const v = e.v;
+      if (e.gone !== null && this.renderK >= e.gone) {
+        this.dropEnt(e);
+        this.ents.delete(e.id);
+        continue;
+      }
       e.g.visible = !v.hidden;
       if (v.hidden) {
         if (e.tag) e.tag.sprite.visible = false;
@@ -1158,7 +1240,7 @@ export class View {
         const [tx, ty, tz] = e.tilt;
         e.body.rotation.set(tx + s, (v.spin ? (now * v.spin * 6.283) % 6.283 : 0) + ty, tz + s * 0.7);
       }
-      if (e.beast || e.dragon || e.dino) {
+      if (e.beast || e.dragon || e.dino || e.creature) {
         const by = v.to && this.actors.get(String(v.to[0]));
         // Who carries it knows how fast it runs, also on a floor that moves.
         const [now, up] = by ? [by.speed, by.vy] : [Math.hypot(at.p[0] - e.p[0], at.p[2] - e.p[2]) / dt, (at.p[1] - e.p[1]) / dt];
@@ -1170,6 +1252,7 @@ export class View {
         const turn = angle(at.r - e.r) / dt;
         if (Math.abs(turn) < 12) e.turn += (turn - e.turn) * (1 - Math.exp(-dt * 8));
         e.beast?.move(dt, e.speed, e.vy, e.turn);
+        e.creature?.move(dt, e.speed, e.vy, e.turn, size[1] / normalSize(v.model!)[1]);
         e.dino?.move(dt, { speed: e.speed, up: e.vy, turn: e.turn, dizzy: !!by && !!((by.v.f ?? 1) & 2), emote: by ? by.v.emote : null });
         e.dino?.veil(by !== this.actors.get(String(this.info?.you)) && this.blocks(at.p, size));
         if (e.dragon) {
@@ -1198,14 +1281,23 @@ export class View {
         const thin = !!v.model && !v.solid && !e.dino && !e.faint && size[0] < 14 && this.blocks(at.p, v.to ? [0, size[1] * 2, size[2] * 3] : size);
         if (thin && v.to) e.g.visible = false;
         else if (thin && !e.thin) {
-          e.thin = e.meshes.map((m) => [m, m.material]);
-          for (const m of e.meshes) m.material = material('veil');
+          e.thin = (e.creature?.meshes ?? e.meshes).map((m) => [m, m.userData.own ?? m.material]);
+          for (const [m] of e.thin) {
+            m.userData.own = null;
+            m.material = material('veil');
+          }
         } else if (!thin && e.thin) {
-          for (const [m, own] of e.thin)
+          for (const [m, own] of e.thin) {
+            m.userData.own = null;
             if (m.userData.full) m.userData.full = own;
             else m.material = own;
+          }
           e.thin = null;
         }
+      }
+      if (v.trail && e.g.visible && !document.hidden) {
+        const mid = size[1] / 2;
+        this.fx.trail([e.p[0], e.p[1] + mid, e.p[2]], [at.p[0], at.p[1] + mid, at.p[2]], v.trail, Math.min(0.34, Math.max(0.09, Math.min(...size) * 0.42)));
       }
       e.p = [...at.p];
       e.r = at.r;

@@ -2,10 +2,12 @@
 import type { Vec3 } from '../shared/physics.ts';
 import { isColor } from '../shared/look.ts';
 import { MODELS, type ModelDef } from '../shared/models.ts';
+import { LIMBS } from '../shared/protocol.ts';
 import type { GameEvent, GreyView, Hud, OwnModel, ServerMsg, WorldView } from '../shared/protocol.ts';
 import { rideOf, type Actor, type Ent, type Viewer } from './actors.ts';
 import { cleanWorld, r2, r3, r4, vec, words } from './clean.ts';
 import type { Room } from './room.ts';
+import { Sheets } from './sheets.ts';
 
 /** A message that is already JSON. */
 export class Raw {
@@ -27,15 +29,19 @@ export class View {
   greyAll = false;
   /** When it was sent as a whole. The browsers plant a meadow for it, so not more than once a second. */
   private greyT = -Infinity;
+  sheets: Sheets;
   hudAll: Hud = {};
   hudOne = new Map<number, Hud>();
   left: number[] = [];
+  /** Things that were taken away while they moved, with their last place: an arrow is seen until it is there. */
+  ended = new Map<number, Vec3>();
   /** Public numbers by id, also of characters that have left. */
   pubOf = new Map<number, number>();
   private room: Room;
 
   constructor(room: Room) {
     this.room = room;
+    this.sheets = new Sheets(room);
   }
 
   model(name: string | null | undefined): ModelDef | null {
@@ -56,6 +62,7 @@ export class View {
       size: abs(p.size).map(r3) as Vec3,
       ...(p.turn ? { turn: vec(p.turn) } : {}),
       ...(['glow', 'metal', 'glass'].includes(p.mat as string) ? { mat: p.mat as 'glow' } : {}),
+      ...(LIMBS.includes(p.limb as 'leg') ? { limb: p.limb as 'leg' } : {}),
     }));
     const solid = o.solid === 'cyl' ? 'cyl' : o.solid ? 'box' : null;
     const size = abs(o.size);
@@ -150,7 +157,9 @@ export class View {
     if (!this.viewers.size) {
       for (const e of this.room.ents.values()) e.dirty = null;
       this.greyNews.clear();
+      this.sheets.sent();
       for (const id of this.left.splice(0)) this.pubOf.delete(id);
+      this.ended.clear();
       return;
     }
     const full = new Map<number, string>();
@@ -213,8 +222,11 @@ export class View {
           a.push('"' + this.pubOf.get(id) + '":null');
         }
       const e: string[] = [];
+      const c: string[] = [];
       for (const x of this.room.ents.values()) {
         const sees = !x.only || (me !== null && x.only.has(me.id));
+        const paint = sees && this.sheets.news(x.id, !v.things.has(x.id));
+        if (paint) c.push('"' + x.id + '":' + JSON.stringify(paint));
         if (sees && !v.things.has(x.id)) {
           v.things.add(x.id);
           e.push(fullOf(x));
@@ -226,11 +238,13 @@ export class View {
       for (const id of v.things)
         if (!this.room.ents.has(id)) {
           v.things.delete(id);
-          e.push('"' + id + '":null');
+          const p = this.ended.get(id);
+          e.push('"' + id + '":' + (p ? JSON.stringify({ p, gone: true }) : 'null'));
         }
       let out = '{"t":"s","k":' + this.room.ticks;
       if (a.length) out += ',"a":{' + a.join(',') + '}';
       if (e.length) out += ',"e":{' + e.join(',') + '}';
+      if (c.length) out += ',"c":{' + c.join(',') + '}';
       if (me) {
         const c = me.c;
         const using = me.using?.v.hold ? Math.min(1, me.used / me.using.v.hold) : 0;
@@ -282,6 +296,8 @@ export class View {
     }
     for (const id of this.left.splice(0)) this.pubOf.delete(id);
     this.viewNews = null;
+    this.ended.clear();
+    this.sheets.sent();
     this.greyNews.clear();
     if (greyNow) this.greyAll = false;
   }

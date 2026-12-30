@@ -9,6 +9,7 @@
     invites: { code: string; role: Role; kid: number; uses: number; expires: number; lobby: string }[];
     ai: { budget: number; role: Role; spent: number; ready: boolean; source: 'game' | 'server' | null; model: string; effort: string; models: string[] };
     proxy: boolean;
+    shadowed: { id: string; title: string; by: string }[];
     sync: { url: string; at: number; commit: string; notes: string[]; error: string };
   }
   let d = $state<Data | null>(null);
@@ -107,264 +108,410 @@
     looking = false;
   }
   const ROLES: Role[] = ['user', 'dev', 'admin'];
-  /** A child is a user with less: see the note below. */
+  /** A child is a user with less. */
   const PEOPLE = ['child', ...ROLES];
+  const WHAT: Record<string, string> = {
+    child: 'Sees only published games for everyone. Phrases instead of the chat, no code and no computer.',
+    user: 'Plays everything that is published or a beta.',
+    dev: 'Also writes and changes games.',
+    admin: 'May do everything, also what is in this panel.',
+  };
+  const TABS = [
+    ['people', 'People'],
+    ['lobbies', 'Lobbies'],
+    ['games', 'Games'],
+    ['computer', 'Computer'],
+    ['server', 'Server'],
+  ] as const;
+  let tab = $state<(typeof TABS)[number][0]>('people');
+  let find = $state('');
+  const found = $derived((d?.users ?? []).filter((u) => u.name.toLowerCase().includes(find.trim().toLowerCase())));
   const who = (v: string) => ({ role: v === 'child' ? 'user' : v, kid: v === 'child' });
 </script>
 
-<Panel title="Admin">
+<Panel title="Admin" large>
   {#if d}
-    <div class="col">
-      <section class="card col">
-        <h3>Invite somebody</h3>
-        <p class="small dim">Their role, and how many people can use the link</p>
-        <div class="row">
-          <select bind:value={role} onchange={forChild} aria-label="Role">
-            {#each PEOPLE as r (r)}<option>{r}</option>{/each}
-          </select><input
-            {...NO_FILL}
-            type="number"
-            min="1"
-            max="50"
-            bind:value={uses}
-            style="flex: 0 0 5rem; width: 5rem"
-            aria-label="How many people"
-          />{#if d.lobbies.length > 1}<select bind:value={into} style="flex: 1 1 8rem; min-width: 8rem" aria-label="Lobby">
-              {#each d.lobbies as l (l.id)}<option value={l.id === 'main' ? '' : l.id}>{l.name}</option>{/each}
-            </select>{/if}<button onclick={invite}> Make&nbsp;a&nbsp;link </button>
-        </div>
-        {#if link}<input {...NO_FILL} readonly value={link} onfocus={(e) => e.currentTarget.select()} aria-label="Invite link" />{/if}
-        {#each d.invites as i (i.code)}<div class="row small">
-            <span class="grow dim">
-              {i.code} · {i.kid ? 'child' : i.role}{i.lobby ? ' · ' + lobbyName(i.lobby) : ''} · {i.uses} left · until {new Date(
-                i.expires,
-              ).toLocaleDateString()}
-            </span><button class="plain" onclick={() => run('admin/uninvite', { code: i.code }, 'invites')}> Take back </button>
-          </div>{/each}
-      </section>
-      <section class="card col">
-        <h3>Let somebody watch</h3>
-        <p class="small dim">
-          With such a link one sees a lobby and the games in it, without an account. Players have nicknames there, and there is no chat. Who is in that lobby
-          sees how many are watching.
-        </p>
-        {#each d.lobbies as l (l.id)}<div class="row wrap">
-            <span class="grow">
-              {l.name}
-              <span class="dim small">
-                {l.watch
-                  ? 'until ' + new Date(l.watch.until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) + ' · ' + l.watch.count + ' watching'
-                  : ''}
-              </span>
-            </span>{#if l.watch}<button class="plain small" onclick={() => void run('admin/watch', { id: l.id, on: false }, 'lobbies')}>
-                End it
-              </button>{:else}<button class="soft small" onclick={() => void run('admin/watch', { id: l.id, on: true }, 'lobbies')}>For 12 hours</button><button
-                class="soft small"
-                onclick={() => void run('admin/watch', { id: l.id, on: true, week: true }, 'lobbies')}
-              >
-                For a week
-              </button>{/if}
-          </div>
-          {#if l.watch}<input
-              {...NO_FILL}
-              readonly
-              value={location.origin + '/#watch=' + l.watch.code}
-              onfocus={(e) => e.currentTarget.select()}
-              aria-label="Link to watch {l.name}"
-            />{/if}{/each}
-      </section>
-      <section class="card col">
-        <h3>Lobbies</h3>
-        <p class="small dim">
-          People in one lobby don’t see the chat, the matches or the players of another one that is closed to them. Under “Players” you choose who may go where.
-          The world of a lobby is a game too: fork “Forkade” in its code, change it, publish it, and choose it here.
-        </p>
-        {#each d.lobbies as l (l.id)}<div class="row">
-            <input
-              {...NO_FILL}
-              style="flex: 1; min-width: 0"
-              maxlength="24"
-              value={l.name}
-              aria-label="Name of the lobby"
-              onchange={(e) => void run('admin/lobby', { id: l.id, name: e.currentTarget.value }, 'lobbies')}
-            /><select
-              style="width: 42%"
-              aria-label="The world of {l.name}"
-              value={l.game}
-              onchange={(e) => void run('admin/lobby', { id: l.id, game: e.currentTarget.value }, 'lobbies')}
-            >
-              {#each worlds as g (g.id)}<option value={g.id}>{g.title}{g.ownerName ? ', by ' + g.ownerName : ''}</option>{/each}
-            </select>{#if l.id !== 'main'}<button class="plain small" onclick={() => void run('admin/unlobby', { id: l.id }, 'lobbies', 'users', 'invites')}>
-                Remove
-              </button>{/if}
-          </div>{/each}
-        <div class="row">
-          <input
-            {...NO_FILL}
-            style="flex: 1; min-width: 0"
-            maxlength="24"
-            placeholder="Another lobby, for example Kids"
-            bind:value={fresh}
-            aria-label="Name of a new lobby"
-          /><button disabled={!fresh.trim()} onclick={() => void newLobby()}>Add</button>
-        </div>
-      </section>
-      <section class="card col">
-        <h3>Players</h3>
-        <p class="small dim">
-          A child sees only published games for everyone, in the version that an admin has published. Phrases replace the chat, and there is no code and no
-          computer.
-        </p>
-        <div class="people">
-          {#each d.users as u (u.id)}{@const me = u.id === app.me?.id}
-            <div class="person">
+    <div class="admin">
+      <nav aria-label="Parts of the admin panel">
+        {#each TABS as [k, name] (k)}<button class="tab" class:on={tab === k} aria-current={tab === k} onclick={() => (tab = k)}>
+            {name}{#if k === 'games' && d.shadowed.length}<span class="chip">{d.shadowed.length}</span>{/if}
+          </button>{/each}
+      </nav>
+      <div class="page">
+        {#if tab === 'people'}
+          <div class="two">
+            <section class="card col">
               <div class="row">
-                <div class="grow who">
-                  {u.name} <span class="dim small">{u.blocked ? 'blocked' : '★ ' + u.stars}</span>
-                  {#if d.lobbies.length > 1}<div class="small dim">{u.role === 'admin' ? 'Every lobby' : may(u).map(lobbyName).join(', ')}</div>{/if}
-                </div>
-                <select
-                  value={u.kid ? 'child' : u.role}
-                  aria-label={'What ' + u.name + ' may do'}
-                  disabled={me}
-                  onchange={(e) => void change(u, e.currentTarget)}
-                >
+                <h3 class="grow">Players <span class="dim">{d.users.length}</span></h3>
+                {#if d.users.length > 8}<input
+                    {...NO_FILL}
+                    class="find"
+                    type="search"
+                    placeholder="Find somebody"
+                    bind:value={find}
+                    aria-label="Find somebody"
+                  />{/if}
+              </div>
+              <div class="people">
+                {#each found as u (u.id)}{@const me = u.id === app.me?.id}
+                  <div class="person">
+                    <div class="row">
+                      <div class="grow who">
+                        {u.name} <span class="dim small">{u.blocked ? 'blocked' : '★ ' + u.stars}</span>
+                        {#if d.lobbies.length > 1}<div class="small dim">{u.role === 'admin' ? 'Every lobby' : may(u).map(lobbyName).join(', ')}</div>{/if}
+                      </div>
+                      <select
+                        value={u.kid ? 'child' : u.role}
+                        aria-label={'What ' + u.name + ' may do'}
+                        disabled={me}
+                        onchange={(e) => void change(u, e.currentTarget)}
+                      >
+                        {#each PEOPLE as r (r)}<option>{r}</option>{/each}
+                      </select>
+                      <button
+                        class="plain dots"
+                        disabled={me}
+                        aria-label={'More about ' + u.name}
+                        aria-expanded={more === u.id}
+                        onclick={() => ((more = more === u.id ? '' : u.id), (reset = null))}
+                      >
+                        ⋯
+                      </button>
+                    </div>
+                    {#if more === u.id}
+                      {#if d.lobbies.length > 1 && u.role !== 'admin'}<div class="row small may">
+                          {#each d.lobbies as l (l.id)}<label>
+                              <input type="checkbox" checked={may(u).includes(l.id)} onchange={(e) => void allow(u, l.id, e.currentTarget)} />
+                              {l.name}
+                            </label>{/each}
+                        </div>{/if}
+                      <div class="row small acts">
+                        {#if !u.blocked}<button class="soft" onclick={() => void forgot(u.id)}>Password forgotten</button>{/if}
+                        <button class="soft" onclick={() => void run('admin/block', { id: u.id, on: !u.blocked }, 'users')}>
+                          {u.blocked ? 'Unblock' : 'Block'}
+                        </button>
+                      </div>
+                      {#if reset?.id === u.id}<p class="small dim">Send this to {u.name}, and to nobody else. It works once, for a day:</p>
+                        <input {...NO_FILL} readonly value={reset.link} onfocus={(e) => e.currentTarget.select()} aria-label="Link for a new password" />
+                      {:else}<p class="small dim">
+                          {u.blocked ? 'Nobody can sign in with this account.' : 'Blocking signs ' + u.name + ' out everywhere, until you take it back.'}
+                        </p>{/if}
+                    {/if}
+                  </div>
+                {/each}
+              </div>
+            </section>
+
+            <section class="card col">
+              <h3>Invite somebody</h3>
+              <label class="field">
+                <span>As</span><select bind:value={role} onchange={forChild}>
                   {#each PEOPLE as r (r)}<option>{r}</option>{/each}
                 </select>
-                <button
-                  class="plain dots"
-                  disabled={me}
-                  aria-label={'More about ' + u.name}
-                  aria-expanded={more === u.id}
-                  onclick={() => ((more = more === u.id ? '' : u.id), (reset = null))}
-                >
-                  ⋯
-                </button>
-              </div>
-              {#if more === u.id}
-                {#if d.lobbies.length > 1 && u.role !== 'admin'}<div class="row small may">
-                    {#each d.lobbies as l (l.id)}<label>
-                        <input type="checkbox" checked={may(u).includes(l.id)} onchange={(e) => void allow(u, l.id, e.currentTarget)} />
-                        {l.name}
-                      </label>{/each}
-                  </div>{/if}
-                <div class="row small acts">
-                  {#if !u.blocked}<button class="soft" onclick={() => void forgot(u.id)}>Password forgotten</button>{/if}
-                  <button class="soft" onclick={() => void run('admin/block', { id: u.id, on: !u.blocked }, 'users')}>{u.blocked ? 'Unblock' : 'Block'}</button>
-                </div>
-                {#if reset?.id === u.id}<p class="small dim">Send this to {u.name}, and to nobody else. It works once, for a day:</p>
-                  <input {...NO_FILL} readonly value={reset.link} onfocus={(e) => e.currentTarget.select()} aria-label="Link for a new password" />
-                {:else}<p class="small dim">
-                    {u.blocked ? 'Nobody can sign in with this account.' : 'Blocking signs ' + u.name + ' out everywhere, until you take it back.'}
-                  </p>{/if}
-              {/if}
-            </div>
-          {/each}
-        </div>
-      </section>
-      <Resources />
-      <section class="card col">
-        <h3>The computer {d.ai.ready ? '' : '(off: no key)'}</h3>
-        <div class="row">
-          <span class="grow">Who may use it</span><select style="width: 110px" bind:value={d.ai.role}>
-            {#each ROLES as r (r)}<option>{r}</option>{/each}
-          </select>
-        </div>
-        <div class="row">
-          <span class="grow">Dollars a day (used: {d.ai.spent.toFixed(2)})</span><input
-            style="width: 110px"
-            type="number"
-            min="0"
-            max="1000"
-            bind:value={d.ai.budget}
-          />
-        </div>
-        <div class="row">
-          <span class="grow">Model</span><select style="width: 210px" bind:value={d.ai.model}>
-            {#each d.ai.models as m (m)}<option>{m}</option>{/each}
-          </select>
-        </div>
-        <div class="row">
-          <span class="grow">Effort</span><select style="width: 110px" bind:value={d.ai.effort}>
-            {#each ['low', 'medium', 'high', 'xhigh', 'max'] as e (e)}<option>{e}</option>{/each}
-          </select>
-        </div>
-        <p class="small dim">More effort is slower and costs more. Model and effort count for new conversations, the rest at once.</p>
-        <div><button class="soft" onclick={() => save('admin/ai', { ...d!.ai }, 'ai')}>Save</button></div>
-        <form
-          class="col"
-          autocomplete="off"
-          onsubmit={(e) => {
-            e.preventDefault();
-            void setKey(key);
-          }}
-        >
-          <h3>Claude key</h3>
-          <p class="small dim">
-            {d.ai.source === 'game'
-              ? 'A key is set here.'
-              : d.ai.source === 'server'
-                ? 'The server has a key of its own. One that you set here comes before it.'
-                : 'There is none yet. You make one in the Claude Console, under API keys.'} Nobody can read it here again, only replace or remove it.
-          </p>
-          <p class="small dim">
-            A Claude subscription can’t be used here, but Max, Ultra and Team plans include monthly API credits. Claim them on claude.ai under Settings,
-            Billing, and link the Console organization that this key belongs to.
-          </p>
-          {#if open}<p class="error small">This page has no HTTPS, so others in the network could read the key on its way.</p>{/if}
-          <div class="row">
-            <input type="password" autocomplete="off" {...NO_FILL} bind:value={key} required placeholder="sk-ant-…" aria-label="Claude key" /><button
-              class="soft"
-              style="white-space: nowrap"
-              disabled={trying}
-            >
-              {trying ? 'Trying …' : d.ai.source === 'game' ? 'Replace' : 'Set'}
-            </button>
-            {#if d.ai.source === 'game'}<button type="button" class="plain" disabled={trying} onclick={() => void setKey('')}>Remove</button>{/if}
+              </label>
+              <p class="small dim">{WHAT[role]}</p>
+              {#if d.lobbies.length > 1}<label class="field">
+                  <span>Into the lobby</span><select bind:value={into}>
+                    {#each d.lobbies as l (l.id)}<option value={l.id === 'main' ? '' : l.id}>{l.name}</option>{/each}
+                  </select>
+                </label>{/if}
+              <label class="field"><span>For how many people</span><input {...NO_FILL} type="number" min="1" max="50" bind:value={uses} /></label>
+              <button onclick={invite}>Make a link</button>
+              {#if link}<input {...NO_FILL} readonly value={link} onfocus={(e) => e.currentTarget.select()} aria-label="Invite link" />{/if}
+
+              {#if d.invites.length}<h3>Open invites</h3>{/if}
+              {#each d.invites as i (i.code)}<div class="row small">
+                  <span class="grow dim">
+                    {i.code} · {i.kid ? 'child' : i.role}{i.lobby ? ' · ' + lobbyName(i.lobby) : ''} · {i.uses} left · until {new Date(
+                      i.expires,
+                    ).toLocaleDateString()}
+                  </span><button class="plain" onclick={() => run('admin/uninvite', { code: i.code }, 'invites')}> Take back </button>
+                </div>{/each}
+            </section>
           </div>
-        </form>
-      </section>
-      <section class="card col">
-        <h3>The server</h3>
-        <label class="row">
-          <span class="grow">Behind a reverse proxy with HTTPS</span><input
-            type="checkbox"
-            checked={d.proxy}
-            onchange={(e) => {
-              const box = e.currentTarget;
-              void run('admin/proxy', { on: box.checked }, 'proxy').then(() => (box.checked = d!.proxy));
-            }}
-          />
-        </label>
-        <p class="small dim">Turn it on only when every visitor comes through the proxy. Otherwise people can fake their address.</p>
-      </section>
-      <section class="card col">
-        <h3>Games from GitHub</h3>
-        <p class="small dim">
-          Every five minutes the server looks for new versions in the folder games/ of this repository. They must pass the playtest. A game that was changed on
-          this server stays as it is, and children wait until you publish a new version.
-        </p>
-        <div class="row">
-          <input {...NO_FILL} bind:value={d.sync.url} placeholder="https://github.com/andiwand/forkade" aria-label="Address of the repository" /><button
-            class="soft"
-            style="white-space: nowrap"
-            onclick={look}
-            disabled={looking}
-          >
-            {looking ? 'Looking …' : 'Look now'}
-          </button>
-        </div>
-        {#if d.sync.error}<p class="error small">{d.sync.error}</p>
-        {:else if d.sync.at}<p class="small dim">
-            Last look at {new Date(d.sync.at).toLocaleTimeString()}, commit {d.sync.commit.slice(0, 7)}{d.sync.notes.length ? '' : '. Nothing new.'}
-          </p>{/if}
-        {#each d.sync.notes as n (n)}<p class="small">{n}</p>{/each}
-      </section>
+        {:else if tab === 'lobbies'}
+          <p class="dim">Each lobby has its own chat, matches and players. Under “People” you choose who may go where.</p>
+          <div class="cards">
+            {#each d.lobbies as l (l.id)}<section class="card col">
+                <label class="field">
+                  <span>Name</span><input
+                    {...NO_FILL}
+                    maxlength="24"
+                    value={l.name}
+                    onchange={(e) => void run('admin/lobby', { id: l.id, name: e.currentTarget.value }, 'lobbies')}
+                  />
+                </label>
+                <label class="field">
+                  <span>World</span><select
+                    aria-label="The world of {l.name}"
+                    value={l.game}
+                    onchange={(e) => void run('admin/lobby', { id: l.id, game: e.currentTarget.value }, 'lobbies')}
+                  >
+                    {#each worlds as g (g.id)}<option value={g.id}>{g.title}{g.ownerName ? ', by ' + g.ownerName : ''}</option>{/each}
+                  </select>
+                </label>
+                <div class="row wrap">
+                  <span class="grow">
+                    Watching without an account
+                    <span class="dim small block">
+                      {l.watch
+                        ? 'Until ' +
+                          new Date(l.watch.until).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) +
+                          ' · ' +
+                          l.watch.count +
+                          ' watching'
+                        : 'Off'}
+                    </span>
+                  </span>{#if l.watch}<button class="plain small" onclick={() => void run('admin/watch', { id: l.id, on: false }, 'lobbies')}>
+                      End it
+                    </button>{:else}<button class="soft small" onclick={() => void run('admin/watch', { id: l.id, on: true }, 'lobbies')}>
+                      For 12 hours
+                    </button><button class="soft small" onclick={() => void run('admin/watch', { id: l.id, on: true, week: true }, 'lobbies')}>
+                      For a week
+                    </button>{/if}
+                </div>
+                {#if l.watch}<input
+                    {...NO_FILL}
+                    readonly
+                    value={location.origin + '/#watch=' + l.watch.code}
+                    onfocus={(e) => e.currentTarget.select()}
+                    aria-label="Link to watch {l.name}"
+                  />{/if}
+                {#if l.id !== 'main'}<div>
+                    <button class="plain" onclick={() => void run('admin/unlobby', { id: l.id }, 'lobbies', 'users', 'invites')}>Remove this lobby</button>
+                  </div>{/if}
+              </section>{/each}
+            <section class="card col">
+              <h3>Another lobby</h3>
+              <input {...NO_FILL} maxlength="24" placeholder="For example Kids" bind:value={fresh} aria-label="Name of a new lobby" />
+              <div><button disabled={!fresh.trim()} onclick={() => void newLobby()}>Add</button></div>
+            </section>
+          </div>
+          <details class="card">
+            <summary>More about lobbies</summary>
+            <p class="dim">
+              With a link to watch, one sees a lobby and the games in it. Players have nicknames there, there is no chat, and who is in that lobby sees how many
+              are watching.
+            </p>
+            <p class="dim">The world of a lobby is a game too: fork “Forkade” in its code, change it, publish it, and choose it here.</p>
+          </details>
+        {:else if tab === 'games'}
+          {#if d.shadowed.length}<section class="card col">
+              <h3>Changed here</h3>
+              <p class="dim">
+                Forkade has its own version of these. If you take ours, the one from here stays in the history of the game, and one can go back to it.
+              </p>
+              {#each d.shadowed as g (g.id)}<div class="row">
+                  <span class="grow">{g.title} <small class="dim">by {g.by}</small></span>
+                  <button class="soft" onclick={() => run('admin/ours', { id: g.id }, 'shadowed')}>Take ours</button>
+                </div>{/each}
+            </section>
+          {/if}
+          <section class="card col">
+            <h3>New versions from GitHub</h3>
+            <p class="dim">
+              The server looks every five minutes. A game that was changed here stays as it is, and children wait until you publish a new version.
+            </p>
+            <div class="row">
+              <input {...NO_FILL} bind:value={d.sync.url} placeholder="https://github.com/andiwand/forkade" aria-label="Address of the repository" /><button
+                class="soft"
+                style="white-space: nowrap"
+                onclick={look}
+                disabled={looking}
+              >
+                {looking ? 'Looking …' : 'Look now'}
+              </button>
+            </div>
+            {#if d.sync.error}<p class="error small">{d.sync.error}</p>
+            {:else if d.sync.at}<p class="small dim">
+                Last look at {new Date(d.sync.at).toLocaleTimeString()}, commit {d.sync.commit.slice(0, 7)}{d.sync.notes.length ? '' : '. Nothing new.'}
+              </p>{/if}
+            {#each d.sync.notes as n (n)}<p class="small">{n}</p>{/each}
+          </section>
+        {:else if tab === 'computer'}
+          <div class="two even">
+            <section class="card col">
+              <h3>The computer {d.ai.ready ? '' : '(off: no key)'}</h3>
+              <div class="row">
+                <span class="grow">Who may use it</span><select style="width: 110px" bind:value={d.ai.role}>
+                  {#each ROLES as r (r)}<option>{r}</option>{/each}
+                </select>
+              </div>
+              <div class="row">
+                <span class="grow">Dollars a day (used: {d.ai.spent.toFixed(2)})</span><input
+                  style="width: 110px"
+                  type="number"
+                  min="0"
+                  max="1000"
+                  bind:value={d.ai.budget}
+                />
+              </div>
+              <div class="row">
+                <span class="grow">Model</span><select style="width: 210px" bind:value={d.ai.model}>
+                  {#each d.ai.models as m (m)}<option>{m}</option>{/each}
+                </select>
+              </div>
+              <div class="row">
+                <span class="grow">Effort</span><select style="width: 110px" bind:value={d.ai.effort}>
+                  {#each ['low', 'medium', 'high', 'xhigh', 'max'] as e (e)}<option>{e}</option>{/each}
+                </select>
+              </div>
+              <p class="small dim">More effort is slower and costs more. Model and effort count for new conversations, the rest at once.</p>
+              <div><button class="soft" onclick={() => save('admin/ai', { ...d!.ai }, 'ai')}>Save</button></div>
+            </section>
+
+            <section class="card col">
+              <form
+                class="col"
+                autocomplete="off"
+                onsubmit={(e) => {
+                  e.preventDefault();
+                  void setKey(key);
+                }}
+              >
+                <h3>Claude key</h3>
+                <p class="small dim">
+                  {d.ai.source === 'game'
+                    ? 'A key is set here.'
+                    : d.ai.source === 'server'
+                      ? 'The server has a key of its own. One that you set here comes before it.'
+                      : 'There is none yet. You make one in the Claude Console, under API keys.'} Nobody can read it here again, only replace or remove it.
+                </p>
+                <p class="small dim">
+                  A Claude subscription can’t be used here, but Max, Ultra and Team plans include monthly API credits. Claim them on claude.ai under Settings,
+                  Billing, and link the Console organization that this key belongs to.
+                </p>
+                {#if open}<p class="error small">This page has no HTTPS, so others in the network could read the key on its way.</p>{/if}
+                <div class="row">
+                  <input type="password" autocomplete="off" {...NO_FILL} bind:value={key} required placeholder="sk-ant-…" aria-label="Claude key" /><button
+                    class="soft"
+                    style="white-space: nowrap"
+                    disabled={trying}
+                  >
+                    {trying ? 'Trying …' : d.ai.source === 'game' ? 'Replace' : 'Set'}
+                  </button>
+                  {#if d.ai.source === 'game'}<button type="button" class="plain" disabled={trying} onclick={() => void setKey('')}>Remove</button>{/if}
+                </div>
+              </form>
+            </section>
+          </div>
+        {:else}
+          <Resources />
+          <section class="card col">
+            <h3>Network</h3>
+            <label class="row">
+              <span class="grow">Behind a reverse proxy with HTTPS</span><input
+                type="checkbox"
+                checked={d.proxy}
+                onchange={(e) => {
+                  const box = e.currentTarget;
+                  void run('admin/proxy', { on: box.checked }, 'proxy').then(() => (box.checked = d!.proxy));
+                }}
+              />
+            </label>
+            <p class="small dim">Turn it on only when every visitor comes through the proxy. Otherwise people can fake their address.</p>
+          </section>
+        {/if}
+      </div>
     </div>
   {/if}
 </Panel>
 
 <style>
+  .admin {
+    display: grid;
+    grid-template-columns: 170px minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+    font-size: 16px;
+  }
+  .admin :global(h3) {
+    font-size: 18px;
+  }
+  .admin :global(.small) {
+    font-size: 14px;
+  }
+  nav {
+    position: sticky;
+    top: 0;
+    display: grid;
+    gap: 6px;
+  }
+  .tab {
+    text-align: left;
+    padding: 11px 14px;
+    color: var(--dim);
+    background: none;
+    box-shadow: none;
+  }
+  .tab:hover,
+  .tab.on {
+    color: var(--ink);
+    background: var(--line);
+  }
+  .tab .chip {
+    margin-left: 8px;
+    color: var(--sun);
+  }
+  .page {
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+  }
+  .page .card {
+    padding: 18px 20px;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 16px;
+    align-items: start;
+  }
+  .even {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .field {
+    display: grid;
+    gap: 4px;
+  }
+  .find {
+    width: 180px;
+  }
+  .block {
+    display: block;
+  }
+  summary {
+    cursor: pointer;
+  }
+  details p {
+    margin-top: 10px;
+  }
+  @media (max-width: 900px) {
+    .admin,
+    .two,
+    .even {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .cards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    nav {
+      display: flex;
+      overflow-x: auto;
+      background: var(--bg);
+      z-index: 1;
+    }
+    .tab {
+      flex: none;
+      padding: 8px 12px;
+    }
+  }
   .person {
     display: grid;
     gap: 10px;

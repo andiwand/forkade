@@ -58,7 +58,7 @@
 </script>
 
 {#if p && other && host && p.state !== 'playing'}
-  <Panel title="Play something else" wide onback={() => (look ? (look = null) : (other = false))}>
+  <Panel title="Play something else" large onback={() => (look ? (look = null) : (other = false))}>
     <Games
       now={p.game}
       bind:look

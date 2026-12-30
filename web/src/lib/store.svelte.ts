@@ -43,7 +43,7 @@ export type Panel =
   | { kind: 'party'; id?: string }
   | { kind: 'night' }
   | { kind: 'watch' }
-  | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string; wish?: string }
+  | { kind: 'computer'; tab?: 'games' | 'make' | 'ideas'; job?: string; wish?: string; tag?: string }
   | { kind: 'story'; id: string }
   | { kind: 'code'; id: string | null; version?: number; since?: number }
   | { kind: 'wardrobe'; tab?: 'you' | 'pet' | 'horse' }
@@ -234,16 +234,20 @@ class Store {
     setTimeout(() => (this.feed = this.feed.filter((f) => f.id !== id)), match ? 14_000 : 6000);
   }
 
+  /** A short text for a moment, above what one can use. */
+  hint(text: string) {
+    const id = ++this.n;
+    this.tip = { id, text };
+    setTimeout(() => this.tip?.id === id && (this.tip = null), 3000 + text.length * 45);
+  }
   event(e: GameEvent) {
     const id = ++this.n;
     if (e.e === 'banner') {
       this.banner = { id, text: e.text, ...(e.sub ? { sub: e.sub } : {}), ...(e.color ? { color: e.color } : {}) };
       setTimeout(() => this.banner?.id === id && (this.banner = null), (e.secs ?? 3) * 1000);
     } else if (e.e === 'feed') this.note(e.text);
-    else if (e.e === 'tip') {
-      this.tip = { id, text: e.text };
-      setTimeout(() => this.tip?.id === id && (this.tip = null), 3000 + e.text.length * 45);
-    } else if (e.e === 'ui' && !this.guest && !this.panel) {
+    else if (e.e === 'tip') this.hint(e.text);
+    else if (e.e === 'ui' && !this.guest && !this.panel) {
       if (e.panel === 'game') this.panel = { kind: 'game', id: String(e.arg) };
       else if (e.panel === 'mini' && isMini(e.arg)) this.panel = { kind: 'mini', id: e.arg };
       else if (e.panel === 'games') this.panel = { kind: 'computer', tab: 'games' };

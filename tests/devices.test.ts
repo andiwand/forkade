@@ -1,6 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { DEVICES, acts, fits, touchButtons } from '../shared/devices.ts';
+import { DEVICES, acts, fits, idle, touchButtons } from '../shared/devices.ts';
 import { readManifest } from '../engine/manifest.ts';
 
 const c = (key: string, label = 'Do it') => ({ key, label });
@@ -10,6 +10,7 @@ describe('devices', () => {
     expect(acts('Right click')).toEqual(['secondary']);
     expect(acts('Hold E')).toEqual(['use']);
     expect(acts('1 2 3 4')).toEqual(['1', '2', '3', '4']);
+    expect(acts('Wheel')).toEqual(['pick']);
     expect(acts('A D')).toEqual(['move']);
     expect(acts('Walk over it')).toEqual([]);
     expect(acts('constructor')).toEqual([]);
@@ -38,6 +39,21 @@ describe('devices', () => {
     const still = (key: string) => touchButtons('third', [c(key, 'Roar')], { gun: false, slots: false, jump: false }).map((b) => b.act);
     expect(still('Click')).toEqual(['primary']);
     expect(still('Space')).toEqual(['jump']);
+  });
+
+  test('a button that does nothing right now says why', () => {
+    const controls = [c('E', 'Doors, computer'), c('Click', 'Kick'), c('Q', 'Heal')];
+    expect(idle(controls, {}, { near: true, ammo: null })).toEqual({});
+    expect(idle(controls, {}, { near: false, ammo: 0 })).toEqual({ use: 'Get closer first: doors, computer', primary: 'Empty! No shots left' });
+    const slots = [
+      { ...c('Q', 'Heal'), active: false },
+      { ...c('Click', 'Carrots'), active: false, count: 0 },
+      { ...c('1', 'Axe'), active: false },
+      c('R', 'Turn'),
+    ];
+    expect(idle([], { slots }, { near: false, ammo: null })).toEqual({ ability: 'Not ready yet', primary: 'You have none left' });
+    // What the game says itself comes first.
+    expect(idle([], { slots, off: { Q: 'Only the king' } }, { near: false, ammo: null }).ability).toBe('Only the king');
   });
 
   test('all built-in games can be played by touch', () => {

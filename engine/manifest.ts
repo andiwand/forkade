@@ -78,6 +78,7 @@ export function cleanManifest(raw: Record<string, unknown>): Manifest {
       .slice(0, 6)
       .map((t) => text(t, 20))
       .filter(Boolean),
+    author: text(raw.author, 24),
   };
 }
 

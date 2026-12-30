@@ -275,6 +275,23 @@ export class Library {
     });
   }
 
+  /** Those of which the version that comes with Forkade has never been here, because somebody has another one. */
+  async shadowed(from: string): Promise<string[]> {
+    const all = await Promise.all(this.list().map(async (id) => ((await this.hidden(from, id)) === null ? [] : [id])));
+    return all.flat();
+  }
+  /** Our version of such a game. */
+  private async hidden(from: string, id: string): Promise<string | null> {
+    const f = this.file(from, id);
+    const code = f ? readFileSync(f, 'utf8') : null;
+    return code !== null && this.compare(id, code) === 'changed here' && (await this.code(id)) !== code ? code : null;
+  }
+  async takeOurs(id: string, from: string) {
+    const code = await this.hidden(from, id);
+    if (code === null) throw new HttpError(400, 'There is no other version of it');
+    await this.save(id, code, this.own(id, code));
+  }
+
   /** Copies the games that come with Forkade. A newer one replaces the old, unless somebody has changed it here. */
   async seed(from: string) {
     for (const f of readdirSync(from)) {

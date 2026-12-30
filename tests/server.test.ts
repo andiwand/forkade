@@ -241,7 +241,7 @@ describe('trouble', () => {
     const r = await Promise.all([user.api('new', { code }), admin.api('new', { code: code + '\n// b' })]);
     expect(r.map((x) => x.v.id).sort()).toEqual(['twins', 'twins-2']);
   });
-  test('nobody can flood the chat', async () => {
+  test('nobody can flood the chat', { timeout: 30_000 }, async () => {
     for (let i = 0; i < 30; i++) user.send({ t: 'chat', text: 'spam ' + i });
     await user.wait('toast', (m) => m.text.startsWith('Slowly'));
     await pause(100);

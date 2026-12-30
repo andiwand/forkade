@@ -1,11 +1,11 @@
 // A character: a few round boxes that walk, wave, fall over and hold things. All movement is worked out
 // from speed and state; there are no animation files.
 import * as THREE from 'three';
-import type { ActorView, Paint } from '../../../shared/protocol.ts';
+import { MOVES, type ActorView, type Paint } from '../../../shared/protocol.ts';
 import type { Kind, Look } from '../../../shared/look.ts';
 import { SOFT, build, model, type Built } from './models.ts';
 import { Shelf } from './shelf.ts';
-import { canvas, material } from './materials.ts';
+import { canvas, flash, material } from './materials.ts';
 import { Bow, onBow, reach } from './bow.ts';
 import { NOSE, SHEET, ears, pale, snout, tail } from './kinds.ts';
 
@@ -457,7 +457,7 @@ const RING = new THREE.TorusGeometry(0.48, 0.035, 6, 32).rotateX(Math.PI / 2);
 const SHAPE: Record<string, [number, number]> = { normal: [1, 1], round: [1.24, 0.97], tall: [0.92, 1.09], small: [0.92, 0.86] };
 
 /** Weapons that are held out and point to where one aims. */
-export const pointed = (weapon: string) => ['pistol', 'rifle', 'shotgun', 'paintgun'].includes(weapon);
+export const pointed = (weapon: string) => /(pistol|rifle|gun)$/.test(weapon);
 /** An axe is swung with both hands. */
 const isAxe = (weapon: string) => weapon.endsWith('axe');
 /** A putter hangs from both hands and swings like a pendulum, when its owner stands beside a ball in the pose for that. */
@@ -481,6 +481,8 @@ const CHOP: [number, number, number, number, number, number][] = [
 const HIGHER = new THREE.Vector3(0, 0.24, 0);
 const GRIP = new THREE.Vector3(0, 0, 0);
 const spot = new THREE.Vector3();
+
+type BodyMove = (typeof MOVES)[number];
 
 export class Character {
   readonly root = new THREE.Group();
@@ -517,6 +519,12 @@ export class Character {
   private yaw = 0;
   private turn = 0;
   swing = 0;
+  /** 1 when something has just hit it, and the health that it had. */
+  private flinch = 0;
+  /** A move of the whole body that a game asked for. */
+  private move: { what: BodyMove; t: number; secs: number } | null = null;
+  private hp: number | null = null;
+  private white = false;
   /** The axe in the right hand. */
   private axe: THREE.Group | null = null;
   /** The putter: in the hand, and as a pendulum in both hands. */
@@ -771,6 +779,11 @@ export class Character {
     }
   }
 
+  act(what: BodyMove, secs?: number) {
+    if (what === 'strike') this.swing = 1;
+    else this.move = { what, t: 0, secs: secs || { slam: 0.5, spin: 0.5, cast: 0.65, thrust: 0.36 }[what] };
+  }
+
   /** Moves the limbs. v is the speed over the ground, vy up; holding is a thing in the hands. */
   animate(dt: number, a: ActorView, v: number, vy: number, holding: boolean, pitch: number) {
     const f = a.f ?? 1;
@@ -784,11 +797,19 @@ export class Character {
     if (moving && Math.floor(before / Math.PI) !== Math.floor(this.phase / Math.PI)) this.step?.();
     const s = Math.sin(this.phase);
     // A blow is too fast to be smoothed.
-    const k = 1 - Math.exp(-dt * (this.axe && this.swing > 0 ? 45 : 14));
+    const k = 1 - Math.exp(-dt * (this.move || (this.swing > 0 && !pointed(this.weapon ?? '')) ? 45 : 14));
     if (ground && !this.wasGround) this.squash = 0.22;
     this.wasGround = ground;
     this.squash *= Math.exp(-dt * 9);
     this.swing = Math.max(0, this.swing - dt * (this.axe ? 1 / CHOP_SECS : 3.6));
+
+    const hp = a.hp ?? null;
+    if (hp !== null && this.hp !== null && hp < this.hp - 0.01) this.flinch = 1;
+    this.hp = hp;
+    this.flinch = Math.max(0, this.flinch - dt * 4);
+    const white = this.flinch > 0.72;
+    if (white !== this.white) flash(this.body, (this.white = white), this.faceMesh);
+    const ouch = down ? 0 : this.flinch ** 2;
 
     const walk = moving ? 0.35 + run * 0.7 : 0;
     // Left arm, right arm, left leg, right leg: forward is positive; then sideways for the arms.
@@ -924,10 +945,43 @@ export class Character {
       const w = Math.sin(this.swing * Math.PI);
       if (this.weapon && pointed(this.weapon)) ra += w * 0.3;
       else if (!this.bow) {
-        ra = 0.6 + w * 1.9;
-        spin += w * 0.5;
+        // Up behind the shoulder, down with the whole body, and out of it slowly.
+        const u = 1 - this.swing;
+        const [up, on] = [Math.min(1, u / 0.18), Math.max(0, Math.min(1, (u - 0.18) / 0.2))];
+        const rest = 1 - Math.max(0, (u - 0.6) / 0.4);
+        ra = 0.6 + (up * 2.5 * (1 - on * on) - on * 0.35) * rest;
+        ro = 0.35 * up * (1 - on * 1.6) * rest;
+        spin += (-0.5 * up * (1 - on) + 0.75 * on) * rest;
+        bend += (-0.12 * up * (1 - on) + 0.34 * on) * rest;
+        lo += 0.35 * rest;
+        if (!moving) [ll, rl] = [0.4 * on * rest, -0.35 * on * rest];
       }
     }
+    let whirl = 0;
+    if (this.move && (this.move.t += dt) >= this.move.secs) this.move = null;
+    if (this.move && !down) {
+      const u = this.move.t / this.move.secs;
+      const back = 1 - Math.max(0, (u - 0.7) / 0.3);
+      if (this.move.what === 'slam') {
+        // Up with everything, and down on the ground.
+        const up = Math.sin(Math.min(1, u / 0.42) * Math.PI * 0.62);
+        if (u < 0.42) [la, ra, lo, ro, bend, y, ll, rl] = [2.9 * up, 2.9 * up, 0.2, 0.2, -0.3 * up, 0.5 * up, 0.5 * up, 0.9 * up];
+        else [la, ra, lo, ro, bend, y, ll, rl] = [0.7 * back, 0.7 * back, 0.1, 0.1, 0.85 * back, -0.2 * back, 0.7 * back, -0.5 * back];
+        if (u > 0.42 && u < 0.55) this.squash = 0.2;
+      } else if (this.move.what === 'spin') {
+        whirl = u * Math.PI * 2 * Math.max(1, Math.round(this.move.secs * 3));
+        [la, ra, lo, ro, bend] = [0.2, 0.2, 1.45, 1.45, 0.12];
+      } else if (this.move.what === 'cast') {
+        if (u < 0.4) [la, ra, lo, ro, bend, nod, y] = [2.7, 2.7, 0.55, 0.55, -0.22, 0.35, 0.05];
+        else [la, ra, lo, ro, bend] = [1.6 * back, 1.6 * back, 0.35, 0.35, 0.3 * back];
+      } else [ra, ro, la, lo, bend, spin, ll, rl] = [1.65 * back, 0, -0.7 * back, 0.3, 0.42 * back, 0.6 * back, 0.75 * back, -0.7 * back];
+    }
+    this.body.rotation.y = whirl;
+    // Thrown back by a hit, with the arms out.
+    bend -= ouch * 0.55;
+    nod += ouch * 0.35;
+    lo += ouch * 0.8;
+    ro += ouch * 0.8;
     // Life: blinking, looking around, leaning into a curve, hips that swing.
     this.life += dt;
     this.nextBlink -= dt;

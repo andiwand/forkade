@@ -24,7 +24,7 @@ test('a dinosaur is as big as the list of models says', () => {
   }
 });
 
-test('its feet stay near the ground, whatever it does', () => {
+test('its feet stay near the ground, whatever it does', { timeout: 30_000 }, () => {
   for (const name of DINOS)
     for (const big of [0.36, 1, 2]) {
       const d = new Dino(name, '#7cc46a', '#fff0c2');

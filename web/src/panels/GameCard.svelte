@@ -37,7 +37,13 @@
       <div class="col"><About {g} /></div>
       <div class="col">
         <div class="row wrap small dim">
-          {#each m.tags as t, i (i)}<span class="chip">{t}</span>{/each}
+          {#each m.tags as t, i (i)}<button
+              class="chip"
+              title={'All games with “' + t + '”'}
+              onclick={() => (app.panel = { kind: 'computer', tab: 'games', tag: t })}
+            >
+              {t}
+            </button>{/each}
           <span class="chip">{REALMS[m.realm].name}</span>
           <span class="chip">v{g.version}</span>
           {#if g.ownerName}<span class="chip">by {g.ownerName}</span>{/if}

@@ -237,7 +237,8 @@ interface Music {
   energy?: number;
   key?: number;
 }
-type FxName = 'explosion' | 'sparks' | 'smoke' | 'splash' | 'confetti' | 'dust' | 'paint' | 'tracer' | 'ring' | 'hearts' | 'lightning';
+type FxName =
+  'explosion' | 'sparks' | 'smoke' | 'splash' | 'confetti' | 'dust' | 'paint' | 'tracer' | 'ring' | 'hearts' | 'lightning' | 'slash' | 'pillar' | 'charge';
 type EmoteName =
   'wave' | 'bow' | 'dance' | 'laugh' | 'cry' | 'point' | 'clap' | 'angry' | 'sit' | 'sweep' | 'water' | 'read' | 'hammer' | 'row' | 'bail' | 'browse' | 'pray'; // players can do the first eight with keys
 /** putt: stands 0.62 m to the left of `pos`, where the ball lies, and looks across the way it will go. puttleft: on the right of it.
@@ -263,7 +264,7 @@ interface ThingOptions {
   pos?: Point;
   /** Degrees around the upright axis. */
   turn?: number;
-  /** Width, height, depth. A model has its own normal size when this is left out. */
+  /** Width, height, depth. A model has its own normal size when this is left out. At most 400 m each way. */
   size?: Point;
   /** A plain shape, or a model from the list. */
   shape?: 'box' | 'cyl' | 'sphere' | 'cone' | 'ring' | 'none';
@@ -296,6 +297,8 @@ interface ThingOptions {
   /** A paper streamer that it pulls behind it, striped in color and color2, for the eyes only. When long gets less, the
    *  piece at the end comes off and flutters down. long: metres, up to 120. wide: 0.05 to 3 (0.5). */
   ribbon?: { long: number; wide?: number } | null;
+  /** Light that something leaves behind while it flies, for the eyes only: for arrows, shots and spells. */
+  trail?: Color | null;
   /** A soft tube from this thing through up to 40 places, for the eyes only: a rope, a hose, or a stream of water with
    *  mat: 'glass'. With `to` it ends at that thing, and otherwise at the last place. Set all of it again to move it, five or
    *  ten times a second is enough. A match can have 60 of them. wide: 0.02 to 1 (0.12). flow: metres a second that something runs through it, which one
@@ -367,6 +370,9 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   attach(player: Player | null, at?: Point, o?: { lean?: [number, number]; turns?: boolean }): Thing;
   /** Is different for some seconds, and then as it was: box.during(4, { hidden: true }). */
   during(seconds: number, props: Partial<ThingOptions>): Thing;
+  /** What a model with limbs shows, for the eyes only: it winds up for a blow and strikes, is hurt and white for a moment,
+   *  cheers, or falls on its back and is gone: foe.act('fall').remove(0.7). Give the seconds when it should take longer. */
+  act(what: 'wind' | 'strike' | 'hurt' | 'fall' | 'cheer', seconds?: number): Thing;
   /** Now, or after some seconds. What is already gone does no harm. */
   remove(after?: number): void;
   distance(to: Place): number;
@@ -383,12 +389,17 @@ interface Part {
   mat?: 'matte' | 'glow' | 'metal' | 'glass' | (string & {});
   /** On both sides, also at -x: two eyes, two wheels. */
   both?: boolean;
+  /** With a limb on any part a model is alive: it walks when it has a leg, flies with a wing, crawls on a foot, swims or
+   *  floats with only a tail, and hops with none of these, all by itself as fast as the thing goes. Arms swing, a tail wags and an eye blinks. Parts of the same limb
+   *  on one side move together; the first of them says where they hang. The thing can act(). */
+  limb?: 'leg' | 'arm' | 'wing' | 'tail' | 'eye' | 'foot' | (string & {});
 }
 
 interface Weapon {
   /** A bow is drawn while the button is held. Letting go calls onLoose, and the game lets the arrow fly.
    *  With any model but 'bow' it is something to throw: the arm goes back while the button is held, and swings. */
   kind: 'melee' | 'gun' | 'bow';
+  /** One of your own is held like a gun when its name ends with pistol, rifle or gun, and like an axe with axe. */
   model?: ModelName | null;
   damage?: number;
   /** Metres. Without it 2, also for a gun. */
@@ -428,12 +439,17 @@ interface Hud {
   objective?: string | null;
   lines?: string[];
   bars?: { label: string; value: number; max: number; color?: Color }[];
-  /** Choices for the keys 1-9: they come as onAction with "1" to "9". */
+  /** Choices, or what is ready. Those with the keys "1" to "9" come as onAction with "1" to "9". When one of them is active,
+   *  the mouse wheel, the cross of a gamepad and a tap go from one to the next, and the row is large for a moment. */
   slots?: { key: string; label: string; color?: Color; active?: boolean; count?: number }[];
   /** In a match it is there with the cameras third and first, and false hides it. In a lobby only true shows it. */
   crosshair?: boolean;
   keys?: { key: string; label: string }[];
-  /** 0 to 1: how black the screen is. */
+  /** Keys of `controls` that do nothing right now, and why: { Q: 'Only the king can do that' }. On a touch screen every button stays
+   *  in its place. This one is grey then, and who presses it reads why. Slots that are not active do the same by themselves, and so
+   *  does the button for things to use when there is nothing near. An empty text means that it works. */
+  off?: { [key: string]: string | false | null | undefined };
+  /** 0 to 1: how black the screen is. The middle stays clearer than the edge, but above 0.95 nothing can be seen. */
   dark?: number;
   /** Text, boxes and circles anywhere on the screen, up to 40. Units are percent of the screen's height;
    *  x counts from the middle, y from the top. */
@@ -489,8 +505,9 @@ interface Player {
 
   /** From the roles of the rounds kit: 'player' when there is none. */
   role: string;
-  /** What the person holds down right now, for controls of your own. x and z are the wanted direction. */
-  readonly input: { x: number; z: number; jump: boolean; sprint: boolean; use: boolean; primary: boolean; secondary: boolean; crouch: boolean };
+  /** What the person holds down right now, for controls of your own. x and z are the wanted direction.
+   *  touch: they play on a touch screen. Aiming is hard there, so help them, and leave it to everybody else. */
+  readonly input: { x: number; z: number; jump: boolean; sprint: boolean; use: boolean; primary: boolean; secondary: boolean; crouch: boolean; touch: boolean };
 
   /** With the camera 'top': the place on the floor under the mouse. null for bots and other cameras. */
   readonly cursor: Pos | null;
@@ -615,6 +632,9 @@ interface Player {
   // Everybody sees these.
   say(text: string, seconds?: number): void;
   emote(name: EmoteName, seconds?: number): void;
+  /** Does something with the whole body once, for the eyes only: strikes from above, jumps and slams the ground, whirls around,
+   *  casts a spell with both hands, or lunges. Use it for each ability, together with an effect. */
+  act(what: 'strike' | 'slam' | 'spin' | 'cast' | 'thrust', seconds?: number): void;
 
   // Orders for bots and NPCs; they find their way themselves. An order holds until the next one,
   // so giving the same one again is fine.
@@ -801,9 +821,14 @@ interface Game {
   /** Changes the music: a style, or its tempo (beats per minute), energy (0-1) and key (semitones). null is
    *  silence. Every realm has its own style, so do this only for a moment that needs it. */
   music(o: MusicStyle | Music | null): void;
-  /** sound: heard at the same place, as loud as volume says. */
+  /** sound: heard at the same place, as loud as volume says. slash: the arc of a blade around `at`, `size` metres far, open to
+   *  where `to` is. pillar: light that rises around somebody, to heal or to make stronger. charge: light that gathers, before
+   *  something big. ring: a wave on the ground, `size` metres far. sparks: something was hit. */
   fx(name: FxName, at: Place, o?: { color?: Color; size?: number; to?: Point; sound?: SoundName; volume?: number }): void;
   shake(strength?: number): void;
+  /** Flat paint on the front of a thing, for the eyes only: a canvas, a blackboard, a wall. The front of a box looks to -z at
+   *  turn 0, so turn it by 180 when people stand at +z. Take it once for each thing, and keep it. */
+  sheet(thing: Thing): Sheet;
   /** Takes the colour out of the world, for the eyes only. It comes back in soft patches where the game paints, and climbs up
    *  what stands there. Things with mat 'glow', animals, characters and streamers keep theirs. What lies outside of size
    *  [width, depth], the sky and the light follow the share of all. cell: how fine it is, in metres (2); at most 64 cells to
@@ -940,6 +965,19 @@ interface Game {
   end(o?: { winners?: Player | Player[]; team?: number; reason?: string }): void;
 }
 
+/** A place on a sheet, in metres: x from its middle to the right of who looks at it, y from its lower edge up. */
+type Spot = [x: number, y: number];
+/** What game.sheet gives. New paint covers the old. A sheet has room for 600 lines with 12000 places, and a match for 12 sheets. */
+interface Sheet {
+  /** A round brush goes through one or many places. Gives the number of the line. wide: in metres (0.1). color: null rubs out. */
+  line(at: Spot | Spot[], o?: { color?: Color | null; wide?: number }): number;
+  /** Goes on with a line. Only what is new is sent, so do it in every tick while somebody draws. */
+  more(line: number, at: Spot | Spot[]): void;
+  /** Takes a line away again, and what was below it is there as before. */
+  remove(line: number): void;
+  clear(): void;
+}
+
 interface GreyOptions {
   size: [number, number];
   at?: Point;
@@ -1010,12 +1048,16 @@ interface GameDefinition extends Hooks {
   /** Shown before the start. WASD, mouse, Space, Shift and E are known; name what is special.
    *  The buttons on a touch screen and the names for a gamepad come from here, so list every key that the
    *  game needs and write it like this: 'Click', 'Right click', 'Drag', 'E', 'Hold E', 'Q', 'R', 'C',
-   *  'Space', '1 2 3 4', 'F' (bow). The label begins with a short verb, because the button shows it. */
+   *  'Space', 'F' (bow), and 'Wheel' for choosing one of hud.slots. Better not '1 2 3 4'. The label begins with a short verb, because the button shows it. */
   controls?: { key: string; label: string }[];
   /** How well it plays on each device. The engine guesses it from the camera and the controls; name only
    *  what it gets wrong. 'hard' still works, but others have it much easier. */
   devices?: { [device in 'phone' | 'tablet' | 'laptop' | 'pc' | 'gamepad']?: 'good' | 'ok' | 'hard' };
+  /** Up to 6 short words to find it by. Take those that other games have. 'prototype' marks one that is still being tried out:
+   *  it comes to a server as a beta. */
   tags?: string[];
+  /** Who has made it. The card says so on servers where the game belongs to nobody. */
+  author?: string;
 
   /** For a game that counts 3, 2, 1 by itself: the seconds until it goes. The engine then leaves its own countdown
    *  out, start() comes at once, and one reads meanwhile what the game is about. rounds({ ready }) sets it. */
@@ -1184,7 +1226,8 @@ declare function collect(o?: {
   data?: any;
 }): Kit;
 /** Weapons that lie around, by name or your own: of each kind about as many, far from each other, and new ones
- *  in each round. drop: who dies leaves the weapon there, with what is left in it. */
+ *  in each round. Who has nothing that works takes one by walking over it. With E one swaps, and leaves the old one there.
+ *  drop: who dies leaves the weapon there, with what is left in it. put: Q puts it down, also for a friend. */
 declare function loot(o?: {
   weapons?: (string | Weapon)[];
   count?: number;
@@ -1192,6 +1235,7 @@ declare function loot(o?: {
   area?: number | [number, number] | (() => Point);
   tag?: string;
   drop?: boolean;
+  put?: boolean;
   /** More for the thing that lies there. */
   thing?: ThingOptions;
 }): Kit;
@@ -1308,6 +1352,8 @@ interface Car {
   /** Gets on, to the best free seat; a person takes the wheel from a bot. The number of the seat, or -1. */
   enter(p: Player): number;
   put(p: Player, seat: number): void;
+  /** Takes the wheel. Who had it gets the seat that is free now. */
+  wheel(p: Player): void;
   /** Gets off, beside the car. stay: stays where they are. */
   leave(p: Player, stay?: boolean): void;
   wants(p: Player, dt?: number): { go: number; side: number };
@@ -1326,6 +1372,8 @@ interface Route {
   start: Pos;
   way: Pos[];
   long: number;
+  /** The next corner that is farther than so many metres from a place, or the end. */
+  next(from: Place, far: number): Pos;
 }
 interface Streets {
   readonly nodes: Pos[];

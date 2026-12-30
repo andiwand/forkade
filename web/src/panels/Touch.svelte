@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { touchButtons, type Act } from '../../../shared/devices.ts';
+  import { idle, touchButtons, type Act } from '../../../shared/devices.ts';
   import type { CameraMode } from '../../../shared/physics.ts';
   import { BTN } from '../../../shared/protocol.ts';
   import type { Input } from '../game/input.ts';
@@ -8,13 +8,16 @@
   import { app } from '../lib/store.svelte.ts';
   let { input, mode, use, stick, jumps }: { input: Input; mode: CameraMode; use: string | null; stick: Stick | null; jumps: boolean } = $props();
   const BITS: Partial<Record<Act, number>> = { primary: BTN.primary, secondary: BTN.secondary, jump: BTN.jump, crouch: BTN.crouch, use: BTN.use };
+  const controls = $derived([...(app.hud.keys ?? []), ...(app.scene?.controls ?? [])]);
+  /** What does nothing right now, and why. */
+  const off = $derived(idle(controls, app.hud, { near: !!use, ammo: app.scene?.match ? app.ammo : null }));
   const buttons = $derived([
-    ...touchButtons(mode, [...(app.hud.keys ?? []), ...(app.scene?.controls ?? [])], {
+    ...touchButtons(mode, controls, {
       gun: app.ammo !== null && !!app.scene?.match,
       slots: !!app.hud.slots?.length,
       jump: jumps,
     }),
-    ...(use ? [{ act: 'use' as Act, text: use }] : []),
+    ...(use || off.use ? [{ act: 'use' as Act, text: use ?? 'Use' }] : []),
   ]);
   let down = $state.raw<Record<string, boolean>>({});
   let second = $state(false);
@@ -34,6 +37,8 @@
   const turns = (a: Act) => a === 'secondary' && mode === 'top';
   function press(e: PointerEvent, a: Act) {
     e.preventDefault();
+    // It is sent all the same: the game knows better, and may have changed its mind.
+    if (off[a]) app.hint(off[a]);
     if (turns(a)) return void (second = input.second = !input.second);
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     down = { ...down, [a]: true };
@@ -60,6 +65,8 @@
     <button
       class:big={i === 0 && mode !== 'top'}
       class:use={b.act === 'use'}
+      class:off={off[b.act]}
+      aria-disabled={!!off[b.act]}
       class:on={down[b.act] || (turns(b.act) && second)}
       aria-pressed={turns(b.act) ? second : undefined}
       onpointerdown={(e) => {
@@ -155,5 +162,11 @@
   button.on {
     background: var(--sun);
     color: #2a1a16;
+  }
+  .off,
+  .off.on {
+    color: #fff9;
+    background: #3a3748b0;
+    border-color: #fff3;
   }
 </style>

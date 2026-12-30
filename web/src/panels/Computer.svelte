@@ -6,8 +6,8 @@
   import Panel from './Panel.svelte';
   import Talk from './Talk.svelte';
 
-  /** about: what a new wish begins with. */
-  let { tab = 'make', job, about = '' }: { tab?: 'games' | 'make' | 'ideas'; job?: string; about?: string } = $props();
+  /** about: what a new wish begins with. tag: only the games with it. */
+  let { tab = 'make', job, about = '', tag }: { tab?: 'games' | 'make' | 'ideas'; job?: string; about?: string; tag?: string } = $props();
   const now = $derived(app.me?.kid ? 'games' : tab);
   // svelte-ignore state_referenced_locally
   let wish = $state(about);
@@ -75,7 +75,7 @@
   }
 </script>
 
-<Panel title={fresh ? 'A new game' : app.me?.kid ? 'Games' : 'The Computer'} wide onback={fresh ? () => (fresh = false) : undefined}>
+<Panel title={fresh ? 'A new game' : app.me?.kid ? 'Games' : 'The Computer'} large onback={fresh ? () => (fresh = false) : undefined}>
   {#snippet extra()}
     {#if !app.me?.kid}<div class="row">
         <button class:soft={now !== 'make'} onclick={() => show('make')}>Make</button><button class:soft={now !== 'games'} onclick={() => show('games')}>
@@ -86,7 +86,7 @@
       </div>{/if}
   {/snippet}
   {#if now === 'games'}
-    <Games />
+    <Games {tag} />
   {:else if now === 'ideas'}<Ideas />
   {:else if !app.ai}
     <div class="card col">

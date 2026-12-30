@@ -30,6 +30,7 @@ export class Games {
   readonly pictures: Pictures;
   private manifests = new Map<string, Manifest | null>();
   private measuring = false;
+  private builtin = '';
   onChange: () => void = () => undefined;
 
   constructor(db: Db, library: Library) {
@@ -39,15 +40,11 @@ export class Games {
   }
 
   async open(builtin: string) {
+    this.builtin = builtin;
     await this.library.open(builtin);
     await this.library.seed(builtin);
-    for (const id of this.library.list())
-      this.db.run(
-        'INSERT OR IGNORE INTO games (id, status, created) VALUES (?, ?, ?)',
-        id,
-        this.library.history(id)[0]!.builtin ? 'published' : 'draft',
-        Date.now(),
-      );
+    await Promise.all(this.library.list().map((id) => this.manifest(id)));
+    for (const id of this.library.list()) this.arrived(id, this.library.history(id)[0]!.builtin ? 'published' : 'draft');
     // What comes with Forkade needs nobody's approval.
     for (const id of this.library.list()) {
       const last = this.library.history(id).findLast((v) => v.builtin && !v.synced);
@@ -61,7 +58,12 @@ export class Games {
         .filter((g) => this.library.latest(g.id))
         .map((g) => this.manifest(g.id, g.approved)),
     );
-    await Promise.all(this.library.list().map((id) => this.manifest(id)));
+  }
+
+  /** A game that nobody here has made. What is still being tried out waits for an admin as a beta. */
+  private arrived(id: string, status: GameStatus) {
+    const beta = status === 'published' && this.manifestNow(id)?.tags.includes('prototype');
+    this.db.run('INSERT OR IGNORE INTO games (id, status, created) VALUES (?, ?, ?)', id, beta ? 'beta' : status, Date.now());
   }
 
   async manifest(id: string, version = this.library.latest(id)): Promise<Manifest | null> {
@@ -97,11 +99,29 @@ export class Games {
       builtin: this.library.hash(code),
       synced: commit,
     });
-    this.db.run("INSERT OR IGNORE INTO games (id, status, created) VALUES (?, 'published', ?)", id, Date.now());
     await this.manifest(id, version);
+    this.arrived(id, 'published');
     this.took(id, version, report);
     this.onChange();
     return version;
+  }
+
+  /** Games that come with Forkade, but were changed or made here, so that ours is not seen. */
+  async shadowed(): Promise<{ id: string; title: string; by: string }[]> {
+    return (await this.library.shadowed(this.builtin)).map((id) => ({
+      id,
+      title: this.manifestNow(id)?.name ?? id,
+      by: this.library.history(id).at(-1)!.author,
+    }));
+  }
+  /** Takes the version that comes with Forkade after all. What was here stays in the history, and whose game it is too. */
+  async takeOurs(id: string) {
+    await this.library.takeOurs(id, this.builtin);
+    const version = this.library.latest(id);
+    await this.manifest(id, version);
+    this.db.run('UPDATE games SET approved = ? WHERE id = ?', version, id);
+    this.onChange();
+    void this.measure();
   }
 
   // --- How long a game takes ---
@@ -216,7 +236,7 @@ export class Games {
           title: manifest?.name ?? g.id,
           status: g.status,
           owner: g.owner,
-          ownerName: g.ownerName,
+          ownerName: g.ownerName ?? (manifest?.author || null),
           version,
           from: history[0]?.from ?? [],
           manifest,

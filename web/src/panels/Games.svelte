@@ -5,15 +5,26 @@
   import { app } from '../lib/store.svelte.ts';
   import About from './About.svelte';
   import Facts from './Facts.svelte';
-  /** choose: for people who are together already, instead of opening the card of a game. look: which one they read about. */
-  let { choose, now, look = $bindable(null) }: { choose?: (id: string) => void; now?: string; look?: string | null } = $props();
+  /** choose: for people who are together already, instead of opening the card of a game. look: which one they read about.
+   *  tag: the filter that it begins with. */
+  let { choose, now, look = $bindable(null), tag: first = '' }: { choose?: (id: string) => void; now?: string; look?: string | null; tag?: string } = $props();
   const seen = $derived(choose && look ? app.games.find((g) => g.id === look && g.manifest) : null);
   const SORT = { liked: 'Most liked', played: 'Most played', fresh: 'New first', short: 'Short first', name: 'By name' } as const;
+  /** Everything but the prototypes. */
+  const BUT = '-prototype';
   let sort = $state<keyof typeof SORT>('liked');
   let short = $state(false);
   let teams = $state(false);
   let endless = $state(false);
   let handy = $state(false);
+  // svelte-ignore state_referenced_locally
+  let tag = $state(first);
+  /** What several games have, and what is chosen already. For teams there is a button. */
+  const tags = $derived.by(() => {
+    const n = new Map<string, number>();
+    for (const g of app.games) for (const t of new Set(g.manifest?.tags)) n.set(t, (n.get(t) ?? 0) + 1);
+    return [...n].filter(([t, k]) => (k > 1 && t !== 'teams') || t === tag).sort((a, b) => a[0].localeCompare(b[0]));
+  });
   /** What we play on: all of us when we choose together. */
   const devices = $derived(choose && app.match ? [...new Set(app.match.members.map((m) => deviceOf(m.plays)))] : [playing.device]);
   // svelte-ignore state_referenced_locally
@@ -25,6 +36,7 @@
         const m = g.manifest;
         if (choose && (!m || m.lobby || g.id === now)) return false;
         if (fits && (!m || m.lobby || m.players.max < people)) return false;
+        if (tag && !(tag === BUT ? !m?.tags.includes('prototype') : m?.tags.includes(tag))) return false;
         if (handy && !devices.every((d) => m?.devices[d] === 'good')) return false;
         return !(short && !(g.secs && g.secs < 200)) && !(teams && !m?.teams.length) && !(endless && !m?.endless);
       })
@@ -65,6 +77,11 @@
     <select bind:value={sort} aria-label="Order">
       {#each Object.entries(SORT) as [k, v] (k)}<option value={k}>{v}</option>{/each}
     </select>
+    <select bind:value={tag} aria-label="Tag">
+      <option value="">All tags</option>
+      {#each tags as [t, n] (t)}<option value={t}>{t} ({n})</option>{/each}
+      {#if tags.some(([t]) => t === 'prototype')}<option value={BUT}>No prototypes</option>{/if}
+    </select>
     <button class:soft={!fits} aria-pressed={fits} onclick={() => (fits = !fits)}>{people > 1 ? 'Fits the ' + people + ' of us' : 'Fits just me'}</button>
     <button class:soft={!short} aria-pressed={short} onclick={() => (short = !short)}>Short</button>
     <button class:soft={!teams} aria-pressed={teams} onclick={() => (teams = !teams)}>Teams</button>
@@ -84,7 +101,9 @@
       <article class="card">
         <button class="look" onclick={() => open(g.id)}>
           {#if g.pictures[0]}<img src={'/api/picture/' + g.id + '/' + g.pictures[0]} alt="" loading="lazy" />{/if}
-          <h3>{g.title}</h3>
+          <h3>
+            {g.title}{#if m?.tags.includes('prototype')}<span class="chip proto">Prototype</span>{/if}
+          </h3>
         </button>
         <p class="small dim about">{m?.about ?? 'Does not load'}</p>
         <Facts {g} />
@@ -105,7 +124,10 @@
     margin-bottom: 14px;
   }
   select {
-    width: 150px;
+    width: 128px;
+  }
+  select + select {
+    width: 146px;
   }
   .games {
     display: grid;
@@ -139,6 +161,11 @@
   }
   .look h3 {
     padding-top: 10px;
+  }
+  .proto {
+    margin-left: 8px;
+    vertical-align: 2px;
+    color: var(--sun);
   }
   .one {
     max-width: 760px;

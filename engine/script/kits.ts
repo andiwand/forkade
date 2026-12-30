@@ -226,7 +226,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           }
           const name =
             team !== undefined
-              ? game.teams[team].name + ' takes the round'
+              ? 'The round goes to ' + game.teams[team].name
               : winners.length
                 ? winners.map((p) => p.name).join(', ') + (winners.length > 1 ? ' win' : ' wins')
                 : 'Nobody wins';
@@ -1035,7 +1035,8 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         });
         game.shoot = (p, to, pull = 1) => {
           const from = V.add(p.pos, [0, 1.38, 0]);
-          const thing = game.spawn({ model: 'arrow', pos: from, color: pick(['#ffd23f', '#ff7a59', '#5fe0ff', '#ff8ad1', '#9be37a']) });
+          const color = pick(['#ffd23f', '#ff7a59', '#5fe0ff', '#ff8ad1', '#9be37a']);
+          const thing = game.spawn({ model: 'arrow', pos: from, color, trail: color });
           arrows.push({ player: p, thing, v: V.scale(V.norm(V.sub(to, from)), 16 + pull * 34), age: 0, hits: 0, seen: new Set() });
           game.synth([{ from: 210, to: 90, secs: 0.16, volume: 0.35, type: 'triangle' }], p);
           game.sound('whoosh', p, { volume: 0.7 });
@@ -1056,9 +1057,36 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
     const tag = o.tag ?? 'loot';
     /** Every kind comes once before one comes again. */
     let bag: (string | Weapon)[] = [];
-    const lay = (game: G, weapon: Weapon, pos: Point, dropped: boolean) => {
-      const t = game.spawn({ model: weapon.model, spin: 0.3, bob: 0.15, ...o.thing, pos, touch: true, solid: false, tag, data: { weapon, dropped } });
+    /** What somebody had in their hands before the first weapon: fists, or nothing. */
+    const bare = new WeakMap<Player, Weapon | null>();
+    /** by: who has put it down. They don't take it again just by standing there. */
+    const lay = (game: G, weapon: Weapon, pos: Point, dropped: boolean, by: Player | null = null) => {
+      const t = game.spawn({
+        ...{ model: weapon.model, spin: 0.3, bob: 0.15, use: 'Take this one', reach: 1.6 },
+        ...o.thing,
+        ...{ pos, touch: true, solid: false, tag, data: { weapon, dropped, by } },
+      });
       t.size = V.scale(t.size, weapon.kind === 'gun' ? 1.8 : 1.3);
+    };
+    /** Puts down what somebody has. An empty gun is thrown away. */
+    const put = (game: G, p: Player, far: number) => {
+      const w = p.weapon;
+      if (!w?.model) return false;
+      if (w.kind === 'melee' || p.ammo !== 0) {
+        const at = V.go(p.pos, p.turn, far);
+        const y = game.floorAt(at[0], at[2]);
+        const free = y !== null && Math.abs(y - p.pos[1]) < 1;
+        lay(game, w.kind === 'melee' ? w : { ...w, ammo: p.ammo }, free ? [at[0], y + 0.4, at[2]] : V.add(p.pos, [0, 0.4, 0]), true, p);
+      }
+      p.give(bare.get(p) ?? null);
+      return true;
+    };
+    const take = (game: G, player: Player, thing: Thing) => {
+      if (game.hook('onCollect', { player, thing }) === false) return false;
+      if (!put(game, player, 0)) bare.set(player, player.weapon);
+      player.give(thing.data.weapon);
+      game.sound('reload', player);
+      thing.remove();
     };
     const own = (game: G) => game.find(tag).filter((t) => !t.data.dropped);
     const more = (game: G) => {
@@ -1102,13 +1130,17 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       },
       onTouch(game, { player, thing }) {
         if (thing.tag !== tag || !player.alive || player.isNpc) return;
-        // Everybody keeps what they have while it still works.
-        if (player.weapon?.kind === 'gun' && player.ammo !== 0) return false;
-        if (game.hook('onCollect', { player, thing }) === false) return false;
-        player.give(thing.data.weapon);
-        game.sound('reload', player);
-        thing.remove();
+        // Everybody keeps what they have while it still works, or swaps it on purpose.
+        if (thing.data.by === player || (player.weapon?.kind === 'gun' && player.ammo !== 0)) return false;
+        return take(game, player, thing);
       },
+      onUse(game, { player, thing }) {
+        if (thing.tag === tag && player.alive && !player.isNpc) take(game, player, thing);
+      },
+      onAction(game, { player, action }) {
+        if (o.put && action === 'ability' && player.alive && put(game, player, 1.4)) game.sound('whoosh', player);
+      },
+      hud: (_, p) => ({ off: { Q: o.put && !p.weapon?.model && 'You have nothing to drop' } }),
     };
   };
   /** What people find in every lobby: panels that open, doors to games that change, and the way back up. */
@@ -1147,6 +1179,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
     const goals = [0, 0];
     const text = () => 'Red ' + goals[0] + ' : ' + goals[1] + ' Blue';
     let ball: Thing, board: Thing, scored: boolean;
+    const near = (p: Player) => V.flat(p, ball) <= 1.9 && Math.abs(p.pos[1] - ball.pos[1]) <= 1.6;
     /** Above the boards, only the ball is stopped. */
     const fence = (game: G, x: number, z: number, dx: number, dz: number, y = 0) =>
       game.spawn({ shape: 'none', pos: at(x, y, z), size: [dx, 14 - y, dz], solid: 'things' });
@@ -1174,8 +1207,9 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         }
         board = game.spawn({ model: 'sign', pos: at(-w - 1, 0, 2.4), turn: 90, label: text(), solid: false });
       },
+      hud: (_, p) => ({ off: { Click: !p.weapon && !p.holding && !near(p) && 'Go to a ball first, or take something to throw' } }),
       onAction(game, { player, action }) {
-        if (action !== 'primary' || player.weapon || V.flat(player, ball) > 1.9 || Math.abs(player.pos[1] - ball.pos[1]) > 1.6) return;
+        if (action !== 'primary' || player.weapon || !near(player)) return;
         ball.push(V.add(V.scale(V.dir(player.turn), 11), [0, 4.5, 0]));
         game.fx('dust', ball, { sound: 'punch' });
       },
@@ -1424,6 +1458,9 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         p.say('Help me up!', 4);
       };
     },
+    onRound(game) {
+      for (const p of game.players as Own<Player>[]) if (p.down) Object.assign(p, { down: 0, help: 0, frozen: false, pose: 'stand' });
+    },
     tick(game, dt) {
       for (const p of game.players as Own<Player>[]) {
         if (!p.down || !p.alive) continue;
@@ -1513,8 +1550,11 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       }
       /** A person gets the wheel before a bot does, and whoever comes gets the best free place. */
       enter(p: Player) {
-        if (on.get(p) === this) return this.seats.indexOf(p);
         const driver = this.seats[0];
+        if (on.get(p) === this) {
+          if (!p.isBot && driver?.isBot) this.wheel(p);
+          return this.seats.indexOf(p);
+        }
         const free = this.seats.findIndex((o, i) => !o && (i || !p.isBot));
         if (!p.isBot && driver?.isBot) {
           if (free > 0) this.put(driver, free);
@@ -1525,6 +1565,16 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         const i = free < 0 ? this.seats.indexOf(null) : free;
         if (i >= 0) this.put(p, i);
         return i;
+      }
+      /** Changes places with who steers. */
+      wheel(p: Player) {
+        const i = this.seats.indexOf(p);
+        const driver = this.seats[0];
+        if (i < 1) return;
+        if (driver) this.leave(driver, true);
+        this.put(p, 0);
+        if (driver) this.put(driver, i);
+        this.idle = 0;
       }
       leave(p: Player, stay?: boolean) {
         const i = this.seats.indexOf(p);
@@ -1701,14 +1751,15 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
               if (j >= 0 && far < long[j]) [long[j], prev[j]] = [far, i];
             });
           }
+          const route = (way: Pos[], long: number): Route => ({ start: A.on, way, long, next: (q, far) => way.find((c) => V.flat(c, q) > far) ?? way.at(-1)! });
           return {
             to(place) {
               const B = street(place);
-              if (A.i === B.i && !back(B.on)) return { start: A.on, way: [B.on], long: V.flat(at, B.on) };
+              if (A.i === B.i && !back(B.on)) return route([B.on], V.flat(at, B.on));
               const [x, y] = [B.a, B.b].map((i) => long[i] + V.flat(p[i], B.on));
               const way = [B.on];
               for (let i = x < y ? B.a : B.b; i !== undefined; i = prev[i]) way.unshift(p[i]);
-              return { start: A.on, way, long: Math.min(x, y) };
+              return route(way, Math.min(x, y));
             },
           };
         },
@@ -1749,6 +1800,8 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         };
       },
       onPart: (game, { player }) => game.cars.of(player)?.leave(player, true),
+      // Somebody takes over from a bot: a person has the wheel.
+      onSwap: (game, { player }) => void (player.isBot || game.cars.of(player)?.enter(player)),
       tick(game) {
         for (const car of game.cars.all)
           car.seats.forEach((p, i) => {

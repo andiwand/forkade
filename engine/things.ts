@@ -404,6 +404,9 @@ export class Things {
           );
           break;
         }
+        case 'trail':
+          this.patch(e, 'trail', isColor(v) ? v : null);
+          break;
         case 'rope': {
           const o = v as { points?: unknown; wide?: unknown; flow?: unknown; to?: unknown } | null;
           // Each one is a mesh that changes all the time, so there are only so many.

@@ -140,7 +140,8 @@ export function faint(group: THREE.Object3D, on: boolean) {
       return;
     }
     if (o.userData.full) return;
-    const full = o.material as THREE.Material;
+    const full = (o.userData.own ?? o.material) as THREE.Material;
+    o.userData.own = null;
     let m = thin.get(full);
     if (!m) {
       m = full.clone();
@@ -151,6 +152,20 @@ export function faint(group: THREE.Object3D, on: boolean) {
     }
     o.userData.full = full;
     o.material = m;
+  });
+}
+
+/** Draws everything in a group white for a moment, but not what one sees through. */
+export function flash(group: THREE.Object3D, on: boolean, not?: THREE.Object3D | null) {
+  group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o === not) return;
+    if (on && !o.userData.full) {
+      o.userData.own = o.material;
+      o.material = material('flash');
+    } else if (!on && o.userData.own) {
+      o.material = o.userData.own;
+      o.userData.own = null;
+    }
   });
 }
 
@@ -229,7 +244,8 @@ export function material(kind: string, patternName = 'none', own = false): THREE
   if (m) return m;
   const map = patternName === 'none' ? null : pattern(patternName);
   const base = { vertexColors: true, ...(map ? { map } : {}) };
-  if (kind === 'glow') m = new THREE.MeshBasicMaterial({ ...base, color: new THREE.Color(1.7, 1.7, 1.7) });
+  if (kind === 'flash') m = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.45, 1.4) });
+  else if (kind === 'glow') m = new THREE.MeshBasicMaterial({ ...base, color: new THREE.Color(1.7, 1.7, 1.7) });
   // clear is for a cockpit: one sees who is in it.
   else if (kind === 'glass' || kind === 'clear')
     m = new THREE.MeshStandardMaterial({

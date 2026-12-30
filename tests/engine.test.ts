@@ -258,6 +258,31 @@ describe('weapons that lie around', () => {
     );
     expect(r.errors).toEqual([]);
   });
+  test('one swaps a weapon, or puts it down', async () => {
+    const r = await lying(
+      'put: true',
+      `setup(game) {
+        game.after(1, () => {
+          const p = game.players[0];
+          const is = (what, ok) => { if (!ok) throw new Error(what + ': ' + p.weapon?.model + ' ' + p.ammo); };
+          const [a] = game.find('loot').filter((t) => t.data.weapon.model === 'shotgun');
+          const [b] = game.find('loot').filter((t) => t.data.weapon.model === 'rifle');
+          const mine = () => game.find('loot').filter((t) => t.data.by === p);
+          p.give({ ...WEAPONS.fists });
+          game.hook('onUse', { player: p, thing: a });
+          is('shotgun', p.weapon.model === 'shotgun' && !mine().length);
+          p.setAmmo(3);
+          is('keeps', game.hook('onTouch', { player: p, thing: b }) === false && p.weapon.model === 'shotgun');
+          game.hook('onUse', { player: p, thing: b });
+          is('rifle', p.weapon.model === 'rifle' && mine().length === 1 && mine()[0].data.weapon.ammo === 3);
+          game.hook('onAction', { player: p, action: 'ability' });
+          is('fists', p.weapon && !p.weapon.model && mine().length === 2);
+          is('does not take its own', game.hook('onTouch', { player: p, thing: mine()[0] }) === false);
+        });
+      }`,
+    );
+    expect(r.errors).toEqual([]);
+  });
   test('who dies leaves the weapon with what is left in it', async () => {
     const r = await lying(
       'drop: true',

@@ -29,10 +29,10 @@ export interface Control {
   key: string;
   label: string;
 }
-export type Act = 'move' | 'jump' | 'sprint' | 'crouch' | 'use' | 'primary' | 'secondary' | 'drag' | 'ability' | 'reload' | 'emote' | `${number}`;
+export type Act = 'move' | 'jump' | 'sprint' | 'crouch' | 'use' | 'primary' | 'secondary' | 'drag' | 'ability' | 'reload' | 'emote' | 'pick' | `${number}`;
 const NAMES: Record<string, Act> = {
   ...{ w: 'move', a: 'move', s: 'move', d: 'move', wasd: 'move', space: 'jump', shift: 'sprint', c: 'crouch', e: 'use', q: 'ability', r: 'reload' },
-  ...{ f: 'emote', g: 'emote', h: 'emote', j: 'emote', click: 'primary', drag: 'drag' },
+  ...{ f: 'emote', g: 'emote', h: 'emote', j: 'emote', click: 'primary', drag: 'drag', wheel: 'pick' },
 };
 
 /** What a key in `controls` stands for: "Hold E", "Right click", "1 2 3 4". Nothing for words such as "Walk". */
@@ -81,7 +81,7 @@ export function touchButtons(camera: CameraMode, controls: Control[], has: { gun
     const does = acts(c.key);
     const parts = c.label.split(/,\s*/);
     does.forEach((a, i) => {
-      if (['move', 'use', 'drag', 'sprint', 'jump', 'emote'].includes(a) || out.has(a)) return;
+      if (['move', 'use', 'drag', 'sprint', 'jump', 'emote', 'pick'].includes(a) || out.has(a)) return;
       if (/^\d$/.test(a) && has.slots) return;
       out.set(a, does.length > 1 ? short(parts.length === does.length ? parts[i]! : a) : short(c.label));
     });
@@ -101,4 +101,21 @@ export function touchButtons(camera: CameraMode, controls: Control[], has: { gun
   if (jumps) out.set('jump', jump ? short(jump.label) : 'Jump');
   const rank = (a: Act) => (order.includes(a) ? order.indexOf(a) : 9);
   return [...out].map(([act, text]) => ({ act, text })).sort((a, b) => rank(a.act) - rank(b.act));
+}
+
+/** Why a button does nothing right now, for those that would do nothing. Each stays in its place, so that a thumb finds it again. */
+export function idle(
+  controls: Control[],
+  hud: { off?: Record<string, string>; slots?: (Control & { active?: boolean; count?: number })[] },
+  now: { near: boolean; ammo: number | null },
+) {
+  const why: { [act in Act]?: string } = {};
+  const say = (key: string, text: string) => acts(key).forEach((a) => (why[a] ??= text));
+  for (const [key, text] of Object.entries(hud.off ?? {})) say(key, text);
+  // What one chooses from is only not chosen.
+  for (const s of hud.slots ?? []) if (s.active === false && !/^\d$/.test(s.key)) say(s.key, s.count === 0 ? 'You have none left' : 'Not ready yet');
+  if (now.ammo === 0) say('Click', 'Empty! No shots left');
+  const use = controls.find((c) => acts(c.key).includes('use'));
+  if (use && !now.near) say('E', 'Get closer first: ' + use.label[0]!.toLowerCase() + use.label.slice(1));
+  return why;
 }

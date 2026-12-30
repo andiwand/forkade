@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 import { Db } from '../server/db.ts';
+import type { User } from '../server/auth.ts';
 import { Games } from '../server/games.ts';
 import { Library } from '../server/library.ts';
 import { Sync, parseUrl } from '../server/sync.ts';
@@ -82,6 +83,30 @@ test('who has changed a game here keeps it', { timeout: 60_000 }, async () => {
   await expect(games.save({ id: 'x', name: 'Uwe' }, 'dash', code(6), 'Too late', 3)).rejects.toThrow('not do that');
   expect(await sync.offer('dash', code(5), 'c5')).toContain('changed on this server');
   expect(games.library.latest('dash')).toBe(3);
+});
+
+test('an admin can take ours, and the one from here stays in the history', { timeout: 60_000 }, async () => {
+  db.run("UPDATE users SET blocked = 0 WHERE id = 'x'");
+  const from = join(dir, 'try');
+  mkdirSync(from);
+  const proto = (n: number) => code(n).replace("name: 'Dash'", "name: 'Try', author: 'Uwe', tags: ['prototype']");
+  const uwe = { id: 'x', name: 'Uwe', role: 'dev', kid: 0 } as User;
+  const { id } = await games.create(uwe, proto(1), { from: [], note: '' });
+  expect(id).toBe('try');
+  writeFileSync(join(from, 'try.ts'), proto(2));
+  writeFileSync(join(from, 'new.ts'), proto(3));
+  await games.open(from);
+  // A prototype that nobody has made here is a beta, and says who has made it.
+  expect(games.row('new')!.status).toBe('beta');
+  expect(games.list(uwe).find((g) => g.id === 'new')!.ownerName).toBe('Uwe');
+  expect(await games.shadowed()).toEqual([{ id: 'try', title: 'Try', by: 'Uwe' }]);
+  await games.takeOurs('try');
+  expect(await games.shadowed()).toEqual([]);
+  expect(games.library.latest('try')).toBe(2);
+  expect(await games.library.code('try')).toBe(proto(2));
+  expect(await games.library.code('try', 1)).toBe(proto(1));
+  expect(games.row('try')).toMatchObject({ owner: 'x', status: 'beta' });
+  await expect(games.takeOurs('try')).rejects.toThrow('no other version');
 });
 
 test('a crash while a game of Forkade is being written does not make it a changed one', async () => {

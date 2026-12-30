@@ -1,6 +1,7 @@
 // What a script says to the players is copied field by field: only what the browsers know, with the
 // right types and in a sensible size. Nothing else of a script's objects gets out of the room.
 import { isColor } from '../shared/look.ts';
+import { ACTS, type Act } from '../shared/protocol.ts';
 import type { GameEvent, GreyView, Hud, Tone, WorldView } from '../shared/protocol.ts';
 import { MUSIC, PATTERNS, TUNES } from '../shared/models.ts';
 import { STYLES } from '../shared/realms.ts';
@@ -43,6 +44,10 @@ export function cleanEvent(raw: unknown): GameEvent | null {
       return { e: 'tip', text: words(o.text, 200) };
     case 'shake':
       return { e: 'shake', v: within(o.v, 0, 2, 0.4) };
+    case 'act':
+      return ACTS.includes(o.n as Act) && Number.isInteger(o.id)
+        ? { e: 'act', id: o.id as number, n: o.n as Act, ...(o.secs ? { secs: within(o.secs, 0.05, 10, 0.5) } : {}) }
+        : null;
     case 'ui':
       return { e: 'ui', panel: words(o.panel, 20), arg: words(o.arg, 100) };
     case 'camera': {
@@ -183,11 +188,18 @@ export function cleanHud(v: unknown): Hud {
     h.slots = o.slots.slice(0, 9).map((s) => ({
       key: words(s?.key, 12),
       label: words(s?.label, 20),
-      active: !!s?.active,
+      ...(typeof s?.active === 'boolean' ? { active: s.active } : {}),
       ...(isColor(s?.color) ? { color: s.color } : {}),
       ...(typeof s?.count === 'number' ? { count: s.count } : {}),
     }));
   if (Array.isArray(o.keys)) h.keys = o.keys.slice(0, 8).map((k) => ({ key: words(k?.key, 12), label: words(k?.label, 40) }));
+  if (o.off && typeof o.off === 'object')
+    h.off = Object.fromEntries(
+      Object.entries(o.off)
+        .filter(([, why]) => why)
+        .slice(0, 8)
+        .map(([key, why]) => [words(key, 12), words(why, 80)]),
+    );
   if (typeof o.crosshair === 'boolean') h.crosshair = o.crosshair;
   if (Array.isArray(o.draw))
     h.draw = o.draw.slice(0, 40).map((d) => ({

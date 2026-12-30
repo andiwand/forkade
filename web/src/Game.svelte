@@ -76,6 +76,31 @@
       return !touch || !a || a === 'drag' || (a === 'primary' && mode === 'top');
     }),
   );
+  /** What one chooses from with the wheel: slots with a number, of which one is chosen. */
+  const choices = $derived((app.hud.slots ?? []).filter((s) => /^[1-9]$/.test(s.key)));
+  const picks = $derived(!app.watching && choices.length > 1 && choices.some((s) => s.active));
+  /** Where the wheel is. The answer of the server takes a moment, and the next notch may be faster. */
+  let turned = { key: '', at: 0 };
+  function pick(step: number) {
+    const from = performance.now() - turned.at < 500 ? choices.findIndex((s) => s.key === turned.key) : -1;
+    const i = from < 0 ? choices.findIndex((s) => s.active) : from;
+    const next = choices[(i + step + choices.length) % choices.length];
+    if (!next) return;
+    turned = { key: next.key, at: performance.now() };
+    app.send({ t: 'act', n: next.key });
+  }
+  $effect(() => {
+    if (input) input.picks = picks;
+  });
+  /** The row is large for a moment when there are new choices, or another one is chosen. */
+  let large = $state(false);
+  const chosen = $derived(picks ? choices.map((s) => s.label + (s.active ? '*' : '')).join() : '');
+  $effect(() => {
+    if (!chosen) return void (large = false);
+    large = true;
+    const t = setTimeout(() => (large = false), 1500);
+    return () => clearTimeout(t);
+  });
   /** What the game is about: before it starts, or while its first round counts down. */
   const intro = $derived(inMatch && (app.top.phase === 'countdown' || app.top.phase === 'intro'));
   const asks = $derived(!app.panel && (locked || pad || touch || !needsLock) ? prompt : null);
@@ -154,6 +179,7 @@
       if (say) answer(say);
       else app.send({ t: 'act', n });
     };
+    i.onPick = pick;
     i.onEmote = (n) => app.send({ t: 'emote', n });
     i.onKey = key;
     const wake = () => v.sound.wake();
@@ -300,7 +326,7 @@
 
 <canvas bind:this={canvas}></canvas>
 {#if app.hurt}{#key app.hurt}<div class="hurt"></div>{/key}{/if}
-{#if app.hud.dark}<div class="dark" style:opacity={app.hud.dark}></div>{/if}
+{#if app.hud.dark}<div class="dark" class:black={app.hud.dark > 0.95} style:opacity={app.hud.dark > 0.95 ? 1 : app.hud.dark}></div>{/if}
 
 {#snippet news(over: boolean)}
   <div class="feed" class:over aria-live="polite">
@@ -420,14 +446,18 @@
           <span>{b.label}</span>
           <div><i style:width={Math.max(0, Math.min(1, b.value / b.max)) * 100 + '%'} style:background={b.color}></i></div>
         </div>{/each}
-      <div class="row slots">
+      <div class="row slots" class:large>
+        {#if picks && !touch && !large}<kbd class="wheel">{pad ? '← →' : 'Wheel'}</kbd>{/if}
         {#each app.hud.slots ?? [] as s, i (i)}<div
             class="slot"
             class:active={s.active}
+            class:off={s.active === false && !/^[1-9]$/.test(s.key)}
             role="presentation"
             onpointerdown={() => touch && /^[1-9]$/.test(s.key) && input?.onAct(s.key)}
           >
-            <i style:background={s.color ?? 'transparent'}></i>{#if !touch}<kbd>{keyName({ key: s.key, label: s.label }, playing.how, mode)}</kbd>{/if}<span>
+            {#if s.color}<i style:background={s.color}></i>{/if}{#if !touch && !(picks && choices.includes(s))}<kbd>
+                {keyName({ key: s.key, label: s.label }, playing.how, mode)}
+              </kbd>{/if}<span>
               {s.label}{s.count !== undefined ? ' ' + s.count : ''}
             </span>
           </div>{/each}
@@ -516,7 +546,7 @@
   {:else if p.kind === 'party'}{#key p.id}<Party id={p.id} />{/key}
   {:else if p.kind === 'night'}<Night />
   {:else if p.kind === 'watch'}<Spectators />
-  {:else if p.kind === 'computer'}{#key p.job}<Computer tab={p.tab ?? 'make'} job={p.job} about={p.wish} />{/key}
+  {:else if p.kind === 'computer'}{#key [p.job, p.tag].join()}<Computer tab={p.tab ?? 'make'} job={p.job} about={p.wish} tag={p.tag} />{/key}
   {:else if p.kind === 'story'}{#key p.id}<Story id={p.id} />{/key}
   {:else if p.kind === 'code'}{#key p.id + '/' + p.version}<Code id={p.id} version={p.version} since={p.since} />{/key}
   {:else if p.kind === 'wardrobe'}<Wardrobe tab={p.tab ?? 'you'} />
@@ -588,6 +618,10 @@
     pointer-events: none;
     background: radial-gradient(circle, transparent 8%, #02040a 62%);
     transition: opacity 0.4s;
+  }
+  /* Nobody peeks through the middle. */
+  .dark.black {
+    background: #02040a;
   }
   .point {
     position: fixed;
@@ -883,6 +917,22 @@
   }
   .slots .active {
     border-color: var(--sun);
+  }
+  .slots .off {
+    opacity: 0.6;
+  }
+  .slots {
+    align-items: center;
+    transform-origin: 50% 100%;
+    transition: transform 0.16s;
+  }
+  .slots.large {
+    transform: translateY(-78px) scale(1.5);
+  }
+  .slots.large .active {
+    background: var(--sun);
+    color: #2a1a16;
+    text-shadow: none;
   }
   .slots .ammo {
     font-size: 24px;

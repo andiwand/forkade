@@ -41,15 +41,13 @@ export const COATS: Record<string, [string, string, string?]> = {
   longneck: ['#b18cf0', '#ffe6f2'],
   stegosaurus: ['#f29a4a', '#ffe48a'],
 };
+const own1 = (p: OwnModel['parts'][number]): Part => [OWN_SHAPE[p.shape], p.color ?? 'A', p.at, p.size, p.turn, p.mat];
 const shapeOf = (name: string): [Part[], string, string] => {
   if (name === 'dragon') return [spread(), ...(COATS.dragon as [string, string])];
   if (DINOS.has(name)) return [posed(name), ...(COATS[name] as [string, string])];
   if (BEASTS.has(name) || CRITTERS.has(name)) return [(CRITTERS.has(name) ? resting : standing)(name), COATS[name]![0], COATS[name]![1]];
   const o = mine(own, name);
-  return (
-    mine(SHAPES, name) ??
-    (o ? [o.parts.map((p): Part => [OWN_SHAPE[p.shape], p.color ?? 'A', p.at, p.size, p.turn, p.mat]), '#cccccc', '#ffd23f'] : SHAPES.crate!)
-  );
+  return mine(SHAPES, name) ?? (o ? [o.parts.map(own1), '#cccccc', '#ffd23f'] : SHAPES.crate!);
 };
 
 const color = new THREE.Color();
@@ -153,14 +151,50 @@ export function build(parts: Part[], a: string, b: string, third = b): Built {
 
 const shelf = new Shelf(400);
 
+const colours = (def: [Part[], string, string], a = def[1], b = def[2]): [string, string] => [a, b === 'A' ? a : b === 'dark' ? shade(a, 0.62) : b];
+
 /** A model in its colours, at its normal size. Shared: don't change or dispose it. */
 export function model(name: string, a?: string, b?: string): Built {
   const def = shapeOf(name);
-  const ca = a ?? def[1];
-  let cb = b ?? def[2];
-  if (cb === 'A') cb = ca;
-  if (cb === 'dark') cb = shade(ca, 0.62);
+  const [ca, cb] = colours(def, a, b);
   return shelf.get(name + ca + cb, () => build(def[0], ca, cb, COATS[name]?.[2]));
+}
+
+/** A piece of a model that moves by itself, around the place `at`. Without a kind it is all the rest. side: -1 is left. */
+export interface Limb {
+  kind: NonNullable<OwnModel['parts'][number]['limb']> | null;
+  side: number;
+  at: [number, number, number];
+  built: Built;
+}
+/** The pieces of a model of a script that has limbs, or null. Shared, like the ones of model(). */
+export function limbsOf(name: string, a?: string, b?: string): Limb[] | null {
+  const parts = Object.hasOwn(MODELS, name) ? undefined : mine(own, name)?.parts;
+  if (!parts?.some((p) => p.limb)) return null;
+  const [ca, cb] = colours(shapeOf(name), a, b);
+  const groups = new Map<string, OwnModel['parts']>();
+  for (const p of parts) {
+    const key = p.limb ? p.limb + (['leg', 'arm', 'wing'].includes(p.limb) ? (p.at[0] < 0 ? -1 : 1) : 0) : '';
+    groups.set(key, [...(groups.get(key) ?? []), p]);
+  }
+  return [...groups].map(([key, list]) => {
+    const kind = list[0]!.limb ?? null;
+    const at: Limb['at'] = kind ? joint(kind, list) : [0, 0, 0];
+    const moved = list.map((p) => own1({ ...p, at: [p.at[0] - at[0], p.at[1] - at[1], p.at[2] - at[2]] }));
+    return { kind, side: key.endsWith('-1') ? -1 : key.endsWith('1') ? 1 : 0, at, built: shelf.get([name, ca, cb, key].join(), () => build(moved, ca, cb)) };
+  });
+}
+/** Where a limb hangs: a leg at its top, eyes in their middle, and the others at the end of the first part that is nearer to the body. */
+function joint(kind: string, list: OwnModel['parts']): Limb['at'] {
+  const { at, size, turn = [0, 0, 0] } = list[0]!;
+  if (kind === 'eye') return [0, list.reduce((n, p) => n + p.at[1], 0) / list.length, at[2]];
+  if (kind === 'foot') return [0, 0, 0];
+  const long = size.indexOf(Math.max(...size));
+  const end = new THREE.Vector3().setComponent(kind === 'leg' ? 1 : long, size[kind === 'leg' ? 1 : long]! / 2);
+  end.applyEuler(euler.set(...(turn.map((x) => (x * Math.PI) / 180) as [number, number, number])));
+  const ends = [1, -1].map((k): Limb['at'] => [at[0] + end.x * k, at[1] + end.y * k, at[2] + end.z * k]);
+  const far = (p: Limb['at']) => (kind === 'leg' ? -p[1] : Math.hypot(p[0], p[2]) - p[1] * 0.01);
+  return far(ends[0]!) <= far(ends[1]!) ? ends[0]! : ends[1]!;
 }
 
 /** Gives back the memory of models that a scene doesn't need any more. */

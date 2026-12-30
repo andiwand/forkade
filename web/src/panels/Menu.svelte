@@ -53,7 +53,7 @@
     ['RT LT', 'Left and right click'],
     ['RB', 'Run'],
     ['LB', 'Reload (R)'],
-    ['Cross', '1 2 3 4, clockwise from the top'],
+    ['Cross', 'Left and right: choose. In some games 1 2 3 4, clockwise from the top'],
     ['R3', 'Bow (F)'],
     ['Back Start', 'Emotes, menu'],
   ];

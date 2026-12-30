@@ -110,7 +110,7 @@ async function exclusive<T>(u: User, f: () => Promise<T>): Promise<T> {
   }
 }
 
-const admin = adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, proxy, sameSite });
+const admin = adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, games, proxy, sameSite });
 const mcp = new Mcp(games, ai, exclusive);
 /** For programs with a key of a player. No cookie counts here, so no other page can use somebody's session. */
 async function programs(req: IncomingMessage, res: ServerResponse): Promise<void> {

@@ -4,7 +4,7 @@ import type { How } from '../../../shared/devices.ts';
 import { letterOf, normal, type Binds } from './binds.ts';
 import * as THREE from 'three';
 import { LEVEL, PLANE, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
-import { BTN, type InputStep } from '../../../shared/protocol.ts';
+import { BTN, TOUCHES, type InputStep } from '../../../shared/protocol.ts';
 import { Gamepads, PAD, PadMenu } from './gamepad.ts';
 import { Touches, type Stick } from './touch.ts';
 
@@ -82,6 +82,11 @@ export class Input {
   private floor: [number, number] | null = null;
   onKey: (code: string, letter: string) => boolean = () => false;
   onAct: (n: string) => void = () => undefined;
+  /** To the next choice, or back: the wheel, Tab, or left and right on the cross of a gamepad. */
+  onPick: (step: 1 | -1) => void = () => undefined;
+  /** Whether there is something to choose from with it. */
+  picks = false;
+  private rolled = { sum: 0, at: 0, step: 0 };
   onEmote: (n: string) => void = () => undefined;
   onLock: (locked: boolean) => void = () => undefined;
   /** What one plays with right now: what was used last. */
@@ -142,6 +147,7 @@ export class Input {
       o,
     );
     addEventListener('mouseup', (e) => (this.mouse &= ~(e.button === 0 ? BTN.primary : e.button === 2 ? BTN.secondary : 0)), o);
+    el.addEventListener('wheel', (e) => this.roll(e), { ...o, passive: false });
     el.addEventListener('contextmenu', (e) => e.preventDefault(), o);
     addEventListener(
       'mousemove',
@@ -223,6 +229,21 @@ export class Input {
     if (bit & BTN.primary) this.clicks = true;
   }
 
+  /** One notch is one step. A trackpad sends many small ones, and goes on by itself for a while. */
+  private roll(e: WheelEvent) {
+    if (!this.picks || this.blocked || this.guest || e.ctrlKey) return;
+    e.preventDefault();
+    const now = performance.now();
+    const r = this.rolled;
+    if (now - r.at > 200 || r.sum * e.deltaY < 0) r.sum = 0;
+    r.at = now;
+    r.sum += e.deltaY;
+    if (Math.abs(r.sum) < (e.deltaMode ? 1 : 30) || now - r.step < 130) return;
+    r.step = now;
+    this.onPick(r.sum > 0 ? 1 : -1);
+    r.sum = 0;
+  }
+
   /** Who only watches keeps the cursor for the buttons, and looks around by dragging. */
   guest = false;
   /** When somebody has looked around last. */
@@ -271,7 +292,9 @@ export class Input {
       if (pad.pressed.has(b)) this.tapped |= to;
     }
     if (pad.pressed.has(PAD.rt)) this.clicks = true;
-    for (const [b, n] of PAD_ACT) if (pad.pressed.has(b)) this.onAct(n);
+    for (const [b, n] of PAD_ACT) if (pad.pressed.has(b) && !(this.picks && b >= PAD.up)) this.onAct(n);
+    if (this.picks && pad.pressed.has(PAD.right)) this.onPick(1);
+    if (this.picks && pad.pressed.has(PAD.left)) this.onPick(-1);
     if (pad.pressed.has(PAD.r3)) this.onEmote('bow');
     const [x, y] = pad.right;
     // A little is for aiming, a lot for looking around.
@@ -304,6 +327,7 @@ export class Input {
     if (e.repeat || !(code || letter)) return;
     this.down.add(code);
     this.tapped |= HOLD[code] ?? 0;
+    if (e.code === 'Tab' && this.picks) this.onPick(e.shiftKey ? -1 : 1);
     if (code === 'KeyQ') this.onAct('ability');
     if (letter === 'r') this.onAct('reload');
     if (/^Digit[1-9]$/.test(code)) this.onAct(code.slice(5));
@@ -380,7 +404,7 @@ export class Input {
       const n = Math.sin(this.yaw);
       [x, z] = [x * c + z * n, -x * n + z * c];
     }
-    const b = this.buttons | this.tapped | (up ? BTN.jump : 0);
+    const b = this.buttons | this.tapped | (up ? BTN.jump : 0) | (this.how === 'touch' ? TOUCHES : 0);
     this.tapped = 0;
     const r3 = (v: number) => Math.round(v * 1000) / 1000;
     const out: InputStep = { s, mx: r3(x), mz: r3(z), b, r: r3(this.yaw), p: r3(this.pitch) };
