@@ -782,6 +782,36 @@ describe('spectators', () => {
     expect(await link()).toBe(null);
   });
 
+  test('a workshop runs code that is not saved, and only its owner knows of it', { timeout: 60_000 }, async () => {
+    for (const p of [admin, user, kid]) if (p.ws.readyState !== 1) await p.connect();
+    const code = "defineGame({ name: 'Secret Ducks', about: 'x', realm: 'plaza', tick(game) { game.state.n = 1; } });";
+    expect((await kid.api('try', { code })).status).toBe(403);
+    expect((await kid.api('try/text', { code })).status).toBe(403);
+    expect((await admin.api('try', { code: code.replace('tick(', 'tick((') })).v).toMatchObject({ line: 1 });
+    for (const p of [admin, user, kid]) p.fresh();
+    expect((await admin.api('try', { code })).v).toEqual({ ok: true });
+    await admin.wait('matches', (m) => !!m.matches.find((x) => x.id === m.mine)?.trial);
+    await admin.wait('lab', (m) => m.news.k === 'now' && m.news.state.some(([k]) => k === 'n'));
+    // Other code, in the middle of it.
+    expect((await admin.api('try', { code: code.replace('n = 1', 'n = 7') })).v).toEqual({ ok: true });
+    await admin.wait('lab', (m) => m.news.k === 'now' && m.news.state.some(([, v]) => v === '7'));
+    // An order from somebody who has no workshop does nothing.
+    user.send({ t: 'lab', order: { do: 'go', frame: 0 } });
+    await user.wait('online', (m) => m.users.some((u) => u.where === 'In the workshop'));
+    admin.send({ t: 'match.leave' });
+    await admin.wait('matches', (m) => !m.mine);
+    for (const p of [user, kid]) expect(JSON.stringify(p.got)).not.toContain('Secret Ducks');
+    expect(user.got.some((m) => m.t === 'lab')).toBe(false);
+  });
+
+  test('mistakes are kept for an admin, and for who may change the game', async () => {
+    expect((await admin.api('admin/log')).v.lines).toBeInstanceOf(Array);
+    expect((await user.api('admin/log')).status).toBe(403);
+    expect((await admin.api('games/timber/log')).v.lines).toEqual([]);
+    expect((await user.api('games/timber/log')).status).toBe(403);
+    expect((await kid.api('games/timber/log')).status).toBe(403);
+  });
+
   test('a player can only watch for a while, and play again', { timeout: 60_000 }, async () => {
     for (const p of [admin, user]) p.fresh();
     admin.send({ t: 'match.create', game: 'thin-ice', settings: {}, bots: 4 });

@@ -1,6 +1,7 @@
 // The sandbox of a game's script: QuickJS in WebAssembly. A script sees only the prelude's objects.
 // It has no files, no network, no timers, a memory limit and a time limit per call.
 import { readFileSync } from 'node:fs';
+import { traced } from './trace.ts';
 import { withoutTypes } from './types.ts';
 import { getQuickJS, type QuickJSContext, type QuickJSRuntime } from 'quickjs-emscripten';
 
@@ -12,6 +13,7 @@ function script(name: string): string {
 }
 const PRELUDE = script('prelude.ts');
 const KITS = script('kits.ts');
+const LAB = script('lab.ts');
 
 export const MAX_ERROR = 2000;
 /** What a script is called in its errors. */
@@ -40,7 +42,8 @@ export class Sandbox {
     this.context = context;
   }
 
-  static async open(code: string, ask: Ask): Promise<Sandbox> {
+  /** lab: for a workshop, which looks into the script. trace: and the script says at each line where it is. */
+  static async open(code: string, ask: Ask, { lab = false, trace = false } = {}): Promise<Sandbox> {
     const quick = await getQuickJS();
     const runtime = quick.newRuntime();
     runtime.setMemoryLimit(64 * 1024 * 1024);
@@ -58,7 +61,9 @@ export class Sandbox {
       box.run('globalThis.__ask = ((h) => (w, a) => JSON.parse(h(w, JSON.stringify(a))))(__askHost); delete globalThis.__askHost;', 'bridge.js', 1000);
       box.run(PRELUDE, 'prelude.ts', 1000);
       box.run(KITS, 'kits.ts', 1000);
-      box.game(code);
+      if (lab) box.run(LAB, 'lab.ts', 1000);
+      box.run('delete globalThis.__game;', 'bridge.js', 1000);
+      box.game(code, trace);
     } catch (e) {
       box.close();
       throw e;
@@ -66,10 +71,10 @@ export class Sandbox {
     return box;
   }
 
-  private game(text: string) {
+  private game(text: string, trace: boolean) {
     const { code, wrong } = withoutTypes(text);
     try {
-      this.run(code, GAME, 1500);
+      this.run(trace ? traced(code) : code, GAME, 1500);
     } catch (e) {
       // What JavaScript says about a type helps nobody.
       if (wrong && e instanceof ScriptError && e.message.startsWith('SyntaxError')) throw new ScriptError('SyntaxError: ' + wrong, e.where);
@@ -86,7 +91,7 @@ export class Sandbox {
   }
 
   /** Calls one of the prelude's functions with a text, and returns the text it answers. */
-  call(name: '__setup' | '__frame' | '__manifest', arg: string, ms: number): string {
+  call(name: '__setup' | '__frame' | '__manifest' | '__lab', arg: string, ms: number): string {
     this.deadline = Date.now() + ms;
     const c = this.context;
     const f = c.getProp(c.global, name);
@@ -121,6 +126,9 @@ export class Sandbox {
     }
   }
 }
+
+/** The line that such a place names first, or 0. */
+export const lineOf = (where: string): number => Number(/game\.ts:(\d+)/.exec(where)?.[1] ?? 0);
 
 /** The lines of a stack that are in the script itself. */
 export function place(stack: string): string {

@@ -5,6 +5,7 @@ import type { Ai } from './ai.ts';
 import { rank, type User } from './auth.ts';
 import { GUIDE, TOOLS, read, tool, useTool, type Answer, type Desk } from './desk.ts';
 import type { Games } from './games.ts';
+import type { Journal } from './journal.ts';
 
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26'];
 const DESKS = 200;
@@ -28,6 +29,11 @@ const MINE = [
       wish: z.number().int().optional().describe('The number of the wish that has come true with it'),
     },
   ),
+  tool(
+    'read_log',
+    'What went wrong in real matches, the newest first: the version, the line in the script, and how often. For a game that this player may change. An admin gets everything without an id, also what the server itself says.',
+    { id: z.string().optional().describe('The id from list_games') },
+  ),
   tool('list_wishes', 'Wishes of players for new games or changes, which the owner of this key has let through to you. Work on them when you are asked to.'),
   tool(
     'answer_wish',
@@ -41,7 +47,7 @@ const MINE = [
 ];
 /** Who decides about the wishes of others. */
 const DEVS = ['list_wishes', 'answer_wish'];
-const LOOKS = ['guide', 'list_games', 'read_game', 'list_wishes'];
+const LOOKS = ['guide', 'list_games', 'read_game', 'read_log', 'list_wishes'];
 const ALL = [...MINE, ...TOOLS].map((t) => ({
   name: t.name,
   description: t.description,
@@ -57,7 +63,9 @@ export class Mcp {
   /** By key, the one that was used last at the end. */
   private desks = new Map<string, MyDesk>();
 
-  constructor(games: Games, ai: Mcp['ai'], exclusive: Mcp['exclusive']) {
+  private journal: Journal;
+  constructor(games: Games, ai: Mcp['ai'], exclusive: Mcp['exclusive'], journal: Journal) {
+    this.journal = journal;
     this.games = games;
     this.ai = ai;
     this.exclusive = exclusive;
@@ -114,6 +122,26 @@ export class Mcp {
       desk.from = { id: g.id, version: v };
       const mine = this.games.edits(u, g);
       return { text: (mine ? '' : 'This game belongs to somebody else: save it without an id, as a game of its own.\n\n') + code };
+    }
+    if (name === 'read_log') {
+      const g = o.id ? this.games.need(u, o.id) : null;
+      if (g ? !this.games.edits(u, g) : rank(u.role) < 2) return { text: 'This log is not for you', error: true };
+      const list = this.journal.list(g?.id ?? null, 80);
+      return {
+        text:
+          list
+            .map(
+              (l) =>
+                new Date(l.at).toISOString().slice(0, 16) +
+                ' ' +
+                l.source +
+                (l.version ? '/v' + l.version : '') +
+                (l.n > 1 ? ' (' + l.n + ' times)' : '') +
+                ': ' +
+                l.text,
+            )
+            .join('\n') || 'Nothing has gone wrong.',
+      };
     }
     if (name === 'list_wishes') {
       const list = this.ai.passed(u).map((i) => ({ wish: i.id, from: i.userName, game: i.game ?? 'a new game', text: i.text, answered: i.reply || undefined }));

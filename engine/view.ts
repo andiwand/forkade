@@ -241,7 +241,7 @@ export class View {
           const p = this.ended.get(id);
           e.push('"' + id + '":' + (p ? JSON.stringify({ p, gone: true }) : 'null'));
         }
-      let out = '{"t":"s","k":' + this.room.ticks;
+      let out = '{"t":"s","k":' + (this.room.ticks + this.room.skew);
       if (a.length) out += ',"a":{' + a.join(',') + '}';
       if (e.length) out += ',"e":{' + e.join(',') + '}';
       if (c.length) out += ',"c":{' + c.join(',') + '}';

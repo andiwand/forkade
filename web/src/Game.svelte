@@ -36,6 +36,9 @@
   import { scoreText, time } from './lib/score.ts';
 
   let canvas: HTMLCanvasElement;
+  let stage: HTMLElement;
+  /** How large the world is on the page: beside the code of the workshop it is smaller. */
+  let room = $state.raw({ w: innerWidth, h: innerHeight });
   let view = $state.raw<View | null>(null);
   let input = $state.raw<Input | null>(null);
   let locked = $state(false);
@@ -112,17 +115,21 @@
   const intro = $derived(inMatch && !app.top.paused && (app.top.phase === 'countdown' || app.top.phase === 'intro'));
   /** Who plays may stop the match for everybody, and let it go on. */
   const mayPause = $derived(inMatch && !app.watching && !app.guest && (app.top.phase === 'play' || app.top.phase === 'intro'));
-  const pause = () => app.send({ t: 'pause', on: !app.top.paused || app.top.paused.left !== null });
+  const pause = () =>
+    app.trial ? app.order({ do: 'still', on: !app.labNow?.still }) : app.send({ t: 'pause', on: !app.top.paused || app.top.paused.left !== null });
   const asks = $derived(!app.panel && (locked || pad || touch || !needsLock) ? prompt : null);
   let tipHigh = $state(0);
   /** A tip stands at the same height, but above what one can use when the two would lie over each other. */
   const tipUp = $derived.by(() => {
     if (!asks) return null;
-    const { x, y } = asks.at ?? { x: innerWidth / 2, y: innerHeight * 0.66 };
-    const low = innerHeight * 0.69;
-    return Math.abs(x - innerWidth / 2) < 400 && y + 24 > low - tipHigh && y - 24 < low ? innerHeight - y + 28 : null;
+    const { w, h } = room;
+    const { x, y } = asks.at ?? { x: w / 2, y: h * 0.66 };
+    const low = h * 0.69;
+    return Math.abs(x - w / 2) < 400 && y + 24 > low - tipHigh && y - 24 < low ? h - y + 28 : null;
   });
-  const toClick = $derived(!app.watching && needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && app.connected);
+  const toClick = $derived(
+    !app.watching && needsLock && !locked && playing.how === 'keys' && !app.panel && !app.typing && !app.coding && !app.labNow?.still && app.connected,
+  );
   /** Nobody has to click: the next key brings the mouse back, too. So it only says so when it takes long. */
   let held = $state(false);
   let long = $state(false);
@@ -195,7 +202,7 @@
       locked = l;
       if (l) held = true;
       // It was Esc, and that is the key for the menu. The page does not always get to know of it.
-      if (taken && !app.panel && !app.typing && app.connected && !app.guest) app.panel = { kind: 'menu' };
+      if (taken && !app.panel && !app.typing && app.connected && !app.guest) out();
       // A panel was faster than the browser.
       if (l && (app.panel || app.replaced)) i.unlock();
     };
@@ -210,9 +217,13 @@
     i.onKey = key;
     const wake = () => v.sound.wake();
     for (const e of ['pointerdown', 'pointerup', 'keydown']) addEventListener(e, wake);
-    const size = new ResizeObserver(() => v.resize(innerWidth, innerHeight));
-    size.observe(document.body);
-    v.resize(innerWidth, innerHeight);
+    const fit = () => {
+      room = { w: stage.clientWidth, h: stage.clientHeight };
+      v.resize(room.w, room.h);
+    };
+    const size = new ResizeObserver(fit);
+    size.observe(stage);
+    fit();
     app.connect();
     // Nothing is drawn in a hidden tab, so nothing would stop the engines.
     const quiet = () => {
@@ -238,8 +249,8 @@
   // A panel or the chat takes the keys and gives the cursor back.
   $effect(() => {
     if (!input) return;
-    input.blocked = !!app.panel || app.typing || !app.connected;
-    if (app.panel || app.replaced) input.unlock();
+    input.blocked = !!app.panel || app.typing || app.coding || !app.connected;
+    if (app.panel || app.coding || app.replaced) input.unlock();
     if (input.blocked) input.release();
     // Nobody looks at the world behind these.
     if (view) view.paused = ['code', 'wardrobe', 'mini'].includes(app.panel?.kind ?? '');
@@ -251,8 +262,10 @@
   // then "Click to play" is there.
   $effect(() => {
     void app.panel;
+    void app.coding;
     void needsLock;
-    if (untrack(() => toClick)) input?.lock();
+    // Beside its code nobody knows yet whether the mouse is for the game or for the code.
+    if (untrack(() => toClick && !app.lab)) input?.lock();
   });
   $effect(() => {
     if (!input || !view) return;
@@ -297,8 +310,17 @@
     if (chatLog && (atEnd || !app.typing)) chatLog.scrollTop = chatLog.scrollHeight;
   });
 
+  /** Esc opens the menu. In the workshop it goes to the code. */
+  function out() {
+    // Not to a button: the first of them closes the workshop.
+    const code = app.lab && document.querySelector<HTMLElement>('.dock .monaco-editor textarea, .dock .monaco-editor [role="textbox"]');
+    if (code) code.focus();
+    else app.panel = { kind: 'menu' };
+  }
+
   function key(code: string, letter: string): boolean {
     if (!app.connected) return false;
+    if (app.coding && !app.panel) return false;
     if (code === 'Escape') {
       if (app.guest) return true;
       if (app.typing) {
@@ -309,7 +331,7 @@
       const back = document.querySelector<HTMLElement>('[role=dialog] .step');
       if (back) back.click();
       else if (app.panel) app.back();
-      else app.panel = { kind: 'menu' };
+      else out();
       return true;
     }
     if (app.panel) return false;
@@ -351,232 +373,236 @@
   }
 </script>
 
-<canvas bind:this={canvas} class:bare={toClick && held}></canvas>
-{#if !ready}<div class="veil" out:fade={{ duration: 250 }}></div>{/if}
-{#if app.hurt}{#key app.hurt}<div class="hurt"></div>{/key}{/if}
-{#if app.hud.dark}<div class="dark" class:black={app.hud.dark > 0.95} style:opacity={app.hud.dark > 0.95 ? 1 : app.hud.dark}></div>{/if}
+<div class="stage" class:beside={!!app.lab} bind:this={stage}>
+  <canvas bind:this={canvas} class:bare={toClick && held}></canvas>
+  {#if !ready}<div class="veil" out:fade={{ duration: 250 }}></div>{/if}
+  {#if app.hurt}{#key app.hurt}<div class="hurt"></div>{/key}{/if}
+  {#if app.hud.dark}<div class="dark" class:black={app.hud.dark > 0.95} style:opacity={app.hud.dark > 0.95 ? 1 : app.hud.dark}></div>{/if}
 
-{#snippet news(over: boolean)}
-  <div class="feed" class:over aria-live="polite">
-    {#each over ? feed.slice(-3) : feed as f (f.id)}<p>
-        {f.text}{#if !over && f.match && f.match !== app.mine}
-          {#if touch}<button class="join" onclick={() => (app.panel = { kind: 'party', id: f.match! })}>Look</button>{:else if !pad}<kbd>Y</kbd> look{/if}{/if}
-      </p>{/each}
-  </div>
-{/snippet}
-{#if app.panel}{@render news(true)}{/if}
-
-<div class="hud" inert={!!app.panel}>
-  <div class="tl">
-    {#if inMatch}
-      <h3>{app.scene?.title}</h3>
-      {#if app.match?.night}<p class="small dim">Game night: {app.match.night.played + 1} of {app.match.night.of}</p>{/if}
-      {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
-      {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
-    {:else}
-      <h3>{app.here.name}</h3>
-      {#if app.guest}<p class="small dim">You are watching</p>{:else}<button class="who small dim" onclick={() => (app.panel = { kind: 'players' })}>
-          {app.online.length} online{app.me ? ' · ★ ' + app.me.stars : ''}{touch ? ' ›' : ''}
-        </button>{/if}
-      {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
-      {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
-      {#each app.online.filter((o) => o.id !== app.me?.id && o.lobby === app.here.id).slice(0, 8) as o (o.id)}<p class="small who2">
-          <Devices plays={o.plays} />
-          {o.name} <span class="dim">{o.where}</span>
+  {#snippet news(over: boolean)}
+    <div class="feed" class:over aria-live="polite">
+      {#each over ? feed.slice(-3) : feed as f (f.id)}<p>
+          {f.text}{#if !over && f.match && f.match !== app.mine}
+            {#if touch}<button class="join" onclick={() => (app.panel = { kind: 'party', id: f.match! })}>Look</button>{:else if !pad}<kbd>Y</kbd> look{/if}{/if}
         </p>{/each}
-      {#if app.match && app.match.state !== 'playing'}<button class="party" onclick={() => (app.panel = { kind: 'party' })}>
-          <b>{app.match.night ? 'Game night' : app.match.title}</b><Answers m={app.match} />{#if !touch}<kbd>{pad ? 'Start' : 'P'}</kbd>{/if}
-          {app.match.host === app.me?.id && !pad ? 'Start' : 'Open'}{touch ? ' ›' : ''}
-        </button>{/if}
-      {#each proposals.filter((m) => m !== asked[0]).slice(0, 3) as m, i (m.id)}<button
-          class="party proposal"
-          onclick={() => (app.panel = { kind: 'party', id: m.id })}
-        >
-          <b>{m.members.find((x) => x.id === m.host)?.name} {m.night ? 'starts a game night' : 'proposes ' + m.title}</b><br />{m.members.length} in{#if playing.how === 'keys' && i === 0 && !asked.length}
-            · <kbd>Y</kbd> look{:else}
-            · Look ›{/if}
-        </button>{/each}
-    {/if}
-  </div>
-
-  {#if asked[0] && !app.panel}{#key asked[0].id + asked[0].game}<Ask m={asked[0]} more={asked.length - 1} {answer} />{/key}{/if}
-
-  {#if app.watched.count}<button class="eyes small" onclick={() => (app.panel = { kind: 'watch' })}>👁 {app.watched.count} watching</button>{/if}
-  {#if inMatch && !intro && app.top.time !== null}<div class="time" class:hurry={app.top.time <= 10}>{time(app.top.time)}</div>{/if}
-  {#if intro}
-    <div class="count" class:low={app.top.phase === 'intro'}>
-      {#if app.top.phase === 'countdown'}{#key app.top.time}<div class="big">{app.top.time}</div>{/key}{/if}
-      <div class="what">
-        <p>{app.scene?.about}</p>
-        <p class="keys">
-          {#each (app.watching ? [] : (app.scene?.controls ?? [])).filter((c) => !touch || !acts(c.key).length) as c, i (i)}<span>
-              <kbd>{keyName(c, playing.how, mode)}</kbd>
-              {c.label}
-            </span>{/each}
-        </p>
-        {#if toClick && long}<p class="go">Click to play</p>{/if}
-      </div>
     </div>
-  {/if}
+  {/snippet}
+  {#if app.panel}{@render news(true)}{/if}
 
-  <div class="right">
-    {#if scores.length}
-      <div class="scores">
-        {#if hasTeams}{#each teams as t, i (i)}<p style:color={t.color}>
-              <b>{t.name}</b><b>{points(scores.filter((s) => s.team === i).reduce((a, s) => a + s.score, 0))}</b>
-            </p>{/each}{/if}
-        {#each scores.slice(0, 10) as s, i (i)}
-          <p class:out={!s.alive} class:me={!!s.pid && s.pid === app.me?.id} style:color={hasTeams ? teams[s.team]?.color : null}>
-            <span>{s.name}</span><b>{points(s.score)}</b>
-          </p>
-        {/each}
-      </div>
-    {/if}
-    {#if !app.panel}{@render news(false)}{/if}
-  </div>
-
-  {#each app.hud.draw ?? [] as d, i (i)}
-    <div
-      class="draw {d.kind}"
-      style:left="calc(50vw + {d.x}dvh)"
-      style:top={atTop(d) ? `calc(${d.y}dvh + max(0px, 60px + env(safe-area-inset-top) - ${highest}dvh))` : d.y + 'dvh'}
-      style:width={d.w ? d.w + 'dvh' : null}
-      style:height={d.h ? d.h + 'dvh' : null}
-      style:font-size="{d.size ?? 3}dvh"
-      style:color={d.color}
-      style:background={d.kind === 'text' ? null : (d.color ?? '#ffffff')}
-      style:translate={d.align === 'left' ? '0 0' : d.align === 'right' ? '-100% 0' : '-50% 0'}
-    >
-      {d.kind === 'text' ? d.text : ''}
-    </div>
-  {/each}
-  {#if app.banner}{#key app.banner.id}<div class="banner" style:color={app.banner.color}>
-        <p>{app.banner.text}</p>
-        {#if app.banner.sub}<span>{app.banner.sub}</span>{/if}
-      </div>{/key}{/if}
-  {#if app.tip}<div class="tip" bind:clientHeight={tipHigh} style:bottom={tipUp === null ? null : tipUp + 'px'}>{app.tip.text}</div>{/if}
-  {#if inMatch ? needsLock && !app.watching && app.hud.crosshair !== false : app.hud.crosshair}<div class="cross"></div>{/if}
-
-  {#if asks}
-    <div class="prompt" class:free={!asks.at} style:left={asks.at ? asks.at.x + 'px' : null} style:top={asks.at ? asks.at.y + 'px' : null}>
-      {#if !touch}<kbd>{keyName({ key: 'E', label: '' }, playing.how, mode)}</kbd>{/if}
-      {asks.text}{#if asks.using > 0}<i style:width={asks.using * 100 + '%'}></i>{/if}
-    </div>
-  {/if}
-
-  {#if !intro}<div class="bottom">
-      {#if app.hp && inMatch}<div class="bar health" class:low={app.hp[0] < app.hp[1] * 0.35}>
-          <span>Health</span>
-          <div><i style:width={Math.max(0, Math.min(1, app.hp[0] / app.hp[1])) * 100 + '%'}></i></div>
-          <b>{app.hp[0]}</b>
-        </div>{/if}
-      {#each app.hud.bars ?? [] as b, i (i)}<div class="bar">
-          <span>{b.label}</span>
-          <div><i style:width={Math.max(0, Math.min(1, b.value / b.max)) * 100 + '%'} style:background={b.color}></i></div>
-        </div>{/each}
-      <div class="row slots" class:large>
-        {#if picks && !touch && !large}<kbd class="wheel">{pad ? '← →' : 'Wheel'}</kbd>{/if}
-        {#each app.hud.slots ?? [] as s, i (i)}<div
-            class="slot"
-            class:active={s.active}
-            class:off={s.active === false && !/^[1-9]$/.test(s.key)}
-            role="presentation"
-            onpointerdown={() => touch && /^[1-9]$/.test(s.key) && input?.onAct(s.key)}
+  <div class="hud" inert={!!app.panel}>
+    <div class="tl">
+      {#if inMatch}
+        <h3>{app.scene?.title}</h3>
+        {#if app.match?.night}<p class="small dim">Game night: {app.match.night.played + 1} of {app.match.night.of}</p>{/if}
+        {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
+        {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
+      {:else}
+        <h3>{app.here.name}</h3>
+        {#if app.guest}<p class="small dim">You are watching</p>{:else}<button class="who small dim" onclick={() => (app.panel = { kind: 'players' })}>
+            {app.online.length} online{app.me ? ' · ★ ' + app.me.stars : ''}{touch ? ' ›' : ''}
+          </button>{/if}
+        {#if app.hud.objective}<p class="objective">{app.hud.objective}</p>{/if}
+        {#each app.hud.lines ?? [] as l, i (i)}<p class="small">{l}</p>{/each}
+        {#each app.online.filter((o) => o.id !== app.me?.id && o.lobby === app.here.id).slice(0, 8) as o (o.id)}<p class="small who2">
+            <Devices plays={o.plays} />
+            {o.name} <span class="dim">{o.where}</span>
+          </p>{/each}
+        {#if app.match && app.match.state !== 'playing'}<button class="party" onclick={() => (app.panel = { kind: 'party' })}>
+            <b>{app.match.night ? 'Game night' : app.match.title}</b><Answers m={app.match} />{#if !touch}<kbd>{pad ? 'Start' : 'P'}</kbd>{/if}
+            {app.match.host === app.me?.id && !pad ? 'Start' : 'Open'}{touch ? ' ›' : ''}
+          </button>{/if}
+        {#each proposals.filter((m) => m !== asked[0]).slice(0, 3) as m, i (m.id)}<button
+            class="party proposal"
+            onclick={() => (app.panel = { kind: 'party', id: m.id })}
           >
-            {#if s.color}<i style:background={s.color}></i>{/if}{#if !touch && !(picks && choices.includes(s))}<kbd>
-                {keyName({ key: s.key, label: s.label }, playing.how, mode)}
-              </kbd>{/if}<span>
-              {s.label}{s.count !== undefined ? ' ' + s.count : ''}
-            </span>
-          </div>{/each}
-        {#if app.ammo !== null && inMatch}<div class="ammo">{app.ammo}</div>{/if}
-      </div>
-      {#if hints.length}<p class="keys small">
-          {#each hints as k, i (i)}<span><kbd>{keyName(k, playing.how, mode)}</kbd> {k.label}</span>{/each}
-        </p>{/if}
-    </div>{/if}
-
-  <div class="chat" class:open={app.typing}>
-    <div
-      class="lines"
-      bind:this={chatLog}
-      aria-live="polite"
-      onscroll={(e) => {
-        const l = e.currentTarget;
-        atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 30;
-      }}
-    >
-      {#each lines as c, i (c.at + c.from + i)}<p><b>{c.from}</b> {c.text}</p>{/each}
+            <b>{m.members.find((x) => x.id === m.host)?.name} {m.night ? 'starts a game night' : 'proposes ' + m.title}</b><br />{m.members.length} in{#if playing.how === 'keys' && i === 0 && !asked.length}
+              · <kbd>Y</kbd> look{:else}
+              · Look ›{/if}
+          </button>{/each}
+      {/if}
     </div>
-    {#if app.typing}
-      <form onsubmit={talk}>
-        <input
-          {...NO_FILL}
-          bind:this={chatBox}
-          bind:value={text}
-          maxlength="300"
-          placeholder="Say something to everybody"
-          autocomplete="off"
-          onkeydown={(e) => {
-            if (e.key === 'Escape') {
-              e.stopPropagation();
-              app.typing = false;
-            }
-          }}
-          onblur={() => (app.typing = false)}
-        />
-      </form>
-    {:else}
-      {#if corner.length}<ul class="corner small">
-          {#each corner as c, i (i)}<li><kbd>{keyName(c, playing.how, mode)}</kbd> {c.label}</li>{/each}
-        </ul>{/if}
-      {#if touch || app.guest}{:else if pad}<p class="small dim"><kbd>Back</kbd> emotes · <kbd>Start</kbd> menu</p>
-      {:else}<p class="small dim">
-          <kbd>T</kbd> chat · {#if !app.watching}<kbd>B</kbd> emotes ·
-          {/if}<kbd>Esc</kbd> menu
-        </p>{/if}
+
+    {#if asked[0] && !app.panel}{#key asked[0].id + asked[0].game}<Ask m={asked[0]} more={asked.length - 1} {answer} />{/key}{/if}
+
+    {#if app.watched.count}<button class="eyes small" onclick={() => (app.panel = { kind: 'watch' })}>👁 {app.watched.count} watching</button>{/if}
+    {#if inMatch && !intro && app.top.time !== null}<div class="time" class:hurry={app.top.time <= 10}>{time(app.top.time)}</div>{/if}
+    {#if intro}
+      <div class="count" class:low={app.top.phase === 'intro'}>
+        {#if app.top.phase === 'countdown'}{#key app.top.time}<div class="big">{app.top.time}</div>{/key}{/if}
+        <div class="what">
+          <p>{app.scene?.about}</p>
+          <p class="keys">
+            {#each (app.watching ? [] : (app.scene?.controls ?? [])).filter((c) => !touch || !acts(c.key).length) as c, i (i)}<span>
+                <kbd>{keyName(c, playing.how, mode)}</kbd>
+                {c.label}
+              </span>{/each}
+          </p>
+          {#if toClick && long}<p class="go">Click to play</p>{/if}
+        </div>
+      </div>
     {/if}
+
+    <div class="right">
+      {#if scores.length}
+        <div class="scores">
+          {#if hasTeams}{#each teams as t, i (i)}<p style:color={t.color}>
+                <b>{t.name}</b><b>{points(scores.filter((s) => s.team === i).reduce((a, s) => a + s.score, 0))}</b>
+              </p>{/each}{/if}
+          {#each scores.slice(0, 10) as s, i (i)}
+            <p class:out={!s.alive} class:me={!!s.pid && s.pid === app.me?.id} style:color={hasTeams ? teams[s.team]?.color : null}>
+              <span>{s.name}</span><b>{points(s.score)}</b>
+            </p>
+          {/each}
+        </div>
+      {/if}
+      {#if !app.panel}{@render news(false)}{/if}
+    </div>
+
+    {#each app.hud.draw ?? [] as d, i (i)}
+      <div
+        class="draw {d.kind}"
+        style:left="calc(50% + {d.x}dvh)"
+        style:top={atTop(d) ? `calc(${d.y}dvh + max(0px, 60px + env(safe-area-inset-top) - ${highest}dvh))` : d.y + 'dvh'}
+        style:width={d.w ? d.w + 'dvh' : null}
+        style:height={d.h ? d.h + 'dvh' : null}
+        style:font-size="{d.size ?? 3}dvh"
+        style:color={d.color}
+        style:background={d.kind === 'text' ? null : (d.color ?? '#ffffff')}
+        style:translate={d.align === 'left' ? '0 0' : d.align === 'right' ? '-100% 0' : '-50% 0'}
+      >
+        {d.kind === 'text' ? d.text : ''}
+      </div>
+    {/each}
+    {#if app.banner}{#key app.banner.id}<div class="banner" style:color={app.banner.color}>
+          <p>{app.banner.text}</p>
+          {#if app.banner.sub}<span>{app.banner.sub}</span>{/if}
+        </div>{/key}{/if}
+    {#if app.tip}<div class="tip" bind:clientHeight={tipHigh} style:bottom={tipUp === null ? null : tipUp + 'px'}>{app.tip.text}</div>{/if}
+    {#if inMatch ? needsLock && !app.watching && app.hud.crosshair !== false : app.hud.crosshair}<div class="cross"></div>{/if}
+
+    {#if asks}
+      <div class="prompt" class:free={!asks.at} style:left={asks.at ? asks.at.x + 'px' : null} style:top={asks.at ? asks.at.y + 'px' : null}>
+        {#if !touch}<kbd>{keyName({ key: 'E', label: '' }, playing.how, mode)}</kbd>{/if}
+        {asks.text}{#if asks.using > 0}<i style:width={asks.using * 100 + '%'}></i>{/if}
+      </div>
+    {/if}
+
+    {#if !intro}<div class="bottom">
+        {#if app.hp && inMatch}<div class="bar health" class:low={app.hp[0] < app.hp[1] * 0.35}>
+            <span>Health</span>
+            <div><i style:width={Math.max(0, Math.min(1, app.hp[0] / app.hp[1])) * 100 + '%'}></i></div>
+            <b>{app.hp[0]}</b>
+          </div>{/if}
+        {#each app.hud.bars ?? [] as b, i (i)}<div class="bar">
+            <span>{b.label}</span>
+            <div><i style:width={Math.max(0, Math.min(1, b.value / b.max)) * 100 + '%'} style:background={b.color}></i></div>
+          </div>{/each}
+        <div class="row slots" class:large>
+          {#if picks && !touch && !large}<kbd class="wheel">{pad ? '← →' : 'Wheel'}</kbd>{/if}
+          {#each app.hud.slots ?? [] as s, i (i)}<div
+              class="slot"
+              class:active={s.active}
+              class:off={s.active === false && !/^[1-9]$/.test(s.key)}
+              role="presentation"
+              onpointerdown={() => touch && /^[1-9]$/.test(s.key) && input?.onAct(s.key)}
+            >
+              {#if s.color}<i style:background={s.color}></i>{/if}{#if !touch && !(picks && choices.includes(s))}<kbd>
+                  {keyName({ key: s.key, label: s.label }, playing.how, mode)}
+                </kbd>{/if}<span>
+                {s.label}{s.count !== undefined ? ' ' + s.count : ''}
+              </span>
+            </div>{/each}
+          {#if app.ammo !== null && inMatch}<div class="ammo">{app.ammo}</div>{/if}
+        </div>
+        {#if hints.length}<p class="keys small">
+            {#each hints as k, i (i)}<span><kbd>{keyName(k, playing.how, mode)}</kbd> {k.label}</span>{/each}
+          </p>{/if}
+      </div>{/if}
+
+    <div class="chat" class:open={app.typing}>
+      <div
+        class="lines"
+        bind:this={chatLog}
+        aria-live="polite"
+        onscroll={(e) => {
+          const l = e.currentTarget;
+          atEnd = l.scrollHeight - l.scrollTop - l.clientHeight < 30;
+        }}
+      >
+        {#each lines as c, i (c.at + c.from + i)}<p><b>{c.from}</b> {c.text}</p>{/each}
+      </div>
+      {#if app.typing}
+        <form onsubmit={talk}>
+          <input
+            {...NO_FILL}
+            bind:this={chatBox}
+            bind:value={text}
+            maxlength="300"
+            placeholder="Say something to everybody"
+            autocomplete="off"
+            onkeydown={(e) => {
+              if (e.key === 'Escape') {
+                e.stopPropagation();
+                app.typing = false;
+              }
+            }}
+            onblur={() => (app.typing = false)}
+          />
+        </form>
+      {:else}
+        {#if corner.length}<ul class="corner small">
+            {#each corner as c, i (i)}<li><kbd>{keyName(c, playing.how, mode)}</kbd> {c.label}</li>{/each}
+          </ul>{/if}
+        {#if touch || app.guest}{:else if pad}<p class="small dim"><kbd>Back</kbd> emotes · <kbd>Start</kbd> menu</p>
+        {:else}<p class="small dim">
+            <kbd>T</kbd> chat · {#if !app.watching}<kbd>B</kbd> emotes ·
+            {/if}<kbd>Esc</kbd>
+            {app.lab ? 'code' : 'menu'}
+          </p>{/if}
+      {/if}
+    </div>
+    {#if showStats}<div class="stats">{stats.fps} fps · {stats.ping} ms · {stats.calls} draws</div>{/if}
   </div>
-  {#if showStats}<div class="stats">{stats.fps} fps · {stats.ping} ms · {stats.calls} draws</div>{/if}
+
+  {#if app.top.paused && !app.panel && !app.trial}<div class="pause" role="status">
+      {#if app.top.paused.left === null}
+        <h2>Pause</h2>
+        <p>{app.top.paused.by} has stopped the game</p>
+        {#if mayPause}<button onclick={pause}>
+            Go on{#if playing.how === 'keys'}&nbsp;<kbd>P</kbd>{/if}
+          </button>{/if}
+      {:else}{#key app.top.paused.left}<div class="big">{app.top.paused.left}</div>{/key}{/if}
+    </div>{/if}
+  {#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}%" style:top="{(1 - point.y) * 50}%"></div>{/if}
+  {#if app.watching && app.connected && !app.panel}<Watching name={followed} {above} {next} onabove={rise} />{/if}
+  {#if touch && !app.guest && input && !app.panel && app.connected && !app.typing}
+    {#if !app.watching}<Touch {input} {mode} {stick} {jumps} use={prompt?.text ?? null} />{/if}
+    <div class="bar3">
+      <button aria-label="Menu" onclick={() => (app.panel = { kind: 'menu' })}>☰</button>
+      <button aria-label={app.me?.kid ? 'Say something' : 'Chat'} onclick={() => key('', 't')}>💬</button>
+      {#if !app.watching}<button aria-label="Emotes" onclick={() => key('', 'b')}>☺</button>{/if}
+      {#if fullscreen.can && !fullscreen.on}<button aria-label="Fullscreen" onclick={() => void fullscreen.toggle()}>⛶</button>{/if}
+    </div>
+  {/if}
+  {#if toClick && long && !intro}<div class="click"><p>Click to play</p></div>{/if}
+  {#if failed}<div class="lost"><p>{failed}</p></div>
+  {:else if app.ended}<div class="lost"><p>{app.ended}</p></div>
+  {:else if app.replaced}<div class="lost">
+      <p>You are playing in another window.</p>
+      <button
+        {@attach (b) => b.focus()}
+        onclick={() => {
+          app.replaced = false;
+          app.connect();
+        }}
+      >
+        Play here
+      </button>
+    </div>
+  {:else if !app.connected}<div class="lost"><p>Connecting …</p></div>{/if}
 </div>
 
-{#if app.top.paused && !app.panel}<div class="pause" role="status">
-    {#if app.top.paused.left === null}
-      <h2>Pause</h2>
-      <p>{app.top.paused.by} has stopped the game</p>
-      {#if mayPause}<button onclick={pause}>
-          Go on{#if playing.how === 'keys'}&nbsp;<kbd>P</kbd>{/if}
-        </button>{/if}
-    {:else}{#key app.top.paused.left}<div class="big">{app.top.paused.left}</div>{/key}{/if}
-  </div>{/if}
-{#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}vw" style:top="{(1 - point.y) * 50}dvh"></div>{/if}
-{#if app.watching && app.connected && !app.panel}<Watching name={followed} {above} {next} onabove={rise} />{/if}
-{#if touch && !app.guest && input && !app.panel && app.connected && !app.typing}
-  {#if !app.watching}<Touch {input} {mode} {stick} {jumps} use={prompt?.text ?? null} />{/if}
-  <div class="bar3">
-    <button aria-label="Menu" onclick={() => (app.panel = { kind: 'menu' })}>☰</button>
-    <button aria-label={app.me?.kid ? 'Say something' : 'Chat'} onclick={() => key('', 't')}>💬</button>
-    {#if !app.watching}<button aria-label="Emotes" onclick={() => key('', 'b')}>☺</button>{/if}
-    {#if fullscreen.can && !fullscreen.on}<button aria-label="Fullscreen" onclick={() => void fullscreen.toggle()}>⛶</button>{/if}
-  </div>
-{/if}
-{#if toClick && long && !intro}<div class="click"><p>Click to play</p></div>{/if}
-{#if failed}<div class="lost"><p>{failed}</p></div>
-{:else if app.ended}<div class="lost"><p>{app.ended}</p></div>
-{:else if app.replaced}<div class="lost">
-    <p>You are playing in another window.</p>
-    <button
-      {@attach (b) => b.focus()}
-      onclick={() => {
-        app.replaced = false;
-        app.connect();
-      }}
-    >
-      Play here
-    </button>
-  </div>
-{:else if !app.connected}<div class="lost"><p>Connecting …</p></div>{/if}
-
+{#if app.lab}{#key app.lab}<Code id={app.lab.id} version={app.lab.version} docked />{/key}{/if}
 {#if app.panel}
   {@const p = app.panel}
   {#if p.kind === 'game'}{#key p.id}<GameCard id={p.id} />{/key}
@@ -627,6 +653,26 @@
 {/if}
 
 <style>
+  .stage {
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+  }
+  /* What is fixed inside belongs to the world, and not to the whole page. */
+  .beside {
+    right: var(--dock);
+    transform: translate(0);
+  }
+  :global(:root) {
+    --dock: clamp(460px, 48vw, 1100px);
+    --dock-low: 58dvh;
+  }
+  @media (max-width: 900px) {
+    .beside {
+      right: 0;
+      bottom: var(--dock-low);
+    }
+  }
   canvas {
     touch-action: none;
     user-select: none;

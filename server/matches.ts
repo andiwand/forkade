@@ -1,18 +1,21 @@
 // What people play together: a match from the moment somebody proposes it, through votes, teams and nights with
 // several games, until the last one has left. The hub knows who is here, and this is what they do.
 import { randomUUID } from 'node:crypto';
-import type { ClientMsg, Manifest, MatchInfo, MatchResult, Settings } from '../shared/protocol.ts';
+import type { ClientMsg, LabLine, LabNews, Manifest, MatchInfo, MatchResult, Settings } from '../shared/protocol.ts';
 import { fillTeams } from '../shared/teams.ts';
 import { deviceOf, type Plays } from '../shared/devices.ts';
 import { BOT_NAMES, randomLook } from '../shared/look.ts';
 import { SIDES, cleanSettings, teamsOf } from '../engine/manifest.ts';
+import type { Seat } from '../engine/room.ts';
+import { lineOf } from '../engine/sandbox.ts';
 import type { Auth, User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
 import type { Client, Hub } from './hub.ts';
 import { Night } from './night.ts';
 import type { Resources } from './resources.ts';
-import { RoomProcess } from './rooms.ts';
+import { HttpError } from './http.ts';
+import { RoomProcess, manifestOf } from './rooms.ts';
 
 export interface Match {
   id: string;
@@ -47,6 +50,15 @@ export interface Match {
   night: Night | null;
   /** Between two games of a night. */
   timer: NodeJS.Timeout | null;
+  /** The workshop of one person, with code that is not saved. Nobody else hears of it, and nothing in it counts. */
+  trial: Bench | null;
+}
+/** What Claude knows of a workshop when it helps there. */
+export interface Bench {
+  /** What stands in the editor right now. */
+  text: string;
+  lines: LabLine[];
+  now: Extract<LabNews, { k: 'now' }> | null;
 }
 /** Between two games of a night: time to look at the points and to choose. And when everybody has chosen. */
 const PAUSE = 25_000;
@@ -199,6 +211,7 @@ export class Matches {
       title: m.title,
       host: m.host,
       state: m.state,
+      trial: !!m.trial,
       settings: m.settings,
       bots: m.bots,
       teams: m.teams,
@@ -384,6 +397,7 @@ export class Matches {
       votes: new Map(),
       night,
       timer: null,
+      trial: null,
     };
     if (night) this.offer(match);
     this.all.set(match.id, match);
@@ -393,6 +407,84 @@ export class Matches {
       if (o !== c && !meeting && this.hub.sees(o, match))
         this.hub.send(o, { t: 'toast', text: c.user.name + (night ? ' starts a game night' : ' proposes ' + what.title), match: match.id });
     this.hub.everyoneChanged();
+  }
+
+  /** Plays code that is not saved. When it runs already, the match goes on with the new code from the same moment on,
+   *  unless `fresh`. What does not even load is an answer, and changes nothing. */
+  async try(u: User, code: string, game: string, fresh: boolean): Promise<{ error: string; line: number } | { ok: true }> {
+    const man = await manifestOf(code);
+    if ('error' in man) return { error: man.error, line: man.line ?? 0 };
+    const c = this.hub.clients.get(u.id);
+    if (!c) throw new HttpError(409, 'You are not in Forkade right now');
+    if (c.party?.trial && c.party.room && !fresh) {
+      c.party.trial.text = code;
+      c.party.room.send({ t: 'change', code });
+      return { ok: true };
+    }
+    if (c.party) this.quit(c.party, u.id);
+    this.hub.wake(c);
+    const { name, players } = man.manifest;
+    const bench: Bench = { text: code, lines: [], now: null };
+    const m: Match = {
+      id: randomUUID().slice(0, 8),
+      lobby: c.lobby,
+      game,
+      version: 0,
+      title: name,
+      host: u.id,
+      state: 'playing',
+      settings: {},
+      bots: 0,
+      min: players.min,
+      max: players.max,
+      teams: [],
+      picks: new Map(),
+      members: [u.id],
+      forKids: false,
+      against: new Set(),
+      results: null,
+      seats: 0,
+      began: Date.now(),
+      room: null,
+      had: [],
+      next: [],
+      votes: new Map(),
+      night: null,
+      timer: null,
+      trial: bench,
+    };
+    this.vacant(m);
+    const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
+    const more = Math.max(players.min, players.fill, 1) - 1;
+    const seats: Seat[] = [
+      { pid: u.id, ...this.auth.appearance(u) },
+      ...Array.from({ length: more }, (_, i) => ({ pid: null, name: names[i % names.length]!, look: randomLook() })),
+    ];
+    m.seats = seats.length;
+    const room: RoomProcess = new RoomProcess(
+      (msg) => {
+        if (m.room !== room) return;
+        if (msg.t === 'send') this.hub.raw(msg.pid, msg.json, m);
+        else if (msg.t === 'lab') {
+          if (msg.news.k === 'log') bench.lines = [...bench.lines, ...msg.news.lines].slice(-60);
+          else if (msg.news.k === 'now') bench.now = msg.news;
+          const own = this.hub.clients.get(u.id);
+          if (own?.party === m) this.hub.send(own, { t: 'lab', news: msg.news });
+        } else if (msg.t === 'failed') {
+          const own = this.hub.clients.get(u.id);
+          if (own) this.hub.send(own, { t: 'lab', news: { k: 'log', lines: [{ kind: 'error', text: msg.error, line: lineOf(msg.error), at: null, n: 1 }] } });
+          this.quit(m, u.id);
+        }
+      },
+      () => this.resources.limits(),
+    );
+    m.room = room;
+    this.all.set(m.id, m);
+    c.party = m;
+    room.send({ t: 'open', code, match: m.id, settings: {}, seats, lobby: false, games: man.manifest.lobby ? this.games.doors() : [], lab: true });
+    this.hub.go(c, m);
+    this.hub.everyoneChanged();
+    return { ok: true };
   }
 
   /** How many players it takes until nobody has chosen a team that plays against nobody. */
@@ -468,9 +560,12 @@ export class Matches {
             msg.pid,
             JSON.stringify(msg.data),
           );
-        else if (msg.t === 'log' && msg.kind === 'error') console.error(m.game + '/v' + m.version + ':', msg.text);
+        else if (msg.t === 'log' && msg.kind === 'error') this.hub.journal.add(m.game, m.version, msg.text, msg.line);
         else if (msg.t === 'end') this.over(m, msg.result);
-        else if (msg.t === 'failed') this.over(m, { rows: [], reason: 'The game crashed', error: msg.error });
+        else if (msg.t === 'failed') {
+          this.hub.journal.add(m.game, m.version, msg.error, lineOf(msg.error));
+          this.over(m, { rows: [], reason: 'The game crashed', error: msg.error });
+        }
       },
       () => this.resources.limits(),
     );

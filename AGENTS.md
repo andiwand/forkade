@@ -10,11 +10,12 @@ README.md for what it is, PLAN.md for what comes next.
 - `engine/` runs a game: `sandbox.ts` (QuickJS), `types.ts` (takes the types out of a script), `script/prelude.ts` (the objects a script sees),
   `script/kits.ts` (rules that games share; both run in the sandbox, so they import nothing and are checked against `games/forkade.d.ts`), `room.ts` (people, their steps, and what the script says), `things.ts` (things: how they change, fly and stick), `view.ts` (the world as players see it, and the snapshots), `shots.ts` (weapons), `actors.ts` (what it knows about each of them), `bots.ts` (their legs),
   `clean.ts` (checks what a script says about the world), `playtest.ts` (bots at
-  full speed), `room-process.ts` (the child process of a match).
+  full speed), `lab.ts` (a match of the workshop: it keeps a tape of what came from outside, goes back, and takes other code; `trace.ts` and
+  `script/lab.ts` say which line a script is at), `room-process.ts` (the child process of a match).
 - `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.
 - `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
   (`hub.ts`), what they play together (`matches.ts`), the agent loop (`ai.ts`), the tools to write a game (`desk.ts`), the same tools for the Claude of a
-  player over MCP (`mcp.ts`), HTTP (`main.ts`, and `admin.ts` for what only an admin may do).
+  player over MCP (`mcp.ts`), what went wrong (`journal.ts`), HTTP (`main.ts`, and `admin.ts` for what only an admin may do).
 - `web/` Svelte 5 for the panels, three.js for the world (`web/src/game`).
 - `website/` https://andiwand.github.io/forkade/, plain HTML and CSS. A push to main publishes it.
 - `docs/making-games.md` the guide for people. The tests play the games in it. When the API changes,
@@ -58,6 +59,9 @@ README.md for what it is, PLAN.md for what comes next.
 - A realm changes how people look, never who they are: face and colours stay, and a ghost stays a ghost
   (`COSTUMES` in `look.ts`; for now players and bots are only people, see `PLAYABLE` there; what animals and ghosts have of their own is drawn in `web/src/game/kinds.ts`).
   Drawing styles (`style.ts`) can be turned off, so nothing in a game may depend on them.
+- With the same seed and the same input a match always goes the same way. The workshop lives on it: nothing in a room may ask the
+  clock or `Math.random` for what a player can see. A match of the workshop is only for its owner, and saves nothing.
+- What a person has said or typed never gets into the journal, only mistakes.
 - What an admin can set counts without a restart, and wins over the environment (`Db.config`).
 - Games from the repository (`sync.ts`) pass a playtest first, never replace what was changed on the
   server, and reach children only after an admin has published them.

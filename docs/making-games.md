@@ -45,6 +45,13 @@ work: `enum`, `namespace` and `<Type>value` (write `value as Type`). `npm run ch
 whole API and completes it while you type. In the lobby, the computer has *Write code* for a new game.
 Or tell the computer what you want and let Claude write it; that needs a Claude API key on the server.
 
+**Beside the running game.** *Play it here* puts the match next to its code, with bots. Change something and press *Run*: the
+match goes on from the same moment with the new code. Stop the time, go back to any moment and play on from there. *Console* shows
+`console.log` and every mistake with its line, also those from real matches. *State* shows `game.state` and the `data` of the players.
+*Line by line* shows what the script did in one step, with the values. Click to the left of a line number, and the match stops when it gets there.
+Under *Claude* you say what should be different, and it changes the same text while you play and type. Nothing is saved
+until you save it.
+
 **In a file.** Put it in `games/` and let bots play it:
 
 ```sh

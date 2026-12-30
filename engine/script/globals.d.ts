@@ -22,4 +22,8 @@ declare var __brain: { bot?(game: Game, bot: Player, dt: number): void };
 declare var __manifest: () => string;
 declare var __setup: (json: string) => string;
 declare var __frame: (json: string) => string;
+/** For a workshop (lab.ts). The sandbox takes it away before the game begins. */
+declare var __game: (() => Game) | undefined;
+declare var __line: (line: number, vars: () => Record<string, unknown>) => void;
+declare var __lab: (json: string) => string;
 declare var console: Record<'log' | 'info' | 'warn' | 'error', (...a: unknown[]) => void>;

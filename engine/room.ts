@@ -49,7 +49,7 @@ import { Nav } from './nav.ts';
 import { REWIND, Shots } from './shots.ts';
 import { Things, rot } from './things.ts';
 import { View } from './view.ts';
-import { MAX_ERROR, Sandbox, ScriptError, place } from './sandbox.ts';
+import { MAX_ERROR, Sandbox, ScriptError, lineOf, place } from './sandbox.ts';
 
 type Point = [number, number];
 /** The shortest way from one line to another on the floor, or null where they cross. */
@@ -90,7 +90,7 @@ export interface Seat {
   saved?: Record<string, unknown>;
 }
 
-interface RoomOptions {
+export interface RoomOptions {
   code: string;
   match: string | null;
   settings?: unknown;
@@ -104,7 +104,10 @@ interface RoomOptions {
   send: (pid: string, msg: ServerMsg) => void;
   onEnd?: (r: MatchResult) => void;
   onSave?: (pid: string, data: Record<string, unknown>) => void;
-  onLog?: (kind: 'log' | 'error', text: string) => void;
+  /** line: where in the script, or 0. */
+  onLog?: (kind: 'log' | 'error', text: string, line: number) => void;
+  /** For a workshop: the script can be looked into. trace: and says at each line where it is. */
+  lab?: { trace: boolean };
 }
 
 export class Room {
@@ -141,6 +144,8 @@ export class Room {
   private spots = new Map<string, { at: Place; tick: number }>();
   events: unknown[][] = [];
   rnd = dice(1);
+  /** Draws the numbers that others see instead of who somebody is. */
+  private chance = Math.random;
   private bumps = new Map<string, number>();
   move!: Realm['move'];
   camera: CameraMode = 'third';
@@ -167,7 +172,10 @@ export class Room {
   }
 
   private async setup() {
-    this.box = await Sandbox.open(this.o.code, (w, a) => this.ask(w, a));
+    this.box = await Sandbox.open(this.o.code, (w, a) => this.ask(w, a), { lab: !!this.o.lab, trace: this.o.lab?.trace });
+    const seed = this.o.seed ?? Math.floor(Math.random() * 2 ** 31);
+    // With a seed everything comes out the same each time. Without one nobody can work out who has which number.
+    if (this.o.seed !== undefined) this.chance = dice(seed + 2);
     this.manifest = cleanManifest(JSON.parse(this.box.call('__manifest', '', 500)) as Record<string, unknown>);
     this.settings = cleanSettings(this.manifest, this.o.settings);
     this.realm = REALMS[this.manifest.realm];
@@ -186,7 +194,6 @@ export class Room {
       ).forEach((t, i) => (this.players[i]!.team = t));
     const atOnce = this.o.lobby || this.manifest.counts;
     if (atOnce) this.phase = 'play';
-    const seed = this.o.seed ?? Math.floor(Math.random() * 2 ** 31);
     this.rnd = dice(seed + 1);
     const out = this.box.call(
       '__setup',
@@ -214,7 +221,7 @@ export class Room {
 
   private makeActor(id: number, s: { pid: string | null; name: string; look: Look }, npc = false): Actor {
     let pub: number;
-    do pub = 1 + Math.floor(Math.random() * 999999);
+    do pub = 1 + Math.floor(this.chance() * 999999);
     while (this.pubs.has(pub));
     this.pubs.add(pub);
     this.shown.pubOf.set(id, pub);
@@ -454,11 +461,23 @@ export class Room {
 
   /** Who has stopped the match, and in how many seconds it goes on. */
   get paused(): Paused | null {
+    if (this.still) return { by: '', left: null };
     const h = this.halt;
     return h && { by: h.name, left: h.left === null ? null : Math.ceil(h.left) };
   }
   private halt: { by: Actor; name: string; left: number | null; since: number } | null = null;
   private nextHalt = 0;
+  /** A workshop has stopped the time. Its steps don't count, but the browser goes on counting. */
+  still = false;
+  skew = 0;
+  rest() {
+    this.skew++;
+    this.shown.snapshots();
+  }
+  /** Asks what stands in a workshop's script (script/lab.ts). */
+  lab(order: { do: 'stops' | 'hit' | 'record' | 'take' | 'peek'; lines?: number[] }): string {
+    return this.finished ? '' : this.box.call('__lab', JSON.stringify(order), 400);
+  }
 
   /** Everybody who plays can stop the match, and everybody can let it go on. Not in a lobby, where nobody would miss anything. */
   private pause(a: Actor, on: boolean) {
@@ -915,7 +934,7 @@ export class Room {
 
   /** A script that can't go on ends the match. */
   private fail(message: string, where: string) {
-    this.o.onLog?.('error', message + (where ? ' at ' + where : ''));
+    this.o.onLog?.('error', message + (where ? ' ' + where : ''), lineOf(where));
     if (this.finished) return;
     this.result = { rows: this.rows().map((r) => ({ ...r, won: false })), reason: 'The game crashed', error: message + (where ? '\n' + where : '') };
     this.finish();
@@ -1012,8 +1031,9 @@ export class Room {
       this.errors = 0;
     }
     this.errors++;
-    this.o.onLog?.('error', hook + ': ' + text + (stack ? ' at ' + place(stack) : ''));
-    if (this.errors === 60) this.fail('Too many errors. The last: ' + text, place(stack));
+    const where = place(stack);
+    this.o.onLog?.('error', hook + ': ' + text + (where ? ' ' + where : ''), lineOf(where));
+    if (this.errors === 60 && !this.o.lab) this.fail('Too many errors. The last: ' + text, place(stack));
   }
 
   /** What does not exist would just not show, and nobody would know why. */
@@ -1187,7 +1207,7 @@ export class Room {
           this.end(Array.isArray(c[1]) ? c[1].map(count) : [], words(c[2], 200));
           break;
         case 'log':
-          if (logs++ < 20) this.o.onLog?.('log', words(c[1], 500));
+          if (logs++ < 20) this.o.onLog?.('log', words(c[1], 500), lineOf(place(words(c[2], 2000))));
           break;
         case 'err':
           this.error(words(c[1], 40), words(c[2], 500), words(c[3], 2000));

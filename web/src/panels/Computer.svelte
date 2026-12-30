@@ -18,7 +18,7 @@
   let chosen = $state(job);
   // svelte-ignore state_referenced_locally
   let fresh = $state(!!about);
-  const newest = $derived([...app.jobs].reverse());
+  const newest = $derived(app.jobs.filter((j) => !j.bench).reverse());
   const going = $derived(
     fresh ? null : (newest.find((j) => j.id === chosen) ?? newest.find((j) => j.user === app.me?.id) ?? newest.find((j) => j.state === 'working') ?? null),
   );
@@ -129,8 +129,8 @@
             there.
           </p>{/if}
       </div>
-      {#if going || app.jobs.length}<div class="col side">
-          {#if app.jobs.length}
+      {#if going || newest.length}<div class="col side">
+          {#if newest.length}
             <h3>Watch</h3>
             <div class="col watch">
               {#each newest as j (j.id)}<button class:soft={going?.id !== j.id} onclick={() => ((chosen = j.id), (fresh = false))}>

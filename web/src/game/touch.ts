@@ -136,7 +136,8 @@ export class Touches {
     if (this.input.needsLock) this.input.turn(-dx * 0.0055, -dy * 0.0042);
   }
   private aim(x: number, y: number) {
-    this.input.cursor = { x: (x / innerWidth) * 2 - 1, y: 1 - (y / innerHeight) * 2 };
+    const { w, h } = this.input.size;
+    this.input.cursor = { x: (x / w) * 2 - 1, y: 1 - (y / h) * 2 };
   }
   /** The place under the finger is known now. */
   aimed() {

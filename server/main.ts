@@ -42,6 +42,7 @@ const lobbies = new Lobbies(db, games);
 const records = new Records(db, games, lobbies);
 const resources = new Resources(db, DATA);
 const hub = new Hub(db, auth, games, lobbies, resources, readFileSync(join(ROOT, 'games/lobby.ts'), 'utf8'));
+hub.journal.listen();
 hub.aiReady = ai.ready;
 // The files of a page are named by what is in them, so their names say whether it is another one.
 hub.build = ((await readFile(join(WEB, 'index.html'), 'utf8').catch(() => '')).match(/\/assets\/[^"]+/g) ?? []).join();
@@ -49,6 +50,8 @@ hub.jobs = () => ({ jobs: ai.list(), ideas: ai.ideas(), role: ai.settings().role
 hub.talk = (id) => ai.talk(id);
 games.onChange = () => hub.gamesChanged();
 ai.onChange = () => hub.jobsChanged();
+ai.bench = (id) => hub.bench(id);
+ai.onDraft = (id, before, after) => hub.tellBench(id, before, after);
 ai.onIdea = (t, about, from) => hub.toast(t, about, from);
 ai.onDone = (job) => {
   void games.measure();
@@ -111,7 +114,7 @@ async function exclusive<T>(u: User, f: () => Promise<T>): Promise<T> {
 }
 
 const admin = adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, games, proxy, sameSite });
-const mcp = new Mcp(games, ai, exclusive);
+const mcp = new Mcp(games, ai, exclusive, hub.journal);
 /** For programs with a key of a player. No cookie counts here, so no other page can use somebody's session. */
 async function programs(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (req.headers.origin && !sameSite(req)) throw new HttpError(403, 'Not from here');
@@ -204,6 +207,15 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
     auth.removeKey(u, Number(path[1]) || 0);
     return { ok: true };
   }
+  if (route === 'POST try' && path[1] === 'text') {
+    const b = hub.bench(u.id);
+    if (b) b.text = code(o.code);
+    return { ok: true };
+  }
+  if (route === 'POST try') {
+    const game = o.id ? games.need(u, text(o.id, 80)).id : '';
+    return exclusive(u, () => hub.try(u, code(o.code), game, o.fresh === true));
+  }
   if (route === 'POST playtest') return exclusive(u, () => playtestOf(code(o.code)));
 
   if (route === 'POST new') return exclusive(u, () => games.create(u, code(o.code), { from: [], note: text(o.note, 200) }));
@@ -227,6 +239,10 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
         edit: games.edits(u, g),
         status: g.status,
       };
+    }
+    if (!post && what === 'log') {
+      if (!games.edits(u, g)) throw new HttpError(403, 'Only for who may change this game');
+      return { lines: hub.journal.list(g.id, 50) };
     }
     if (!post && what === 'story') return { chapters: ai.story(u, g.id) };
     if (post && what === 'code') {
@@ -277,6 +293,7 @@ async function api(req: IncomingMessage, res: ServerResponse, url: URL): Promise
       ai.more(u, path[1], prompt);
       return { id: path[1] };
     }
+    if (o.bench === true) return { id: await ai.start(u, prompt, [], false, u.name, true) };
     const ids = Array.isArray(o.games) ? o.games.map(String) : [];
     return { id: await ai.start(u, prompt, ids, o.change === true) };
   }

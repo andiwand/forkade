@@ -31,7 +31,7 @@
   <button class="soft" aria-pressed={above} onclick={onabove}>{above ? 'From close by' : 'From above'}</button>
   {#if now}<button class="soft" onclick={() => app.send({ t: 'see', id: null })}>Lobby</button>{/if}
   {#each games.filter((g) => g.id !== now).slice(0, 3) as g (g.id)}<button onclick={() => app.send({ t: 'see', id: g.id })}>Watch {g.title}</button>{/each}
-  {#if !app.guest}<button onclick={() => app.send({ t: 'play' })}>Play again</button>{/if}
+  {#if !app.guest && !app.trial}<button onclick={() => app.send({ t: 'play' })}>Play again</button>{/if}
   {#if fullscreen.can && !fullscreen.on}<button class="soft" aria-label="Fullscreen" onclick={() => void fullscreen.toggle()}>⛶</button>{/if}
 </div>
 

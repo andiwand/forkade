@@ -7,8 +7,9 @@ import { randomLook } from '../shared/look.ts';
 import type { Auth, User } from './auth.ts';
 import type { Db } from './db.ts';
 import type { Games } from './games.ts';
+import { Journal } from './journal.ts';
 import { MAIN, type Lobbies } from './lobbies.ts';
-import { Matches, type Match } from './matches.ts';
+import { Matches, type Bench, type Match } from './matches.ts';
 import type { Resources } from './resources.ts';
 import { RoomProcess } from './rooms.ts';
 import { EVENING, INNER, WEEK, Watch, type Spectator } from './watch.ts';
@@ -85,9 +86,12 @@ export class Hub {
   private away = new Map<string, NodeJS.Timeout>();
   /** Who watches without an account. */
   readonly watch: Watch;
+  /** What goes wrong. */
+  readonly journal: Journal;
 
   constructor(db: Db, auth: Auth, games: Games, lobbies: Lobbies, resources: Resources, shipped: string) {
     this.watch = new Watch(db);
+    this.journal = new Journal(db);
     this.auth = auth;
     this.games = games;
     this.lobbies = lobbies;
@@ -134,7 +138,7 @@ export class Hub {
     const room: RoomProcess = new RoomProcess((m) => {
       if (this.places.get(id) !== place) return;
       if (m.t === 'send') this.raw(m.pid, m.json, null, id);
-      else if (m.t === 'log' && m.kind === 'error') console.error('lobby:', m.text);
+      else if (m.t === 'log' && m.kind === 'error') this.journal.add('lobby', 0, m.text, m.line);
       else if (m.t === 'failed' || m.t === 'end') {
         console.error('The lobby has stopped:', m.t === 'failed' ? m.error : m.result.error);
         room.stop();
@@ -348,7 +352,7 @@ export class Hub {
 
   /** A match is for the people of its lobby. */
   sees(c: Client, m: Match): boolean {
-    return m.lobby === c.lobby && this.matches.plays(c.user, m);
+    return !m.trial && m.lobby === c.lobby && this.matches.plays(c.user, m);
   }
   /** Children say and read phrases only. */
   private chat(c: Client, text: string, kids: boolean) {
@@ -415,7 +419,7 @@ export class Hub {
     if (u.kid) return { jobs: [], ideas: [], role: 'admin' };
     const { jobs, ideas, role } = this.jobs();
     const known = this.lobbies.known(u);
-    const may = jobs.filter((j) => known.has(j.user) && [j.game, ...j.about].every((id) => this.open(u, id)));
+    const may = jobs.filter((j) => (j.bench ? j.user === u.id : known.has(j.user)) && [j.game, ...j.about].every((id) => this.open(u, id)));
     const hidden = new Set(jobs.filter((j) => !may.includes(j)).map((j) => j.id));
     // What still runs, and the last ones that are done.
     const last = new Set(may.filter((j) => j.state !== 'working').slice(-6));
@@ -533,7 +537,15 @@ export class Hub {
             role: o.user.role,
             plays: o.plays,
             lobby: o.lobby,
-            where: o.eyes ? 'Watching' : !o.match ? 'Lobby' : this.matches.plays(c.user, o.match) ? o.match.title : 'In a game',
+            where: o.eyes
+              ? 'Watching'
+              : !o.match
+                ? 'Lobby'
+                : o.match.trial
+                  ? 'In the workshop'
+                  : this.matches.plays(c.user, o.match)
+                    ? o.match.title
+                    : 'In a game',
           })),
       });
       this.send(c, {
@@ -624,7 +636,7 @@ export class Hub {
   /** Brings a spectator to what they want to see, or to where something happens, and says what else there is. */
   private show(s: Spectator, fresh = false) {
     const { lobby, names } = s.link;
-    const here = [...this.matches.all.values()].filter((m) => m.lobby === lobby);
+    const here = [...this.matches.all.values()].filter((m) => m.lobby === lobby && !m.trial);
     const { to, run, news } = this.sights(here, s, s.at);
     if (fresh || s.at !== (to?.id ?? null)) {
       this.seen(s)?.send({ t: 'disconnect', pid: s.id });
@@ -632,6 +644,21 @@ export class Hub {
       this.seen(s)?.send({ t: 'connect', pid: s.id, name: '', look: randomLook(), animals: { pet: null, horse: null }, saved: {}, watch: true });
     }
     this.watch.send(s, { t: 'watch', build: this.build, ...this.watching(to, run, news, (id) => names.of(id)) });
+  }
+
+  /** Somebody tries out code that is not saved. */
+  try(u: User, code: string, game: string, fresh: boolean) {
+    return this.matches.try(u, code, game, fresh);
+  }
+
+  /** The workshop that somebody has open. */
+  bench(id: string): Bench | null {
+    return this.clients.get(id)?.party?.trial ?? null;
+  }
+  /** Claude has changed the code there: the editor takes it in, and runs it. */
+  tellBench(id: string, before: string, code: string) {
+    const c = this.clients.get(id);
+    if (c?.party?.trial) this.send(c, { t: 'lab', news: { k: 'draft', before, code } });
   }
 
   name(id: string): string {
@@ -646,6 +673,8 @@ export class Hub {
       case 'act':
       case 'emote':
       case 'pause':
+      case 'lab':
+        if (m.t === 'lab' && !(c.match?.trial && typeof m.order === 'object' && m.order)) return;
         this.room(c)?.send({ t: 'msg', pid: c.user.id, m });
         return;
       case 'ping':

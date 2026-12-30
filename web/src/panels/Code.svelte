@@ -1,11 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import type { Editor } from '../lib/editor.ts';
+  import type { Editor, Problem } from '../lib/editor.ts';
   import { NO_FILL, api, app, drafts, say } from '../lib/store.svelte.ts';
+  import Bench from './Bench.svelte';
   import Panel from './Panel.svelte';
 
   /** since: opens with what has changed since that version. */
-  let { id, version: want, since: from }: { id: string | null; version?: number; since?: number } = $props();
+  /** docked: beside a match that runs what stands here. */
+  let { id, version: want, since: from, docked = false }: { id: string | null; version?: number; since?: number; docked?: boolean } = $props();
+  let problems = $state.raw<Problem[]>([]);
+  /** What the match runs. */
+  let runs = $state('');
+  let shownCode = $state('');
   interface Report {
     ok: boolean;
     text: string;
@@ -70,12 +76,26 @@ defineGame({
       text = d?.code ?? c?.code ?? START;
       const lib = await loading;
       if (gone) return;
-      ed = lib.open(
+      const e = lib.open(
         el,
         text,
-        () => (changed = typed = true),
-        () => void save(),
+        () => {
+          changed = typed = true;
+          shownCode = e.get();
+        },
+        () => void (docked ? play(false) : save()),
+        docked ? (lines) => app.order({ do: 'stops', lines }) : undefined,
       );
+      ed = e;
+      shownCode = text;
+      e.onProblems = (p) => (problems = p);
+      if (docked)
+        app.onDraft = (before, code) => {
+          if (!e.merge(code, before)) {
+            say('You and Claude have changed the same lines. Yours stay');
+            void send();
+          } else void play(false);
+        };
       changed = !c || !!d || shown !== newest;
       typed = !!d;
       since = from ?? 0;
@@ -85,6 +105,8 @@ defineGame({
         if (info) info = { ...info, version: d.base };
         back = true;
       }
+      if (docked && !app.trial) void play(true);
+      else if (docked) runs = text;
     })().catch((e: Error) => (error = e.message));
     const keep = () => {
       if (!ed) return;
@@ -98,7 +120,7 @@ defineGame({
     return () => {
       gone = true;
       removeEventListener('pagehide', keep);
-      if (keep()) app.note('Your changes are kept for when you open the code again');
+      if (keep() && !app.lab) app.note('Your changes are kept for when you open the code again');
       ed?.close();
       ed = null;
     };
@@ -155,6 +177,63 @@ defineGame({
     }
     busy = '';
   }
+  /** Into the match beside it: from its beginning, or from the same moment on. */
+  let again = false;
+  const play = (fresh: boolean): Promise<void> => {
+    // Another change came while the last one is on its way.
+    if (busy && ed) {
+      again = true;
+      return Promise.resolve();
+    }
+    return start(fresh).then(() => {
+      if (!again || gone) return;
+      again = false;
+      return play(false);
+    });
+  };
+  const start = (fresh: boolean) =>
+    run(fresh ? 'It begins …' : 'The new code …', async () => {
+      const code = ed!.get();
+      // What the code before this one said would only mislead.
+      app.labLines = [];
+      ed!.wrong([]);
+      const r = await api<{ ok?: true; error?: string; line?: number }>('try', { code, id, fresh });
+      if (r.error) app.labSay([{ kind: 'error', text: r.error, line: r.line ?? 0, at: null, n: 1 }]);
+      else {
+        runs = code;
+        const stops = ed?.stops() ?? [];
+        if (fresh && stops.length) app.order({ do: 'stops', lines: stops });
+      }
+    });
+  /** Claude reads what stands here, also while somebody types. */
+  const send = () => api('try/text', { code: ed!.get() }).catch(() => undefined);
+  $effect(() => {
+    if (!docked || !shownCode || !app.trial) return;
+    const t = setTimeout(send, 500);
+    return () => clearTimeout(t);
+  });
+  // Mistakes show at their line.
+  $effect(() => {
+    const e = ed;
+    if (!e) return;
+    const lines = docked
+      ? app.labLines.filter((l) => l.kind === 'error' && l.line)
+      : (report?.errors ?? []).map((t) => ({ text: t, line: Number(/game\.ts:(\d+)/.exec(t)?.[1] ?? 0) })).filter((l) => l.line);
+    e.wrong(lines);
+  });
+  /** To the code beside a match, or back to the code alone. What is typed goes along as a draft. */
+  function workshop() {
+    app.labLines = [];
+    app.labSteps = null;
+    app.coding = false;
+    app.lab = { id, ...(typed ? {} : { version: shown || undefined }) };
+    app.panel = null;
+  }
+  function leave() {
+    app.send({ t: 'match.leave' });
+    app.lab = null;
+    app.coding = false;
+  }
   const failed = () => gone && say('Not saved: the bots found a mistake. Your changes are still there.');
   const test = () =>
     run('Bots are playing …', async () => {
@@ -194,11 +273,12 @@ defineGame({
       changed = typed = false;
       say('Saved as your own game');
       if (gone) return drafts.set(id, null);
-      app.panel = { kind: 'code', id: r.id };
+      if (docked) app.lab = { id: r.id };
+      else app.panel = { kind: 'code', id: r.id };
     });
 </script>
 
-<Panel {title} wide>
+<Panel {title} wide dock={docked} onclose={docked ? leave : undefined}>
   {#snippet extra()}
     {#if info}<div class="row">
         {#if before || since}<button class:soft={!since} disabled={!ed} aria-pressed={!!since} onclick={() => (since = since ? 0 : before)}>
@@ -221,14 +301,20 @@ defineGame({
       {#if !ed}<pre>{text}</pre>{/if}
     </div>
     {#if since}<div class="ed" bind:this={both}></div>{/if}
+    {#if docked}<Bench {id} {ed} {problems} busy={!!busy} dirty={shownCode !== runs} run={(fresh) => void play(fresh)} />{/if}
     {#if error}<pre class="card out error">{error}</pre>{/if}
     {#if report}<pre class="card out" class:error={!report.ok}>{report.text}</pre>{/if}
     <div class="row wrap">
-      <input {...NO_FILL} bind:value={note} placeholder="What did you change?" maxlength="200" />
+      {#if !docked || changed}<input {...NO_FILL} bind:value={note} placeholder="What did you change?" maxlength="200" />{:else}<span class="grow"></span>{/if}
+      {#if !docked}<button class="soft" disabled={!!busy || !ed} onclick={workshop}>Play it here</button>{/if}
       <button class="soft" disabled={!!busy} onclick={test}>Test with bots</button>
-      {#if id && info?.edit}<button disabled={!!busy || !changed} onclick={save}>{older ? 'Go back to v' + shown : 'Save v' + (info.version + 1)}</button>{/if}
-      <button class:soft={id && info?.edit} disabled={!!busy || (!!id && !changed)} onclick={fork}>{id ? 'Save as my fork' : 'Create'}</button>
-      {#if id}<button class="soft" onclick={() => (app.panel = { kind: 'game', id: id! })}>Play</button>{/if}
+      {#if id && info?.edit && (!docked || changed)}<button disabled={!!busy || !changed} onclick={save}>
+          {older ? 'Go back to v' + shown : 'Save v' + (info.version + 1)}
+        </button>{/if}
+      {#if !docked || changed}<button class:soft={id && info?.edit} disabled={!!busy || (!!id && !changed)} onclick={fork}>
+          {id ? (docked && info?.edit ? 'Fork' : 'Save as my fork') : 'Create'}
+        </button>{/if}
+      {#if id && !docked}<button class="soft" onclick={() => (app.panel = { kind: 'game', id: id! })}>Play</button>{/if}
     </div>
     {#if busy}<p class="small dim">{busy}</p>{:else if older && info?.edit}<p class="small dim">
         An older version. Going back to it makes it the newest one again, and nothing is lost.
@@ -265,6 +351,19 @@ defineGame({
       monospace;
     color: #d4d4d4;
     background: #17122a;
+  }
+  .ed :global(.stop) {
+    background: radial-gradient(circle, var(--bad) 5px, transparent 6px);
+    cursor: pointer;
+  }
+  .ed :global(.now) {
+    background: linear-gradient(90deg, transparent 6px, var(--sun) 6px, var(--sun) 11px, transparent 11px);
+  }
+  .ed :global(.here) {
+    background: #ffd23f2e;
+  }
+  .ed :global(.fresh) {
+    background: #7ddc6b2b;
   }
   .versions {
     width: 300px;

@@ -12,6 +12,7 @@ import type { Db } from './db.ts';
 import { z } from 'zod';
 import { GUIDE, TOOLS, read, tool, useTool, type Answer } from './desk.ts';
 import type { Games } from './games.ts';
+import type { Bench } from './matches.ts';
 import { Conflict } from './library.ts';
 import { HttpError } from './http.ts';
 import { playtestOf } from './rooms.ts';
@@ -62,7 +63,38 @@ interface Job extends AiJob {
   note: string;
   /** Whose ideas go into the next version. */
   credit: string[];
+  /** What somebody in the workshop has said while it works. */
+  asides: string[];
 }
+const DRAFT = tool('read_draft', 'Shows the draft as it is now. In a workshop the player changes it, too.');
+const MATCH = tool(
+  'look_at_match',
+  'Only in a workshop: how the match of the player stands right now, which runs the draft beside the editor. The time, game.state, the players, and the last lines of the console with their places in the script.',
+);
+const BENCH = `You sit beside this player in the workshop. On one side there is the editor with the draft, on the other a match that runs it, and each of your changes goes into both at once, while they play. So:
+- Change the draft in small steps with edit_game, each of which leaves a game that works. Use write_game only for a new game.
+- The player types in the same draft. When an old text is not there any more, use read_draft.
+- When something is wrong in the match, begin with look_at_match.
+- Nothing is saved by you: the player does that. Playtest once when you are done with something larger.
+- Answer in one to three short sentences. Here you may name lines and functions, because they see the code. When they only ask something, answer and change nothing.`;
+const inWords = (b: Bench): string => {
+  const n = b.now;
+  const match = n
+    ? [
+        `Second ${Math.round(n.frame / 30)}${n.over ? ', the match is over' : n.still ? ', the time stands still' : ''}. ${n.things} things, the script takes ${n.ms} ms a step.`,
+        ...n.state.map(([k, v]) => 'game.state.' + k + ' = ' + v),
+        ...n.players.map(([k, v]) => k + ': ' + v),
+      ]
+    : ['The match has not begun yet.'];
+  return [
+    ...match,
+    'Console:',
+    ...(b.lines
+      .slice(-30)
+      .map((l) => (l.kind === 'error' ? 'ERROR ' : '') + (l.line ? 'line ' + l.line + ': ' : '') + l.text + (l.n > 1 ? ' (' + l.n + ' times)' : '')) || []),
+    ...(b.lines.length ? [] : ['nothing']),
+  ].join('\n');
+};
 const IDEAS =
   'SELECT i.id, i.job, i.game, i.user, u.name userName, i.text, i.state, i.taker, t.name takerName, i.reply FROM ideas i JOIN users u ON u.id = i.user LEFT JOIN users t ON t.id = i.taker WHERE i.state = ';
 
@@ -79,7 +111,7 @@ const TAKE = tool(
       ),
   },
 );
-const ALL = [TAKE, ...TOOLS];
+const ALL = [TAKE, ...TOOLS, DRAFT, MATCH];
 
 /** Only this key, whatever else the environment says. */
 const withKey = (apiKey: string) => new Anthropic({ apiKey, authToken: null });
@@ -93,6 +125,9 @@ export class Ai {
   private jobs = new Map<string, Job>();
   private system: Anthropic.Beta.Messages.BetaTextBlockParam[];
   onChange: () => void = () => undefined;
+  /** The workshop that somebody has open, and what tells it of new code. */
+  bench: (user: string) => Bench | null = () => null;
+  onDraft: (user: string, before: string, code: string) => void = () => undefined;
   onDone: (job: AiJob) => void = () => undefined;
   /** News, and the games and people that they tell about: whoever can't see one of them must not hear it. */
   onIdea: (text: string, about: string[], from: string[]) => void = () => undefined;
@@ -156,7 +191,8 @@ export class Ai {
   }
 
   list(): AiJob[] {
-    return [...this.jobs.values()].map(({ id, user, userName, game, about, state, prompt, costUsd }) => ({
+    return [...this.jobs.values()].map(({ id, user, userName, game, about, state, bench, prompt, costUsd }) => ({
+      bench,
       id,
       user,
       userName,
@@ -261,6 +297,8 @@ export class Ai {
   }
   /** Tells Claude about the ideas that were taken in the meantime. */
   private listen(job: Job): string {
+    const said = job.asides.splice(0);
+    if (said.length) return 'The player says:\n' + said.join('\n');
     const ideas = job.queue.splice(0);
     for (const i of ideas) {
       this.db.run("UPDATE ideas SET state = 'taken' WHERE id = ?", i.id);
@@ -398,12 +436,16 @@ export class Ai {
   }
 
   /** Starts on a wish. ids: the games that it is about, when that is known already. Otherwise Claude finds out. */
-  async start(u: User, prompt: string, ids: string[], change: boolean, by = u.name): Promise<string> {
+  async start(u: User, prompt: string, ids: string[], change: boolean, by = u.name, bench = false): Promise<string> {
     this.check(u);
+    const place = bench ? this.bench(u.id) : null;
+    if (bench && !place) throw new HttpError(409, 'Play the game first, beside its code');
     const job: Job = {
       id: randomUUID().slice(0, 8),
       user: u.id,
       userName: u.name,
+      bench,
+      asides: [],
       game: null,
       about: [],
       state: 'working',
@@ -417,21 +459,23 @@ export class Ai {
       target: null,
       base: 0,
       from: [],
-      draft: '',
-      start: '',
+      draft: place?.text ?? '',
+      start: place?.text ?? '',
       good: '',
       messages: [],
       model: this.settings().model,
       effort: this.settings().effort,
       abort: new AbortController(),
     };
-    const about = ids.length
-      ? await this.begin(job, u, ids.slice(0, 3), change)
-      : 'The games there are:\n' +
-        this.open(u)
-          .map((g) => g.id + ': ' + g.title + (g.manifest ? '. ' + g.manifest.about : '') + (g.owner === u.id ? ' (by this player)' : ''))
-          .join('\n') +
-        '\n\nWhen the wish is about one or more of them, begin with take_games. Otherwise make a new game.';
+    const about = place
+      ? BENCH + '\n\nThe draft:\n' + place.text
+      : ids.length
+        ? await this.begin(job, u, ids.slice(0, 3), change)
+        : 'The games there are:\n' +
+          this.open(u)
+            .map((g) => g.id + ': ' + g.title + (g.manifest ? '. ' + g.manifest.about : '') + (g.owner === u.id ? ' (by this player)' : ''))
+            .join('\n') +
+          '\n\nWhen the wish is about one or more of them, begin with take_games. Otherwise make a new game.';
     job.messages.push({ role: 'user', content: about + '\n\nThe wish:\n' + prompt });
     // Again: reading the code took a moment.
     this.check(u);
@@ -446,7 +490,12 @@ export class Ai {
   more(u: User, id: string, prompt: string, by = u.name) {
     const job = this.jobs.get(id);
     if (!job || job.user !== u.id) throw new HttpError(404, 'The computer does not remember this');
+    if (job.bench && job.state === 'working') {
+      job.asides.push(prompt);
+      return this.log(job, { kind: 'you', text: prompt, by });
+    }
     this.check(u);
+    if (job.bench && !this.bench(u.id)) throw new HttpError(409, 'Play the game first, beside its code');
     if (job.game && this.games.library.latest(job.game) !== job.base)
       throw new HttpError(409, 'Somebody has changed ' + job.game + ' since then. Start again from the game as it is now.');
     job.state = 'working';
@@ -458,7 +507,9 @@ export class Ai {
     job.log.push({ kind: 'you', text: prompt, by });
     // From here on it changes the game that it has made.
     if (job.game) job.target = job.game;
-    job.messages.push({ role: 'user', content: prompt });
+    const changed = this.catchUp(job) ? 'The player has changed the draft since then.\n\n' : '';
+    job.start = job.draft;
+    job.messages.push({ role: 'user', content: changed + prompt });
     void this.work(job);
   }
 
@@ -493,6 +544,11 @@ export class Ai {
         }
         // It said no to the wish, or only answered a question: there is nothing to save.
         if (job.draft === job.start) {
+          job.state = 'done';
+          return this.onChange();
+        }
+        // In the workshop the player saves, and sees in the match whether it works.
+        if (job.bench) {
           job.state = 'done';
           return this.onChange();
         }
@@ -558,6 +614,20 @@ export class Ai {
       job.from = [job.target + '/v' + job.base];
       return 0;
     }
+  }
+
+  /** What the player has typed in the workshop counts for Claude, too. true: there was something. */
+  private catchUp(job: Job): boolean {
+    const text = job.bench ? this.bench(job.user)?.text : undefined;
+    if (text === undefined || text === job.draft) return false;
+    job.draft = text;
+    return true;
+  }
+  private see(job: Job): Answer {
+    const place = job.bench ? this.bench(job.user) : null;
+    if (!place) return { text: 'There is no match to look at', error: true };
+    this.say(job, 'do', 'Looks at the match');
+    return { text: inWords(place) };
   }
 
   /** The loop: Claude answers, tools run, until it has nothing more to do. */
@@ -627,10 +697,24 @@ export class Ai {
       const results: Anthropic.Beta.Messages.BetaToolResultBlockParam[] = [];
       for (const b of m.content) {
         if (b.type !== 'tool_use') continue;
-        const r =
+        const typed = this.catchUp(job);
+        const before = job.draft;
+        const r: Answer =
           b.name === TAKE.name
-            ? await this.take(job, b.input)
-            : await useTool(this.games, job, b.name, b.input, this.open(this.owner(job)), (what) => this.say(job, 'do', what));
+            ? job.bench
+              ? { text: 'In the workshop there is one draft. Use read_game to look at another game.', error: true }
+              : await this.take(job, b.input)
+            : b.name === DRAFT.name
+              ? { text: job.draft || 'There is no draft yet' }
+              : b.name === MATCH.name
+                ? this.see(job)
+                : await useTool(this.games, job, b.name, b.input, this.open(this.owner(job)), (what) => this.say(job, 'do', what));
+        if (job.bench && job.draft !== before) {
+          const place = this.bench(job.user);
+          if (place) place.text = job.draft;
+          this.onDraft(job.user, before, job.draft);
+        }
+        if (typed && b.name !== DRAFT.name) r.text += '\nThe player has changed the draft in the meantime. read_draft shows it.';
         // Who can't open a draft doesn't see the work of somebody who has read it either.
         const read = b.name === 'read_game' && !r.error ? this.games.row(String((b.input as { id?: unknown }).id)) : undefined;
         if (read && read.status !== 'published' && read.status !== 'beta' && !job.about.includes(read.id)) job.about.push(read.id);

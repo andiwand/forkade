@@ -27,6 +27,9 @@ export class Db {
       CREATE TABLE IF NOT EXISTS ai_usage (at INTEGER NOT NULL, user TEXT, usd REAL NOT NULL);
       CREATE TABLE IF NOT EXISTS talks (
         game TEXT NOT NULL, version INTEGER NOT NULL, log TEXT NOT NULL, PRIMARY KEY (game, version));
+      CREATE TABLE IF NOT EXISTS journal (
+        id INTEGER PRIMARY KEY, at INTEGER NOT NULL, source TEXT NOT NULL, version INTEGER NOT NULL, text TEXT NOT NULL,
+        line INTEGER NOT NULL, n INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS ideas (
         id INTEGER PRIMARY KEY, job TEXT, game TEXT, user TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         text TEXT NOT NULL, state TEXT NOT NULL DEFAULT 'open', at INTEGER NOT NULL);

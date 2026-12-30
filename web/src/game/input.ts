@@ -117,6 +117,9 @@ export class Input {
   private tapped = 0;
   private clicks = false;
   cursor = { x: 0, y: 0 };
+  get size() {
+    return { w: this.el.clientWidth, h: this.el.clientHeight };
+  }
   private el: HTMLElement;
   private off = new AbortController();
 
@@ -332,7 +335,7 @@ export class Input {
     if (this.mode === 'side') at.x = pad.left[0] ? Math.sign(pad.left[0]) : at.x;
     else {
       at.x = Math.max(-1, Math.min(1, at.x + x * dt * 1.3));
-      at.y = Math.max(-1, Math.min(1, at.y - y * dt * 1.3 * (innerWidth / innerHeight)));
+      at.y = Math.max(-1, Math.min(1, at.y - y * dt * 1.3 * (this.size.w / this.size.h)));
       this.onPoint({ ...at });
     }
   }

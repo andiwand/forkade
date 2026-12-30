@@ -1,16 +1,30 @@
 // A process of its own for one match, the lobby or one playtest. The server starts it without its
 // environment (no keys), and with Node's permission model: it can only read the code.
-import type { ClientMsg, Manifest, MatchResult, ServerMsg } from '../shared/protocol.ts';
+import type { ClientMsg, LabNews, Manifest, MatchResult, ServerMsg } from '../shared/protocol.ts';
 import type { Animals } from '../shared/animals.ts';
 import type { Look } from '../shared/look.ts';
 import { TICK } from '../shared/physics.ts';
+import { Lab } from './lab.ts';
 import { playtest, type PlaytestReport } from './playtest.ts';
 import { readManifest } from './manifest.ts';
-import { Room, type Seat } from './room.ts';
+import { Room, type RoomOptions, type Seat } from './room.ts';
+import { lineOf } from './sandbox.ts';
 import { Raw } from './view.ts';
 
 export type ToRoom =
-  | { t: 'open'; code: string; match: string | null; settings: unknown; seats: Seat[]; lobby: boolean; teams?: Manifest['teams'] | null; games?: unknown }
+  | {
+      t: 'open';
+      code: string;
+      match: string | null;
+      settings: unknown;
+      seats: Seat[];
+      lobby: boolean;
+      teams?: Manifest['teams'] | null;
+      games?: unknown;
+      lab?: boolean;
+    }
+  /** Other code for the match of a workshop. */
+  | { t: 'change'; code: string }
   | { t: 'connect'; pid: string; name: string; look: Look; animals: Animals; saved: Record<string, unknown>; watch?: boolean }
   | { t: 'disconnect'; pid: string }
   | { t: 'look'; pid: string; look: Look; name: string; animals: Animals }
@@ -29,13 +43,16 @@ export type FromRoom =
   | { t: 'send'; pid: string; json: string }
   | { t: 'end'; result: MatchResult }
   | { t: 'save'; pid: string; data: Record<string, unknown> }
-  | { t: 'log'; kind: 'log' | 'error'; text: string }
+  | { t: 'log'; kind: 'log' | 'error'; text: string; line: number }
+  | { t: 'lab'; news: LabNews }
   | { t: 'report'; report: PlaytestReport }
-  | { t: 'manifest'; manifest?: unknown; story?: string; error?: string };
+  | { t: 'manifest'; manifest?: unknown; story?: string; error?: string; line?: number };
 
 // The server may be gone already. Then nobody waits for it.
 const post = (m: FromRoom) => void process.send?.(m, undefined, undefined, () => undefined);
 let room: Room | null = null;
+/** In a workshop it has the room, and may take another one. */
+let lab: Lab | null = null;
 const early: ToRoom[] = [];
 
 function run() {
@@ -51,13 +68,13 @@ function run() {
   }, 1000);
   let next = performance.now();
   const loop = () => {
-    if (!room || room.finished) return;
+    if (!lab && (!room || room.finished)) return;
     const now = performance.now();
     // After a long pause it goes on from now and doesn't hurry after.
     if (now - next > 250) next = now;
-    while (next <= now && !room.finished) {
+    while (next <= now && (lab || !room!.finished)) {
       const from = performance.now();
-      room.tick();
+      (lab ?? room!).tick();
       const ms = performance.now() - from;
       steps++;
       took += ms;
@@ -70,15 +87,17 @@ function run() {
 }
 
 function handle(m: ToRoom) {
-  if (!room) {
+  if (!room && !lab) {
     early.push(m);
     return;
   }
-  if (m.t === 'connect') room.connect(m.pid, m.name, m.look, m.saved, !!m.watch, m.animals);
-  else if (m.t === 'disconnect') room.disconnect(m.pid);
-  else if (m.t === 'look') room.setLook(m.pid, m.look, m.name, m.animals);
-  else if (m.t === 'msg') room.message(m.pid, m.m);
-  else if (m.t === 'tell') room.tell(m.what, m.value);
+  const to = lab ?? room!;
+  if (m.t === 'change') return void lab?.change(m.code);
+  if (m.t === 'connect') to.connect(m.pid, m.name, m.look, m.saved, !!m.watch, m.animals);
+  else if (m.t === 'disconnect') to.disconnect(m.pid);
+  else if (m.t === 'look') room?.setLook(m.pid, m.look, m.name, m.animals);
+  else if (m.t === 'msg') to.message(m.pid, m.m);
+  else if (m.t === 'tell') room?.tell(m.what, m.value);
 }
 
 process.on('message', async (m: ToRoom) => {
@@ -89,11 +108,11 @@ process.on('message', async (m: ToRoom) => {
       const { manifest, story } = await readManifest(m.code);
       post({ t: 'manifest', manifest, story });
     } catch (e) {
-      post({ t: 'manifest', error: String((e as Error).message) });
+      post({ t: 'manifest', error: String((e as Error).message), line: lineOf(String((e as { where?: string }).where ?? '')) });
     }
   } else if (m.t === 'open') {
     try {
-      room = await Room.open({
+      const o: RoomOptions = {
         code: m.code,
         match: m.match,
         settings: m.settings,
@@ -104,8 +123,10 @@ process.on('message', async (m: ToRoom) => {
         send: (pid, msg: ServerMsg) => post({ t: 'send', pid, json: msg instanceof Raw ? msg.json : JSON.stringify(msg) }),
         onEnd: (result) => post({ t: 'end', result }),
         onSave: (pid, data) => post({ t: 'save', pid, data }),
-        onLog: (kind, text) => post({ t: 'log', kind, text }),
-      });
+        onLog: (kind, text, line) => post({ t: 'log', kind, text, line }),
+      };
+      if (m.lab) lab = await Lab.open(o, (news) => post({ t: 'lab', news }));
+      else room = await Room.open(o);
       post({ t: 'opened' });
       for (const e of early.splice(0)) handle(e);
       run();
@@ -118,7 +139,7 @@ process.on('message', async (m: ToRoom) => {
       handle(m);
     } catch (e) {
       // One bad message is the trouble of its sender, not of everybody in the room.
-      post({ t: 'log', kind: 'error', text: 'message: ' + String((e as Error)?.message) });
+      post({ t: 'log', kind: 'error', text: 'message: ' + String((e as Error)?.message), line: 0 });
     }
   }
 });

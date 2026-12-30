@@ -40,6 +40,7 @@ export function adminRoutes({ db, auth, ai, hub, lobbies, resources, sync, games
       sync: sync.state,
       shadowed: await games.shadowed(),
     }),
+    log: () => ({ lines: hub.journal.list() }),
     resources: async () => ({
       computer: await resources.computer(),
       running: hub.running(),

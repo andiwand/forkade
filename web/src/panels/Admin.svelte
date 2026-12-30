@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Role } from '../../../shared/protocol.ts';
   import { NO_FILL, api, app, say } from '../lib/store.svelte.ts';
+  import Log from './Log.svelte';
   import Panel from './Panel.svelte';
   import Resources from './Resources.svelte';
   interface Data {
@@ -122,6 +123,7 @@
     ['games', 'Games'],
     ['computer', 'Computer'],
     ['server', 'Server'],
+    ['log', 'Mistakes'],
   ] as const;
   let tab = $state<(typeof TABS)[number][0]>('people');
   let find = $state('');
@@ -395,6 +397,7 @@
               </form>
             </section>
           </div>
+        {:else if tab === 'log'}<Log />
         {:else}
           <Resources />
           <section class="card col">

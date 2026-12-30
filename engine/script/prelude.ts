@@ -1672,6 +1672,7 @@ type Aim = { error?: number; delay?: number };
     return flush();
   };
 
+  globalThis.__game = () => game;
   // A script can tell who sees what; the engine asks for nothing else.
   globalThis.defineGame = (d: GameDefinition) => {
     if (def) throw new Error('defineGame was called twice');
@@ -1696,6 +1697,7 @@ type Aim = { error?: number; delay?: number };
         .map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))
         .join(' ')
         .slice(0, 500),
+      new Error().stack,
     );
   globalThis.console = { log, info: log, warn: log, error: log };
 })();

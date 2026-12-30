@@ -338,6 +338,8 @@ export interface PlayerRecords {
 }
 
 export interface MatchInfo {
+  /** Somebody tries out code that is not saved. Only they know of it. */
+  trial: boolean;
   id: string;
   game: string;
   version: number;
@@ -439,6 +441,8 @@ export interface AiJob {
   /** The games that it reads or mixes. */
   about: string[];
   state: 'working' | 'done' | 'failed';
+  /** It works in the workshop of this person, on what stands in their editor. Nobody else sees it. */
+  bench: boolean;
   /** The beginning of the last wish. The talk itself comes in messages of its own. */
   prompt: string;
   costUsd: number;
@@ -524,6 +528,8 @@ export type ClientMsg =
   /** What a spectator wants to see. null: the lobby. Who plays becomes a spectator with it, until they play again. */
   | { t: 'see'; id: string | null }
   | { t: 'play' }
+  /** For one's own workshop. */
+  | { t: 'lab'; order: LabOrder }
   | { t: 'ping'; n: number };
 
 export interface Online {
@@ -543,7 +549,63 @@ export interface Paused {
   left: number | null;
 }
 
+/** Something that went wrong on the server or in a real match. n: so often. */
+export interface JournalLine {
+  at: number;
+  source: string;
+  version: number;
+  text: string;
+  line: number;
+  n: number;
+}
+
+/** A line of the console in a workshop. line: where in the script, or 0. n: so many times in a row. */
+export interface LabLine {
+  kind: 'log' | 'error' | 'note';
+  text: string;
+  line: number;
+  /** The second of the match, or null when nothing was played. */
+  at: number | null;
+  n: number;
+}
+/** One moment of a script: the line that comes next, and what the names there stand for. */
+export type LabStep = [line: number, names: Record<string, string>];
+/** What a workshop tells. frame: so many steps of the world, 30 a second, since the match began. */
+export type LabNews =
+  | { k: 'log'; lines: LabLine[] }
+  | {
+      k: 'now';
+      frame: number;
+      /** How far the match has been played. */
+      end: number;
+      still: boolean;
+      /** What was played before comes again. Whoever watches has no character then. */
+      again: boolean;
+      busy: boolean;
+      over: boolean;
+      /** Milliseconds of the script in each step. */
+      ms: number;
+      stops: number[];
+      state: [name: string, value: string][];
+      players: [name: string, value: string][];
+      things: number;
+    }
+  /** Claude has changed the code that it had before. */
+  | { k: 'draft'; before: string; code: string }
+  | { k: 'steps'; frame: number; steps: LabStep[]; cut: boolean; stop: number };
+export type LabOrder =
+  /** Stands still, or goes on: with what was played before, as long as there is some, or with `mine` from here on anew. */
+  | { do: 'still'; on: boolean; mine?: boolean }
+  /** So many steps of the world, forward or back. */
+  | { do: 'step'; n: number }
+  | { do: 'go'; frame: number }
+  /** The script stops where one of these lines is reached. */
+  | { do: 'stops'; lines: number[] }
+  /** What the script has done in the last step, line by line. */
+  | { do: 'steps' };
+
 export type ServerMsg =
+  | { t: 'lab'; news: LabNews }
   /** build: the files of the page that the server has now. A page made of others starts again. */
   | { t: 'hello'; me: Me; ai: boolean; build: string }
   | { t: 'me'; me: Me }

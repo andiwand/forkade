@@ -2,38 +2,70 @@
   import type { Snippet } from 'svelte';
   import { app } from '../lib/store.svelte.ts';
   /** Each is as high as what is in it. wide: the whole screen, for the editor. large: a big window for pages with tabs. mid: room for two columns, in a .halves.
+   *  dock: beside the world, which goes on. onclose: closes it when it is no panel of the store.
    *  onback: for a page inside a panel. Otherwise it goes to the panel before this one. */
   let {
     title,
     wide = false,
     large = false,
     mid = false,
+    dock = false,
+    onclose,
     children,
     extra,
     onback,
-  }: { title: string; wide?: boolean; large?: boolean; mid?: boolean; children: Snippet; extra?: Snippet; onback?: () => void } = $props();
+  }: {
+    title: string;
+    wide?: boolean;
+    large?: boolean;
+    mid?: boolean;
+    dock?: boolean;
+    onclose?: () => void;
+    children: Snippet;
+    extra?: Snippet;
+    onback?: () => void;
+  } = $props();
   const back = () => (onback ? onback() : app.back());
   let box: HTMLElement;
-  $effect(() => box.focus());
+  const close = () => (onclose ? onclose() : (app.panel = null));
+  $effect(() => {
+    if (!dock) box.focus();
+  });
   /** Esc goes back also from a field. In the editor it belongs to the editor. */
   function esc(e: KeyboardEvent) {
-    if (e.key !== 'Escape' || (e.target as HTMLElement).closest('.monaco-editor')) return;
+    if (dock || e.key !== 'Escape' || (e.target as HTMLElement).closest('.monaco-editor')) return;
     e.stopPropagation();
     e.preventDefault();
     back();
   }
 </script>
 
-<div class="back" role="presentation" onmousedown={(e) => e.target === e.currentTarget && (app.panel = null)}>
-  <div class="panel" class:wide class:large class:mid role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={box} onkeydown={esc}>
-    <header class="row">
-      {#if onback || app.deep}<button class="soft step" onclick={back} aria-label="Back">←<span>&nbsp;Back</span></button>{/if}
-      <h2 class="grow">{title}</h2>
-      {#if extra}<div class="extra">{@render extra()}</div>{/if}<button class="plain" onclick={() => (app.panel = null)} aria-label="Close">✕</button>
-    </header>
-    <div class="body">{@render children()}</div>
+{#snippet inside()}
+  <header class="row">
+    {#if onback || (!dock && app.deep)}<button class="soft step" onclick={back} aria-label="Back">←<span>&nbsp;Back</span></button>{/if}
+    <h2 class="grow">{title}</h2>
+    {#if extra}<div class="extra">{@render extra()}</div>{/if}<button class="plain" onclick={close} aria-label="Close">✕</button>
+  </header>
+  <div class="body">{@render children()}</div>
+{/snippet}
+
+{#if dock}
+  <section
+    class="panel dock"
+    aria-label={title}
+    bind:this={box}
+    onfocusin={() => (app.coding = true)}
+    onfocusout={(e) => !box.contains(e.relatedTarget as Node | null) && (app.coding = false)}
+  >
+    {@render inside()}
+  </section>
+{:else}
+  <div class="back" role="presentation" onmousedown={(e) => e.target === e.currentTarget && (app.panel = null)}>
+    <div class="panel" class:wide class:large class:mid role="dialog" aria-modal="true" aria-label={title} tabindex="-1" bind:this={box} onkeydown={esc}>
+      {@render inside()}
+    </div>
   </div>
-</div>
+{/if}
 
 <style>
   .back {
@@ -56,6 +88,27 @@
     overflow: hidden;
     outline: none;
     animation: in 0.16s ease-out;
+  }
+  .dock {
+    position: fixed;
+    inset: 0 0 0 auto;
+    width: var(--dock);
+    border-radius: 0;
+    box-shadow: none;
+    zoom: 1 !important;
+  }
+  .dock .body {
+    --pad: 12px;
+  }
+  .dock header {
+    padding: 10px 10px 8px 14px;
+  }
+  @media (max-width: 900px) {
+    .dock {
+      inset: auto 0 0;
+      width: 100%;
+      height: var(--dock-low);
+    }
   }
   .mid {
     width: min(840px, 100%);

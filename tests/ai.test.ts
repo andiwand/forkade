@@ -345,3 +345,35 @@ test('finds the games of a wish by itself, and knows which it may change', { tim
   expect(other.talk(none.id).some((l) => l.text.includes('Hidden'))).toBe(false);
   db.run("DELETE FROM config WHERE key = 'ai.role'");
 });
+
+test('Claude helps in the workshop: on the text of the editor, and it saves nothing', async () => {
+  requests.length = 0;
+  const place = { text: GOOD, lines: [{ kind: 'error' as const, text: 'tick: oops', line: 3, at: 2, n: 4 }], now: null };
+  const ai = new Ai(
+    db,
+    games,
+    claude([
+      { tools: [['look_at_match', {}]] },
+      { tools: [['edit_game', { old: 'count: 5', new: 'count: 6' }]] },
+      { tools: [['edit_game', { old: 'area: 6', new: 'area: 7' }]] },
+    ]),
+  );
+  await expect(ai.start(dev, 'more stars', [], false, dev.name, true)).rejects.toThrow('beside its code');
+  ai.bench = () => place;
+  const drafts: string[] = [];
+  ai.onDraft = (user, before, code) => {
+    expect([user, before]).toEqual([dev.id, drafts.at(-1) ?? GOOD]);
+    drafts.push(code);
+    // The player types at the same time.
+    if (drafts.length === 1) drafts.push((place.text = code.replace("'x'", "'Catch them'")));
+  };
+  const many = games.list(dev).length;
+  const id = await ai.start(dev, 'more stars', [], false, dev.name, true);
+  while (ai.list().find((j) => j.id === id)!.state === 'working') await new Promise((r) => setTimeout(r, 20));
+  expect(ai.list().find((j) => j.id === id)).toMatchObject({ state: 'done', bench: true, game: null });
+  expect(place.text).toBe(GOOD.replace('count: 5', 'count: 6').replace('area: 6', 'area: 7').replace("'x'", "'Catch them'"));
+  expect(games.list(dev).length).toBe(many);
+  const said = JSON.stringify(requests.at(-1)!.messages);
+  expect(said).toContain('ERROR line 3: tick: oops (4 times)');
+  expect(said).toContain('The player has changed the draft in the meantime');
+});

@@ -4,6 +4,9 @@ import type {
   AiJob,
   Idea,
   ClientMsg,
+  LabLine,
+  LabNews,
+  LabOrder,
   GameEvent,
   GameInfo,
   Hud,
@@ -69,7 +72,28 @@ class Store {
   readonly guest = linked('watch');
   /** With an account, but only watching for now. */
   private resting = $state(false);
-  watching = $derived(!!this.guest || this.resting);
+  /** The workshop: the code beside a match that runs it. id: the game, or null for a new one. */
+  lab = $state.raw<{ id: string | null; version?: number } | null>(null);
+  /** The keys belong to the code, and not to the match beside it. */
+  coding = $state(false);
+  labNow = $state.raw<Extract<LabNews, { k: 'now' }> | null>(null);
+  labLines = $state.raw<LabLine[]>([]);
+  labSteps = $state.raw<Extract<LabNews, { k: 'steps' }> | null>(null);
+  trial = $derived.by(() => !!this.lab && !!this.match?.trial);
+  order(order: LabOrder) {
+    this.send({ t: 'lab', order });
+  }
+  /** Lines of the console. The same again is only counted. */
+  labSay(lines: LabLine[]) {
+    const all = [...this.labLines];
+    for (const l of lines) {
+      const last = all.at(-1);
+      if (last && last.text === l.text && last.line === l.line && last.kind === l.kind) all[all.length - 1] = { ...l, n: last.n + l.n };
+      else all.push(l);
+    }
+    this.labLines = all.slice(-500);
+  }
+  watching = $derived(!!this.guest || this.resting || !!this.labNow?.again);
   seen = $state.raw<Watching>({ now: null, games: [], night: null, last: null });
   /** Why there is nothing to see any more. */
   ended = $state('');
@@ -153,6 +177,8 @@ class Store {
   onWorld: (m: ServerMsg) => void = () => undefined;
   onChat: (from: string, text: string) => void = () => undefined;
   onPing: (ms: number) => void = () => undefined;
+  /** Claude has changed the code of the workshop. */
+  onDraft: (before: string, code: string) => void = () => undefined;
   private ws: WebSocket | null = null;
   private n = 0;
   /** The files that this page is made of. A browser may bring back a page from before an update. */
@@ -303,6 +329,9 @@ class Store {
         this.matches = m.matches;
         this.mine = m.mine;
         const now = this.match;
+        if (!now?.trial) this.labNow = null;
+        // The page was loaded again in the middle of it.
+        else if (!this.lab) this.lab = { id: now.game || null };
         if (now?.state === 'results' && before?.state === 'playing') this.panel = { kind: 'party' };
         if (!now && this.panel?.kind === 'party' && !this.panel.id) this.panel = null;
         break;
@@ -336,6 +365,12 @@ class Store {
       case 'chat':
         this.chat = [...this.chat.slice(-99), { from: m.from, text: m.text, at: m.at, seen: Date.now() }];
         this.onChat(m.from, m.text);
+        break;
+      case 'lab':
+        if (m.news.k === 'now') this.labNow = m.news;
+        else if (m.news.k === 'steps') this.labSteps = m.news;
+        else if (m.news.k === 'draft') this.onDraft(m.news.before, m.news.code);
+        else this.labSay(m.news.lines);
         break;
       case 'pong':
         this.onPing(performance.now() - m.n);
