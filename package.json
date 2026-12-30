@@ -1,7 +1,7 @@
 {
   "name": "forkade",
   "private": true,
-  "version": "0.17.4",
+  "version": "0.18.0",
   "license": "MIT",
   "type": "module",
   "description": "A browser party game whose minigames are small scripts you can play, fork and remix",
