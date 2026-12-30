@@ -16,6 +16,8 @@ const KITS = script('kits.ts');
 const LAB = script('lab.ts');
 
 export const MAX_ERROR = 2000;
+/** So long is what a script may tell a workshop. */
+const MAX_LOOK = 4_000_000;
 /** What a script is called in its errors. */
 const GAME = 'game.ts';
 
@@ -100,6 +102,15 @@ export class Sandbox {
     f.dispose();
     a.dispose();
     if (r.error) throw this.failure(r.error);
+    if (name === '__lab') {
+      const n = c.getProp(r.value, 'length');
+      const long = c.getNumber(n);
+      n.dispose();
+      if (!(long <= MAX_LOOK)) {
+        r.value.dispose();
+        throw new ScriptError('There is too much to look at');
+      }
+    }
     const out = c.getString(r.value);
     r.value.dispose();
     return out;

@@ -443,8 +443,8 @@ export interface AiJob {
   /** The games that it reads or mixes. */
   about: string[];
   state: 'working' | 'done' | 'failed';
-  /** It works in the workshop of this person, on what stands in their editor. Nobody else sees it. */
-  bench: boolean;
+  /** The workshop of this person in which it works, on what stands in their editor. Nobody else sees it. */
+  bench: string | null;
   /** The beginning of the last wish. The talk itself comes in messages of its own. */
   prompt: string;
   costUsd: number;

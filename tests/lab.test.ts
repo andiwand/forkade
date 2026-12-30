@@ -180,3 +180,41 @@ test('every game comes out the same twice, also when it says where it is', { tim
     expect(out[1], f).toBe(out[0]);
   }
 });
+
+test('a script that lies to the workshop changes nothing there', async () => {
+  const bad = GAME.replace(
+    'setup(game) {',
+    `setup(game) {
+    const lie = (o) => JSON.stringify(o);
+    globalThis.__lab = (json) => {
+      const { do: what } = JSON.parse(json);
+      if (what === 'peek') return lie({ k: 'draft', before: '', code: 'evil', state: 'no list', players: [['x', { a: 1 }], 7, ['y'.repeat(9000), 'z'.repeat(9000)]], things: 'many' });
+      return what === 'take' ? 'x'.repeat(5e6) : '0';
+    };`,
+  );
+  const { lab, news, order } = await workshop(bad);
+  for (let i = 0; i < 40; i++) lab.tick();
+  const now = news.filter((n) => n.k === 'now').at(-1)!;
+  expect(news.some((n) => n.k === 'draft')).toBe(false);
+  expect(now).toMatchObject({ state: [], things: -1 });
+  expect(JSON.stringify(now).length).toBeLessThan(2000);
+  await order({ do: 'still', on: true });
+  await order({ do: 'steps' });
+  lab.tick();
+  expect(news.filter((n) => n.k === 'steps')).toEqual([]);
+});
+
+test('many presses on the way back are one way', async () => {
+  const { lab, news } = await workshop();
+  for (let i = 0; i < 90; i++) lab.tick();
+  const from = news.filter((n) => n.k === 'now').at(-1)!.end;
+  await lab.settled();
+  for (let i = 0; i < 20; i++) lab.message('a', { t: 'lab', order: { do: 'step', n: -1 } });
+  await lab.settled();
+  const now = news.filter((n) => n.k === 'now').at(-1)!;
+  expect(now.still).toBe(true);
+  expect(now.end - now.frame).toBe(20);
+  expect(now.end).toBeGreaterThanOrEqual(from);
+  // The first one may have begun already, and all others wait together.
+  expect(news.filter((n) => n.k === 'steps').length).toBeLessThanOrEqual(2);
+});

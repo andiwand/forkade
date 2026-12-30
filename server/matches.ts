@@ -55,6 +55,8 @@ export interface Match {
 }
 /** What Claude knows of a workshop when it helps there. */
 export interface Bench {
+  /** Which workshop it is. A match that begins again there doesn't change it. */
+  id: string;
   /** What stands in the editor right now. */
   text: string;
   lines: LabLine[];
@@ -67,9 +69,9 @@ const SOON = 3000;
 const TEAMS = 15_000;
 
 /** As many games run as the admin allows. Children read this too. */
-class Full extends Error {
+class Full extends HttpError {
   constructor() {
-    super('Every table is taken right now. Yours can start as soon as another game is over');
+    super(503, 'Every table is taken right now. Yours can start as soon as another game is over');
   }
 }
 /** Then a night tries again after so long. */
@@ -421,10 +423,14 @@ export class Matches {
       c.party.room.send({ t: 'change', code });
       return { ok: true };
     }
-    if (c.party) this.quit(c.party, u.id);
+    // A match that ends with this makes room.
+    const old = c.party;
+    this.vacant(old?.members.length === 1 ? old : null);
+    const again = old?.trial && old.game === game ? old.trial.id : null;
+    if (old) this.quit(old, u.id);
     this.hub.wake(c);
     const { name, players } = man.manifest;
-    const bench: Bench = { text: code, lines: [], now: null };
+    const bench: Bench = { id: again ?? randomUUID().slice(0, 8), text: code, lines: [], now: null };
     const m: Match = {
       id: randomUUID().slice(0, 8),
       lobby: c.lobby,
@@ -453,7 +459,6 @@ export class Matches {
       timer: null,
       trial: bench,
     };
-    this.vacant(m);
     const names = [...BOT_NAMES].sort(() => Math.random() - 0.5);
     const more = Math.max(players.min, players.fill, 1) - 1;
     const seats: Seat[] = [
@@ -476,11 +481,14 @@ export class Matches {
           this.quit(m, u.id);
         }
       },
-      () => this.resources.limits(),
+      // Going back in time takes all that there is for a while. So it has no limit, and waits for the games that people play.
+      () => ({ ...this.resources.limits(), cpu: Infinity }),
     );
+    room.back();
     m.room = room;
     this.all.set(m.id, m);
     c.party = m;
+    this.hub.tellJobs(c);
     room.send({ t: 'open', code, match: m.id, settings: {}, seats, lobby: false, games: man.manifest.lobby ? this.games.doors() : [], lab: true });
     this.hub.go(c, m);
     this.hub.everyoneChanged();
@@ -498,7 +506,7 @@ export class Matches {
   }
 
   /** Is there room for one more? */
-  private vacant(m: Match) {
+  private vacant(m: Match | null) {
     const others = [...this.all.values()].filter((x) => x !== m && x.state === 'playing').length;
     if (others >= this.resources.limits().games) throw new Full();
   }

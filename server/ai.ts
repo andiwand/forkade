@@ -38,6 +38,7 @@ const OTHERS: typeof PRICES = {
   'claude-sonnet-5': [2, 10, 0.2],
 };
 const KEEP_JOBS = 20;
+const CLOSED = 'The workshop is closed';
 
 interface Job extends AiJob {
   log: TalkLine[];
@@ -444,7 +445,7 @@ export class Ai {
       id: randomUUID().slice(0, 8),
       user: u.id,
       userName: u.name,
-      bench,
+      bench: place?.id ?? null,
       asides: [],
       game: null,
       about: [],
@@ -495,7 +496,7 @@ export class Ai {
       return this.log(job, { kind: 'you', text: prompt, by });
     }
     this.check(u);
-    if (job.bench && !this.bench(u.id)) throw new HttpError(409, 'Play the game first, beside its code');
+    if (job.bench && !this.place(job)) throw new HttpError(409, 'Play the game first, beside its code');
     if (job.game && this.games.library.latest(job.game) !== job.base)
       throw new HttpError(409, 'Somebody has changed ' + job.game + ' since then. Start again from the game as it is now.');
     job.state = 'working';
@@ -616,15 +617,20 @@ export class Ai {
     }
   }
 
+  /** The workshop that it was asked in, as long as that is open. */
+  private place(job: Job): Bench | null {
+    const now = job.bench ? this.bench(job.user) : null;
+    return now?.id === job.bench ? now : null;
+  }
   /** What the player has typed in the workshop counts for Claude, too. true: there was something. */
   private catchUp(job: Job): boolean {
-    const text = job.bench ? this.bench(job.user)?.text : undefined;
+    const text = this.place(job)?.text;
     if (text === undefined || text === job.draft) return false;
     job.draft = text;
     return true;
   }
   private see(job: Job): Answer {
-    const place = job.bench ? this.bench(job.user) : null;
+    const place = this.place(job);
     if (!place) return { text: 'There is no match to look at', error: true };
     this.say(job, 'do', 'Looks at the match');
     return { text: inWords(place) };
@@ -636,6 +642,7 @@ export class Ai {
     for (let turn = 0; turn < MAX_TURNS; turn++) {
       if (job.abort.signal.aborted) throw new Error('Stopped');
       this.owner(job);
+      if (job.bench && !this.place(job)) throw new Error(CLOSED);
       if (this.spent() >= this.settings().budget) throw new Error('The budget for today is used up');
       if (!this.client) throw new Error('The computer has no key any more');
       const stream = this.client.beta.messages.stream(
@@ -710,8 +717,9 @@ export class Ai {
                 ? this.see(job)
                 : await useTool(this.games, job, b.name, b.input, this.open(this.owner(job)), (what) => this.say(job, 'do', what));
         if (job.bench && job.draft !== before) {
-          const place = this.bench(job.user);
-          if (place) place.text = job.draft;
+          const place = this.place(job);
+          if (!place) throw new Error(CLOSED);
+          place.text = job.draft;
           this.onDraft(job.user, before, job.draft);
         }
         if (typed && b.name !== DRAFT.name) r.text += '\nThe player has changed the draft in the meantime. read_draft shows it.';

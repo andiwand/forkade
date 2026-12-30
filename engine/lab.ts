@@ -1,8 +1,9 @@
 // A match in the workshop of somebody who makes a game. It keeps the tape of all that came from outside, and since a match
 // with the same seed and the same tape always goes the same way, one can go back to any moment, also with other code.
 import { randomLook } from '../shared/look.ts';
-import { TICK, TICK_HZ } from '../shared/physics.ts';
+import { TICK_HZ } from '../shared/physics.ts';
 import type { ClientMsg, LabLine, LabNews, LabOrder, LabStep, ServerMsg } from '../shared/protocol.ts';
+import { count, words } from './clean.ts';
 import { Room, type RoomOptions } from './room.ts';
 import { traced } from './trace.ts';
 import { withoutTypes } from './types.ts';
@@ -18,6 +19,22 @@ const LONGEST = 30 * 60 * TICK_HZ;
 const PART = 150;
 /** Who looks at what was played before is another one than who played it. */
 const EYES = 'eyes:';
+
+/** A script can answer whatever it likes, so only what belongs there goes on. */
+const pairs = (x: unknown, most: number): [string, string][] =>
+  Array.isArray(x)
+    ? x
+        .slice(0, most)
+        .filter(Array.isArray)
+        .map(([k, v]) => [words(k, 41), words(v, 400)])
+    : [];
+const stepsOf = (x: unknown): LabStep[] =>
+  Array.isArray(x)
+    ? x
+        .slice(0, 2001)
+        .filter(Array.isArray)
+        .map(([line, names]) => [count(line), Object.fromEntries(pairs(Object.entries((names ?? {}) as object), 60))])
+    : [];
 
 export class Lab {
   room!: Room;
@@ -42,6 +59,8 @@ export class Lab {
   private tells = 0;
   private ms = 0;
   private work: Promise<void> = Promise.resolve();
+  /** Where it shall go back to, as long as it has not begun. More of the same wishes only change it. */
+  private goal: { frame: number; look: boolean } | null = null;
   private tell: (n: LabNews) => void;
 
   private constructor(o: RoomOptions, tell: (n: LabNews) => void) {
@@ -104,7 +123,7 @@ export class Lab {
     this.people.delete(pid);
     this.run(() => {
       if (this.again) this.room.disconnect(EYES + pid);
-      this.put({ frame: this.frame, t: 'disconnect', pid }, !this.again);
+      else this.put({ frame: this.frame, t: 'disconnect', pid });
     });
   }
   message(pid: string, m: ClientMsg) {
@@ -113,8 +132,7 @@ export class Lab {
     // The tape counts the steps of the match only.
     this.put({ frame: this.frame, t: 'msg', pid, m: m.t === 'in' ? { ...m, k: Number(m.k) - this.room.skew } : m });
   }
-  private put(e: Entry, now = true) {
-    if (!now) return;
+  private put(e: Entry) {
     this.tape.push(e);
     this.next = this.tape.length;
     this.play(e, this.room);
@@ -172,7 +190,10 @@ export class Lab {
     if (this.lines.length) this.tell({ k: 'log', lines: this.lines.splice(0) });
     let seen: Pick<Extract<LabNews, { k: 'now' }>, 'state' | 'players' | 'things'> = { state: [], players: [], things: 0 };
     try {
-      if (!this.room.finished) seen = JSON.parse(this.room.lab({ do: 'peek' })) as typeof seen;
+      if (!this.room.finished) {
+        const { state, players, things } = JSON.parse(this.room.lab({ do: 'peek' })) as Record<string, unknown>;
+        seen = { state: pairs(state, 60), players: pairs(players, 16), things: count(things) };
+      }
     } catch {
       // A script can break also this. Then there is nothing to see.
     }
@@ -214,20 +235,32 @@ export class Lab {
     return this.work;
   }
 
+  /** Going back plays everything again, so many presses in a row are one way. */
+  private back(frame: number, look: boolean) {
+    const waits = this.goal;
+    this.goal = { frame: Math.max(0, Math.min(this.end, frame)), look: look || !!waits?.look };
+    if (waits) return;
+    void this.run(async () => {
+      const to = this.goal!;
+      this.goal = null;
+      this.still = true;
+      await this.go(to.frame);
+      if (to.look) await this.look();
+    });
+  }
+
   order(o: LabOrder) {
+    const n = o.do === 'step' ? Math.max(-300, Math.min(300, Math.round(Number(o.n)) || 1)) : 0;
+    if (n < 0) return this.back((this.goal?.frame ?? this.frame) + n, true);
+    if (o.do === 'go') return this.back(Math.round(Number(o.frame)) || 0, false);
     void this.run(async () => {
       if (o.do === 'still') {
         this.still = o.on === true;
         if (!this.still && this.again && (o.mine === true || this.frame >= this.end)) this.take();
       } else if (o.do === 'step') {
-        const n = Math.max(-300, Math.min(300, Math.round(Number(o.n)) || 1));
         this.still = true;
-        if (n < 0) await this.go(this.frame + n);
-        else for (let i = 0; i < n && !this.room.finished && !(this.again && this.frame >= this.end); i++) this.step();
+        for (let i = 0; i < n && !this.room.finished && !(this.again && this.frame >= this.end); i++) this.step();
         await this.look();
-      } else if (o.do === 'go') {
-        this.still = true;
-        await this.go(Math.max(0, Math.min(this.end, Math.round(Number(o.frame)) || 0)));
       } else if (o.do === 'stops') {
         const had = this.stops.length > 0;
         this.stops = Array.isArray(o.lines) ? [...new Set(o.lines.map(Number))].filter((l) => l > 0 && l < 1e5).slice(0, 50) : [];
@@ -333,17 +366,13 @@ export class Lab {
       room.lab({ do: 'record' });
       room.tick();
       if (room.finished) return void this.tell({ k: 'steps', frame, steps: [], cut: false, stop: 0 });
-      const { steps, cut } = JSON.parse(room.lab({ do: 'take' })) as { steps: LabStep[]; cut: boolean };
+      const took = JSON.parse(room.lab({ do: 'take' })) as Record<string, unknown>;
+      const steps = stepsOf(took.steps);
       const places = stop ? this.places() : [];
       const at = steps.findIndex(([line]) => places.includes(line));
-      this.tell({ k: 'steps', frame, steps, cut, stop: Math.max(0, at) });
+      this.tell({ k: 'steps', frame, steps, cut: took.cut === true, stop: Math.max(0, at) });
     } finally {
       room.close();
     }
-  }
-
-  /** For whoever helps from outside: how it stands, in words. */
-  get seconds(): number {
-    return this.frame * TICK;
   }
 }

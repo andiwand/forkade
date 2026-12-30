@@ -4,7 +4,11 @@ import { format } from 'node:util';
 import type { JournalLine } from '../shared/protocol.ts';
 import type { Db } from './db.ts';
 
-const MOST = 2000;
+const MOST = 5000;
+/** One game with many mistakes doesn't push out those of the others. */
+const EACH = 200;
+/** The server itself. No game can be called that. */
+export const SERVER = '@server';
 /** The same again within this time only counts. */
 const SAME = 6 * 3_600_000;
 
@@ -16,10 +20,10 @@ export class Journal {
     this.db = db;
   }
 
-  /** source: the game, 'lobby' or 'server'. */
+  /** source: the game, 'lobby' or SERVER. */
   add(source: string, version: number, text: string, line = 0) {
     text = text.slice(0, 2000);
-    if (source !== 'server') this.say(source + (version ? '/v' + version : '') + ':', text);
+    if (source !== SERVER) this.say(source + (version ? '/v' + version : '') + ':', text);
     const at = Date.now();
     const again = this.db.run(
       'UPDATE journal SET n = n + 1, at = ? WHERE source = ? AND version = ? AND text = ? AND line = ? AND at > ?',
@@ -32,7 +36,13 @@ export class Journal {
     );
     if (again) return;
     this.db.run('INSERT INTO journal (at, source, version, text, line, n) VALUES (?, ?, ?, ?, ?, 1)', at, source, version, text, line);
-    this.db.run('DELETE FROM journal WHERE id <= (SELECT max(id) FROM journal) - ?', MOST);
+    this.db.run(
+      'DELETE FROM journal WHERE source = ? AND id <= (SELECT id FROM journal WHERE source = ? ORDER BY id DESC LIMIT 1 OFFSET ?)',
+      source,
+      source,
+      EACH,
+    );
+    this.db.run('DELETE FROM journal WHERE source <> ? AND id <= (SELECT max(id) FROM journal) - ?', SERVER, MOST);
   }
 
   /** The newest first. Without a source, all of them. */
@@ -52,7 +62,7 @@ export class Journal {
       console[kind] = (...a: unknown[]) => {
         say(...a);
         try {
-          this.add('server', 0, format(...a));
+          this.add(SERVER, 0, format(...a));
         } catch {
           // The database may be closed already.
         }

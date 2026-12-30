@@ -348,7 +348,7 @@ test('finds the games of a wish by itself, and knows which it may change', { tim
 
 test('Claude helps in the workshop: on the text of the editor, and it saves nothing', async () => {
   requests.length = 0;
-  const place = { text: GOOD, lines: [{ kind: 'error' as const, text: 'tick: oops', line: 3, at: 2, n: 4 }], now: null };
+  const place = { id: 'w1', text: GOOD, lines: [{ kind: 'error' as const, text: 'tick: oops', line: 3, at: 2, n: 4 }], now: null };
   const ai = new Ai(
     db,
     games,
@@ -370,7 +370,7 @@ test('Claude helps in the workshop: on the text of the editor, and it saves noth
   const many = games.list(dev).length;
   const id = await ai.start(dev, 'more stars', [], false, dev.name, true);
   while (ai.list().find((j) => j.id === id)!.state === 'working') await new Promise((r) => setTimeout(r, 20));
-  expect(ai.list().find((j) => j.id === id)).toMatchObject({ state: 'done', bench: true, game: null });
+  expect(ai.list().find((j) => j.id === id)).toMatchObject({ state: 'done', bench: 'w1', game: null });
   expect(place.text).toBe(GOOD.replace('count: 5', 'count: 6').replace('area: 6', 'area: 7').replace("'x'", "'Catch them'"));
   expect(games.list(dev).length).toBe(many);
   const said = JSON.stringify(requests.at(-1)!.messages);

@@ -419,7 +419,9 @@ export class Hub {
     if (u.kid) return { jobs: [], ideas: [], role: 'admin' };
     const { jobs, ideas, role } = this.jobs();
     const known = this.lobbies.known(u);
-    const may = jobs.filter((j) => (j.bench ? j.user === u.id : known.has(j.user)) && [j.game, ...j.about].every((id) => this.open(u, id)));
+    const may = jobs.filter(
+      (j) => (j.bench ? j.user === u.id && this.bench(u.id)?.id === j.bench : known.has(j.user)) && [j.game, ...j.about].every((id) => this.open(u, id)),
+    );
     const hidden = new Set(jobs.filter((j) => !may.includes(j)).map((j) => j.id));
     // What still runs, and the last ones that are done.
     const last = new Set(may.filter((j) => j.state !== 'working').slice(-6));
@@ -444,7 +446,7 @@ export class Hub {
     }, 200);
   }
   /** The computer writes several times a second, so everybody gets only what they don't have yet. */
-  private tellJobs(c: Client) {
+  tellJobs(c: Client) {
     const { jobs, ideas, role } = this.visible(c.user);
     for (const m of [
       { t: 'ai', jobs, role },
