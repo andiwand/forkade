@@ -5,6 +5,22 @@ const EVERY = 5;
 defineGame({
   name: 'Long Worm',
   about: 'Eat apples and grow longer and faster. A wall costs a life, and so does biting a worm, also your own. The golden apple is gone in a moment.',
+  story: `
+    You are a worm of light in an old arcade machine, and always hungry.
+    Aim: as many points as possible before all lives are gone. It is for one, or for two in the same field.
+
+    1. The worm never stops, one only turns it. Each apple makes it longer and scores, and the next one lies somewhere else.
+    2. After every few apples comes the next level: all worms are faster, and apples are worth more.
+       With two players their apples count together for it.
+    3. Each new level also brings a golden apple. It is worth more and doesn't make one longer, but it is soon gone.
+    4. A wall costs a life, and so does biting a worm, also the own one. Then a short worm hatches at the side, and waits a moment.
+       The level stays, so it is short again, but still fast.
+
+    Tense: go for the golden apple past the own tail, or keep to the safe way? The own length takes the room away.
+    The end: it has no goal and only gets harder, until nobody has a life left. Who is out first watches the other.
+    With two, the most points win, so the one who lives longer has not won yet.
+    Never: a worm that turns straight back into itself. An apple that is put onto a worm.
+  `,
   realm: 'neon',
   rating: 'everyone',
   arcade: true,

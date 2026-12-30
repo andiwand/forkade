@@ -3,6 +3,22 @@ defineGame({
   name: 'One Bullet',
   about:
     'On a rooftop at night, everybody has exactly one bullet, and one hit is enough. After a shot the bullet lies where it landed, and anybody can take it. A shove knocks the bullet out of your enemy’s hand.',
+  story: `
+    You stand on a rooftop at night with a pistol and a single bullet, and one hit is enough.
+    Aim: be the last side standing. Who first wins enough rounds wins the match.
+
+    1. The sides start behind a wall each, and nobody can shoot from one start to the other. The places take turns.
+    2. After a shot the bullet lies where it landed and glows, and anybody with room in the pistol can take it.
+    3. Without a bullet one can still shove. That knocks a bullet out of the hand of the enemy, and it lands behind them.
+    4. Who is out leaves the bullets that they still had.
+
+    Tense: shoot now, or get closer first? After a miss: run for the bullet, or go and shove who still has one?
+    The end: one is left, or one team, and one sees it in slow motion. Who is hit is out until the next round, and a round is short.
+    When the time is up, the team wins of which the bigger share still stands. If that is equal, nobody does.
+    Teams: the smaller one gets more bullets, and its players take turns with them.
+    Alone: everybody against everybody. When the time is up and more than one is left, nobody wins the round.
+    Never: more bullets in one pistol than it had at the start of the round. A bullet that lands outside of the roof.
+  `,
   realm: 'neon',
   players: { min: 1, max: 8, fill: 6 },
   teams: [

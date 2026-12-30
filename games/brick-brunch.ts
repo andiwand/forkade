@@ -8,6 +8,22 @@ const COLORS = ['#ff5d8f', '#ff9f43', '#ffe14d', '#7dff6a', '#00e5ff'];
 defineGame({
   name: 'Brick Brunch',
   about: 'Keep the egg in the air with your tray and break all the bricks. The edge of the tray sends it off at an angle. Shining bricks drop another egg.',
+  story: `
+    You carry a tray on your head, in an old arcade machine, and an egg flies around.
+    Aim: break all the bricks on the shelf with the egg, shelf after shelf, for as many points as possible.
+
+    1. The egg comes down, and one runs under it. The middle of the tray sends it straight up, the edge off to the side.
+    2. Each brick that it hits breaks and gives points, the upper ones more.
+    3. A shining brick lets another egg out. More eggs break more, but one can't be everywhere.
+    4. The egg gets a little faster with each hit of the tray, until the shelf is empty. That gives extra points, and the next one comes.
+    5. Each new level begins a little faster than the one before, up to a limit. The shelves get more rows, and then they have holes.
+
+    Tense: which egg do I save? And catch it with the edge, to get at the last brick, or safely in the middle?
+    The end: when the last egg is on the floor, it costs a life. Without lives the game is over, there is no clock.
+    For two: they share the shelf and the eggs, and lose their lives together. A brick counts for whose tray had the egg last,
+    or for the first player when nobody has touched it yet. Who has more points wins.
+    Never: a life lost while another egg is still in the air. An egg that only flies from side to side.
+  `,
   realm: 'neon',
   rating: 'everyone',
   arcade: true,

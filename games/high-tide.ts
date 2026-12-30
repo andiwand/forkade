@@ -29,6 +29,23 @@ defineGame({
   name: 'High Tide',
   about:
     'The sea is rising, and there is only one way: up. Jump from ledge to ledge, bounce off heads, shove, and be the last one who is dry, or the first at the lamp.',
+  story: `
+    You stand at the foot of a cliff with a lighthouse on top, and the sea rises.
+    Aim: be the last one who is dry, or the first at the lamp. It takes a few rounds, seen from the side.
+
+    1. All start on the same broad ledge. After a moment the sea comes, faster and faster, and it hurries when everybody is far above it.
+    2. Jump from ledge to ledge. Each round has a new way up, and the ledges get smaller towards the top.
+       Some slide, some crumble soon after somebody steps on them, and a mushroom throws one up high.
+    3. The others are in the way, and of use: who lands on a head bounces up, and the one below is pushed down. One can also shove.
+    4. The second round has gusts of wind, which are worse in the air. In the third, lightning breaks ledges. Then it starts over.
+       The host can turn this weather off.
+    5. Stars lie around the way and score a little.
+
+    Tense: the short way up, or first a star, or somebody who stands near the edge?
+    The end: a round ends when one is left, or one team, or when somebody stands at the lamp, which counts more.
+    Who is in the water is out for the rest of the round. Points also for who sent somebody there. The most points win.
+    Never: wind without a sign before it. Lightning at a ledge that has not shaken before, or that has no other about as high.
+  `,
   realm: 'north',
   rating: 'everyone',
   camera: 'side',

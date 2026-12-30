@@ -39,6 +39,22 @@ const PIN = 40;
 defineGame({
   name: 'Snail Derby',
   about: 'A very slow race. One snail is secretly yours: feed it, and turn the others around. But if somebody guesses your snail, you lose points!',
+  story: `
+    You are at a very slow race, and one of the snails is secretly yours.
+    Aim: most points after a few races. Your snail should be in front, and nobody should know that it is yours.
+
+    1. Everybody gets a snail by chance, and only the owner sees the star over it. Two people can have the same one.
+    2. Fetch lettuce and feed a snail: it stops to eat, and then is faster for a while. Who is behind is hungrier, so the race stays close.
+    3. Or turn a snail around, and it creeps back for a moment.
+    4. Everybody can see who helps whom: a pin in the colour of the feeder stays in the shell for a while. So one also feeds others, as a trick.
+    5. Stand beside a snail, look at somebody, and say that it is theirs. Right gives you points and takes some from them,
+       wrong costs you a little. There are only a few guesses for each race.
+    6. The last sprint begins when a snail is over the green line, or time runs out. No more guesses, and lettuce is twice as good.
+
+    Tense: help my snail now, or wait until nobody can guess any more?
+    The end: the first three are through, or the time is up. Points for the place of your snail, and more if nobody has found you out.
+    Never: a guess in the last sprint. Being found out twice in a race. A snail that is turned again while it is still dizzy.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   music: 'quirky',

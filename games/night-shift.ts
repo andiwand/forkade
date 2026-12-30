@@ -25,6 +25,23 @@ defineGame({
   name: 'Night Shift',
   about:
     'A ghost robs the museum tonight. Nobody can see it, only what it carries, and the things that tremble when it is near. The guards have torches: hold the light on it until nothing is left of it. The ghost carries the treasures to the mirror that is awake, and likes to stand right behind somebody. Everybody is the ghost once.',
+  story: `
+    You are a guard in a museum at night, with a torch, or the ghost that robs it.
+    Aim: the ghost carries enough treasures to the mirror that is awake. The guards hold their light on it until it is gone.
+
+    1. Each round another one is the ghost. It starts away from the guards, who stand in the middle.
+    2. Nobody sees the ghost, but a treasure that it carries floats through the halls, and is slow to carry.
+    3. When it goes fast, one hears its steps, and things near it tremble. When it sneaks, nothing does.
+    4. In the light of a torch everybody sees it, and it gets weaker. More torches are faster. In the dark it recovers.
+    5. The ghost can scare guards close by: they can't move for a moment and their torches go out. But it shows itself with that.
+    6. After each treasure the other mirror is awake, so the guards can't wait at one place all the time.
+
+    Tense: the ghost asks: sneak and lose time, or run and be heard? The guards: watch the mirror, or the treasures?
+    The end: the ghost has enough, or its strength is gone, or the sun comes up, which is good for the guards.
+    Points for the winners of a round, for each treasure and each guard scared for the first time, and, when
+    the ghost is caught, for each guard who has held the light on it for long enough. The most points after all rounds win.
+    Never: a ghost with two treasures at once. Light through a wall. A match in which only some get to be the ghost.
+  `,
   realm: 'gallery',
   costume: 'guest',
   rating: '12',

@@ -52,6 +52,23 @@ defineGame({
   author: 'Trigg',
   about:
     'Two teams, one pool, one bomb. Buy your gear before the gates open. The attackers plant the bomb at A or B, the defenders stop them or defuse it. Who is out waits for the next round, and beware of ducks that quack.',
+  story: `
+    You are in one of two teams at a swimming pool, and it is about one bomb.
+    Aim: win enough rounds before the other team does. The attackers plant the bomb at one of two sites, the defenders prevent it.
+
+    1. The gates are closed, and everybody buys: a better gun, a vest, duck grenades. What one can afford depends on the rounds before.
+    2. The gates open. One attacker carries the bomb. If they fall, it lies there, and another attacker can pick it up.
+    3. Planting takes a moment. Then the bomb beeps faster and faster, and now the defenders have to come and defuse it.
+    4. Money for the next round: for each knock-out, for planting, and at the end of the round. The losers get more, so they can come back.
+    5. After every second round the teams change sides.
+
+    Tense: spend everything now, or save for a better gun? Which site do they go for, and who watches the other one?
+    The end: the attackers win when the bomb goes off, or no defender is left. The defenders win when it is defused, when the time to
+    plant is up, or when no attacker is left and nothing is planted. Who falls is out for the rest of the round, and loses the gear.
+    A bought gun stays on the floor for anybody. Who survives keeps everything.
+    Small teams need more rounds, and who is in the smaller team has more health.
+    Never: shots or ducks that hurt the own team, or anybody before the gates open. A duck that explodes without a quack before.
+  `,
   realm: 'plaza',
   costume: 'own',
   camera: 'first',

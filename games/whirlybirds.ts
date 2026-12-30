@@ -27,6 +27,22 @@ defineGame({
   name: 'Whirlybirds',
   about:
     'The town is sinking. Hang still over whoever waves until the rope has them, and fly them to the raft. Ram the others, and their passengers float away.',
+  story: `
+    You are helicopter pilots over a town that sinks into the sea, and people wave from the roofs and from the water.
+    Aim: bring the most people to the raft before the town is under water.
+
+    1. Everybody starts at the raft in the middle. A ring shows each pilot who is nearest, and when the rope can reach them.
+    2. Hang still over somebody, and the rope pulls them up. Who drifts away too far loses them again.
+    3. There are only a few seats. Fly low over the raft, and they get off one by one. A full load is worth more.
+    4. The sea rises, faster and faster. Low roofs go under first, and more and more people float in the water with a ring.
+    5. Ram another helicopter hard, and one of its passengers falls out, with a parachute. Then anybody can pick them up.
+    6. Now and then a gust pushes everybody to the same side.
+
+    Tense: fly home with what you have, or fill the last seat, while others would like to ram you?
+    The end: near the end everybody brought to the raft counts double. When the time is up, the best score wins. Nobody is ever out.
+    In teams: the points count together, and a bump between friends shakes nobody out.
+    Never: somebody who drowns. One person on the ropes of two helicopters. A helicopter that crashes and is gone.
+  `,
   realm: 'lagoon',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 5 },

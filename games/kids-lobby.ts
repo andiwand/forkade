@@ -53,6 +53,24 @@ defineGame({
   about: 'A sunny playground for children. Slide, swing, ride a pony, or go through a door to play.',
   lobby: true,
   rating: 'everyone',
+  story: `
+    You are a child on a sunny playground, and from the hill at the start one sees what there is.
+    Aim: none. One plays with what is there, or goes through a door into a game.
+
+    1. Most things begin by themselves when one walks onto them, so that children who can't read yet find their way too.
+    2. To move: swings, seesaws, a slide with a mat, a jumping castle, and a trampoline that throws one higher each time.
+    3. To make: a sandpit where heaps grow into castles, and a xylophone where a star shows the next note of a tune.
+    4. To play together: a small football field, and a maze with a bell that counts down for hide and seek.
+    5. To be brave: a course over the water, with the best time of the day on a cup.
+    6. Animals: ponies to ride, sheep, a dog and a cat to pet, and ducks that wait for whoever stands in their way.
+    7. A few doors with a figure over each show what is behind them, and the one with the star leads to all games.
+       At a mirror one dresses up, and at a small house one chooses a pet.
+
+    Good when: a child of six finds something to do at once, alone or with others, and nobody has to explain it.
+    Never: an end, or a winner. A seat that one can't leave: whoever wants to walk gets up.
+    A fall on the course that costs more than a few steps: one goes on from the last big stone.
+    A jump out of the castle over its walls.
+  `,
   realm: 'plaza',
   music: { style: 'sunny', energy: 0.35 },
   players: { min: 1, max: 32, fill: 0 },

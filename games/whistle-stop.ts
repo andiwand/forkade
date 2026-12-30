@@ -64,6 +64,23 @@ defineGame({
   about:
     'Hide and seek, and everybody who hides is an object: a chair, a clock, a giant duck. The seeker has 10 bullets, and gets 2 back for everybody they find. Every 15 seconds all objects have to whistle, and everybody sees the notes: sneak away afterwards, or stay and hope? Whistle on purpose close to the seeker, and you get a point for being cheeky.',
   author: 'FranzHUI',
+  story: `
+    You hide in a big house as a piece of furniture, or you are the seeker who has to find out which chair is a friend.
+    Aim: most points after all rounds. Everybody is the seeker at least once. With many players there are two of them.
+
+    1. The house is full of objects, somewhere else in each round. Who hides begins as one of them, and can turn into any
+       other that is in front of them. The seeker stands still in the dark meanwhile.
+    2. The seeker comes, and shoots what looks like a player. The bullets are few, and only a player who is found gives some back.
+    3. Now and then all who hide have to whistle, one after the other. A note shows where, and each whistle gives a point.
+       Who stands still looks like any other object. Who walks is an object that walks.
+    4. Whoever whistles on purpose close to the seeker gets a point for being cheeky.
+    5. Who is found is a person again and helps the seeker: poke an object, and if somebody is in there, they whistle.
+    6. Near the end the house gets nervous, and the whistles come much more often.
+
+    Tense: sneak away after a whistle, or stay and hope? For the seeker: is it worth a bullet?
+    The end of a round: all are found, no bullets are left, or the time is up. Who is still hidden wins it, otherwise the seeker.
+    Never: a seeker who sees them while they go and hide. Shots that hurt. Somebody who is found and has nothing to do.
+  `,
   realm: 'manor',
   rating: '12',
   music: 'quirky',

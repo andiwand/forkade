@@ -346,6 +346,23 @@ defineGame({
   name: 'One More Night',
   about:
     'Keep the fire by the fjord alive, all together. By day you cut trees, carry the wood home and build. By night the wood comes to put the fire out. Hold three nights to win, and then see how many more you can.',
+  story: `
+    You are vikings with a fire by the fjord, and at night the wood itself comes to put it out.
+    Aim: keep the fire burning, all together. A few nights are a win, and after that it goes on for as long as you can.
+
+    1. By day all cut trees and carry the logs home. The wood belongs to everybody: it feeds the fire, and all is built out of it.
+    2. A tree falls away from who cuts it, takes others along, and knocks down who stands under it.
+    3. Around the fire one builds walls, gates, towers and torches, not too close to it and not too far away.
+    4. In the evening eyes and footprints show from which sides they will come. Most nights have something special.
+    5. By night they go for the fire, and for who stands near them. Axe, bow and shield hold them off, and a tower helps.
+       Later nights bring new kinds: some fly over walls, some throw, some break walls. Now and then the biggest troll comes.
+    6. At dawn what is left of them melts, and some trees grow again. On some days traders come: one of two gifts, for wood.
+
+    Tense: wood for the fire, or for the walls? One more tree, or home before it gets dark?
+    The end: only when the fire is out. It burns faster every day, and the nights get harder without an end, so that day comes.
+    Who has no hearts left sits down until a friend helps, or gets up alone after a longer while. The score is mostly the time.
+    Never: fighting each other. Somebody who is out for good. A night without a sign of where they come from. Blood: they are leaves.
+  `,
   realm: 'arcade',
   costume: 'viking',
   camera: 'top',

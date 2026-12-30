@@ -255,6 +255,24 @@ defineGame({
   author: 'Samira',
   about:
     'Lord Crumb has been murdered! Ask the guests where they were, and carry the figure of each one to the right tile: then they tell you more. Whoever was alone in a room with Lord Crumb is the murderer. To accuse a guest, bring the figure to the victim. You can do that before you know it all, but nobody listens for long to who is wrong. Everybody sees what you carry and where, so bluff!',
+  story: `
+    You are detectives in a manor. Lord Crumb has been murdered, and the floor of the manor is the board of a logic puzzle.
+    Aim: most points after a few cases. They come from placing guests and from finding the murderer, best before the others do.
+
+    1. The guests wait in the hall beside the victim. Ask each of them: they say where they were, sometimes compared with another guest.
+    2. There is one person in each row and column, and nobody on furniture. Only the murderer was in the room of the victim.
+    3. Carry the figure of a guest to the tile where that guest was. If it is right, the guest says more, and that helps with the next one.
+    4. A wrong tile costs points, and one has to think for a moment. A hint places the next guest, and costs points too.
+    5. Bring the figure of the murderer to the victim to accuse. That works before all are placed, but not without evidence.
+       After a wrong accusation nobody listens for a while.
+    6. When the first one has solved it, the police are on their way, and the others have little time left.
+
+    Tense: accuse now on a guess, or place one more guest while somebody else gets there first?
+    The end: all people have solved the case, or the time is up. Then everybody stands where they were, and the murderer says why.
+    Others see which figure one carries and where, so one can bluff. Clues, placed figures and lines are only for oneself.
+    It is good alone, too: no bots join unless one wants them.
+    Never: a case with two solutions, or one where the clues don't lead from guest to guest. A player who is stuck without a way on.
+  `,
   realm: 'manor',
   rating: '12',
   camera: 'top',

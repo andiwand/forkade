@@ -46,6 +46,23 @@ defineGame({
   name: 'Neigh More Grey',
   about:
     'All colour has run away! Gallop through the grey land on your unicorn, and it comes back behind you. Jump through the rainbows, and tickle the grumpy cloud.',
+  story: `
+    You ride unicorns through a magic land that has lost all its colour.
+    Aim: bring the colours back, all together, before the sun goes down.
+
+    1. Where somebody gallops, the grey turns into grass and flowers. The gallop gets faster as long as nothing is in the way.
+    2. Rainbows stand over hedges along a path. A jump there colours a lot, and a chain of them, never the same twice, counts more.
+    3. Lights stand where much is still grey. Who rides into one colours a big piece, and a new one shows up somewhere else.
+    4. The castle, the old tree, the windmill, the pond and the fountain wake up when there is colour around them. Of those who
+       are near, the one who has had the fewest big moments so far gets the credit.
+    5. A grumpy cloud comes and washes colour away. Who jumps under it tickles it: it laughs, stops raining for a while, and
+       drops sweets that make one faster.
+
+    Tense: keep the chain of jumps going, look for the last grey places, or go and stop the cloud?
+    The end: nearly everything has its colour, or the sun goes down. Then all stand in front of the castle under a big rainbow and
+    hop. All of them win, everybody gets a title, and the stars tell how fast they were.
+    Never: a loser. A last corner that one has to look for. A hedge that stops who forgot to jump. A wonder that falls asleep again.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   music: { style: 'waltz', energy: 0.2, tempo: 112 },

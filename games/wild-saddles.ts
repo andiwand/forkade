@@ -305,6 +305,25 @@ defineGame({
   author: 'Samira',
   about:
     'Dress up your horse, then race it through wild worlds: ice, the moon, a candy land and more. Each world has a rule of its own, and a jump that is highest right over the fence always makes you faster.',
+  story: `
+    You ride a horse that you have dressed up yourself, in a cup through wild worlds.
+    Aim: most points after a few races. Each place gives points, and the last race counts double.
+
+    1. In the stable one chooses coat, mane, hat, trail and more, and what the horse is good at. The game remembers it.
+       When all people have ridden out through the gate, or the time is up, the cup begins.
+    2. Fences stand where the road is straight. Who is highest right over one gets faster, and more so with several in a row.
+       Who rides into one stumbles and is slow for a moment.
+    3. Carrots lie along the road. One of them spurs the horse, and also ends a stumble.
+    4. Each world has a rule of its own: points for perfect jumps in a row, tumbleweeds that roll over the road, ice,
+       little weight and stars to catch, a hot pumpkin, or carrots everywhere that one can steal.
+    5. The hot pumpkin makes its rider faster, until it pops. Ride close to somebody to pass it on.
+
+    Tense: jump now, or a moment later? Keep the pumpkin a little longer?
+    The end: when the first one is through, the others have some time left, and then the places count as they are.
+    Who is behind rides a little faster, and who has the fewest points starts in front.
+    Teams: the points count together, and nobody steals from their own team.
+    Never: a rider who is out of the race. Who gets lost far from the road is put back on it. A short cut that counts.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   costume: 'racer',

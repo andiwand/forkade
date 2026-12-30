@@ -22,6 +22,22 @@ defineGame({
   name: "Don't Wake the Giant",
   about:
     'A giant sleeps on its treasure. Pile things on your head and carry them out of the hall. The third thing is worth more than the second, but with a high tower you slide on when you want to stop. And stop you must: when the snoring ends, the giant opens an eye, and whoever still moves is blown out of the hall.',
+  story: `
+    You are a thief in the hall of a giant that sleeps on its treasure.
+    Aim: carry out as much as possible. Most points when the time is up win.
+
+    1. One picks things up and piles them on the head, most of them lie near the giant. Behind the line at the door they count.
+    2. Each thing more is worth more than the one before. But with a high tower one is slower, and slides on when one wants to stop.
+    3. The snoring ends, and the giant stirs. That is the warning: stand still. Mostly it then opens its eyes, sometimes it sleeps on.
+    4. Whoever it sees moving is blown out of the hall, and the tower stays behind for the others. Behind a pillar it sees nobody.
+    5. One can snatch the top thing of somebody else. It gives them a push, too, which is bad for them when the giant looks.
+    6. At the end it sleeps lightly, and everything counts double.
+
+    Tense: one thing more, or out now? Run on while it snores, or go slowly because it has slept for long?
+    The end: the clock. What is still on a head then counts nothing. Nobody is out, who was blown away just goes in again.
+    In teams: the points count together, and one can't snatch from the own team.
+    Never: an eye that opens without a warning. Two false alarms in a row. Being seen behind the line at the door.
+  `,
   realm: 'castle',
   rating: 'everyone',
   players: { min: 2, max: 8, fill: 6 },

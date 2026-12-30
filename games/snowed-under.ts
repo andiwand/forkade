@@ -141,6 +141,23 @@ defineGame({
   name: 'Snowed Under',
   about:
     'A snowball brawl on the village square. A few hits make a snowman out of somebody, and that is a point. Stand still to scoop up snow, and use it to throw or to build. And look up: the snow on the roofs is only waiting for a ball.',
+  story: `
+    You are in a snowball fight on the village square, between a big tree and houses with a lot of snow on the roofs.
+    Aim: most points when the time is up. Making a snowman out of somebody is a point.
+
+    1. Everybody has a little snow. Stand still to scoop up more, but the arms hold only so much.
+    2. The same snow is for throwing and for building. The longer one holds, the harder the throw. Walls get higher, and each hit wears them down.
+    3. Hits make one whiter and slower, and melt away after a while. After a few of them one is a snowman, and wiggles to get out sooner.
+    4. The snow on a roof comes down after a second ball: a warning on the ground, and then whoever is below is a snowman, also who threw.
+       It takes the walls along, and later the roof is full again.
+    5. It gets evening. In the last minute it is night, and every snowman counts double.
+
+    Tense: stand still for more snow, or keep moving? Fight in front of a house, or stay away from its roof?
+    The end: the time is up. Nobody is out for long: a snowman is soon free again.
+    In teams: a snowball from a friend frees a snowman. A whole team of snowmen gives extra points, and then all of them are free.
+       A smaller team can take a hit more.
+    Never: a hit right after one got out. Snow from a roof without a warning. Hurting a friend with a snowball.
+  `,
   realm: 'plaza',
   costume: 'winter',
   rating: 'everyone',

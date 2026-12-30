@@ -8,6 +8,21 @@ const COLORS = ['#ff5d8f', '#c77dff', '#00e5ff', '#7dff6a'];
 defineGame({
   name: 'Saucer Season',
   about: 'Saucers full of slime come down row by row. Shoot them before they land, and dodge what they drop. The big one with the light is worth a lot.',
+  story: `
+    You stand at the bottom of an old arcade screen, and saucers full of slime come down in rows. One plays alone, or two side by side.
+    Aim: as many points as possible before all lives are gone.
+
+    1. The saucers fly from side to side together, and go down a step at each edge. The higher rows are worth more.
+    2. The fewer are left, the faster they are. The last one is the hardest to hit, and gives extra points.
+    3. They drop slime. One runs out of its way, or jumps over it at the right moment.
+    4. Now and then a big golden saucer flies past above all others, and is worth a lot.
+    5. When all are gone, the next wave comes: lower, faster, and with more slime.
+
+    Tense: a shot takes its time to get up there, so one aims ahead. Stay for that shot, or get out of the way of the slime?
+    The end: if the saucers land, everybody loses a life, and the wave starts again from the top. Who has no life left is out,
+    and the match goes on as long as the other one has some. Then the higher score wins.
+    Never: two lives lost to slime at once: after a hit it does no harm for a moment. An end while somebody still has a life.
+  `,
   realm: 'moon',
   rating: 'everyone',
   arcade: true,

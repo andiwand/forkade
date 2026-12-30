@@ -22,6 +22,23 @@ defineGame({
   name: 'Counting Sheep',
   about:
     'You are a sheepdog. Sheep run away from you, so get behind them and drive them into the pen of your team. A bark sends them off, lying low keeps them calm. The black ones are quick and count three. And now and then somebody comes out of the woods who only looks like a dog.',
+  story: `
+    You are a sheepdog, two teams of dogs share one meadow, and the sheep run away from every dog.
+    Aim: drive them into the pen of your team, and have more points than the other team when the time is up.
+
+    1. One gets behind a sheep, seen from the gate, and drives it there. Where one stands is everything.
+    2. Who runs scares them from farther away. Who sneaks can get close, and they stay calm.
+    3. A bark sends the sheep ahead off to where one looks. It is strong, but it also scatters them.
+    4. A sheep in the pen counts for the team of that pen, whoever drove it. It goes into the barn, and a new one comes to the meadow.
+    5. Black sheep are quicker and worth more. Towards the end some more of them come.
+    6. Now and then a wolf comes out of the woods and runs after the flock. Who barks at it chases it away and scores.
+
+    Tense: one black sheep, or a few white ones? Go on driving, or see to the wolf first?
+    The end: the clock. Nobody is ever out, and the points of a team count together.
+    A team with fewer dogs sometimes gets a point more for a sheep.
+    In front of a gate the sheep run only from the dogs of that team, so nobody can block it by standing there. A bark still works.
+    Never: a sheep that gets out of a pen again. A meadow that stays empty. A wolf that eats a sheep, it only scares them.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   music: { style: 'sunny' },

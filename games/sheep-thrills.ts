@@ -46,6 +46,25 @@ defineGame({
   name: 'Sheep Thrills',
   about:
     'Your dragon collects sheep. Swoop low over one, and the claws take it by themselves. Carry it home to your nest, or tug one out of the nest of somebody else. Fire makes others let go, and what they took from you flies back home. And better be quiet: somebody old sleeps on the volcano.',
+  story: `
+    You ride a dragon over a green valley, and each rider has a nest that should be full of sheep.
+    Aim: have the most sheep at the end. Only those in the nest count, not the one in the claws.
+
+    1. Swoop low over a sheep, and the claws take it. Carry it home, one at a time. New ones come to the meadow for a while.
+    2. Or tug one out of the nest of somebody else. That takes a moment, longer where there are few, and the owner is warned.
+       Who flies off with a stolen one is slower.
+    3. Fire makes others let go. Who singes the thief of their own sheep has it back in the nest at once. Any other
+       sheep floats down with a parachute.
+       The breath is soon used up, and comes back slowly.
+    4. With more sheep the dragon grows: its fire reaches farther, but it is slower and turns worse.
+    5. Near the end an old dragon wakes up on the volcano. It goes to the fullest nest and throws sheep out, then to the next one.
+       Fire chases it away, but it takes several hits.
+
+    Tense: fetch one more, or look after the nest? Who leads is slower, and gets the visit of the old one.
+    The end: the time is up, or the whole flock is in one nest. Nobody is out: who is singed is only dazed for a moment.
+    In teams a team shares one nest, and its fire does nothing to its own riders.
+    Never: singed again right away, or in the first moments. A nest that is robbed again at once. A sheep that is lost for good.
+  `,
   realm: 'castle',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 5 },

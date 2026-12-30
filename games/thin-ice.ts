@@ -8,6 +8,22 @@ defineGame({
   name: 'Thin Ice',
   about:
     'Roll over fresh snow and your snowball grows. Let it go, and it throws people across the frozen lake. A really big one breaks the ice under everybody.',
+  story: `
+    You are on a frozen lake at night, everybody with a snowball, and the ice melts.
+    Aim: be the last one on the ice. It takes a few rounds, and sending somebody for a swim counts too.
+
+    1. The lake is covered with fresh snow. Walk over it, and the ball in front of you grows. The bigger it is, the slower you are.
+    2. Let it go, and it rolls ahead and throws over whoever it meets. A small one bursts there, a big one rolls on.
+    3. When a really big one bursts on the ice, the tile under it falls, and those beside it crack. Cracked ice falls the next time.
+    4. Rolled snow is gone, and comes back after a while, but not on cracked ice. So one has to move on.
+    5. After some time the lake melts, more or less from the shore to the middle, until nothing is left.
+
+    Tense: let the ball go now, or roll on for one that breaks the ice, slow and with everybody around?
+    A ball in front of you also stops a smaller one that comes.
+    The end: one is left, or one team. Who fell in comes up as a penguin on a floe and watches the rest of a short round.
+    In teams: a ball rolls past the own people, but the ice that it breaks is gone for everybody.
+    Never: a small ball that breaks the ice. Ice that falls without trembling first.
+  `,
   realm: 'north',
   costume: 'winter',
   rating: 'everyone',

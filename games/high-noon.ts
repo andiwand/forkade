@@ -36,6 +36,23 @@ defineGame({
   name: 'High Noon',
   about:
     'You are a vampire: run from shadow to shadow, from one crypt to the other. But the shadows move, because one of you is the sun, and who burns may be the next one.',
+  story: `
+    You are vampires who want to cross a sunny square in front of a castle, from the crypts on one side to those on the other.
+    Aim: most points when the time is up. Each crossing counts, there and back again.
+
+    1. Run from shadow to shadow. In the sun one gets hotter, in the shade one cools down, and at the crypts it is always shady.
+    2. The shadows turn, because one of you is the sun and steers the light. The sun scores for everybody who burns.
+    3. Who is too hot goes up in smoke and flies back as a bat to the crypts where this crossing began. So it only costs time.
+    4. After a short while somebody else is the sun: one of those who burnt, and of them who was the sun for the shortest time.
+       If nobody burnt, it is the one with the most points.
+    5. A parasol is a shade of one's own for a while, but one walks slower with it. A shove makes one lose it.
+    6. At the end it is high noon: the shadows get short, and each crossing counts more.
+
+    Tense: run now, or wait for a better shadow? Who shares a shadow may be shoved out of it.
+    The end: the time is up, and the most points win. Nobody is ever out.
+    With two players, or if the host wants it so, nobody is the sun, and the light turns by itself.
+    Never: the same one as the sun twice in a row. A shove from a bat or from the sun.
+  `,
   realm: 'castle',
   costume: 'own',
   camera: 'top',

@@ -18,6 +18,22 @@ defineGame({
   name: 'Opposites',
   about:
     'Everybody is a magnet, plus or minus, and all of them go off at the same moment, on the beat. The same poles throw each other apart, others pull each other over. So near the edge you want to be different from your neighbour, and near the middle the same. You have one switch for each beat: use it at the last moment and you hit twice as hard.',
+  story: `
+    You are magnets on a round platform in space, plus or minus, and all of you go off at the same moment, on the beat.
+    Aim: send the others over the edge, and stay on the platform. Most points at the end win.
+
+    1. A ring draws together until the beat, so everybody sees when it comes. An arrow shows each player where it would throw them.
+    2. On the beat the same poles push each other away, and different ones pull. The nearer they are, the stronger.
+    3. The big magnet in the middle does the same: it pushes who has its pole and pulls the others. After a beat it may change.
+    4. Everybody can switch their pole once for each beat. Who does it just before the beat hits harder, and is moved less.
+    5. The platform gets smaller all the time. Towards the end the beat is faster, and points count double.
+
+    Tense: switch early and be safe, or at the last moment? Then the others may switch too, and all is different again.
+    The end: the time is up. Who falls is soon back, and the point goes to who gave the strongest push outwards.
+    Who falls without such a push only loses time.
+    Teams: a push over the edge by the own team gives nobody a point.
+    Never: somebody who is pushed before the others: first all forces are counted, then all fly. A second switch in the same beat.
+  `,
   realm: 'moon',
   camera: 'top',
   rating: 'everyone',

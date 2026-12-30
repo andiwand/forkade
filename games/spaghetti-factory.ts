@@ -33,6 +33,23 @@ defineGame({
   name: 'Spaghetti Factory',
   about:
     'Build conveyor belts from the hoppers to your pot, and from the pot to the window. The dish changes: stop the belts with what is not in it, or the pot spoils. The first team with enough plates wins. You can’t break the belts of the others, but nobody says you can’t turn one around for a moment.',
+  story: `
+    You are cooks in one of two kitchens in a toy factory, and conveyor belts do the work.
+    Aim: be the first team with enough plates of spaghetti at its window.
+
+    1. The floor is empty. Lay belts from the hoppers to the pot, and from the pot to the window. Each team has a mirror image of the same place.
+    2. The pot cooks when everything for the dish is in it. Too much of one thing does no harm.
+    3. The dish changes again and again. What is not in it spoils the pot, which then has to be rinsed, so stop or turn that belt in time.
+       The dish with everything in it counts twice.
+    4. Crates fall onto the floor, on the same place in both kitchens, and break the belt below. Clear them away, and mend the line.
+    5. Walk over to the others and turn one of their belts by hand. It works only now and then, and the belt soon jumps back.
+       Shoving is fine, too.
+
+    Tense: mend one's own line, or go over and turn one of theirs? Is the wrong belt stopped before the pot spoils?
+    The end: enough plates, or the time is up and the team with more plates wins. The same number is a draw. Nobody is ever out.
+    A smaller team is quicker on its feet.
+    Never: breaking the belts of the others, or building on their floor. A pot that spoils right after the dish has changed.
+  `,
   realm: 'toyfactory',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },

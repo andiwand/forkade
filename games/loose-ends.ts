@@ -53,6 +53,23 @@ const LIGHT = [
 defineGame({
   name: 'Loose Ends',
   about: 'Every plane pulls a long paper streamer. Cut the others off with your propeller, and what you cut is yours. The longest streamers win.',
+  story: `
+    You fly a small plane over a bay, and pull a long paper streamer behind you.
+    Aim: have the longest streamer at the end of each round. All metres of all rounds count together.
+
+    1. Everybody starts from a deck of their own at the edge of the bay, with a streamer of the same length.
+    2. Whoever crosses behind another plane cuts its streamer with the propeller, and what is cut off is theirs.
+    3. Balloons hang in rows, also below the arches. Each makes the streamer longer, and a whole row by one plane gives more.
+    4. In the middle of a round an airship brings the mail: a golden streamer for everybody to cut pieces from.
+    5. Boost helps to catch somebody, a loop to shake somebody off. Both use up the same tank, which fills again.
+    6. Who hits a rock loses control for a moment and some paper. Two planes that bump only lose control.
+
+    Tense: a long streamer is worth the most, and is the easiest to cut. Hunt for more, or get away with what I have?
+    The end: the time of the last round is up, and the most metres win. Nobody is ever out.
+    In teams nobody cuts their own team, and the metres of all count together. A smaller team has no disadvantage.
+    Never: a streamer that is gone completely. A cut in the first moments of a round, or twice in the same moment.
+    Weapons: the only thing that breaks is paper.
+  `,
   realm: 'lagoon',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },

@@ -49,6 +49,22 @@ defineGame({
   name: 'Snow Paws',
   about:
     'Three dog sled races through the snow. Pick up the dogs that wait at the road: more paws pull faster, and slide wider. Crash, and one of them runs off.',
+  story: `
+    You stand on a dog sled in the snow, and the more dogs pull it, the faster it goes.
+    Aim: most points after a few races on different tracks. Each place in a race gives points.
+
+    1. Everybody starts with the same few dogs. The first one looks like one's own pet, and never runs off.
+    2. Dogs without a sled wait beside the road. Drive through one, and it joins, until the sled is full. Later another one waits there.
+    3. More dogs pull faster, but hold the curve worse. The brake turns tighter, and on the ice nobody holds the curve.
+    4. All dogs can sprint for a moment, and then need a breath.
+    5. Who crashes loses a dog, and so does who is rammed hard. It waits right there for the next sled, also for one's own.
+    6. Beside the road it is slow. Who is far behind gets a little help.
+
+    Tense: one dog more for the straight, or fewer for the curves? Sprint now, or after the bend?
+    The end: when the first one is through, the others have a little time left, and then get the points of the place where they are.
+    In teams: the points of the team count. Who rams a friend takes a dog from the own team.
+    Never: a sled without a dog. Several dogs lost in one crash. A short cut that counts.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   music: { style: 'sunny' },

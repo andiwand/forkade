@@ -253,6 +253,23 @@ defineGame({
   name: 'Wrong Floor',
   about:
     'The lift stops at one wrong floor after the other, each with a tiny rule: stand on red, touch the duck, do not move! Follow it until the doors are shut, and shove the others a little.',
+  story: `
+    You are all in one lift that stops at one wrong floor after the other, and each floor has a tiny rule.
+    Aim: most points at the end. Do what the floor says until the doors are shut.
+
+    1. The lift rides, the doors open, and what stands behind them shows the rule. It is also written over the doors.
+    2. The doors shut slowly: they are the clock. Who is right when they are shut gets a point, and more for many floors in a row.
+    3. The rules: stand on a colour or not on it, don't move, be the highest, touch the duck, make groups of so many,
+       jump over the bar, don't have a bomb.
+    4. Everybody can shove a little, also who is wrong already. A shove off the right tile is the joke of the game.
+    5. At first a glow shows who is right. Later it is gone, the doors are faster, and a group may change its size halfway.
+    6. The basement: quick rules one after the other without a ride. They count double, and the last one even more.
+
+    Tense: stay safely in the right place, or go and shove somebody out of theirs?
+    The end: after the last rule in the basement. Who is wrong loses only this floor and the row, and is back at the next one.
+    Teams: the points count together, and a shove leaves the own team alone.
+    Never: somebody who falls out of the lift, or has to watch. The same floor twice in a row on the way down.
+  `,
   realm: 'manor',
   camera: 'top',
   costume: 'own',

@@ -18,6 +18,23 @@ defineGame({
   name: 'A Piece of Cake',
   about:
     'In the window of the bakery hangs the picture of a cake, and there is only a little room in front of it. Have a look, remember as many layers as you dare, and run back to bake it from memory. You may peek at the cakes of the others, but who says that theirs are right?',
+  story: `
+    You are bakers, and the picture of the cake that you have to bake hangs in a window far away from your plate.
+    Aim: get the layers right, from the bottom to the top, and be done before the others.
+
+    1. The picture can only be seen from a small place in front of the window. Everybody has the same one.
+    2. One remembers as many layers as one dares, takes them from the shelves one by one, and puts them on the cake.
+    3. Everybody can peek at the cakes of the others, but nobody says whether those are right.
+    4. When all layers are on it, one hears how many are wrong, but not which. Then one takes them off again from the top.
+    5. A shove makes somebody drop the layer that they carry.
+    6. The first cake that is right leaves the others only a short while. The cakes get higher from round to round.
+
+    Tense: remember a few layers and walk more, or many and risk a mistake?
+    The end: a round is over when all cakes are right, or the time is up. Each layer in the right place is a point, also on a cake
+    that is not done, and a cake that is right gives more, the most for the first. Nobody is ever out. Most points win the match.
+    Teams: all of a team bake one cake together, and it has one layer more.
+    Never: the same flavour twice in a row in the picture. Hands on the cake of somebody else. The picture for who is not at the window.
+  `,
   realm: 'candy',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 5 },

@@ -209,6 +209,24 @@ defineGame({
   name: 'Bonk Voyage',
   about:
     'Six fighters brawl on a floating island. Every hit adds to your damage, and the more you have, the farther you fly. Bonk the others off the screen, jump twice to come back, and grab the star for a MEGA special.',
+  story: `
+    You are one of six fighters on a small floating island over the sea, seen from the side.
+    Aim: most points when the time is up. One gets them for bonking others off the screen.
+
+    1. Everybody has a fighter, and may change it at the beginning. Each has a weight, a speed and a special of their own.
+    2. Hits take no health. They add to the damage, and the more somebody has, the farther the next hit throws them.
+    3. A quick hit is safe and weak. A smash is strong, and stronger when it is held, but one hardly walks meanwhile, and a hit ends it.
+    4. Who flies off can come back: a second jump, and the special, which also lifts in the air. A hit gives the second jump back.
+    5. Now and then a star appears. Who gets it has a MEGA special, once, and loses it by going out before.
+    6. At the end each bonk counts double.
+
+    Tense: hold the smash a little longer, or hit now? Follow somebody over the edge, or stay where it is safe?
+    The end: the clock. Who is out is back after a moment, without damage, and may take another fighter then.
+    A bonk counts for who hit last, if that is not long ago. Who falls off alone loses a point.
+    In teams: the points count together, and nobody can hit their own team.
+    Never: being hit right after coming back, before one strikes. Two stars on the island at the same time.
+    Going out over the top by one's own jump.
+  `,
   author: 'thomsl',
   realm: 'lagoon',
   camera: 'side',

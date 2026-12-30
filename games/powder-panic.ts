@@ -121,6 +121,22 @@ defineGame({
   author: 'Samira',
   about:
     'Race from the peak down to the village on skis or a snowboard. Each gate you miss costs 2 seconds. Fly over the edges, and spin for points, unless you land in the middle of one!',
+  story: `
+    You are at the top of a mountain, on skis or on a snowboard, and everybody races down to the village.
+    Aim: most points after a few runs. They come from the place in each run, and from spins in the air.
+
+    1. Behind the start stand two doors: skis are faster, a snowboard spins quicker. Who does not care keeps what they had last.
+    2. The piste swings from side to side, with gates on it. A missed gate costs time at the finish, but nobody has to go back.
+    3. Again and again it goes over an edge. On one side of it is a ramp, for a long jump with spins, on the other are arrows, for speed.
+    4. Spins count when one has landed. Who lands in the middle of one falls, and is slow for a moment.
+    5. The last jump counts double. Who is far behind gets a little faster.
+
+    Tense: ramp or arrows? One more spin, or is the snow already too close?
+    The end: the first one at the finish starts a short clock for the others. The time with the missed gates decides, so who is down first
+    need not win. Who is still on the way gets the points of their place, too. Each run has other curves and another light.
+    In teams everybody rides for themselves, and the points are added up.
+    Never: points for spins in a jump that goes over no edge. Somebody stuck between the trees: they are soon back on the piste.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   music: { style: 'sunny' },

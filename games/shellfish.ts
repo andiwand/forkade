@@ -21,6 +21,23 @@ defineGame({
   name: 'Shellfish',
   about:
     'Fetch pearls from the floor of the sea. Clams open and shut, the more you carry the slower you get, and there is air only under the diving bell. It does not wait for you!',
+  story: `
+    You are divers on the floor of the sea, and the only air is under a diving bell that does not stay where it is.
+    Aim: most points, for pearls that are brought to the bell. A pearl counts only when it is there.
+
+    1. Clams open and shut. While one is open, somebody can take the pearl out of it. It trembles before it shuts.
+    2. The best pearls are far out, in large clams that stay shut for longer, and they are heavy.
+    3. The more one carries, the slower one is. Everybody sees the pearls on the back of the others.
+    4. The bell rests for a moment, then a horn sounds, and it moves on. A ring on the floor shows where it goes next.
+    5. A bump makes somebody drop a pearl, and anybody can take it.
+
+    Tense: one more pearl, or back while there is air? And where will the bell be when I get there?
+    The end: the time is up, with a warning before. What is not at the bell then is worth nothing.
+    Nobody is out: who has no air left loses all they carry, which lies there for a while for everybody, and a bubble brings them
+    back to the bell.
+    In teams everybody dives for the points of the team, and a bump does nothing to friends.
+    Never: a bell that leaves without a sign, or goes somewhere else than the ring. A clam that shuts without trembling first.
+  `,
   realm: 'reef',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },

@@ -21,6 +21,23 @@ defineGame({
   name: 'Odd One Out',
   about:
     'Everybody in town looks like an NPC. Do your three secret errands without looking like a player, because a hunter is watching. When the clock strikes, the whole town does the same thing at once: join in. When the hunter says hello, wave back. When you hunt: who does not belong here?',
+  story: `
+    You are in a small town where everybody walks about and has things to do. Some of them are players, and one or two hunt.
+    Aim: do your secret errands without being noticed. As the hunter: find out who does not belong here.
+
+    1. In each round somebody else is the hunter, and everybody can see who that is. The others get a new look, like any citizen.
+    2. An errand takes a moment, and looks like what the citizens do there. Soon after it a bell rings, and the hunter sees where.
+    3. Now and then the clock strikes, and the whole town does the same thing at once. Who doesn't join in, or is late, stands out.
+    4. The hunter can say hello. Citizens who are near wave back, so a player has to do that too.
+    5. The hunter has only a few bullets. A citizen who is shot costs a point, and after a shot the people near it run away.
+    6. Who has done all errands slips away, and is safe for the rest of the round.
+
+    Tense: do the next errand now, or first walk around like the others? For the hunter: shoot now, or wait to be sure?
+    The end: a round is over when nobody is left in the crowd, the bullets are gone, or the time is up. Who was not found gets
+    points for it and glows. Who was found is out until the next round. Most points at the end of the match win.
+    Never: a match in which somebody never hunts. A clock that strikes while there is shooting.
+    A town in which all citizens react at the same moment: some are slow, so a slow player is not found out at once.
+  `,
   realm: 'plaza',
   players: { min: 2, max: 8, fill: 5 },
   use: [

@@ -37,6 +37,22 @@ defineGame({
   name: 'Quiver River',
   about:
     'One raft, one river, and everybody has a bow. Targets, balloons, coconuts and tin ducks come by on both sides, and whoever is first gets them. Hit after hit counts more, a miss begins again.',
+  story: `
+    You all stand on one raft with bows, and the river carries it past everything that one can shoot at.
+    Aim: most points at the end of the river. Nobody steers, and nobody shoots at each other.
+
+    1. The raft starts, and things come up on both banks: targets, balloons, coconuts in the palms, ducks on the water, gongs far back.
+    2. Balloons, coconuts and ducks are gone when somebody has hit them, so it matters who is first. Targets stay for everybody, and the
+       middle is worth most. A gong counts once for each.
+    3. Balloons fly off when the raft comes near. A golden one is worth the most, but it is small and faster.
+    4. Hit after hit counts more. One arrow that hits nothing, and the row begins again.
+    5. The parts of the river are a morning, a sunset and a night with lanterns. After the first one some targets walk.
+
+    Tense: the easy target now, or the golden balloon before it is too high? With a long row a miss hurts more.
+    The end: the raft arrives, and who was best on this part gets extra points. After the last part all points count.
+    In teams the best team on a part gets the extra points, and a smaller team is not worse off there.
+    Never: arrows that hurt somebody. Somebody left behind in the water: they stand on the raft again. A bow without arrows.
+  `,
   realm: 'lagoon',
   costume: 'ranger',
   rating: 'everyone',

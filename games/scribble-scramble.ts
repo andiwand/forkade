@@ -89,6 +89,23 @@ defineGame({
   author: 'Salista',
   about:
     'One of you draws a secret word on a giant canvas, and the others race to guess it. Run to the right word on the floor: the first one there scores and draws next. An early guess is worth more, but a wrong one costs a point and lands paint in your face. And some brushes have a mind of their own.',
+  story: `
+    You are in a gallery with one giant canvas. One of you draws a secret word on it, the others guess what it is.
+    Aim: most points after all drawings, as a good artist and as a quick guesser.
+
+    1. The artist alone sees the word, and draws with a few paints, a thin and a thick brush and a sponge.
+    2. The words to choose from lie on the floor in front of the canvas. They are all of one kind, so one has to look closely.
+    3. Whoever thinks to know it runs to the word and says it. The first right one scores, and the artist gets a part of that.
+    4. The earlier, the more it is worth, for both. So the artist wants to be quick, too.
+    5. A wrong word costs a point, and paint in the face: one has to wait a moment, and can't take that word again.
+    6. Who was right draws next, or everybody in turn if the host wants that. After the first drawings some brushes have a catch:
+       a shaky hand, a giant brush, paint that fades, or left and right the wrong way around.
+
+    Tense: guess now, or wait for one more line while the others run already?
+    The end: if the time runs out, nobody gets anything for that drawing. The last one counts double. Then the latest drawings hang
+    together in an exhibition, with a look at them before the match ends. Nobody is ever out.
+    Never: a guess before there is anything to see. A match in which somebody never draws. The same word twice in a match.
+  `,
   realm: 'gallery',
   costume: 'own',
   rating: 'everyone',

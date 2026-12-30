@@ -58,6 +58,23 @@ const bigger = (score) => Math.min(MOST, LEAST + 0.125 * Math.sqrt(score));
 defineGame({
   name: 'Growl Up',
   about: 'You hatch as a tiny dinosaur. Eat, and grow as big as a house! A roar shakes the food out of the others, and the coconuts off the palms.',
+  story: `
+    You are a dinosaur that has just hatched in a jungle clearing, tiny, and could be as big as a house.
+    Aim: be the biggest when the time is up. Who eats grows, and only the food counts.
+
+    1. In the egg everybody chooses what they will be. It is only the look: all kinds play the same.
+    2. They hatch in a circle, with the first bites right in front of the nest. Leaves are everywhere, a melon is rare and worth more.
+    3. Who is bigger is slower, but reaches further with the mouth and with the roar. Now and then one reads how big one is already.
+    4. A roar makes others in front tumble and lose a part of their food as berries. Anybody may eat them.
+       It also shakes the coconuts off the palms, and after a while new ones hang there.
+    5. Half way through, the volcano throws popcorn all over the clearing. Rings show where it lands.
+    6. The biggest wears a crown, so everybody sees whom to roar at.
+
+    Tense: go on eating in peace, or walk up to somebody big and roar? The own roar needs a moment before the next.
+    The end: the time is up, everybody dances, and the most food wins. Nobody is ever out. New plants often grow near who is behind.
+    In teams: the food of a team counts together, and a roar does nothing to the own team.
+    Never: food lost by the very small ones. The same one shaken twice in a row without a pause, or right after hatching.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },

@@ -24,6 +24,23 @@ defineGame({
   name: 'Wet Paint',
   about:
     'You are a blank canvas. Go close to a wall, dip your brush into its stripes for head, top and legs, strike a pose and hold still. You score when a critic comes near and does not notice. Now and then the lights go out: the walls change, and everybody has to be somewhere else when they come back. And not everything that looks like a person is one.',
+  story: `
+    You are a blank canvas in a gallery, and a critic looks for the fakes among the dummies.
+    Aim: most points after a few rounds. Hidden people score by daring, critics by finding them. The critics change with the rounds.
+
+    1. The critics see nothing yet. The others go to a wall, take the colours of its stripes for head, top and legs, and strike a pose.
+    2. The gallery opens. Who is hidden scores while a critic is near and could see them, and more when the critic is very near.
+    3. Critics splash who they think is alive. A dummy costs them points, and they see nothing for a moment.
+    4. Now and then the lights go out. Some walls and furniture change colour, the dummies stand somewhere else, and critics have to wait.
+       Who is still near the old place when the lights come back loses all paint.
+    5. Hidden people whistle now and then, and so do some dummies. One can turn that off.
+
+    Tense: a safe corner far away, or a place right where the critics pass? And for the critic: is that one alive, or a dummy?
+    The end: the time of the round is up, or all are found. Who stayed hidden gets extra points. The best score after all rounds wins.
+    Who is found is a critic from then on, and goes on scoring that way.
+    Never: a critic who sees the others paint, or run in the dark. A name, hair or a hat that gives a hidden person away.
+    Somebody who only watches because they were found.
+  `,
   realm: 'gallery',
   players: { min: 2, max: 8, fill: 6 },
   rating: 'everyone',

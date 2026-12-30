@@ -91,6 +91,24 @@ defineGame({
   name: 'Big Feet',
   about:
     'A whole team is one giant robot: left foot, right foot, fist and eyes. Only the eyes see which toy has to fall next. Walk in step, or you land on your bottom!',
+  story: `
+    You are one part of a giant tin robot in a toy town: left foot, right foot, fist or eyes. The other team is the other robot.
+    Aim: knock over the toy that has the star, and get more points that way than the other robot. The points of a team count together.
+
+    1. Only the eyes see the star over the next toy. They turn the robot to it, and tell the others where it goes.
+    2. A ring lights up under one foot after the other, on the beat. Whoever has that foot steps. In step the steps get longer,
+       and make a tune.
+    3. When the toy is close, the eyes honk. The feet rest for a moment, and the fist punches.
+    4. The right toy gives a point, and the next one gets the star. A wrong toy only falls, and each stands up again after a while.
+    5. Now and then the parts change hands, so everybody has to learn all of them. At the end the points count double.
+
+    Tense: step fast, or wait for the other foot? Two feet in the air, or a punch on one leg, and the robot sits on its bottom.
+    The end: the clock. The robot with more points jumps for joy, the other one sits down. Nobody is ever out.
+    With fewer people one has several parts. Who does nothing for a while is helped: their parts go on by themselves.
+    The next toy is about as far for both robots, but nearer to the one that is behind.
+    Never: points for hitting the other robot, that only costs it time. Being hit again right after getting up.
+    Both feet for one person, unless they are alone in the robot.
+  `,
   realm: 'toyfactory',
   costume: 'own',
   camera: 'top',

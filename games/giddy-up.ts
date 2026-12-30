@@ -54,6 +54,23 @@ const RISE = 0.38;
 defineGame({
   name: 'Giddy Up',
   about: 'Three horse races over hedges, walls and water. Be at the top of your jump right over the fence, and the horse flies on faster and faster.',
+  story: `
+    You ride a horse in a few races through the country, each on another track, over rails, hedges, walls and water.
+    Aim: most points in all races together. Each race gives them by place.
+
+    1. Everybody starts in rows, and who has the fewest points so far stands in front.
+    2. Fences stand where the road is straight. Who is at the top of the jump right over one is faster for a moment,
+       and each perfect jump in a row makes the horse a little faster, until the row is over.
+    3. A jump that is only high enough gives nothing. Who is too low goes through the fence, is slow for a moment, and the row is over.
+       Riding around a fence ends the row, too. Rails that somebody hit lie on the ground for a while, and are in nobody's way.
+    4. Carrots stand in the curves, on the longer way. One spurs the horse with them, also out of a stumble, but can carry only a few.
+    5. Who is behind rides a little faster. When the first one is through, the others have a short time left.
+
+    Tense: jump now, or a moment later? Too early costs the perfect jump, too late the whole row.
+    The end: after the last race the points of all races count. Who doesn't get through in time still gets the points of their place.
+    In teams: the points count together. Who has a horse of their own rides it here, but it is no faster.
+    Never: a fence in a sharp curve, or two in one jump. A fence that stops a horse for good. A way ahead by a short cut.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   music: { style: 'bouncy' },

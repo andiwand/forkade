@@ -12,6 +12,24 @@ defineGame({
   name: 'Longship',
   about:
     'Bring the ship home together. Row, bail, mend leaks, stamp out fires, steer around the ice and chop at whatever comes out of the sea. There are never enough hands. Maybe one of you does not even want to arrive.',
+  story: `
+    You are the crew of a longship on a rough sea, far from home, and there is always one job more than there are hands.
+    Aim: bring the ship to the harbour together, before it is full of water.
+
+    1. Rowing makes it faster, and without rowers it soon hardly moves. Water in the ship makes it slower too.
+    2. Things go wrong, more and more often on the way: leaks, and lightning that sets the deck on fire. A fire that nobody
+       stamps out leaves holes. So mend, stamp and bail.
+    3. A big wave is announced: who doesn't duck is thrown over, and the ship takes in more water.
+    4. A tentacle comes up at the side. It beats holes into the deck until somebody has chopped at it often enough.
+    5. Ice ahead: somebody has to hold the rudder in time, or the ship springs leaks and nearly stops.
+    6. Close to home a lighthouse comes in sight.
+
+    Tense: row on, or first bail? Every hand at one job is missing at another. More people have more trouble, too.
+    The end: at the harbour the crew has won, all of them. When the ship is full of water it sinks, and they have lost.
+    Who falls into the sea is back on the ship at once, cold and stunned for a moment. Points only show who did how much.
+    With a saboteur, if the host wants it and enough people play: one of them drills holes in secret, and wins when the ship sinks.
+    Never: crew members who hurt each other. A wave that fills the ship to the brim by itself.
+  `,
   realm: 'north',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 5 },

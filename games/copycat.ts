@@ -26,6 +26,23 @@ defineGame({
   name: 'Copycat',
   about:
     'Walls come over the water, and each has a few figures cut into it. Stand in front of one and take its pose, then the wall goes right through you. Everybody else goes for a swim. Every wall is faster, has fewer figures, and some of them hide the figures before they arrive. A little shove is allowed.',
+  story: `
+    You stand on a wooden stage over the water, and walls come towards you, with a few figures cut into each.
+    Aim: be in front of a figure, in its pose, when the wall arrives. Most points when the time is up win.
+
+    1. One sees the wall from far away, looks for a figure and runs to its lane.
+    2. There one takes the pose and holds it: straight, arms out, arms up, or a ball.
+    3. Who fits goes right through and scores. From a few walls in a row on, each counts double.
+    4. Who doesn't fit is thrown into the water, and the row is over.
+    5. Each wall is faster, up to a limit, and there are fewer figures, so people have to share one or push for it.
+    6. Later some walls hide their figures before they arrive. One has to remember them.
+
+    Tense: go for the near figure where everybody is, or for the far one? A shove at the right moment costs somebody the wall.
+    The end: the clock. Nobody is out: who falls into the water is back on the stage at once.
+    In teams: the points count together, and one can't shove the own team.
+    Never: a wall without any figure. A wall that hits somebody from behind who has just come back,
+    or one that counts for them when it is almost there.
+  `,
   realm: 'lagoon',
   costume: 'own',
   rating: 'everyone',

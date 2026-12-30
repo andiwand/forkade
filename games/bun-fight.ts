@@ -147,6 +147,25 @@ const ahead = (side, x) => (x.pos ?? x)[0] * way(side);
 defineGame({
   name: 'Bun Fight',
   about: 'Two bakeries send their buns down the street. Clear the way for yours, knock over the cupcakes one after the other, and then the bakery behind them!',
+  story: `
+    You are bakers of two bakeries at the ends of one street, and your buns march to the other side by themselves.
+    Aim: knock over the cupcakes of the others, one after the other, and then their bakery.
+
+    1. First everybody chooses a tool: a tough rolling pin, a piping bag that shoots far, a sugar shaker that heals, or a quick whisk.
+       What a bot has one can take, what another person has not.
+    2. Buns come in waves and fight what they meet. The bakers go with them and clear the way. Every third blow in a row is a big one.
+    3. A cupcake throws cherries, at buns first. So one goes in behind the buns, and not alone.
+    4. A few times a bell rings, and everybody chooses one of two cards that make them better, or their waves larger.
+    5. Now and then the old oven on the square is hot. The team that stands around it alone gets a gingerbread giant,
+       which goes straight for the cupcakes.
+    6. In the second half it is rush hour: more buns, more giants, and everything crumbles faster.
+
+    Tense: fight for the oven, or push on in the street? One hit more, or home to get well?
+    The end: a bakery falls, or the time is up. Then it counts what still stands, how whole it is, and last the points.
+    Who has no health left sits at home, white with flour, and is soon back. Later in the game it takes longer.
+    Who has lost more cupcakes gets more buns and a stronger giant.
+    Never: damage to a cupcake or a bakery while one in front of it stands. Being hit right after coming back.
+  `,
   realm: 'candy',
   costume: 'own',
   rating: 'everyone',

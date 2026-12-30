@@ -20,6 +20,11 @@ describe('built-in games', () => {
     });
 });
 
+test('each built-in game says what it is meant to be', () => {
+  const all = readdirSync('games').filter((f) => f.endsWith('.ts') && f !== 'forkade.d.ts');
+  expect(all.filter((f) => !/\n {2}story: `\n/.test(readFileSync('games/' + f, 'utf8')))).toEqual([]);
+});
+
 describe('the guide', () => {
   const games = [...readFileSync('docs/making-games.md', 'utf8').matchAll(/```js\n(defineGame[\s\S]*?)```/g)].map((m) => m[1]!);
   test('has games', () => expect(games.length).toBeGreaterThan(1));

@@ -26,6 +26,23 @@ defineGame({
   name: 'Same Again',
   about:
     'Bring the rubber ducks home before time runs back. Then a copy of you does it all again, while you hold a door open for it or fetch the next duck: just never run into a copy.',
+  story: `
+    You are in a museum full of rubber ducks, and the same few seconds happen again and again.
+    Aim: most points after a few loops, for ducks that you and your copies carry to the pond.
+
+    1. In the first loop everybody just fetches ducks. One walks over a duck to take it, and is slower with it.
+    2. Time runs back, everybody goes home the way they came, and all ducks are in their places again.
+    3. Now there is a copy of everybody, which does what they did in the loop before, and scores for them. So one does something else.
+    4. The royal ducks are worth more, and sit behind doors. A door is open only while somebody stands on its plate, a person or a copy.
+       Who holds a door gets a share of each duck that somebody else takes behind it.
+    5. With each loop there is one more copy of everybody, and it gets crowded. Whoever runs into one is dazed, drops the duck,
+       and gives a point to the owner of the copy, unless it is their own.
+
+    Tense: fetch a duck now, or stand on a plate for all the loops to come? Is there still a way through all the copies?
+    The end: a loop ends when all ducks are in the pond, or the time is up. In the last one every duck counts double. Nobody is ever out.
+    Never: a crash with a copy at the pond or right at the start, where one can't avoid it. A crash that takes a point from who has none.
+    More copies than one can look at: with many players there are fewer loops.
+  `,
   realm: 'gallery',
   costume: 'own',
   rating: 'everyone',

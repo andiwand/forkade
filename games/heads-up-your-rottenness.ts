@@ -37,6 +37,22 @@ defineGame({
   author: 'thomsl',
   about:
     'A giant zombie wizard king against everybody else. Only shots at his head hurt him, and one of them breaks his healing spell. Help up who is on the floor: when all of you lie there, he has won. Is thomsl here? Then thomsl is the king!',
+  story: `
+    One of you is a giant zombie wizard king in the yard of his castle, all the others are heroes with pistols.
+    Aim: the heroes shoot at his head until he falls. The king knocks them all down, or holds out until the time is up.
+
+    1. Each round begins with the king at his throne and the heroes at the other end. Walls and gravestones stand between them.
+    2. He throws balls of fire that burst, calls lightning under everybody at once, and shakes the ground when he lands from a jump.
+    3. When he is hurt he can pray and heal. He stands still then, and a shot at his head breaks the spell and hurts him more.
+    4. Low on health he gets furious, and his fire comes faster.
+    5. Who has no health left sits on the floor. A friend who stays close gets them up again, and after a while they get up alone.
+
+    Tense: help up a friend, or go on shooting while he heals? For the king: heal now, or first hide from them?
+    The end: the king falls and all heroes score, or he scores alone, and more. Also points for breaking a spell, for helping,
+    and for the best aim. After all rounds the most points win.
+    If the player thomsl is here, they are always the king. Else, or if the host wants it so, everybody is the king equally often.
+    Never: a shot at his body that hurts him. Heroes who hurt each other. Lightning without a circle that one can run out of.
+  `,
   realm: 'castle',
   costume: 'ranger',
   rating: '12',

@@ -27,6 +27,22 @@ defineGame({
   name: 'Nobody Move',
   about:
     'Pies fly through the canteen, but only while somebody walks. When all stand still, they hang in the air. Bring five orders across together, before the time is up!',
+  story: `
+    You are waiters in a canteen where pies fly across the floor, but time runs only while somebody walks.
+    Aim: bring all the orders across together, before the time for each of them is up.
+
+    1. Food goes from the kitchen to the guests, and dirty plates go back. Whoever has crossed carries the next thing the other way.
+    2. Ovens throw pies along the lanes between the two sides. The more people walk there, the faster the pies fly.
+    3. When all stand still, the pies hang in the air, and the music stops. One can look, and plan the next steps.
+    4. Who gets a pie in the face can't move for a moment, goes back to the side they came from, and costs everybody some time.
+    5. Each order has faster pies and less time than the one before, and the birthday cake comes last.
+
+    Tense: the clock on the wall never stops. Do I walk now, while a friend stands in front of a pie?
+    That is why one can call "Nobody move!", and why whoever makes time run shines.
+    The end: all orders are out, and everybody has won, or one came too late, and nobody has. Nobody is ever out.
+    Never: a winner among the players. Pies that move on while everybody stands still, or because somebody walks on the safe sides.
+    One player who spoils it for all: more and more pies in one order cost no more time, and that player moves time less.
+  `,
   realm: 'toyfactory',
   costume: 'own',
   rating: 'everyone',

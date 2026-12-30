@@ -132,6 +132,23 @@ defineGame({
   about: 'Walk through a door to play. Ask the computer for a new game.',
   lobby: true,
   rating: 'everyone',
+  story: `
+    You are at the place where everybody meets between the games: a round deck with a fair, a stable and a forest around it.
+    Aim: none. One finds a game and people to play it with, and has something to do until it starts.
+
+    1. A few games have a door here, each day others, with things of their world beside it. The door in the middle shows all games.
+    2. At the computer one makes a new game, at the mirror one changes one's look, and at a table one plans a game night.
+    3. To play around: football, a bow and targets, a trampoline, a dance floor, a jukebox, and arcade machines with small games.
+    4. To ride: a carousel, a Ferris wheel, a balloon, a cable car up to a lookout, a helicopter for one, and horses.
+    5. Dogs and cats walk around, come along and like snacks. In the forest they chase squirrels and birds, which get away.
+    6. Whoever likes it quiet sits down at the campfire, in the forest or up on the mountain.
+
+    Good when: two people who wait find something to do together without a word about rules.
+    What counts: only the best with the bow and the highest jump, with a name on it. The goals are counted for red and blue.
+    The rides start by themselves when somebody is in, and the helicopter and the horses find their way back alone.
+    Never: an end, or a winner. A fall that hurts: from high above a parachute opens, and who falls out of the world comes back.
+    A bow that somebody takes along: whoever leaves the archery range has it no more.
+  `,
   realm: 'arcade',
   players: { min: 1, max: 32, fill: 0 },
   duration: 0,

@@ -76,6 +76,24 @@ const CALL = 25;
 defineGame({
   name: 'Moving Day',
   about: 'Carry everything out of the house and into the truck. A big piece needs two of you, one at each end. Mind the doors, and mind the vases!',
+  story: `
+    You are movers, and everything in the house has to go into the truck.
+    Aim: empty the houses of all families before the time is up. All win together, or nobody does.
+
+    1. Big pieces stand in the rooms. Two carry one, one at each end, and pull each other along.
+       Alone one can only drag it, and that is much slower.
+    2. The doors are the hard part: a big piece that gets stuck slips out of the hands.
+    3. Small things are carried by one, and can be thrown into the truck.
+    4. Vases stand in the way. One breaks when something big runs over it or when it lands hard, and that costs time.
+    5. Now and then the family wants one piece first. It is worth double until they want another one.
+    6. The house is empty: the truck drives off and comes back, and the next family has a little more to carry.
+
+    Tense: take the short way past the vases, or the slow one? Help at the sofa, or quickly get the lamp?
+    The end: the last house is empty, or the time is up. The points only show who has carried how much.
+    Few people have less to carry and more time.
+    Never: a house that can't be emptied: what is broken no longer counts, a small thing that gets lost comes back,
+    and who falls asleep at one end lets go. A vase that breaks in the truck.
+  `,
   realm: 'toyfactory',
   rating: 'everyone',
   music: 'quirky',

@@ -69,6 +69,24 @@ defineGame({
   name: 'Timber!',
   about:
     'A tree falls away from you, a little with the wind, and takes every neighbour with a notch along. Cut notches first, then bring down the whole row: the longer it is, the more it is worth. But anybody can make the last hit!',
+  story: `
+    You are lumberjacks on a hill in autumn, all in the same wood, and each tree can take others along.
+    Aim: most points when the time is up. A long row brings far more than the same trees one by one.
+
+    1. Chop, and a tree gets a notch. The last hit brings it down, away from who made it and a little with the wind, which turns.
+    2. It takes neighbours with a notch along, and those take the next ones. Each tree in a row is worth more than the one before.
+       One without a notch stands firm, gets a notch, and turns the falling tree aside.
+    3. All points of a row go to who made the last hit, no matter who cut the notches.
+    4. The trunks roll down the hill, over people and into trees. Chop them up, and collect the wood for a few points more.
+    5. A hit with full breath is stronger, and who has none left has to wait. Now and then a better axe sticks in a stump, for a while.
+    6. The old giant takes very many hits and is worth a lot. Near the end it cracks, and a few more are enough.
+
+    Tense: one notch more for a longer row, or bring it down before somebody else does?
+    The end: the time is up, and what falls then still counts. Nobody is ever out: who is under a tree lies flat for a moment,
+    and that brings points to who felled it.
+    In teams: the points count together, and a tree on the head of a friend brings nothing.
+    Never: a healthy tree that goes down with its neighbour, except in the way of the old giant. A second old giant.
+  `,
   realm: 'arcade',
   costume: 'ranger',
   rating: 'everyone',

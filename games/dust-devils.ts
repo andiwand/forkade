@@ -45,6 +45,23 @@ const DAY = {
 defineGame({
   name: 'Dust Devils',
   about: 'Three kart races through the canyon. Hold the slide in a curve and let go for a boost, and keep a turbo for the last bend.',
+  story: `
+    You drive a kart through a canyon, in a cup of a few races, each on another track and in another light.
+    Aim: most points in the whole cup. Each race gives them by place.
+
+    1. Everybody starts in rows, and who has the fewest points so far stands in front.
+    2. In the curves one slides, and letting go gives a boost. A longer slide gives a longer boost. Beside the road one is slow.
+    3. Arrows on the road give a boost, and boxes an item: a turbo, tar to drop behind, or a horn that makes who is near spin.
+       In front one gets more tar, at the end more turbos.
+    4. Who is behind drives a little faster, so the field stays together.
+    5. When the first one is through, the others have a short time left. Who is still on the way then gets the points of their place.
+
+    Tense: slide longer for more boost, or let go before the edge of the road? Use the item now, or keep it for the last bend?
+    The end: after the last race the points of all races count. Nobody is out in between.
+    In teams: the points count together, and tar and horn do nothing to the own team.
+    Never: a way ahead by a short cut. A second item while one still has one. Spinning again right after a spin.
+    Somebody lost in the country: who is too far away from the road is put back onto it.
+  `,
   realm: 'canyon',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },

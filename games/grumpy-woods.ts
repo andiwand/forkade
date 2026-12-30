@@ -138,6 +138,23 @@ const round = (e, p: Player) => V.bend(e.turn, V.turn(e, p));
 defineGame({
   name: 'Grumpy Woods',
   about: 'Carry the flame home through the woods before it is night. Everybody has a role. What one friend stops, another one breaks!',
+  story: `
+    You are friends in the woods in the evening, and carry a flame home from fire to fire. The grumps who live there don't like it.
+    Aim: light every fire up to the one at home, all together, before it is night and before the flame goes out.
+
+    1. Everybody has a role: knight, shield, archer or mage. At the last fire that burns one can change it.
+    2. One carries the flame, slower and without fighting. It loses light on the way, and grows again when it lies at the last fire.
+    3. Between two fires the way parts around a thicket. Signs say who lives on each side, and half way they come out.
+    4. A new fire needs the flame close to it and no grumps around. It takes a part of the flame, and calls the next grumps.
+       So stay, fight, and let the flame grow. But who stays too long gets visitors again.
+    5. A troll sits on the last piece of the way. One keeps him busy, the others go for his soft back.
+
+    What one stops, another one breaks: who is frozen or pushed over takes far more from a friend than from who stopped them.
+    Tense: go on with a small flame, or wait while the evening passes? Who carries, and who protects them?
+    The end: the fire at home burns and all have won, or the flame is out or night has come, and all have lost.
+    Who has no hearts left sits down until a friend helps, or gets up alone after a while. Each fall costs light.
+    Never: friends who hurt each other. A grump that is killed: it cheers up and leaves. A flame kept by somebody who only stands around.
+  `,
   realm: 'arcade',
   costume: 'own',
   rating: 'everyone',

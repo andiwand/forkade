@@ -217,6 +217,26 @@ defineGame({
   name: "Where's the Fire?",
   about:
     'One fire engine, one crew, and a town that keeps catching fire. Drive there, plug the hose into a hydrant, splash, and hold the sheet for whoever has to jump. Save as many houses as you can, together.',
+  story: `
+    You are the crew of the only fire engine, and the town keeps catching fire.
+    Aim: save as many houses as you can, all together, before too many are only soot.
+
+    1. The bell rings, and everybody gets onto the engine. Who is late is put aboard. One drives, the others hold on and ring the bell.
+    2. The way there. Arrows show it. Ducks cross the street, and the engine waits for them: the horn makes them hurry.
+       The house burns all the while.
+    3. The fire. One brings the big hose to a hydrant and turns on the water, the others take a hose each and splash.
+       Too many hoses at one hydrant are weak, then a second one helps. Fire that is left alone spreads over the house.
+    4. People wait on the balcony. Somebody holds the sheet under them, and they jump.
+    5. From a burning roof a spark can fly next door, slowly enough to splash it. Then two houses burn. Who goes to the wheel can
+       call everybody back onto the engine, to drive nearer.
+    6. When all is out and nobody waits any more, the house is saved, and the bell rings again. Each fire is harder than the last.
+       Soon it is the bakery, and its oven throws burning buns: splash them, or catch them with the sheet.
+
+    Tense: who gets the water, who holds the sheet, and who splashes, while the house gets blacker?
+    The end: the time is up, and all win together if they have saved a house. Too many sooty houses, and all have lost.
+    Never: a person hurt or out: without a sheet they climb down, only black in the face. The bakery as the first fire.
+    An engine that drives by itself while a person has the wheel. Sparks that set the whole street on fire at once.
+  `,
   realm: 'plaza',
   costume: 'worker',
   rating: 'everyone',

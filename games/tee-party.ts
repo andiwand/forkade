@@ -510,6 +510,23 @@ defineGame({
   name: 'Tee Party',
   about:
     'Minigolf for everybody at once. Nobody waits, and balls bump: knock the others off the line, or into the pond. Few putts make many points, and the last hole has giant balls.',
+  story: `
+    You play minigolf in a park, all at once, and the balls bump into each other.
+    Aim: most points after a few holes. The fewer putts, the more points.
+
+    1. One sees the whole hole for a moment, and then one's own ball. The holes are in another order each time, each with a trick of its own:
+       a mill, a loop, a ferry, a ski jump, bumpers.
+    2. Nobody waits for a turn. Hold to draw back, let go to putt, and go on as soon as the ball is slow. Dots show the first part of the way.
+    3. Balls knock each other away, off the line or closer to the cup. Too fast, and the ball hops over the cup.
+    4. A ball in the water comes back to where it lay. That costs a putt, but not when somebody else has pushed it in.
+    5. Who is in stands beside the green. The first one gets a little more. When most are in, the others have to hurry.
+    6. The last hole has giant balls, and its putts count double.
+
+    Tense: a careful putt, or a hard one before the others are in the way? Wait for the mill, or go now?
+    The end: a hole ends when all balls are in or the time is up. Who is not in gets nothing for it, and is back for the next one.
+    In teams: only the best ball of each team counts, so the rest can get in the way of the other team.
+    Never: waiting for one's turn. A ball that is knocked away before its first putt, or right where it came back from the water.
+  `,
   realm: 'plaza',
   rating: 'everyone',
   players: { min: 1, max: 8, fill: 6 },

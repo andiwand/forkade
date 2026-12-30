@@ -27,6 +27,23 @@ defineGame({
   name: 'The House Wins',
   about:
     'One of you is the house, with doors, trapdoors and barrels, and the others carry keys to the front door to get out. What turns red is about to happen, and who falls into the cellar closes a lock again.',
+  story: `
+    One of you is the house itself, and looks down on the others, who are locked up in it and want out.
+    Aim: most points when everybody was the house equally often. Runners open the front door together, the house keeps them in until time is up.
+
+    1. The runners begin in the hall. Keys lie in the rooms, and each one opens a lock of the front door. Who carries one is slower and glows.
+    2. The house pays for everything with energy, which comes back by itself: it shuts doors, pulls carpets away over the cellar,
+       and rolls barrels through a row of rooms. Lights out makes it dark for the runners.
+    3. What turns red is about to happen. Runners stop, run on, or jump over barrels and holes.
+    4. Who falls into the cellar loses the key, closes a lock again, and is soon back in the hall. A barrel only knocks the key out of the hands,
+       and it stays there for somebody else.
+    5. The more locks are open, the faster the energy of the house comes back.
+
+    Tense: for the runners, over the carpet now or wait? For the house, a small trap now, or save up for a better one?
+    The end: all locks are open and the runners are out, or the time is up and the house wins the round. Then the next one is the house.
+    Points for each lock and for getting out, and for the house for each fall and for keeping them in.
+    Never: a door, carpet or barrel without a warning. Two carpets at once. A trapdoor in the hall. A new key right at the front door.
+  `,
   realm: 'manor',
   camera: 'top',
   rating: 'everyone',

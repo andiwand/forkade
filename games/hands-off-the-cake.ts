@@ -53,6 +53,22 @@ const SIZES = { post: [0.7, 1.9, 0.7], sack: [0.6, 0.7, 0.6], berry: [0.5, 0.6, 
 defineGame({
   name: 'Hands Off the Cake',
   about: 'Geese, tomatoes and gnomes want your cake. The towers shoot by themselves, but you have to carry them to the right path and feed them.',
+  story: `
+    You have a garden with one big cake in the middle, and geese, tomatoes, snails and gnomes come for it.
+    Aim: keep at least one slice until the end, all together. The towers shoot by themselves, but only you can carry, turn and feed them.
+
+    1. Paths lead to the cake from every side. Arrows and a word on the screen say from where the next wave comes, and who.
+    2. Carry towers to that path and put them down looking at it: a tower sees only what is in front of it. Carrying makes one slower.
+    3. A tower runs empty. Take a sack from a barrel and bring it there.
+    4. Each kind wants something else: tomatoes are fast and need honey, shots from ahead bounce off snails,
+       and gnomes sit down on a tower, which is stuck until somebody lifts it.
+    5. With empty hands one can shoo away what is close. Berries from the beds make new slices, so there is always something to do.
+    6. The last wave is Mother Goose. She takes a lot, and tries another side when she has had enough of one.
+
+    Tense: feed the towers here, or carry them over to where the next ones come from? There are never enough hands for both.
+    The end: Mother Goose is beaten or the time is up, and all have won if some cake is left. Without cake all have lost.
+    Never: a wave without arrows before it. A wave from a side that the last one came from. Players who are hurt or out.
+  `,
   realm: 'arcade',
   costume: 'own',
   rating: 'everyone',
