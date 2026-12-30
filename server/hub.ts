@@ -645,6 +645,7 @@ export class Hub {
       case 'in':
       case 'act':
       case 'emote':
+      case 'pause':
         this.room(c)?.send({ t: 'msg', pid: c.user.id, m });
         return;
       case 'ping':

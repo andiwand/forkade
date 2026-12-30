@@ -30,6 +30,7 @@ import {
   type ClientMsg,
   type Manifest,
   type MatchResult,
+  type Paused,
   type SceneInfo,
   type ScoreRow,
   type ServerMsg,
@@ -40,7 +41,7 @@ import { cleanLook, dressed, isColor, randomLook, type Look } from '../shared/lo
 import { EMOTES, FX, SOUNDS } from '../shared/models.ts';
 import { fillTeams } from '../shared/teams.ts';
 import { REALMS, type Realm } from '../shared/realms.ts';
-import { POSE_ROOM, rideOf, turnTo, yawOf, type Actor, type Ent, type Place } from './actors.ts';
+import { POSE_ROOM, rideOf, turnTo, wideOf, yawOf, type Actor, type Ent, type Place } from './actors.ts';
 import { arrive, idle, think, where } from './bots.ts';
 import { cleanEvent, cleanGrey, cleanHud, cleanWeapon, count, finite, r2, r3, r4, vec, words } from './clean.ts';
 import { aboutModel, cleanManifest, cleanSettings, teamsOf } from './manifest.ts';
@@ -70,6 +71,11 @@ const MAX_NPCS = 80;
 /** Gestures that go together with walking. */
 const ON_THE_WAY = new Set(['wave', 'laugh', 'point', 'clap', 'cry']);
 const LOTS = 3e6;
+
+/** Seconds from the word until a stopped match goes on, how long it stands at most, and how long until the next pause. */
+const AGAIN = 3;
+const LONGEST = 600;
+const GAP = 5;
 
 /** For so many steps a lobby knows where somebody was: three hours. */
 const STAYS = 3 * 3600 * 30;
@@ -428,6 +434,9 @@ export class Room {
         });
       }
       if (a.inputs.length > 30) a.inputs.splice(0, a.inputs.length - 12);
+    } else if (this.halt && m.t !== 'pause') {
+      // Or all of it would happen at once when it goes on.
+      return;
     } else if (m.t === 'act') {
       // The two buttons come with the steps, where the weapon and the hands are asked first.
       if (typeof m.n === 'string' && m.n !== 'primary' && m.n !== 'secondary' && this.live(a)) this.events.push(['action', a.id, m.n.slice(0, 20)]);
@@ -438,7 +447,48 @@ export class Room {
       a.seated = false;
       this.count('emote');
       this.events.push(['emote', a.id, a.emote]);
+    } else if (m.t === 'pause') this.pause(a, m.on === true);
+  }
+
+  // --- The pause ---
+
+  /** Who has stopped the match, and in how many seconds it goes on. */
+  get paused(): Paused | null {
+    const h = this.halt;
+    return h && { by: h.name, left: h.left === null ? null : Math.ceil(h.left) };
+  }
+  private halt: { by: Actor; name: string; left: number | null; since: number } | null = null;
+  private nextHalt = 0;
+
+  /** Everybody who plays can stop the match, and everybody can let it go on. Not in a lobby, where nobody would miss anything. */
+  private pause(a: Actor, on: boolean) {
+    if (this.o.lobby || this.phase !== 'play') return;
+    if (!on) {
+      if (this.halt) this.halt.left ??= AGAIN;
+    } else if (this.halt) this.halt.left = null;
+    else if (this.ticks >= this.nextHalt) this.halt = { by: a, name: a.name, left: null, since: this.ticks };
+  }
+
+  /** true while everything stands still. */
+  private halted(): boolean {
+    const h = this.halt;
+    if (!h) return false;
+    this.ticks++;
+    // Nobody waits forever, and not for somebody who has left, and whose place a bot may have.
+    if (!this.actors.has(h.by.id) || !h.by.pid || (this.ticks - h.since) * TICK > LONGEST) h.left ??= AGAIN;
+    if (h.left !== null && (h.left -= TICK) <= 0) {
+      this.halt = null;
+      this.nextHalt = this.ticks + GAP / TICK;
     }
+    // What they pressed in the meantime counts for nothing.
+    for (const a of this.actors.values()) {
+      if (!a.inputs.length) continue;
+      const last = a.inputs.at(-1)!;
+      a.ack = last.s;
+      a.inputs = [];
+    }
+    this.shown.snapshots();
+    return true;
   }
 
   count(k: string) {
@@ -459,7 +509,7 @@ export class Room {
   // --- One tick ---
 
   tick() {
-    if (this.finished) return;
+    if (this.finished || this.halted()) return;
     this.ticks++;
     this.phaseT += TICK;
     const dt = TICK * this.flow();
@@ -663,11 +713,9 @@ export class Room {
           if (way) [dx, dz] = way;
           else [dx, dz] = [dx * 0.1, dz * 0.1];
         }
-        // Who has wings needs more room.
-        const wide = (x: Actor) => (x.soar && x.ride === 'fly' ? 1.8 : (rideSize(x.ride)?.radius ?? RADIUS * x.scale));
         // The small walk between the legs of a giant.
         if (!a.ride && !b.ride && Math.max(a.scale, b.scale) > 2 * Math.min(a.scale, b.scale)) continue;
-        const min = wide(a) + wide(b);
+        const min = wideOf(a) + wideOf(b);
         const d2 = dx * dx + dz * dz;
         if (d2 >= min * min || Math.abs(a.c.y - b.c.y) > HEIGHT * (a.soar && b.soar ? 1.6 : 0.9 * Math.min(a.scale, b.scale))) continue;
         const d = Math.sqrt(d2) || 0.01;

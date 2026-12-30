@@ -36,7 +36,7 @@ const TAKEN: Record<string, string> = {
   o: 'the whole screen',
   l: 'who is here',
   m: 'the menu',
-  p: 'your party',
+  p: 'your party and the pause',
   y: 'what others propose',
   n: 'what others propose',
   i: 'what others propose',

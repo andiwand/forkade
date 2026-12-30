@@ -1,4 +1,7 @@
 // Last Circle: a whole battle royale out of kits. The game itself builds the place, and drops supplies.
+/** Seconds that supplies come down, and that it takes to open them. */
+const FALLS = 6;
+const OPENS = 1;
 defineGame({
   name: 'Last Circle',
   about:
@@ -9,8 +12,8 @@ defineGame({
 
     1. Everybody starts at the edge, equally far from everything, and runs for a weapon. They lie around, new ones come.
     2. The circle shrinks, and outside of it one loses health. It ends in another place each round.
-    3. Supplies come down by parachute, slowly, and everybody sees where. A strong weapon and armour are inside, so that is where
-       the fight will be.
+    3. Supplies come down by parachute, slowly, and everybody sees where. A strong weapon and armour are inside. Opening them takes a
+       moment in which one can't shoot, so that is where the fight will be.
     4. Who falls leaves the weapon and first aid, so the winner of a fight can go on.
     5. At the end there is no circle left, and no place to hide.
 
@@ -33,7 +36,7 @@ defineGame({
   controls: [
     { key: 'Walk over it', label: 'Take a weapon or first aid' },
     { key: 'Click', label: 'Shoot or strike' },
-    { key: 'E', label: 'Swap your weapon' },
+    { key: 'E', label: 'Swap your weapon, open supplies' },
     { key: 'Q', label: 'Drop it, also for a friend' },
   ],
   tags: ['shooter', 'survival'],
@@ -93,14 +96,29 @@ defineGame({
     const pos = game.freePlace({ at: game.zone.at, radius: game.zone.radius * 0.6 });
     if (!pos) return;
     const weapon = pick(['rifle', 'shotgun']);
-    const box = game.spawn({ model: 'crate', pos: V.add(pos, [0, 24, 0]), size: [1.1, 0.9, 1.1], color: '#ffd23f', tag: 'supply', data: { weapon } });
-    game.spawn({ on: box, shape: 'sphere', pos: V.add(pos, [0, 26, 0]), size: [3, 1.5, 3], color: '#ff5d5d' });
+    const box = game.spawn({
+      model: 'crate',
+      pos: V.add(pos, [0, 24, 0]),
+      size: [1.1, 0.9, 1.1],
+      color: '#ffd23f',
+      solid: false,
+      tag: 'supply',
+      data: { weapon },
+    });
+    const chute = game.spawn({ on: box, shape: 'sphere', pos: V.add(pos, [0, 26, 0]), size: [3, 1.5, 3], color: '#ff5d5d' });
     game.spawn({ on: box, shape: 'cyl', pos: V.add(pos, [0, 10, 0]), size: [0.35, 40, 0.35], color: '#ffd23f', mat: 'ghost' });
-    box.moveTo(pos, 7);
+    box.moveTo(pos, FALLS);
     box.label = 'Supplies';
     game.feed('Supplies are coming down');
     game.sound('horn', null, { volume: 0.5 });
-    game.after(7, () => box.exists && (box.touch = true));
+    game.after(FALLS, () => {
+      if (!box.exists) return;
+      chute.remove();
+      game.fx('dust', box, { size: 1.6, sound: 'crack' });
+      // Whoever has waited right under it doesn't get stuck in it.
+      box.solid = game.alive.every((p) => V.flat(p, box) > 1.2);
+      Object.assign(box, { use: 'Open the supplies', hold: OPENS, reach: 2.4 });
+    });
   },
   onTouch(game, { player, thing }) {
     if (thing.tag === 'aid') {
@@ -110,16 +128,21 @@ defineGame({
       game.fx('hearts', player);
       thing.remove();
     }
+  },
+  /** Armour for everybody, and the weapon. Who has a good one that still shoots keeps it, and gets shots for it. */
+  onUse(game, { player, thing }) {
     if (thing.tag !== 'supply') return;
-    const { weapon } = thing.data;
+    const mine = player.ammo > 0 && WEAPONS[player.weapon?.model] && player.weapon.model !== 'pistol' ? player.weapon.model : null;
+    const weapon = mine ?? thing.data.weapon;
+    const shots = Math.round(WEAPONS[weapon].ammo * 1.5);
     thing.remove();
-    player.give({ ...WEAPONS[weapon], ammo: Math.round(WEAPONS[weapon].ammo * 1.5) });
+    player.give({ ...WEAPONS[weapon], ammo: shots + (mine ? player.ammo : 0) });
     player.maxHp = 260;
     player.hp = Math.min(260, player.hp + 60);
     player.score += 1;
     player.sound('powerup');
     game.fx('confetti', player);
-    game.feed(player.name + ' has the supplies: ' + weapon + ' and armour');
+    game.feed(player.name + ' has the supplies: ' + (mine ? 'shots for the ' : '') + weapon + ' and armour');
   },
 
   /** Who is out leaves the weapon (that is the kit) and something for the wounds of who won. */
@@ -167,7 +190,7 @@ defineGame({
       const first = game.alive.toSorted((a, b) => V.flat(a, box) - V.flat(b, box)).slice(0, 2);
       Object.assign(d, { box: box.id, greedy: first.includes(p) || chance(0.15) });
     }
-    if (box && d.greedy) return go(box);
+    if (box && d.greedy) return box.use ? p.useThing(box, { run: true }) : go(box);
     const loot = armed ? null : p.nearest(game.find('loot').filter(inside));
     if (loot) return go(loot);
     // Looks for somebody, or goes round the houses, each its own way.

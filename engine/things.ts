@@ -19,7 +19,7 @@ import { STYLE } from '../shared/animals.ts';
 import { isColor } from '../shared/look.ts';
 import { PATTERNS, bodyKind } from '../shared/models.ts';
 import type { EntView } from '../shared/protocol.ts';
-import { yawOf, type Actor, type Ent } from './actors.ts';
+import { wideOf, yawOf, type Actor, type Ent } from './actors.ts';
 import { count, finite, r2, r3, r4, vec, words } from './clean.ts';
 import type { Room } from './room.ts';
 
@@ -230,6 +230,8 @@ export class Things {
   touches() {
     for (const e of this.ents.values()) {
       if (!e.touch) continue;
+      // What floats is there to be taken.
+      const near = e.near ?? (e.v.bob ? 0.4 : 0);
       const cos = Math.cos(yawOf(e));
       const sin = Math.sin(yawOf(e));
       for (const a of this.room.actors.values()) {
@@ -237,7 +239,7 @@ export class Things {
         const dz = a.c.z - e.pos[2];
         let inside =
           !a.dead && !e.v.hidden && !e.holder && !(e.only && !e.only.has(a.id)) && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT * a.scale > e.pos[1];
-        const wide = RADIUS * a.scale;
+        const wide = wideOf(a) + near;
         if (inside)
           inside =
             this.kind(e) === 'cyl'
@@ -274,6 +276,7 @@ export class Things {
       firm: false,
       reach: 2,
       touch: false,
+      near: null,
       inside: new Set(),
       loose: null,
       fence: false,
@@ -368,6 +371,7 @@ export class Things {
           break;
         case 'touch':
           e.touch = !!v;
+          e.near = typeof v === 'number' ? Math.max(0, Math.min(3, finite(v))) : null;
           // On again, it asks anew who is there.
           if (!v) e.inside.clear();
           break;

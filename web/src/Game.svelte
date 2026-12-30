@@ -109,7 +109,10 @@
     return () => clearTimeout(t);
   });
   /** What the game is about: before it starts, or while its first round counts down. */
-  const intro = $derived(inMatch && (app.top.phase === 'countdown' || app.top.phase === 'intro'));
+  const intro = $derived(inMatch && !app.top.paused && (app.top.phase === 'countdown' || app.top.phase === 'intro'));
+  /** Who plays may stop the match for everybody, and let it go on. */
+  const mayPause = $derived(inMatch && !app.watching && !app.guest && (app.top.phase === 'play' || app.top.phase === 'intro'));
+  const pause = () => app.send({ t: 'pause', on: !app.top.paused || app.top.paused.left !== null });
   const asks = $derived(!app.panel && (locked || pad || touch || !needsLock) ? prompt : null);
   let tipHigh = $state(0);
   /** A tip stands at the same height, but above what one can use when the two would lie over each other. */
@@ -324,6 +327,7 @@
     else if (letter === 'l') app.panel = { kind: 'players' };
     else if (letter === 'm') app.panel = { kind: 'menu' };
     else if (letter === 'p' && app.match && app.match.state !== 'playing') app.panel = { kind: 'party' };
+    else if (letter === 'p' && mayPause) pause();
     else if (asked.length && ['y', 'n', 'i'].includes(letter)) answer(letter === 'y' ? 'yes' : letter === 'n' ? 'no' : 'look');
     else if (letter === 'y' && (invited?.match || proposals[0])) app.panel = { kind: 'party', id: invited?.match ?? proposals[0]!.id };
     else return false;
@@ -536,6 +540,15 @@
   {#if showStats}<div class="stats">{stats.fps} fps · {stats.ping} ms · {stats.calls} draws</div>{/if}
 </div>
 
+{#if app.top.paused && !app.panel}<div class="pause" role="status">
+    {#if app.top.paused.left === null}
+      <h2>Pause</h2>
+      <p>{app.top.paused.by} has stopped the game</p>
+      {#if mayPause}<button onclick={pause}>
+          Go on{#if playing.how === 'keys'}&nbsp;<kbd>P</kbd>{/if}
+        </button>{/if}
+    {:else}{#key app.top.paused.left}<div class="big">{app.top.paused.left}</div>{/key}{/if}
+  </div>{/if}
 {#if point && !app.panel}<div class="point" style:left="{(point.x + 1) * 50}vw" style:top="{(1 - point.y) * 50}dvh"></div>{/if}
 {#if app.watching && app.connected && !app.panel}<Watching name={followed} {above} {next} onabove={rise} />{/if}
 {#if touch && !app.guest && input && !app.panel && app.connected && !app.typing}
@@ -756,6 +769,25 @@
       inset: 41% 0 auto;
     }
   }
+  .pause {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: fit-content;
+    height: fit-content;
+    padding: 24px 36px;
+    display: grid;
+    gap: 14px;
+    justify-items: center;
+    border-radius: 20px;
+    background: #1b1531e0;
+    text-align: center;
+  }
+  .pause:has(.big) {
+    background: none;
+    pointer-events: none;
+  }
+  .pause .big,
   .count .big {
     font-size: 120px;
     line-height: 1;

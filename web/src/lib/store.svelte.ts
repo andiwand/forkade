@@ -10,6 +10,7 @@ import type {
   MatchInfo,
   Me,
   Online,
+  Paused,
   Role,
   SceneInfo,
   ScoreRow,
@@ -101,11 +102,18 @@ class Store {
   aiRole = $state<Role>('dev');
   scene = $state.raw<SceneInfo | null>(null);
   hud = $state.raw<Hud>({});
-  top = $state.raw<{ time: number | null; scores: ScoreRow[] | null; you: number | null; phase: 'countdown' | 'intro' | 'play' | 'over' }>({
+  top = $state.raw<{
+    time: number | null;
+    scores: ScoreRow[] | null;
+    you: number | null;
+    phase: 'countdown' | 'intro' | 'play' | 'over';
+    paused: Paused | null;
+  }>({
     time: null,
     scores: null,
     you: null,
     phase: 'play',
+    paused: null,
   });
   ammo = $state<number | null>(null);
   hp = $state.raw<[number, number] | null>(null);
@@ -335,7 +343,7 @@ class Store {
       case 'scene':
         this.scene = m.scene;
         this.hud = {};
-        this.top = { time: null, scores: null, you: null, phase: 'play' };
+        this.top = { time: null, scores: null, you: null, phase: 'play', paused: null };
         this.ammo = this.hp = null;
         this.hurt = 0;
         this.banner = this.tip = null;

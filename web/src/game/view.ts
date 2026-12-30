@@ -299,6 +299,8 @@ export class View {
   ping = 0;
   /** Set by the page: draws nothing while a big panel covers everything. */
   paused = false;
+  /** Since when the match stands still, or null. */
+  private halted: number | null = null;
   /** Whether the page shows the world, when its first message came, and how many pictures in a row came in time since. */
   private ready = false;
   private began = 0;
@@ -419,6 +421,10 @@ export class View {
     // The fastest message shows the clock of the server best; the estimate follows slowly.
     this.offset = this.offset === Infinity || Math.abs(o - this.offset) > 1 ? o : o < this.offset ? o : this.offset + (o - this.offset) * 0.01;
     this.uneven = Math.min(MOST_BEHIND, Math.max(this.uneven - 0.02, (o - this.offset) * TICK_HZ + 1.5));
+    if (m.top && !!m.top.paused !== (this.halted !== null)) {
+      this.halted = m.top.paused ? now : null;
+      this.prev = { ...this.char };
+    }
     if (m.w) {
       this.wv = { ...this.wv, ...m.w };
       this.env.wind.set(...(this.wv.wind ?? [0, 0, 0]));
@@ -789,10 +795,11 @@ export class View {
       if (a) {
         a.ch.swing = 1;
         a.turnUntil = performance.now() + 650;
-        // A blade leaves an arc of light in the air.
-        const blade = { sword: '#dff3ff', club: '#ffd9a0', axe: '#ffe9c0' }[a.v.weapon ?? ''];
+        // A blade leaves an arc of light in the air. An axe is no blade: it goes into something.
+        const blade = { sword: '#dff3ff', club: '#ffd9a0' }[a.v.weapon ?? ''];
         if (blade && !document.hidden) {
-          const [k, y] = [a.v.scale ?? 1, a.yaw];
+          // To where they strike, also when they are still turning there.
+          const [k, y] = [a.v.scale ?? 1, a.v.r ?? a.yaw];
           this.fx.play('slash', [a.p[0], a.p[1] + 0.85 * k, a.p[2]], blade, 1.55 * k, [a.p[0] - Math.sin(y), 0, a.p[2] - Math.cos(y)]);
         }
       }
@@ -885,7 +892,8 @@ export class View {
     this.behind += (Math.max(BEHIND, this.uneven) - this.behind) * (1 - Math.exp(-dt * 4));
     this.renderK = (performance.now() / 1000 - this.offset) * TICK_HZ - this.behind;
     const own = this.actors.get(String(this.info.you));
-    this.acc = Math.min(0.2, this.acc + dt);
+    const halted = this.halted !== null && this.ready;
+    this.acc = halted ? 0 : Math.min(0.2, this.acc + dt);
     while (this.acc >= STEP) {
       this.acc -= STEP;
       if (!own || !this.params) continue;
@@ -912,16 +920,23 @@ export class View {
     }
     this.slip.multiplyScalar(Math.exp(-dt * 12));
     this.slipTurn *= Math.exp(-dt * 12);
-    this.moveActors(slow, own, pace);
-    this.moveEnts(slow, this.clock);
+    // What is on its way still arrives, and then all of it stands like in a picture. One can look around.
+    const still = halted && now - this.halted! > 0.3;
+    if (!still) {
+      this.moveActors(slow, own, pace);
+      this.moveEnts(slow, this.clock);
+    }
     this.look(dt, now, own);
-    this.sound.motor(!this.params?.soar && own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null, Math.hypot(this.char.vx, this.char.vz));
-    this.sound.running([...this.ents].flatMap(([id, e]) => (typeof e.v.motor === 'number' && !e.v.hidden ? [{ id, p: e.p, speed: e.v.motor }] : [])));
+    this.sound.motor(
+      !still && !this.params?.soar && own?.v.ride && own.v.ride !== 'glide' && !own.v.hidden ? own.v.ride : null,
+      Math.hypot(this.char.vx, this.char.vz),
+    );
+    this.sound.running([...this.ents].flatMap(([id, e]) => (!still && typeof e.v.motor === 'number' && !e.v.hidden ? [{ id, p: e.p, speed: e.v.motor }] : [])));
     this.lamps(slow, this.clock);
-    this.grey.update(slow);
+    if (!still) this.grey.update(slow);
     this.env.colour(this.grey.share);
     this.fx.upright = this.mode === 'side';
-    this.fx.update(slow);
+    if (!still) this.fx.update(slow);
     this.prompt();
     if (!this.ready && this.k) {
       this.calm = real < 0.12 ? this.calm + 1 : 0;

@@ -170,7 +170,7 @@ defineGame({
     const free = game.state.traps.filter((t) => !t.sill && V.flat(t.pos, HALL) > S * 1.2 && game.find('key').every((k) => V.flat(k, t.pos) > 2));
     const [x, , z] = at ?? pick(free).pos;
     const light = { color: GOLD, power: 4, range: 3 };
-    game.spawn({ model: 'key', pos: [x, 0.4, z], size: [0.6, 1.1, 0.3], color: GOLD, mat: 'glow', spin: 0.4, touch: true, light, tag: 'key' });
+    game.spawn({ model: 'key', pos: [x, 0.4, z], size: [0.6, 1.1, 0.3], color: GOLD, mat: 'glow', spin: 0.4, touch: 0.4, light, tag: 'key' });
   },
   onTouch(game, { player: p, thing }) {
     if (thing.tag !== 'key' || p.data.key || !game.live || p.stunned) return false;

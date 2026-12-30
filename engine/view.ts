@@ -286,7 +286,13 @@ export class View {
         v.hud = hud;
         out += ',"hud":' + hud;
       }
-      const top = JSON.stringify({ time: this.room.phase === 'countdown' ? begins : time, scores: rows, you: me?.pub ?? null, phase });
+      const top = JSON.stringify({
+        time: this.room.phase === 'countdown' ? begins : time,
+        scores: rows,
+        you: me?.pub ?? null,
+        phase,
+        paused: this.room.paused,
+      });
       if (v.top !== top) {
         v.top = top;
         out += ',"top":' + top;

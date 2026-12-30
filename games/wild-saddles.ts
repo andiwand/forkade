@@ -526,7 +526,7 @@ defineGame({
         const at = [i, i + 1, i + 2].find(free);
         if (at === undefined) continue;
         const ends = shuffle([race.beside(at, -5.5), race.beside(at, 5.5)]);
-        add({ model: 'tumbleweed', pos: ends[0], spin: 0.9, bob: 0.15, touch: true, tag: 'tumble', data: { ends } });
+        add({ model: 'tumbleweed', pos: ends[0], spin: 0.9, bob: 0.15, touch: 0.05, tag: 'tumble', data: { ends } });
       }
     if (rule === 'ice')
       for (const f of [0.15, 0.35, 0.55, 0.8])

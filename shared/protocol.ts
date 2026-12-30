@@ -494,6 +494,8 @@ export type ClientMsg =
   | { t: 'in'; i: InputStep[]; k: number; y?: number | null }
   | { t: 'act'; n: string }
   | { t: 'emote'; n: string }
+  /** Stops the match for everybody, or lets it go on. */
+  | { t: 'pause'; on: boolean }
   | { t: 'chat'; text: string }
   | { t: 'phrase'; n: number }
   /** What one plays on right now. */
@@ -535,6 +537,12 @@ export interface Online {
   plays: Plays;
 }
 
+/** Who has stopped the match, and in how many seconds it goes on: null while nobody has said so. */
+export interface Paused {
+  by: string;
+  left: number | null;
+}
+
 export type ServerMsg =
   /** build: the files of the page that the server has now. A page made of others starts again. */
   | { t: 'hello'; me: Me; ai: boolean; build: string }
@@ -553,7 +561,7 @@ export type ServerMsg =
       /** Paint on things, by the id of the thing. */
       c?: Record<string, SheetNews>;
       hud?: Hud;
-      top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: 'countdown' | 'intro' | 'play' | 'over' };
+      top?: { time: number | null; scores: ScoreRow[] | null; you: number | null; phase: 'countdown' | 'intro' | 'play' | 'over'; paused: Paused | null };
     }
   | { t: 'games'; games: GameInfo[] }
   /** Where one may go, and where one is. */

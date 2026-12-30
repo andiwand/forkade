@@ -11,6 +11,8 @@
   const pad = $derived(playing.how === 'pad');
   const touch = $derived(playing.how === 'touch');
   const ours = $derived(inMatch && !app.watching && !!app.scene?.controls.length);
+  /** Stopped, and nobody has said yet that it goes on. */
+  const stopped = $derived(!!app.top.paused && app.top.paused.left === null);
   let byHand = $state(false);
   const PATH = {
     settings: 'M4 7h9M17 7h3M4 17h3M11 17h9M15 4.500v5M9 14.500v5',
@@ -38,6 +40,7 @@
     ['F G H J', 'Bow, wave, laugh, dance'],
     ['T', 'Chat'],
     ['B', 'All emotes'],
+    ['P', 'Pause the game, go on'],
     ['L', 'Who is here'],
     ['O', 'The whole screen'],
   ];
@@ -73,6 +76,14 @@
 
 <Panel title={inMatch ? (app.scene?.title ?? '') : app.here.name}>
   <div class="col">
+    {#if inMatch && !app.watching && (app.top.phase === 'play' || app.top.phase === 'intro')}<button
+        onclick={() => {
+          app.send({ t: 'pause', on: !stopped });
+          app.panel = null;
+        }}
+      >
+        {stopped ? 'Go on with the game' : 'Pause for everybody'}
+      </button>{/if}
     {#if inMatch && !app.watching}<button
         onclick={() => {
           app.send({ t: 'match.leave' });

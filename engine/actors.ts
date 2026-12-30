@@ -1,5 +1,5 @@
 // What a room knows about each character, each thing and each player who looks.
-import type { CameraMode, CharState, PropState, Ride, Vec3 } from '../shared/physics.ts';
+import { RADIUS, rideSize, type CameraMode, type CharState, type PropState, type Ride, type Vec3 } from '../shared/physics.ts';
 import type { CameraShot, EntView, GameEvent, InputStep } from '../shared/protocol.ts';
 import type { Look } from '../shared/look.ts';
 
@@ -121,6 +121,9 @@ export interface Actor {
   press: number;
 }
 
+/** Half as wide as somebody is, with what they ride. Who has wings needs more room. */
+export const wideOf = (a: Actor) => (a.soar && a.ride === 'fly' ? 1.8 : (rideSize(a.ride)?.radius ?? RADIUS * a.scale));
+
 /** How far a pose reaches ahead and to the sides, in metres. */
 export const POSE_ROOM: Record<string, readonly [number, number] | undefined> = {
   crouch: [0.75, 0.4],
@@ -143,6 +146,8 @@ export interface Ent {
   firm: boolean | 'top';
   reach: number;
   touch: boolean;
+  /** So far around it one touches it already. null: as it is usual. */
+  near: number | null;
   inside: Set<number>;
   loose: PropState | null;
   fence: boolean;
