@@ -255,7 +255,10 @@ defineGame({
   },
 
   /** The kit shows the lap, the place and the map. */
-  hud: (game, p) => ({ slots: p.data.item && game.live ? [{ key: 'Click', ...ITEMS[p.data.item], active: true }] : [] }),
+  hud: (game, p) => ({
+    off: { Click: !p.data.item && 'No item yet: drive through a box' },
+    slots: p.data.item && game.live ? [{ key: 'Click', ...ITEMS[p.data.item], active: true }] : [],
+  }),
 
   bot(game, bot) {
     const d = bot.data;

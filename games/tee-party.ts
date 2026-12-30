@@ -762,7 +762,7 @@ defineGame({
         game.spawn({ model: 'burrow', pos: [out, FELT, -1.22], color, tag });
       }
     }
-    for (const [x, z] of def.bumps ?? []) s.bumps.push(game.spawn({ model: 'bumper', pos: [x, FELT, z], color: accent, tag }));
+    for (const [x, z] of def.bumps) s.bumps.push(game.spawn({ model: 'bumper', pos: [x, FELT, z], color: accent, tag }));
     if (def.name === 'Round the Corner') {
       game.spawn({ model: 'rock', pos: [-1.75, 0, -5.9], size: [1.5, 0.9, 1.3], color: STONE, solid: false, tag });
       game.spawn({ model: 'bush', pos: [-0.9, 0.05, -6.05], size: [0.9, 0.7, 0.8], color: '#6fb558', tag });

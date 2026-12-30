@@ -4,6 +4,7 @@ const HOUSE = 16.6; // and to the middle of a house
 const G = 15; // how fast a snowball falls
 const ARMS = 5; // so much snow fits into the arms
 const WIND = 0.95; // seconds for the farthest throw
+const LOFT = 11; // degrees that a throw goes higher than the crosshair
 const LEVELS = [0.55, 1, 1.42]; // how high a wall of snow is
 const WHITE = '#f6faff';
 
@@ -134,6 +135,8 @@ const around = (deg, r, y = 0) => V.add(V.scale(V.dir(deg), r), [0, y, 0]);
 const speedTo = (from, to) => V.lob(from, to, 0.26 + V.dist(from, to) * 0.037, G);
 const reachOf = (pull) => 6 + 20 * pull;
 
+const SCOOP = 'No snow: stand still to scoop some up';
+
 defineGame({
   name: 'Snowed Under',
   about:
@@ -152,7 +155,7 @@ defineGame({
     roofs: { type: 'boolean', label: 'Snow slides off the roofs', default: true },
   },
   controls: [
-    { key: 'Hold Click', label: 'Throw a snowball: the longer you hold, the farther' },
+    { key: 'Hold Click', label: 'Throw a snowball: the longer you hold, the harder' },
     { key: 'Right click', label: 'Build a wall of snow, or make it higher' },
     { key: 'Walk, then stop', label: 'Scoop up snow' },
   ],
@@ -284,34 +287,32 @@ defineGame({
 
   hand: (p: Player) => V.add(V.go(p.pos, p.turn - 90, 0.32), [0, 1.55, 0]),
 
-  /** Where the ball of a person goes: to the crosshair, as far as the arm reaches. Somebody right beside the crosshair is meant. */
+  /** Where the ball of a person begins, and how fast: to the crosshair and a little higher, and the longer they hold, the harder. */
   aimOf(game: Game, p: Player, pull) {
     const from = this.hand(p);
     let { pos, thing } = p.aim(45);
     // Over the own wall, right in front.
-    if (thing?.tag === 'wall' && p.distance(thing) < 2.6) {
-      const dir = V.dir(p.turn, p.pitch);
-      const behind = V.add(pos, V.scale(dir, 1.3));
-      pos = game.raycast(behind, dir, 40, { solid: true })?.pos ?? V.add(behind, V.scale(dir, 40));
-    }
-    const reach = reachOf(pull);
+    if (thing?.tag === 'wall' && p.distance(thing) < 2.6) pos = V.add(V.add(p.pos, [0, 1.6, 0]), V.scale(V.dir(p.turn, p.pitch), 40));
     const way = V.sub(pos, from);
+    const who = p.input.touch ? this.meant(game, p, from, way, reachOf(pull)) : null;
+    if (who) {
+      const at = V.add(who.pos, [0, 0.95, 0]);
+      return { from, v: speedTo(from, V.add(at, V.scale(V.at(who.vel), (0.26 + V.dist(from, at) * 0.037) * 0.6))), who };
+    }
+    return { from, v: V.scale(V.dir(V.turn(way), clamp(V.pitch(way) + LOFT, -85, 85)), 9 + 16 * pull), who };
+  },
+  /** On a touch screen nobody can aim well: somebody right beside the crosshair is meant. */
+  meant(game: Game, p: Player, from, way, reach) {
     let best = 6;
     let who = null;
     for (const o of game.players) {
       if (o === p || o.wait('fresh') || (p.mate(o) ? !o.data.frozen : o.data.frozen)) continue;
       const v = V.sub(V.add(o.pos, [0, 0.95, 0]), from);
-      const far = V.len(v);
       const off = Math.abs(V.bend(V.turn(way), V.turn(v)));
-      if (far > reach + 1 || off > best || Math.abs(V.pitch(way) - V.pitch(v)) > 9) continue;
+      if (V.len(v) > reach + 1 || off > best || Math.abs(V.pitch(way) - V.pitch(v)) > 9) continue;
       [best, who] = [off, o];
     }
-    if (who) {
-      const at = V.add(who.pos, [0, 0.95, 0]);
-      return { from, to: V.add(at, V.scale(V.at(who.vel), (0.26 + V.dist(from, at) * 0.037) * 0.6)), who };
-    }
-    const far = V.len(way);
-    return { from, to: far > reach ? V.add(from, V.scale(way, reach / far)) : pos, who };
+    return who;
   },
 
   onLoose(game, { player: p, pull }) {
@@ -319,14 +320,11 @@ defineGame({
     d.wind = 0;
     this.dots(game, p, null);
     if (d.frozen || d.snow < 1) return;
-    let { from, to } = p.isBot && d.shot ? this.botAim(p, d.shot) : this.aimOf(game, p, pull);
+    const { from, v } = p.isBot && d.shot ? this.botAim(p, d.shot) : this.aimOf(game, p, pull);
     d.shot = null;
-    const reach = reachOf(p.isBot ? 1 : pull);
-    if (V.dist(from, to) > reach) to = V.add(from, V.scale(V.norm(V.sub(to, from)), reach));
     d.snow--;
     this.arm(p);
-    const v = speedTo(from, to);
-    const thing = game.spawn({ model: 'flyingball', pos: from, color: this.colorOf(game, p) });
+    const thing = game.spawn({ model: 'flyingball', pos: from, color: this.colorOf(game, p), trail: '#ffffff' });
     game.state.balls.push({ by: p, thing, at: from, v, age: 0 });
     game.sound('whoosh', p, { volume: 0.6 });
   },
@@ -339,17 +337,21 @@ defineGame({
       d.dots = null;
       return;
     }
-    const v = speedTo(aim.from, aim.to);
-    const at = (t) => V.flown(aim.from, v, t, G);
-    // Down to the ground, when nothing is in the way before.
-    const secs = aim.who || aim.to[1] > 0.3 ? 0.26 + V.dist(aim.from, aim.to) * 0.037 : (v[1] + Math.sqrt(v[1] ** 2 + 2 * G * aim.from[1])) / G;
+    const at = (t) => V.flown(aim.from, aim.v, t, G);
+    // As far as nothing is in the way.
+    let secs = 0;
+    for (let met = null; !met && secs < 2;) {
+      const [a, b] = [at(secs), at(secs + 0.15)];
+      met = b[1] < 0 ? { dist: (V.dist(a, b) * a[1]) / (a[1] - b[1]) } : game.raycast(a, V.sub(b, a), V.dist(a, b), { solid: true });
+      secs += met ? (0.15 * met.dist) / V.dist(a, b) : 0.15;
+    }
     const color = aim.who ? '#ff8a3c' : '#ffd23f';
-    d.dots ??= Array.from({ length: 7 }, (_, i) =>
-      game.spawn({ shape: i < 6 ? 'sphere' : 'ring', pos: at(secs), size: i < 6 ? [0.11, 0.11, 0.11] : [0.9, 0.12, 0.9], color, mat: 'glow', only: p }),
+    d.dots ??= Array.from({ length: 9 }, (_, i) =>
+      game.spawn({ shape: i < 8 ? 'sphere' : 'ring', pos: at(secs), size: i < 8 ? [0.11, 0.11, 0.11] : [0.9, 0.12, 0.9], color, mat: 'glow', only: p }),
     );
     d.dots.forEach((t, i) => {
       if (t.color !== color) t.color = color;
-      t.moveTo(at((secs * (i + 1.5)) / 7.5), 0.04);
+      t.moveTo(at((secs * (i + 1.5)) / 9.5), 0.04);
     });
   },
 
@@ -372,7 +374,11 @@ defineGame({
       if (Math.hypot(from[0] + dx * u - x, from[2] + dz * u - z) < 0.6 && y > -0.1 && y < high + 0.15 && (!first || u < first.u)) first = { p, u };
     }
     const wall = game.raycast(from, b.v, V.dist(from, to) + 0.12, { solid: true });
-    if (first && (!wall || first.u * V.dist(from, to) <= wall.dist)) return this.hit(game, first.p, b);
+    if (first && (!wall || first.u * V.dist(from, to) <= wall.dist)) {
+      b.at = V.lerp(from, to, first.u);
+      return this.hit(game, first.p, b);
+    }
+    if (wall) b.at = wall.pos;
     if (wall?.thing?.tag === 'roof') this.roof(game, game.state.houses[wall.thing.data], b.by);
     else if (wall?.thing?.tag === 'wall') this.wear(game, wall.thing);
     else if (!wall && to[1] > 0.1 && (b.age += dt) < 4) return;
@@ -380,6 +386,7 @@ defineGame({
   },
   splat(game: Game, b, size = 0.7) {
     b.done = true;
+    b.thing.pos = V.sub(b.at, [0, 0.2, 0]);
     b.thing.remove();
     game.fx('dust', b.at, { color: '#ffffff', size, sound: 'squish', volume: 0.5 });
   },
@@ -501,7 +508,7 @@ defineGame({
   build(game: Game, p: Player) {
     const d = p.data;
     if (d.frozen || !p.onGround || !p.ready('build', 0.3)) return;
-    if (d.snow < 1) return void (p.isBot || p.tip('No snow: stand still to scoop some up'));
+    if (d.snow < 1) return void (p.isBot || p.tip(SCOOP));
     const at = V.go(V.at(p), p.turn, 1.35);
     const old = p.nearest(game.state.walls.filter((t) => V.flat(t, at) < 1.15));
     if (old) {
@@ -525,7 +532,7 @@ defineGame({
   },
   onAction(game, { player, action }) {
     if (action === 'secondary' && game.playing) this.build(game, player);
-    if (action === 'primary' && !player.data.frozen && !player.data.snow) player.tip('No snow: stand still to scoop some up');
+    if (action === 'primary' && !player.data.frozen && !player.data.snow) player.tip(SCOOP);
   },
 
   // --- Roofs ---
@@ -625,6 +632,7 @@ defineGame({
     const worth = game.state.late ? 'Every snowman is two points' : 'Every snowman is a point';
     return {
       objective: d.frozen ? 'Wiggle to get out of the snow' : d.snow ? worth : 'Stand still to scoop up snow',
+      off: { Click: !d.snow && SCOOP, 'Right click': d.snow < 1 && SCOOP },
       crosshair: !d.frozen,
       draw: d.frozen
         ? []
@@ -652,7 +660,7 @@ defineGame({
     const far = V.dist(from, to);
     const off = () => (rand(-1, 1) + rand(-1, 1)) * far * 0.035 * p.data.wild;
     const run = who ? V.scale(V.at(who.vel), (0.26 + far * 0.037) * rand(0.35, 1.05)) : [0, 0, 0];
-    return { from, to: V.add(V.add(to, run), at ? [0, 0, 0] : [off(), off() * 0.5, off()]) };
+    return { from, v: speedTo(from, V.add(V.add(to, run), at ? [0, 0, 0] : [off(), off() * 0.5, off()])) };
   },
   shoot(game: Game, p: Player, shot) {
     const d = p.data;

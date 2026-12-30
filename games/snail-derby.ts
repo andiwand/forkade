@@ -49,7 +49,7 @@ defineGame({
     { key: 'Click', label: 'Guess whose snail it is: who has the arrow?' },
   ],
   devices: { phone: 'good', gamepad: 'good' },
-  tags: ['bluff', 'race', 'slow'],
+  tags: ['bluff', 'racing', 'slow'],
 
   setup(game) {
     this.models(game);

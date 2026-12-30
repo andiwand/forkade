@@ -57,13 +57,16 @@ const EVENING = ['#ffe0a8', '#ffc985', '#ffab70', '#ffa58c', '#c9b0dc'];
 
 const { ball, cyl, cone, box, rock } = PART;
 const GLOW = { mat: 'glow' };
-const BOTH = { both: true };
+const EYE = { both: true, limb: 'eye' };
+const ARM = { both: true, limb: 'arm' };
 /** White eyes under angry brows, and feet. */
 const face = (y, z, k, feet) => [
-  ball([0.17 * k, y, z], [0.24 * k, 0.28 * k, 0.14 * k], '#ffffff', BOTH),
-  ball([0.15 * k, y - 0.02, z - 0.06 * k], [0.11 * k, 0.14 * k, 0.08 * k], '#2b2b33', BOTH),
+  ball([0.17 * k, y, z], [0.24 * k, 0.28 * k, 0.14 * k], '#ffffff', EYE),
+  ball([0.15 * k, y - 0.02, z - 0.06 * k], [0.11 * k, 0.14 * k, 0.08 * k], '#2b2b33', EYE),
   box([0.18 * k, y + 0.15 * k, z - 0.05 * k], [0.28 * k, 0.07 * k, 0.1 * k], '#3a2a33', { turn: [0, 0, 24], both: true }),
-  ball([feet, feet * 0.4, -feet * 0.4], [feet * 1.3, feet * 0.8, feet * 1.8], '#7a4a3a', BOTH),
+  ball([feet, feet * 0.4, -feet * 0.4], [feet * 1.3, feet * 0.8, feet * 1.8], '#7a4a3a', { both: true, limb: 'leg' }),
+  // A mouth that is not amused.
+  ball([0, y - 0.2 * k, z + 0.03], [0.26 * k, 0.09 * k, 0.1 * k], '#5a2430'),
 ];
 /** The size, and the parts. */
 const MODELS = {
@@ -72,6 +75,7 @@ const MODELS = {
     cyl([0, 0.36, 0], [0.56, 0.6, 0.56], '#fff0d8'),
     ball([0, 0.76, 0], [1.1, 0.66, 1.1], 'A'),
     ...V.ring(0.33, 5, 0.98).map((p) => ball(p, [0.22, 0.12, 0.22], '#ffffff')),
+    ball([0.34, 0.34, -0.05], [0.14, 0.3, 0.14], '#fff0d8', { turn: [0, 0, 30], ...ARM }),
     ...face(0.46, -0.27, 0.9, 0.2),
   ],
   turnip: [
@@ -79,13 +83,14 @@ const MODELS = {
     ball([0, 0.55, 0], [1, 0.92, 1], 'A'),
     ball([0, 0.4, 0], [0.9, 0.72, 0.9], '#fff6ea'),
     ...[-35, 0, 35].map((a) => ball([a / 130, 1.16, 0], [0.2, 0.56, 0.12], '#5bb450', { turn: [0, 0, -a] })),
+    ball([0.52, 0.42, -0.08], [0.15, 0.4, 0.15], 'A', { turn: [0, 0, 28], ...ARM }),
     ...face(0.62, -0.45, 1, 0.22),
   ],
   wasp: [
     [1.1, 0.8, 1.2],
     ...[-0.25, 0, 0.25, 0.45].map((z, i) => ball([0, 0.4, z], [0.62 - i * 0.08, 0.6 - i * 0.08, 0.42], i % 2 ? '#2b2b33' : 'A')),
     cone([0, 0.4, 0.7], [0.12, 0.25, 0.12], '#2b2b33', { turn: [90, 0, 0] }),
-    ball([0.4, 0.7, 0.05], [0.6, 0.06, 0.34], '#eaf6ff', { turn: [0, 0, 24], mat: 'glass', both: true }),
+    ball([0.4, 0.7, 0.05], [0.6, 0.06, 0.34], '#eaf6ff', { turn: [0, 0, 24], mat: 'glass', both: true, limb: 'wing' }),
     ...face(0.47, -0.44, 0.8, 0.1),
   ],
   troll: [
@@ -96,7 +101,8 @@ const MODELS = {
     ball([0, 2.5, -0.92], [0.42, 0.4, 0.5], '#e0906a'),
     ball([0, 1.45, 0.62], [1.2, 1.2, 0.6], '#ff8fa0'), // the soft back
     ...V.ring(0.35, 6, 3.2).map(([x, y, z]) => ball([x, y, z - 0.15], [0.5, 0.4, 0.5], '#4f8f45')),
-    ball([1.15, 1.2, -0.35], [0.6, 1.6, 0.65], 'A', BOTH),
+    ball([1.15, 1.2, -0.35], [0.6, 1.6, 0.65], 'A', ARM),
+    ball([1.2, 0.45, -0.5], [0.72, 0.62, 0.74], 'A', ARM),
     ...face(2.8, -0.74, 1.4, 0.55),
   ],
   staff: [[0.3, 1.5, 0.3], cyl([0, 0.6, 0], [0.08, 1.2, 0.08], '#8a5a3c'), ball([0, 1.32, 0], [0.32, 0.32, 0.32], '#8fe0ff', GLOW)],
@@ -126,7 +132,6 @@ const MODELS = {
     ...V.ring(0.18, 5, 0.24).map((p, i) => cone(p, [0.12, 0.5, 0.12], i % 2 ? '#7fbf5a' : '#4f9048', { turn: [p[2] * 90, 0, -p[0] * 90] })),
   ],
 };
-/** The way from a turn to another one, -180 to 180. */
 /** 180: right behind the back of a grump. */
 const round = (e, p: Player) => V.bend(e.turn, V.turn(e, p));
 
@@ -145,8 +150,7 @@ defineGame({
   controls: [
     { key: 'Click', label: 'Act: what your role does' },
     { key: 'Right click', label: 'Special of your role' },
-    { key: 'E', label: 'Take the flame, or put it down' },
-    { key: '1 2 3 4', label: 'Knight, shield, archer, mage (at a fire)' },
+    { key: 'E', label: 'Take the flame, put it down, or change your role' },
   ],
   tags: ['co-op', 'adventure'],
 
@@ -214,6 +218,33 @@ defineGame({
   /** A fire is lit, and the sun is lower. */
   burn(game: Game, i) {
     game.spawn({ model: 'grumpy-blaze', pos: V.add(at(i), [0, 0.2, 0]), size: [1.3, 1.5, 1.3], light: { color: '#ff9a4a', power: 7, range: 11 }, tag: 'fire' });
+    // Away from where the flame lies, and from the next way.
+    game.clear('role');
+    NAMES.forEach((role, k) => {
+      const { color, weapon } = ROLES[role];
+      const pos = V.add(at(i), [k % 2 ? 3.6 : -3.6, 0, k < 2 ? 2.6 : -0.6]);
+      const post = game.spawn({
+        shape: 'cyl',
+        pos,
+        size: [1.3, 0.12, 1.3],
+        color,
+        label: role[0].toUpperCase() + role.slice(1),
+        use: 'Be the ' + role,
+        reach: 1.3,
+        tag: 'role',
+        data: { role },
+      });
+      const shown = game.spawn({
+        on: post,
+        model: weapon?.model ?? 'grumpy-buckler',
+        pos: V.add(pos, [0, 0.4, 0]),
+        spin: 0.15,
+        bob: 0.1,
+        solid: false,
+        tag: 'role',
+      });
+      shown.size = V.scale(shown.size, 1.5);
+    });
     game.world({
       ...{ height: 16.5, air: 'fireflies', ground: { color: '#5d9150' }, move: { speed: 4.8, sprint: 4.8, jump: 0 } },
       sun: { color: EVENING[i], intensity: 2.9 - i * 0.4, dir: [-0.7, 0.6 - i * 0.05, 0.35] },
@@ -367,6 +398,7 @@ defineGame({
     const s = game.state;
     if (p.down || s.over) return;
     if (thing === s.grip) return this.put(game);
+    if (thing.tag === 'role') return this.change(game, p, thing.data.role);
     // Two at the same moment: the first one has it.
     if (s.flame.data.by) return;
     s.flame.data.by = p;
@@ -420,6 +452,7 @@ defineGame({
     const { color, [which]: m } = ROLES[p.role];
     if (p.down || s.over || s.flame.data.by === p || !p.ready(which, m.every)) return;
     const ahead = (far, up = 0) => V.go(V.at(p, up), p.turn, far);
+    p.act(which === 'main' && !m.arrow ? 'strike' : 'cast', which === 'main' ? 0.4 : undefined);
     if (which === 'extra') game.fx('ring', p, { color, size: Math.min(m.far, 4) });
     if (m.fire) {
       const fire = game.spawn({ model: 'grumpy-blaze', pos: ahead(3), size: [2.6, 1.2, 2.6], tag: 'fire', light: { color: '#ff9a4a', power: 4, range: 6 } });
@@ -430,11 +463,13 @@ defineGame({
     if (m.call) {
       p.effect('hold', 4);
       p.say('Come here!', 1.5);
+      game.fx('pillar', p, { color, size: 1.3 });
       return game.sound('bell', p);
     }
     const list = this.inside(game, p, m);
     if (m.arrow) return this.shoot(game, p, m, list, ahead);
     if (m.ice) for (const far of [2, 3.6, 5.2]) game.fx('splash', ahead(far, 0.3), { color: '#a9e4ff', size: far / 3 });
+    else game.fx('slash', V.at(p, 0.8), { to: ahead(1), size: m.far, color });
     game.sound(m.ice ? 'whoosh' : 'swing', p);
     p.data.gear?.attach(p, [0, 0.3, -1]);
     game.after(0.2, () => p.data.gear?.attach(p, [0, 0.3, -0.55]));
@@ -446,7 +481,7 @@ defineGame({
     const near = (f) => V.flat(p, f) < V.flat(p, to) && p.facing(f) > 0 && V.flat(p, f) * Math.sqrt(1 - Math.min(1, p.facing(f) ** 2)) < 1.1;
     const burn = game.find('fire').some(near);
     const color = burn ? '#ff8a2a' : ROLES.archer.color;
-    const arrow = game.spawn({ size: [m.arrow, m.arrow, 1.1], color, mat: 'glow', pos: ahead(0.6, 1), turn: V.turn(p, to) });
+    const arrow = game.spawn({ size: [m.arrow, m.arrow, 1.1], color, mat: 'glow', trail: color, pos: ahead(0.6, 1), turn: V.turn(p, to) });
     const secs = (x) => V.flat(p, x) / 30;
     arrow.moveTo(V.at(to, 0.7), secs(to)).remove(secs(to));
     game.sound('swing', p);
@@ -468,7 +503,7 @@ defineGame({
       if (set) d.by.score++;
     } else if (!m.quiet) {
       game.fx('dust', V.add(e.pos, [0, 0.8, 0]), { size: 0.6, sound: 'punch', volume: 0.4 });
-      e.during(0.15, { shake: 0.7 });
+      e.act('hurt');
     }
     if (d.hp <= 0) this.cheer(game, e);
     else if (set) this.free(e);
@@ -512,8 +547,8 @@ defineGame({
       game.after(2.5, () => (e.solid = true));
       return e.moveTo([pos[0] < 0 ? -10 : 10, -0.5, pos[2]], 2.4, 180);
     }
-    e.remove();
-    game.spawn({ model: 'flower', pos, color: e.color, size: [0.45, 0.7, 0.45] }).remove(40);
+    e.act('cheer').remove(0.9);
+    game.after(0.9, () => game.spawn({ model: 'flower', pos, color: e.color, size: [0.45, 0.7, 0.45] }).remove(40));
   },
 
   // --- Grumps ---
@@ -537,7 +572,7 @@ defineGame({
     const by = V.bend(e.turn, want);
     if (far(goal) < d.reach && d.next < now && Math.abs(by) < 50) {
       Object.assign(d, { strike: now + d.wind, low: now + 1.6 });
-      e.during(d.wind, { shake: 0.5 });
+      e.act('wind', d.wind);
     }
     let to = e.pos;
     // They come from different sides. Around everything, never through it.
@@ -552,6 +587,7 @@ defineGame({
     const s = game.state;
     const d = e.data;
     Object.assign(d, { strike: 0, next: game.time + d.rest });
+    e.act('strike');
     if (d.big) game.fx('dust', V.go(e.pos, e.turn, 1.8), { size: 2.5, sound: 'hammer' });
     if (V.flat(e, goal) > d.reach + 0.5) return;
     if (goal !== s.flame) return this.ouch(game, goal, d.hurt);
@@ -562,9 +598,10 @@ defineGame({
   onAction(game, { player: p, action }) {
     if (action === 'primary') this.act(game, p, 'main');
     if (action === 'secondary') this.act(game, p, 'extra');
-    const role = NAMES[+action - 1];
-    if (!role || role === p.role || p.down) return;
-    if (V.flat(p, at(game.state.lit)) > 6) return p.tip('Change your role at a fire');
+  },
+  /** The clothes of a role hang at the fire. */
+  change(game: Game, p: Player, role) {
+    if (role === p.role) return p.tip('You are that already');
     const others = game.players.filter((o) => o.role === role);
     const bot = others.find((o) => o.isBot);
     if (others.length && !bot) return p.tip('Somebody is that already');
@@ -593,7 +630,6 @@ defineGame({
       { key: 'Click', label: main.label, color, active: !p.wait('main') },
       { key: 'Right click', label: extra.label, color, active: !p.wait('extra') },
     ];
-    if (s.calm && V.flat(p, at(s.lit)) < 6) NAMES.forEach((n, i) => slots.push({ key: String(i + 1), label: n, color: ROLES[n].color, active: n === p.role }));
     const bars = [{ label: 'Flame', value: Math.max(0, Math.round(f.fuel)), max: 100, color: '#ffb14a' }];
     return { objective: texts.find(([is]) => is)[1], slots, lines: ['Fire ' + (s.lit + 1) + ' of ' + N], bars };
   },

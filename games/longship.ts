@@ -440,6 +440,7 @@ defineGame({
     return {
       objective: bad ? 'Sink the ship, and let nobody notice' : 'Bring the ship home',
       slots: bad ? [{ key: 'Q', label: 'Drill a hole', color: '#ff5d5d', active: !p.wait('drill') }] : [],
+      off: { Q: !bad && 'Only a saboteur has a drill' },
       bars: [
         {
           label: Math.max(0, Math.ceil(game.settings.distance - s.gone)) + ' m to go',

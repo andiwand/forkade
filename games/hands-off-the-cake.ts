@@ -28,18 +28,18 @@ const way = (side, far, off = 0) => V.go(V.scale(V.dir(side * -90), far), side *
 /** How many degrees a place is away from where something looks. */
 const angle = (from, turn, to) => Math.abs(V.bend(turn, V.turn(from, to)));
 
-// Models in short: shape, colour, place, size, and maybe a turn. A big letter makes two, left and right.
+// Models in short: shape, colour, place, size, maybe a turn, and ~ with a limb. A big letter makes two, left and right.
 const SHAPES = { s: 'sphere', c: 'cyl', k: 'cone', b: 'box' };
 const BARREL = 'c #9a6a42 0 .28 0 .8 .56 .8; c #5f4630 0 .12 0 .84 .07 .84; c #5f4630 0 .46 0 .84 .07 .84; ';
 const MODELS = {
-  goose: `s A 0 .5 .12 .62 .54 .86; k A 0 .62 .58 .3 .4 .2 60 0 0; S B .29 .54 .16 .14 .36 .6; c A 0 .82 -.26 .17 .56 .17 -10 0 0; s A 0 1.1 -.34 .3 .28 .34;
-    k #ff9a2e 0 1.07 -.56 .17 .26 .13 -90 0 0; S #2b2b33 .12 1.16 -.44 .07 .07 .07; C #ff9a2e .14 .16 .08 .06 .3 .06; S #ff9a2e .14 .03 0 .18 .06 .28`,
-  tomato: `s #f2503f 0 .42 0 .8 .72 .8; b #4fae4a 0 .79 0 .46 .04 .12; B #4fae4a 0 .79 0 .46 .04 .12 0 60 0; S #ffffff .15 .54 -.32 .2 .22 .12;
-    S #2b2b33 .14 .54 -.38 .09 .09 .09; s #8a1f22 0 .32 -.36 .26 .1 .1`,
-  snail: `s #f0d29a 0 .14 0 .46 .28 1.36; s #f0d29a 0 .34 -.5 .32 .5 .32; s #a86bd6 0 .62 .16 .56 .9 .9; s #ffd6f2 0 .62 .16 .64 .5 .5; s #a86bd6 0 .62 .16 .7 .24 .24;
-    C #f0d29a .11 .72 -.56 .06 .4 .06; S #ffffff .11 .95 -.56 .16 .16 .16; S #2b2b33 .11 .96 -.63 .08 .08 .06`,
-  gnome: `c #3f7cff 0 .3 0 .5 .5 .44; c #5b3a26 0 .26 0 .52 .08 .46; S #5b3a26 .13 .05 -.08 .2 .12 .3; s #ffd9b8 0 .68 0 .4 .38 .38; s #ffffff 0 .52 -.15 .36 .4 .2;
-    s #ff9d86 0 .66 -.22 .12 .12 .12; S #2b2b33 .1 .74 -.18 .06 .06 .06; k #e8323c 0 1 0 .46 .5 .46`,
+  goose: `s A 0 .5 .12 .62 .54 .86; k A 0 .62 .58 .3 .4 .2 60 0 0 ~tail; S B .29 .54 .16 .14 .36 .6 ~arm; c A 0 .82 -.26 .17 .56 .17 -10 0 0; s A 0 1.1 -.34 .3 .28 .34;
+    k #ff9a2e 0 1.07 -.56 .17 .26 .13 -90 0 0; S #2b2b33 .12 1.16 -.44 .07 .07 .07 ~eye; C #ff9a2e .14 .16 .08 .06 .3 .06 ~leg; S #ff9a2e .14 .03 0 .18 .06 .28 ~leg`,
+  tomato: `s #f2503f 0 .42 0 .8 .72 .8; b #4fae4a 0 .79 0 .46 .04 .12; B #4fae4a 0 .79 0 .46 .04 .12 0 60 0; S #ffffff .15 .54 -.32 .2 .22 .12 ~eye;
+    S #2b2b33 .14 .54 -.38 .09 .09 .09 ~eye; B #8a1f22 .16 .7 -.36 .2 .05 .06 0 0 22; S #f2503f .44 .36 -.06 .14 .26 .16 0 0 24 ~arm; s #8a1f22 0 .32 -.36 .26 .1 .1`,
+  snail: `s #f0d29a 0 .14 0 .46 .28 1.36 ~foot; s #f0d29a 0 .34 -.5 .32 .5 .32; s #a86bd6 0 .62 .16 .56 .9 .9; s #ffd6f2 0 .62 .16 .64 .5 .5; s #a86bd6 0 .62 .16 .7 .24 .24;
+    C #f0d29a .11 .72 -.56 .06 .4 .06; S #ffffff .11 .95 -.56 .16 .16 .16 ~eye; S #2b2b33 .11 .96 -.63 .08 .08 .06 ~eye`,
+  gnome: `c #3f7cff 0 .3 0 .5 .5 .44; c #5b3a26 0 .26 0 .52 .08 .46; S #5b3a26 .13 .05 -.08 .2 .12 .3 ~leg; S #3f7cff .3 .38 0 .15 .36 .17 0 0 22 ~arm; S #ffd9b8 .35 .2 -.02 .14 .13 .14 ~arm; s #ffd9b8 0 .68 0 .4 .38 .38; s #ffffff 0 .52 -.15 .36 .4 .2;
+    s #ff9d86 0 .66 -.22 .12 .12 .12; S #2b2b33 .1 .74 -.18 .06 .06 .06 ~eye; k #e8323c 0 1 0 .46 .5 .46`,
   pea: BARREL + 's A 0 .86 .04 .68 .64 .68; c A 0 .88 -.36 .24 .5 .24 90 0 0; c #4f9e3f 0 .88 -.62 .36 .12 .36 90 0 0; S #2b2b33 .17 1 -.25 .12 .12 .12',
   honey: BARREL + 'c A 0 .7 0 .7 .24 .7; c #ffd970 0 .92 0 .6 .24 .6; s A 0 1.06 0 .54 .36 .54; k #fff3d0 0 .84 -.46 .42 .36 .42 90 0 0',
   melon: BARREL + 'c #3d8f4a 0 .94 -.1 .6 .8 .6 -50 0 0; c #bfe8a0 0 1.18 -.38 .66 .1 .66 -50 0 0; s A 0 1.17 -.37 .46 .46 .46',
@@ -71,9 +71,9 @@ defineGame({
   setup(game) {
     for (const [name, text] of Object.entries(MODELS)) {
       const parts = text.split(/;\s+/).map((line) => {
-        const [shape, color, ...n] = line.split(' ');
+        const [shape, color, ...n] = line.split(' ').filter((w) => w[0] !== '~');
         const [x, y, z, w, h, d, a = 0, b = 0, c = 0] = n.map(Number);
-        return { shape: SHAPES[shape.toLowerCase()], color, at: [x, y, z], size: [w, h, d], turn: [a, b, c], both: !SHAPES[shape] };
+        return { shape: SHAPES[shape.toLowerCase()], color, at: [x, y, z], size: [w, h, d], turn: [a, b, c], both: !SHAPES[shape], limb: line.split('~')[1] };
       });
       game.model(name, { size: FOES[name]?.size ?? SIZES[name] ?? [0.9, 1.3, 1], parts });
     }
@@ -166,7 +166,7 @@ defineGame({
     s.beat = (s.beat + 1) % 6;
     for (const e of s.foes) this.walk(game, Object.assign(e, { slow: e.slow - dt, sit: e.sit - dt }), dt);
     for (const t of s.towers) this.shoot(game, t, dt);
-    s.foes = s.foes.filter((e) => e.hp > 0 || e.thing.remove());
+    s.foes = s.foes.filter((e) => e.hp > 0 || e.thing.act('fall').remove(0.7));
   },
   walk(game: Game, e, dt: number) {
     const s = game.state;
@@ -196,6 +196,7 @@ defineGame({
     if (!s.beat) e.thing.moveTo(e.pos, 0.2);
     if (e.r > stop || (e.bite -= dt) > 0) return;
     e.bite = 1.6;
+    e.thing.act('strike');
     if (!boss) e.hp = 0;
     this.slice(game, -bites);
   },
@@ -217,6 +218,7 @@ defineGame({
       if (by) by.score += e.max > 9 ? 5 : 1;
       return this.pop(game, e.pos, 'pop', 'confetti', { size: 0.8 });
     }
+    e.thing.act('hurt');
     if (e.hp > (e.max * e.runs) / 3) return;
     this.pop(game, e.pos, 'horn', 'smoke', { size: 3, color: '#ffffff' });
     const gate = (e.gate + randInt(1, 3)) % 4;
@@ -310,6 +312,8 @@ defineGame({
     if (p.data.tower) return this.put(game, p);
     if (!p.ready('shoo', 1.6)) return;
     p.say('Shoo!', 0.8);
+    p.act('spin', 0.35);
+    game.fx('ring', p, { size: 2.4, color: '#ffffff' });
     game.sound('whoosh', p);
     for (const e of game.state.foes.filter((e) => e.kind !== 'boss' && V.flat(p, e.pos) < 2.4)) {
       if (e.kind === 'gnome') e.pos = V.go(e.pos, V.turn(p, e.pos), 1.5);

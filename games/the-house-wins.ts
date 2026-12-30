@@ -21,6 +21,8 @@ const MAT = [0, 0, Z(2) + 1.6];
 const inPit = (p: Place, t, more = 0) => Math.abs(p[0] - t.pos[0]) < PIT / 2 + more && Math.abs(p[2] - t.pos[2]) < PIT / 2 + more;
 const rowAt = (z) => clamp(Math.round(z / S) + 1, 0, ROWS - 1);
 
+const HOUSE = 'Only the house can do that';
+
 defineGame({
   name: 'The House Wins',
   about:
@@ -326,7 +328,13 @@ defineGame({
     const far = Math.hypot(x, z);
     const text = (key ? 'Door ' : 'Key ') + '→↘↓↙←↖↑↗'[(Math.round(Math.atan2(z, x) / (Math.PI / 4)) + 8) % 8];
     const draw = game.live && (Math.abs(x) > 9 || z < -7 || z > 5) ? [{ x: (x / far) * 55, y: 47 + (z / far) * 32, size: 5, text, color: GOLD }] : [];
-    return { objective: key ? 'Bring the key to the front door' : 'Find a key. Mind what is red', bars, draw, dark: game.time < s.dark ? 0.7 : 0 };
+    return {
+      objective: key ? 'Bring the key to the front door' : 'Find a key. Mind what is red',
+      bars,
+      draw,
+      dark: game.time < s.dark ? 0.7 : 0,
+      off: { 'Right click': HOUSE, Q: HOUSE },
+    };
   },
 
   // --- Bots ---

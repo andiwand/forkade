@@ -382,7 +382,7 @@ defineGame({
   // --- Archery ---
 
   range(game: Game) {
-    game.spawn({ pos: V.add(RANGE, [0, 0, 0]), size: [12, 0.12, 3.4], color: '#a9764b', pattern: 'planks', solid: true });
+    game.spawn({ pos: RANGE, size: [12, 0.12, 3.4], color: '#a9764b', pattern: 'planks', solid: true });
     for (const x of [-5.9, 5.9]) {
       game.spawn({ shape: 'cyl', pos: V.add(RANGE, [x, 0, 1.5]), size: [0.2, 3.2, 0.2], color: '#6b4630', solid: true });
       game.spawn({ shape: 'cyl', pos: V.add(RANGE, [x, 0, -1.5]), size: [0.2, 2.7, 0.2], color: '#6b4630', solid: true });

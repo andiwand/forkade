@@ -58,9 +58,10 @@ defineGame({
         PART.ball([0, 0.95, 0], [0.44, 0.42, 0.42], '#26324d'),
         PART.ball([0, 0.93, -0.08], [0.32, 0.28, 0.3], '#ffffff'),
         PART.cone([0, 0.92, -0.27], [0.12, 0.2, 0.12], '#ff9f43', { turn: [-90, 0, 0] }),
-        PART.ball([0.09, 0.98, -0.21], [0.06, 0.07, 0.04], '#10131c', { both: true }),
+        PART.ball([0.09, 0.98, -0.21], [0.06, 0.07, 0.04], '#10131c', { both: true, limb: 'eye' }),
+        PART.ball([0.31, 0.5, 0], [0.1, 0.46, 0.24], '#26324d', { turn: [0, 0, 14], both: true, limb: 'arm' }),
         PART.box([0, 0.75, 0], [0.46, 0.1, 0.44], 'A'),
-        PART.ball([0.13, 0.04, -0.12], [0.2, 0.08, 0.28], '#ff9f43', { both: true }),
+        PART.ball([0.13, 0.04, -0.12], [0.2, 0.08, 0.28], '#ff9f43', { both: true, limb: 'leg' }),
       ],
       size: [0.6, 1.15, 0.6],
     });
@@ -285,6 +286,7 @@ defineGame({
     const big = r > 0.72;
     return {
       objective: big ? 'Big enough to break the ice. Let go!' : 'Roll over snow, then let go. Stay on the ice',
+      off: { Click: r < 0.36 && 'Roll over fresh snow first' },
       bars: [{ label: big ? 'Breaks the ice' : 'Snowball', value: Math.round(r * 20), max: 23, color: big ? '#ff9f43' : '#bfe6ff' }],
     };
   },

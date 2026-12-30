@@ -21,6 +21,11 @@ const EACH = 4;
 /** Metres a second, and how far they go when the bow is fully drawn. */
 const ARROW = 26;
 const FAR = 15;
+/** Blows that a shield takes, and seconds until it can take one more. A heavy one counts twice. */
+const GUARD = 3;
+const MEND = 4;
+/** Where the land ends: half its width, and to the south. */
+const EDGE = [23, 20.5];
 /** more: the second level of a wall. edge: it stands between two fields, and not on one. */
 const PIECES = {
   wall: {
@@ -59,7 +64,7 @@ const OMENS = [
   { text: 'A strong wind: the torches will not like it', only: ['puff', 'greyling', 'draugr'], from: 4 },
   { text: 'The ground trembles', only: ['troll', 'greyling'], from: 6 },
 ];
-/** What the traders have. do: at once. The others are looked up in state.has. */
+/** What the traders have. They are looked up in state.has. */
 const GIFTS = {
   axes: { name: 'Sharp axes', says: 'the axe hits twice as hard, also trees', color: '#dfe8ee' },
   cloaks: { name: 'Warm cloaks', says: 'two more hearts for everybody', color: '#e0503c' },
@@ -101,6 +106,9 @@ const AROUND = [1, 0, -1, 0].map((dx, i) => [dx, [0, 1, 0, -1][i]]);
 const { box, ball, cyl, cone, rock } = PART;
 const GLOW = { mat: 'glow' };
 const BOTH = { both: true };
+const EYE = { both: true, limb: 'eye' };
+const LEG = { both: true, limb: 'leg' };
+const ARM = { both: true, limb: 'arm' };
 const LYING = { turn: [90, 0, 0] };
 const flames = (r, h, y) => [
   cone([0, y + h / 2, 0], [r * 1.5, h, r * 1.5], '#ff6a1a', GLOW),
@@ -108,10 +116,15 @@ const flames = (r, h, y) => [
 ];
 /** Round eyes under grumpy brows, and feet. */
 const face = (y, z, k, feet, eye = '#ffffff') => [
-  ball([0.17 * k, y, z], [0.24 * k, 0.26 * k, 0.12 * k], eye, { ...BOTH, ...(eye === '#ffffff' ? {} : GLOW) }),
-  ball([0.15 * k, y - 0.02, z - 0.06 * k], [0.1 * k, 0.13 * k, 0.07 * k], '#2b2b33', BOTH),
+  ball([0.17 * k, y, z], [0.24 * k, 0.26 * k, 0.12 * k], eye, { ...EYE, ...(eye === '#ffffff' ? {} : GLOW) }),
+  ball([0.15 * k, y - 0.02, z - 0.06 * k], [0.1 * k, 0.13 * k, 0.07 * k], '#2b2b33', EYE),
   box([0.18 * k, y + 0.15 * k, z - 0.05 * k], [0.28 * k, 0.07 * k, 0.09 * k], '#3a3a33', { turn: [0, 0, 22], both: true }),
-  ball([feet, feet * 0.4, -feet * 0.3], [feet * 1.2, feet * 0.8, feet * 1.7], '#5d4a3a', BOTH),
+  ball([feet, feet * 0.4, -feet * 0.3], [feet * 1.2, feet * 0.8, feet * 1.7], '#5d4a3a', LEG),
+];
+/** A mouth with teeth that stick out from below. */
+const fangs = (y, z, k) => [
+  ball([0, y, z], [0.34 * k, 0.13 * k, 0.1 * k], '#4a2530'),
+  cone([0.09 * k, y + 0.02, z - 0.05 * k], [0.07 * k, 0.12 * k, 0.07 * k], '#fff8e6', BOTH),
 ];
 const trunks = (list, high) =>
   list.flatMap((x, i) => {
@@ -130,7 +143,9 @@ const troll = (color, moss) => [
   ball([0, 1.66, -0.14], [0.86, 0.76, 0.78], color),
   ball([0, 1.56, -0.58], [0.28, 0.27, 0.34], '#d98c70'),
   ...V.ring(0.22, 6, 2).map(([x, y, z]) => ball([x, y, z - 0.08], [0.34, 0.26, 0.34], moss)),
-  ball([0.7, 0.78, -0.2], [0.38, 1, 0.42], color, BOTH),
+  ball([0.7, 0.78, -0.2], [0.38, 1, 0.42], color, ARM),
+  ball([0.72, 0.28, -0.3], [0.44, 0.38, 0.46], color, ARM),
+  ...fangs(1.4, -0.5, 1.1),
   ...face(1.76, -0.46, 0.95, 0.33),
 ];
 /** What one carries on the back. */
@@ -226,7 +241,9 @@ const MODELS = {
     ball([0, 0.46, 0], [0.76, 0.72, 0.66], 'A'),
     ...[-26, 0, 28].map((a) => cone([-a / 110, 0.98, 0], [0.13, 0.46, 0.13], '#6b5a3e', { turn: [0, 0, a] })),
     ball([0.3, 0.86, 0.02], [0.24, 0.13, 0.16], '#7fae5a', { turn: [0, 0, 30] }),
-    cyl([0.42, 0.42, -0.1], [0.1, 0.42, 0.1], '#6b5a3e', { turn: [30, 0, 30], both: true }),
+    cyl([0.42, 0.42, -0.1], [0.1, 0.42, 0.1], '#6b5a3e', { turn: [30, 0, 30], ...ARM }),
+    ...[-0.07, 0, 0.07].map((x) => cone([0.52 + x, 0.2, -0.22], [0.06, 0.2, 0.06], '#4c3f2b', { turn: [200, 0, x * 200], ...ARM })),
+    ...fangs(0.36, -0.32, 0.8),
     ...face(0.56, -0.3, 0.9, 0.17),
   ],
   draugr: [
@@ -237,7 +254,8 @@ const MODELS = {
     ball([0, 1.3, 0.02], [0.68, 0.42, 0.62], '#8a8f9a'),
     cone([0.36, 1.46, 0], [0.13, 0.36, 0.13], '#f1e3c6', { turn: [0, 0, -34], both: true }),
     cone([0, 0.86, -0.22], [0.42, 0.46, 0.2], '#d8cf9e', { turn: [180, 0, 0] }),
-    cyl([0.42, 0.72, -0.12], [0.16, 0.5, 0.16], '#5f7f86', { turn: [50, 0, 0], both: true }),
+    cyl([0.42, 0.72, -0.12], [0.16, 0.5, 0.16], '#5f7f86', { turn: [50, 0, 0], ...ARM }),
+    ball([0.42, 0.55, -0.34], [0.2, 0.19, 0.2], '#b9c7a2', ARM),
     ...face(1.1, -0.25, 0.85, 0.18, '#9ff0ff'),
   ],
   puff: [
@@ -249,6 +267,8 @@ const MODELS = {
       [0.08, 0.66, 0.08, 0.5],
     ].map(([x, y, z, w]) => ball([x, y, z], [w, w * 0.82, w], '#dfe9fb')),
     ball([0, 0.3, -0.4], [0.2, 0.2, 0.14], '#54627e'),
+    // Two wisps to flap with.
+    ball([0.6, 0.5, 0.1], [0.5, 0.16, 0.3], '#f4f8ff', { turn: [0, 0, 24], both: true, limb: 'wing' }),
     ...face(0.52, -0.36, 0.8, 0).slice(0, 3),
   ],
   pelter: [
@@ -256,8 +276,9 @@ const MODELS = {
     ball([0, 0.5, 0], [0.8, 0.84, 0.72], '#b98a5e'),
     ball([0, 0.42, -0.14], [0.56, 0.58, 0.5], '#ead2a6'),
     cone([0, 1.06, 0.03], [0.62, 0.52, 0.62], '#7a5a9a', { turn: [-8, 0, 0] }),
-    ball([0.44, 0.7, -0.1], [0.2, 0.46, 0.2], '#b98a5e', { turn: [-30, 0, 24], both: true }),
-    ball([0.42, 1, -0.2], [0.34, 0.3, 0.34], '#c55fb0'),
+    ball([0.44, 0.7, -0.1], [0.2, 0.46, 0.2], '#b98a5e', { turn: [-30, 0, -24], ...ARM }),
+    ball([0.52, 0.94, -0.24], [0.34, 0.3, 0.34], '#c55fb0', { limb: 'arm' }),
+    ...fangs(0.46, -0.36, 0.7),
     ...face(0.66, -0.32, 0.85, 0.18),
   ],
   troll: [[1.9, 2.1, 1.5], ...troll('#8fae9a', '#4f8f55')],
@@ -274,6 +295,21 @@ const MODELS = {
     cyl([0, 0.08, 0], [0.06, 1.05, 0.06], '#f1e3c6', LYING),
     cone([0, 0.08, -0.54], [0.15, 0.2, 0.15], '#5b6470', { turn: [-90, 0, 0] }),
     box([0, 0.08, 0.44], [0.24, 0.03, 0.24], '#ff6a4a'),
+  ],
+  bundle: [
+    [0.6, 0.4, 0.9],
+    ...[-0.14, 0, 0.14].flatMap((x) => [
+      cyl([x, 0.14, 0], [0.07, 0.8, 0.07], '#f1e3c6', LYING),
+      box([x, 0.14, 0.36], [0.16, 0.12, 0.2], '#ff6a4a'),
+      cone([x, 0.14, -0.42], [0.12, 0.16, 0.12], '#5b6470', { turn: [-90, 0, 0] }),
+    ]),
+    box([0, 0.14, 0.05], [0.46, 0.18, 0.12], '#8a5a3c'),
+  ],
+  buckler: [
+    [1, 1, 0.2],
+    cyl([0, 0.5, 0], [1, 0.1, 1], 'A', LYING),
+    cyl([0, 0.5, -0.04], [0.7, 0.09, 0.7], '#f1e3c6', LYING),
+    ball([0, 0.5, -0.1], [0.28, 0.28, 0.18], '#c9ccd2'),
   ],
   cone: [[0.4, 0.5, 0.4], cone([0, 0.25, 0], [0.38, 0.5, 0.38], '#8a5a3c'), cone([0, 0.36, 0], [0.26, 0.34, 0.26], '#b07a4e')],
   eyes: [[0.6, 0.2, 0.1], ball([0.17, 0.1, 0], [0.18, 0.2, 0.08], '#ffe066', { ...BOTH, ...GLOW })],
@@ -319,11 +355,12 @@ defineGame({
   scores: 'time',
   players: { min: 1, max: 8, fill: 4 },
   duration: 0,
-  use: [felling(), rescue({ secs: 2, alone: 13 }), bounds({ size: [46, 33.4], at: [0, 0, 3.8] })],
+  use: [felling(), rescue({ secs: 2, alone: 13 }), bounds({ size: [2 * EDGE[0], 33.4], at: [0, 0, EDGE[1] - 16.7] })],
   settings: { hard: { type: 'choice', label: 'The nights are', default: 'Normal', options: ['Easy', 'Normal', 'Hard'] } },
   controls: [
     { key: 'Click', label: 'Axe. For the bow: hold, aim, let go' },
-    { key: '1 2 3', label: 'Axe, bow, build' },
+    { key: 'Right click', label: 'Hold up the shield. While you build: take down' },
+    { key: 'Wheel', label: 'Axe or bow, and what to build' },
     { key: 'Q', label: 'Build, repair, make a wall stronger' },
     { key: 'E', label: 'Feed the fire, climb, trade' },
   ],
@@ -344,9 +381,10 @@ defineGame({
         tool: 'axe',
         builds: false,
         arrows: QUIVER,
+        guard: GUARD,
+        up: false,
         extra: 0,
         did: { trees: 0, built: 0, foes: 0, helps: 0 },
-        lean: i % 4,
       });
       this.arm(p);
       p.mark('#ffe9a8');
@@ -389,6 +427,14 @@ defineGame({
     s.pile = PILE.map(([x, y]) => game.spawn({ model: 'omn-log', pos: [2.35, y * 0.26, x * 0.31], turn: 90, size: [0.32, 0.32, 1.2], hidden: true }));
     game.spawn({ shape: 'none', solid: true, pos: [2.35, 0, 0], size: [1.2, 0.9, 1.3] });
     game.spawn({ model: 'omn-jetty', pos: [7, 0, -14.6] });
+    // Where the land ends for people: a fence, and dark woods behind it.
+    const [wide, south] = EDGE;
+    for (const k of [-1, 1]) {
+      game.fence([k * wide, 0, -11.5], [k * wide, 0, south], { color: '#7a5236' });
+      game.spawn({ pos: [k * (wide + 31), -0.95, south / 2 - 5.5], size: [62, 1, south + 11], color: '#4d6e45', solid: false });
+    }
+    game.fence([-wide, 0, south], [wide, 0, south], { color: '#7a5236' });
+    game.spawn({ pos: [0, -0.95, south + 19], size: [2 * wide + 124, 1, 38], color: '#4d6e45', solid: false });
     const deco = (model, x, z, more) => game.spawn({ model, pos: [x, 0, z], turn: rand(360), solid: false, ...more });
     for (let i = 0; i < 74; i++) {
       const p = [rand(-38, 38), 0, rand(-11, 34)];
@@ -400,7 +446,7 @@ defineGame({
       deco('flower', (i % 2 ? 1 : -1) * rand(12, 23), rand(-9.5, 19), { size: [0.35, 0.45, 0.35], color: pick(['#ffffff', '#f3d35c', '#c79ae0']) });
     for (let i = 0; i < 16; i++) deco('rock', rand(-36, 36), rand(-13.6, -11.4), { size: V.scale([1, 0.7, 1], rand(0.4, 0.9)), color: '#9a9ca6' });
     for (let i = 0; i < 7; i++)
-      deco('rock', -30 + i * 10 + rand(4), rand(-33, -23), {
+      deco('rock', 0, 0, {
         pos: [-30 + i * 10 + rand(4), -1, rand(-33, -23)],
         size: V.scale([4, 2.4, 3.4], rand(0.7, 1.4)),
         color: '#7f8894',
@@ -412,7 +458,7 @@ defineGame({
 
   // --- Day and night ---
   /** What a night brings grows with the people; a bot counts for less than one. */
-  crowd: (game: Game) => game.players.reduce((n, p) => n + (p.isBot ? 0.9 : 1), 0.2),
+  crowd: (game: Game) => game.players.reduce((n, p) => n + (p.isBot ? 0.9 : 1), 0.35),
   dawn(game: Game) {
     const s = game.state;
     Object.assign(s, { day: s.day + 1, night: false, t: 0, queue: [], omen: null, warned: 0 });
@@ -529,6 +575,7 @@ defineGame({
     for (const f of falls) game.topple(f, dt) ? s.falls.push(f) : this.lands(game, f);
     game.players.forEach((p, i) => {
       if (p.input.primary && p.data.tool === 'axe' && !p.data.builds) this.act(game, p);
+      this.guards(game, p, dt);
       if ((s.beat + i) % 3 === 0) this.live(game, p, dt * 3);
     });
     if (s.over) return;
@@ -566,9 +613,9 @@ defineGame({
     s.fire.light = null;
     game.fx('smoke', FIRE, { size: 3 });
     game.sound('lose');
-    const best = (what) => game.players.reduce((a, b) => (b.data.did[what] > a.data.did[what] ? b : a));
+    const top = (what) => best(game.players, (p) => p.data.did[what]);
     const proud = { trees: 'cut the most trees', built: 'built the most', foes: 'sent the most of them home', helps: 'helped the most friends up' };
-    for (const [what, text] of Object.entries(proud)) if (best(what).data.did[what]) game.feed(best(what).name + ' ' + text + ': ' + best(what).data.did[what]);
+    for (const [what, text] of Object.entries(proud)) if (top(what).data.did[what]) game.feed(top(what).name + ' ' + text + ': ' + top(what).data.did[what]);
     game.banner('The fire is out', {
       sub: clock(secs) + ' by the fjord. ' + (s.day - 1) + (s.day === 2 ? ' night' : ' nights') + ' held',
       color: '#ffb14a',
@@ -588,7 +635,7 @@ defineGame({
       if ([...pieces.values()].some((o) => V.flat(o.p, p) < 2)) continue;
       const wood = chance(0.72) ? 'fir' : 'birch';
       const [color, color2] = pick(WOODS[wood]);
-      const t: any = { p, k: rand(0.85, 1.12), dmg: 0, need: 4, color, state: 'young' };
+      const t: any = { p, k: rand(0.85, 1.12), dmg: 0, color, state: 'young' };
       t.stump = game.spawn({ model: 'omn-stump', pos: p, color: wood === 'fir' ? BARK : '#cdc4b2', data: t });
       t.top = game.spawn({ model: 'omn-' + wood, turn: rand(360), color, color2 });
       this.swell(t, size);
@@ -652,12 +699,14 @@ defineGame({
       const at = V.add(V.go(t.p, d, (0.9 + i) * t.k), [rand(-0.4, 0.4), 0, rand(-0.4, 0.4)]);
       // Never over the fence, where nobody comes to it.
       const pos = [clamp(at[0], -22, 22), at[1], clamp(at[2], -12, 19.5)];
-      s.loose.push(game.spawn({ model: 'omn-log', pos, turn: rand(360), size: [0.36, 0.36, 1.05], touch: true, tag: 'wood' }));
+      s.loose.push(this.log(game, pos));
     }
     while (s.loose.length > 60) s.loose.shift().remove();
   },
+  log: (game: Game, pos: Point) => game.spawn({ model: 'omn-log', pos, turn: rand(360), size: [0.36, 0.36, 1.05], touch: true, tag: 'wood' }),
   onTouch(game, { player: p, thing }) {
     const s = game.state;
+    if (thing.tag === 'drop') return this.finds(p, thing);
     if (thing.tag !== 'wood') return;
     if (p.down || p.data.load >= LOAD) return false;
     thing.remove();
@@ -665,6 +714,19 @@ defineGame({
     this.carry(game, p, p.data.load + 1);
     p.sound('pop', { volume: 0.5 });
     if (p.data.load === LOAD) p.tip('That is all you can carry. Bring it to the fire');
+  },
+  /** Who needs nothing leaves it there for the others. */
+  finds(p: Player, thing: Thing) {
+    const d = p.data;
+    const heart = thing.data === 'heart';
+    if (p.down || (heart ? p.hp >= p.maxHp : d.arrows >= QUIVER)) return false;
+    if (heart) p.hp = Math.min(p.maxHp, p.hp + 1);
+    else {
+      d.arrows = Math.min(QUIVER, d.arrows + EACH);
+      if (d.tool === 'bow' && !d.builds) p.setAmmo(d.arrows);
+    }
+    p.sound('powerup', { volume: 0.5 });
+    thing.remove();
   },
   carry(game: Game, p: Player, n) {
     const d = p.data;
@@ -861,7 +923,7 @@ defineGame({
       const d = V.norm(V.sub(t.p, V.at(p)));
       game.fx('paint', V.add(V.lerp(t.p, p.pos, 0.2), [0, 0.5, 0]), { color: PALE, size: 0.5 });
       this.notch(game, t, n, d);
-      if (t.dmg >= t.need) this.fell(game, t, d, p);
+      if (t.dmg >= 4) this.fell(game, t, d, p);
     });
   },
   /** An arrow flies over walls, but not through trees. */
@@ -878,7 +940,7 @@ defineGame({
     const to = p.cursor ?? e?.thing.pos ?? V.go(V.at(p), p.turn, far);
     const turn = V.flat(p, to) > 0.3 ? V.turn(p, to) : p.turn;
     const pos = V.add(V.go(p.pos, turn, 0.5), [0, 1.1, 0]);
-    const thing = game.spawn({ model: 'omn-arrow', pos, turn });
+    const thing = game.spawn({ model: 'omn-arrow', pos, turn, trail: pull > 0.9 ? '#ffd23f' : '#fff3d0' });
     s.arrows.push({ p, thing, turn, far, left: far, up: pos[1], n: (pull > 0.9 ? 2 : 1) + (high ? 1 : 0) });
     game.synth([{ from: 210, to: 90, secs: 0.16, volume: 0.35, type: 'triangle' }], p);
     game.sound('whoosh', p, { volume: 0.5 });
@@ -897,6 +959,8 @@ defineGame({
     const tree = s.trees.some((t) => t.state === 'up' && off(t.p) < 0.3 * t.k);
     if (e || tree) {
       a.left = 0;
+      const goal = e ? e.thing.pos : to;
+      a.thing.pos = V.go(from, a.turn, clamp(V.dot(V.sub(V.at(goal), V.at(from)), V.dir(a.turn)) - (e ? e.wide * 0.5 : 0), 0, step));
       a.thing.remove();
       if (e) return this.hit(game, e, a.p, a.n);
       return game.woodSound('chop', to, { volume: 0.4 });
@@ -905,7 +969,8 @@ defineGame({
     if (a.left <= 0) return a.thing.remove(1.5);
     // Straight at first, and down to the ground at the end.
     const y = 0.1 + (a.up - 0.1) * (1 - (1 - a.left / a.far) ** 3);
-    a.thing.moveTo(V.at(to, y), dt);
+    a.thing.pos = V.at(to, y);
+    a.thing.tilt = [V.pitch([0, y - from[1], -Math.max(step, 0.01)]), 0, 0];
   },
   throwCone(game: Game, p: Player) {
     const aim = this.target(game, p, 13, 0.8);
@@ -923,12 +988,20 @@ defineGame({
     ),
   toss(game: Game, model, from, to, done) {
     const secs = 0.25 + V.flat(from, to) / 16;
-    game.state.shots.push({ from, to, secs, t: 0, done, thing: game.spawn({ model: 'omn-' + model, pos: from, spin: 2 }) });
+    game.state.shots.push({
+      from,
+      to,
+      secs,
+      t: 0,
+      done,
+      thing: game.spawn({ model: 'omn-' + model, pos: from, spin: 2, trail: model === 'turnip' ? '#d774bd' : '#c9a06a' }),
+    });
     game.sound('whoosh', from, { volume: 0.4 });
   },
   fly(game: Game, o, dt: number) {
     o.t += dt / o.secs;
     if (o.t < 1) return o.thing.moveTo(V.add(V.lerp(o.from, o.to, o.t), [0, Math.sin(o.t * Math.PI) * (0.4 + V.flat(o.from, o.to) * 0.13), 0]), dt);
+    o.thing.pos = o.to;
     o.thing.remove();
     o.done(o.to);
   },
@@ -940,9 +1013,34 @@ defineGame({
     p.hp = friend ? 2 : 3;
     p.effect('fresh', 2.5);
   },
+  /** The shield is up as long as one holds it. It covers only the front, and one is slow behind it and can't strike. */
+  guards(game: Game, p: Player, dt: number) {
+    const d = p.data;
+    const up = p.input.secondary && !p.input.primary && d.tool === 'axe' && !d.builds && !p.down && !game.state.over && !p.wait('broken');
+    if (!up) d.guard = Math.min(GUARD, d.guard + dt / MEND);
+    if (up === d.up) return;
+    d.up = up;
+    p.speed = up ? 0.5 : 1;
+    d.shield?.remove();
+    d.shield = up ? game.spawn({ model: 'omn-buckler', color: p.look.shirt }).attach(p, [0.1, 0.35, -0.62]) : null;
+    if (up) p.sound('click');
+  },
+  /** Whether the shield has taken a blow. */
+  blocks(game: Game, p: Player, n, from) {
+    const d = p.data;
+    if (!d.up || p.facing(from) < 0.3) return false;
+    d.guard -= n > 1.5 ? 2 : 1;
+    game.fx('sparks', V.add(V.go(p.pos, p.turn, 0.7), [0, 0.9, 0]), { color: '#ffd23f', size: 0.7, sound: 'hammer', volume: 0.6 });
+    p.push(V.scale(V.norm(V.sub(V.at(p), V.at(from))), 3));
+    if (d.guard >= 1) return true;
+    p.effect('broken', 8);
+    p.tip('Your shield is broken. It takes a moment to mend');
+    game.woodSound('crash', p, { volume: 0.5 });
+    return true;
+  },
   ouch(game: Game, p: Player, n, from) {
     const d = p.data;
-    if (p.down || p.wait('fresh')) return;
+    if (p.down || p.wait('fresh') || this.blocks(game, p, n, from)) return;
     p.hp = Math.max(0.1, p.hp - n);
     p.hit({ dir: V.sub(p.pos, from), push: 4, up: 0, stun: 0.15, sound: 'hurt' });
     p.shake(0.4);
@@ -965,7 +1063,6 @@ defineGame({
     if (action === 'ability') return this.take(p, d.tool, !d.builds);
     if (!d.builds) {
       if (action === 'primary') return d.tool === 'axe' ? this.act(game, p) : undefined;
-      if (action === 'secondary' || n === 2) return this.take(p, d.tool, true);
       if (n === 0 || n === 1) this.take(p, n ? 'bow' : 'axe');
       return;
     }
@@ -1020,11 +1117,11 @@ defineGame({
       size,
       color: pick(['#8b9a7c', '#7f9488', '#a09a7a']),
     });
-    s.foes.push({ ...kindOf, kind, hp, max: hp, thing, id: thing.id, high: !!flies, next: 0, strike: 0, slip: rand(-1, 1) });
+    s.foes.push({ ...kindOf, kind, hp, thing, id: thing.id, high: !!flies, next: 0, strike: 0, slip: rand(-1, 1) });
     game.fx('paint', V.add(pos, [0, 0.8, 0]), { color: '#4f8f68', size: 1.2 });
   },
   /** The first piece between two places, seen in steps of a third of a metre. */
-  between(game: Game, a, b, wide = 0) {
+  between(game: Game, a, b) {
     const { pieces } = game.state;
     if (!pieces.size) return null;
     const n = Math.ceil(V.flat(a, b) * 3);
@@ -1032,7 +1129,7 @@ defineGame({
     for (let i = 1; i <= n; i++) {
       const [x, z] = [even(lerp(a[0], b[0], i / n)), even(lerp(a[2], b[2], i / n))];
       if (x === X && z === Z) continue;
-      const o = (x !== X && pieces.get((x + X) / 2 + ',' + Z)) || (z !== Z && pieces.get(x + ',' + (z + Z) / 2)) || (wide < 1 && pieces.get(x + ',' + z));
+      const o = (x !== X && pieces.get((x + X) / 2 + ',' + Z)) || (z !== Z && pieces.get(x + ',' + (z + Z) / 2)) || pieces.get(x + ',' + z);
       if (o && o.kind !== 'torch') return o;
       [X, Z] = [x, z];
     }
@@ -1094,7 +1191,10 @@ defineGame({
     let goal = FIRE;
     if (e.flies && lit.length) goal = best(lit, (o) => -V.flat(o.p, at)).p;
     const far = (p) => V.flat(p, at);
-    const near = game.players.filter((p) => !p.down && far(p) < (e.throws ? e.reach : 5) && !this.between(game, at, p.pos)).sort((a, b) => far(a) - far(b))[0];
+    const near = best(
+      game.players.filter((p) => !p.down && far(p) < (e.throws ? e.reach : 5) && !this.between(game, at, p.pos)),
+      (p) => -far(p),
+    );
     // They go for the fire, and for who stands in their way.
     if (near && !e.flies && far(near) < far(goal) + 1) goal = near.pos;
     const to = this.way(game, e, goal);
@@ -1105,7 +1205,7 @@ defineGame({
       e.thing.moveTo(e.thing.pos, dt, V.turn(at, aim.p ?? aim.pos ?? FIRE));
       if (e.next > now) return;
       Object.assign(e, { strike: now + e.wind, aim });
-      return void e.thing.during(e.wind, { shake: 0.35 });
+      return void e.thing.act('wind', e.wind);
     }
     const slow = !e.flies && lit.length ? 0.62 : 1;
     const step: Pos = V.go(at, V.turn(at, to), Math.min(V.flat(at, to), e.speed * slow * dt));
@@ -1124,11 +1224,15 @@ defineGame({
     const hurt = e.hurt * s.tough;
     Object.assign(e, { strike: 0, next: game.time + e.rest * rand(0.85, 1.2) });
     const at = e.thing.pos;
+    e.thing.act('strike');
     if (e.throws) {
       const to = aim === 'fire' ? FIRE : (aim.p ?? aim.pos);
       return this.toss(game, 'turnip', V.add(at, [0, 1.1, 0]), V.add(to, [0, 0.6, 0]), () => this.arrive(game, aim, to, hurt));
     }
-    if (e.big > 1) game.fx('dust', V.go(at, e.thing.turn, 1.5), { size: 2, sound: 'explosion', volume: 0.4 });
+    if (e.big > 1) {
+      game.fx('ring', V.go(at, e.thing.turn, 1.5), { size: 2.6, color: '#ffe0a0' });
+      game.fx('dust', V.go(at, e.thing.turn, 1.5), { size: 2, sound: 'explosion', volume: 0.4 });
+    }
     this.arrive(game, aim, at, hurt);
     // The shields have spikes.
     if (aim.level > 1) this.hit(game, e, aim.by, 0.5);
@@ -1156,14 +1260,27 @@ defineGame({
       );
     for (const e of s.foes) if (V.flat(e.thing, FIRE) < 11) this.hit(game, e, pick(game.players), 14);
   },
+  /** A few of them leave something behind: wood, arrows or a heart. The big ones always do. */
+  leaves(game: Game, e) {
+    const big = e.big > 1;
+    if (!big && !chance(0.07 + 0.03 * e.price)) return;
+    const what = big ? ['wood', 'wood', 'heart'] : [pick(['wood', 'arrows', 'heart'])];
+    what.forEach((kind, i) => {
+      const at = V.add(V.at(e.thing), big ? V.circle(0.9, i, what.length) : [0, 0, 0]);
+      const pos = [clamp(at[0], -22, 22), 0, clamp(at[2], -11, 19.5)];
+      if (kind === 'wood') return void game.state.loose.push(this.log(game, pos));
+      const model = kind === 'heart' ? 'heart' : 'omn-bundle';
+      game.spawn({ model, pos: V.at(pos, 0.25), touch: true, tag: 'drop', data: kind, spin: 0.3, bob: 0.15 }).remove(30);
+    });
+  },
   hit(game: Game, e, p: Player, n) {
     if (e.hp <= 0) return;
     e.hp -= n;
     const at = V.add(e.thing.pos, [0, 0.7 * e.big, 0]);
     if (e.hp > 0) {
       if (n < 1) return;
-      game.fx('dust', at, { size: 0.6, sound: 'punch', volume: 0.5 });
-      e.thing.during(0.15, { shake: 0.6 });
+      game.fx('sparks', at, { size: 1.1, color: '#ffe9a0', sound: 'punch', volume: 0.5 });
+      e.thing.act('hurt');
       if (e.big > 1) return;
       const back = V.go(V.at(e.thing), V.turn(p, e.thing), 0.5);
       if (!this.between(game, e.thing.pos, back)) e.thing.moveTo(V.at(back, e.thing.pos[1]), 0.1);
@@ -1172,7 +1289,8 @@ defineGame({
     // Nobody bleeds: it was only leaves.
     game.fx('paint', at, { color: pick(['#e0a92c', '#c4603a', '#8fae5a']), size: 1.1 * e.big, sound: 'pop' });
     game.fx('dust', at, { size: e.big });
-    e.thing.remove();
+    e.thing.act('fall').remove(0.7);
+    this.leaves(game, e);
     p.data.did.foes++;
     p.data.extra += e.big > 1 ? 4 : 1;
     if (e.kind !== 'old') return;
@@ -1267,13 +1385,17 @@ defineGame({
           .filter((k) => s.has[k])
           .map((k) => '✓ ' + GIFTS[k].name + ': ' + GIFTS[k].says),
       ],
-      bars: [{ label: 'Fire', value: Math.round(s.fuel), max: 100, color: s.fuel < 30 ? '#ff5d4a' : '#ffb14a' }],
+      bars: [
+        { label: 'Fire', value: Math.round(s.fuel), max: 100, color: s.fuel < 30 ? '#ff5d4a' : '#ffb14a' },
+        ...(d.up || p.wait('broken')
+          ? [{ label: p.wait('broken') ? 'Shield is broken' : 'Shield', value: Math.max(0, Math.ceil(d.guard)), max: GUARD, color: '#8fd0ff' }]
+          : []),
+      ],
       slots: d.builds
         ? KINDS.map((k, i) => ({ key: String(i + 1), label: PIECES[k].name, count: PIECES[k].cost, color: '#d8b07a', active: k === d.kind }))
         : [
             { key: '1', label: 'Axe', active: d.tool === 'axe' },
             { key: '2', label: 'Bow', ...(d.tool === 'bow' ? {} : { count: d.arrows }), active: d.tool === 'bow' },
-            { key: '3', label: 'Build' },
           ],
       keys: d.builds
         ? [
@@ -1281,7 +1403,7 @@ defineGame({
             { key: 'Right click', label: 'Take down' },
             { key: 'Q', label: 'Close' },
           ]
-        : [{ key: 'Q', label: 'Build' }],
+        : [...(d.tool === 'axe' ? [{ key: 'Right click', label: 'Shield' }] : []), { key: 'Q', label: 'Build' }],
       draw: [
         strip(0, DAY - EVENING, '#ffd76a'),
         strip(DAY - EVENING, DAY, '#f08a4a'),
@@ -1305,7 +1427,12 @@ defineGame({
   /** A ring of walls with four gates, towers in two corners and torches in the others, first where they come from. */
   ring(game: Game) {
     const s = game.state;
-    const sides = [-4, -2, 0, 2, 4].flatMap((a) => [-5, 5].flatMap((k) => [V.add([a, 0, k], FIRE), V.add([k, 0, a], FIRE)]));
+    const sides = [-4, -2, 0, 2, 4].flatMap((a) =>
+      [-5, 5].flatMap((k) => [
+        [a, 0, k],
+        [k, 0, a],
+      ]),
+    );
     const more = { tower: [4, -4].map((x) => [x, 0, 4]), torch: [-8, 0, 8].map((x) => [x, 0, x ? 0 : 8]) };
     const list = sides.map((p) => ({ kind: p[0] && p[2] ? 'wall' : 'gate', p }));
     for (const kind in more) list.push(...more[kind].map((p) => ({ kind, p })));

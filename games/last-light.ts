@@ -173,7 +173,11 @@ defineGame({
     }
   },
 
-  hud: (game, p) => (game.inZone(p) ? { objective: GOAL } : { objective: 'Back into the light!', dark: 0.35 }),
+  hud(game, p) {
+    const by = game.state.lamp?.holder;
+    const off = { Click: !p.holding && !(by && p.distance(by) < 2.4) && 'Get close to who has the lantern, or take some wood to throw' };
+    return game.inZone(p) ? { objective: GOAL, off } : { objective: 'Back into the light!', dark: 0.35, off };
+  },
 
   /** A wraith goes for who has left the light, and doesn't dare to go in. */
   haunt(game: Game, n) {

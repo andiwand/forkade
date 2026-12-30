@@ -39,7 +39,9 @@ defineGame({
     memory: { type: 'boolean', label: 'Some walls hide their figures', default: true },
   },
   controls: [
-    { key: '1 2 3 4', label: 'Pose: straight, arms out, arms up, ball' },
+    { key: 'Space', label: 'Arms up, while you hold it' },
+    { key: 'Right click', label: 'Arms out, while you hold it' },
+    { key: 'C', label: 'Ball, while you hold it' },
     { key: 'Click', label: 'Shove' },
   ],
   devices: { gamepad: 'good', phone: 'good' },
@@ -65,7 +67,10 @@ defineGame({
     }
     game.block([0, -0.6, 4.4], [W + 0.6, 0.6, 0.35], '#c98a5a');
     game.spawnPoints = Array.from({ length: 8 }, (_, i) => [((i % LANES) - 2.5) * LANE, 0.1, i < LANES ? 0.8 : 2.4, 0]);
-    for (const p of game.players) Object.assign(p.data, { pose: 0, row: 0, passed: 0 });
+    for (const p of game.players) {
+      p.jump = 0;
+      Object.assign(p.data, { pose: 0, row: 0, passed: 0 });
+    }
   },
   start(game) {
     this.wall(game);
@@ -120,6 +125,14 @@ defineGame({
   },
   tick(game) {
     const { wall } = game.state;
+    for (const p of game.alive) {
+      if (p.isBot) continue;
+      const { crouch, jump, secondary } = p.input;
+      const pose = crouch ? 3 : jump ? 2 : secondary ? 1 : 0;
+      if (pose === p.data.pose) continue;
+      this.strike(p, pose);
+      p.sound('pop', { volume: 0.5 });
+    }
     if (!wall?.base.exists) return;
     const z = wall.base.pos[2];
     for (const p of game.alive) {
@@ -156,17 +169,15 @@ defineGame({
     p.data.pose = i;
     p.pose = POSES[i][0];
   },
-  onAction(game, { player, action }) {
-    const i = Number(action) - 1;
-    if (!POSES[i]) return;
-    this.strike(player, i);
-    player.sound('pop', { volume: 0.5 });
-  },
   hud: (game, p) => ({
     objective: 'Stand in front of a figure, in its pose',
     crosshair: false,
     lines: ['Walls passed: ' + (p.data.passed ?? 0), ...(p.data.row > 2 ? [p.data.row + ' in a row: double points'] : [])],
-    slots: POSES.map(([, label], i) => ({ key: String(i + 1), label, active: p.data.pose === i, color: '#ffd23f' })),
+    keys: [
+      { key: 'Space', label: 'Arms up' },
+      { key: 'Right click', label: 'Arms out' },
+      { key: 'C', label: 'Ball' },
+    ],
   }),
 
   bot(game, bot) {

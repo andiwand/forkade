@@ -381,6 +381,7 @@ defineGame({
         : b.hands[0] && b.hands[1]
           ? 'To the truck, and mind the doors'
           : 'You drag it alone. Together it goes twice as fast',
+      off: { Click: !p.holding && 'Take a small thing first, then you can throw it' },
       bars: [{ label: 'In the truck', value: s.all - left - s.gone, max: s.all - s.gone, color: '#ffd23f' }],
       lines: ['Family ' + (s.done + 1) + ' of ' + game.settings.families, ...(s.broken ? ['Broken vases: ' + s.broken] : [])],
     };

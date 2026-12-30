@@ -85,7 +85,7 @@ defineGame({
 
   models(game: Game) {
     const model = (name, w, h, d, parts) =>
-      game.model(name, { size: [w, h, d], parts: parts.map(([shape, color, at, size, turn, mat]) => ({ shape, color, at, size, turn, mat })) });
+      game.model(name, { size: [w, h, d], parts: parts.map(([shape, color, at, size, turn, mat, limb]) => ({ shape, color, at, size, turn, mat, limb })) });
     const ring = (n, r, y, part) => V.ring(r, n, y).map((at, i) => part(at, i));
     model('pie', 1.1, 0.62, 1.1, [
       ['cyl', '#c98242', [0, 0.1, 0], [0.86, 0.2, 0.86]],
@@ -131,8 +131,8 @@ defineGame({
       ['sphere', '#ff8fa3', [0, 0.78, -0.56], [0.8, 0.26, 0.5]],
       ...[-0.5, 0.5].flatMap((x) => [
         ['sphere', 'A', [x, 1.55, 0], [0.62, 0.62, 0.58]],
-        ['sphere', '#ffffff', [x, 1.62, -0.17], [0.44, 0.44, 0.34]],
-        ['sphere', '#15161c', [x, 1.62, -0.31], [0.2, 0.24, 0.12]],
+        ['sphere', '#ffffff', [x, 1.62, -0.17], [0.44, 0.44, 0.34], undefined, undefined, 'eye'],
+        ['sphere', '#15161c', [x, 1.62, -0.31], [0.2, 0.24, 0.12], undefined, undefined, 'eye'],
         ['sphere', 'A', [x * 1.6, 0.16, -0.4], [0.62, 0.3, 0.7]],
       ]),
     ]);
@@ -209,7 +209,7 @@ defineGame({
       s.sum += d;
       // Who makes time run shines.
       const glow = d > 0.15 ? '#ffd23f' : null;
-      if (p.glow !== glow) p.glow = glow;
+      p.glow = glow;
     }
     s.flow += (this.flow(s.sum, game.players.length) - s.flow) * Math.min(1, dt * 9);
     if (s.flow < 0.02) s.flow = 0;
@@ -236,7 +236,7 @@ defineGame({
           b.t.pos = at;
           b.dots.pos = [b.x, 0.05, lane.z];
           b.dots.hidden = false;
-          lane.frog.during(0.25, { shake: 0.5 });
+          lane.frog.act('strike');
         } else if (step > 0) {
           b.t.moveTo(at, dt, b.turn);
           b.dots.moveTo([b.x, 0.05, lane.z], dt);

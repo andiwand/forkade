@@ -57,10 +57,10 @@ defineGame({
       parts: [
         PART.ball([0, 1.25, 0], [0.82, 0.9, 0.78], 'A'),
         PART.cone([0, 0.72, 0.06], [1.05, 1.3, 0.95], 'A'),
-        ...[-0.32, 0, 0.32].map((x) => PART.ball([x, 0.16, 0.08], [0.34, 0.3, 0.5], 'A')),
-        PART.ball([0.16, 1.35, -0.34], [0.15, 0.22, 0.1], 'B', { both: true }),
+        ...[-0.32, 0, 0.32].map((x) => PART.ball([x, 0.16, 0.08], [0.34, 0.3, 0.5], 'A', { limb: 'tail' })),
+        PART.ball([0.16, 1.35, -0.34], [0.15, 0.22, 0.1], 'B', { both: true, limb: 'eye' }),
         PART.ball([0, 1.08, -0.36], [0.14, 0.16, 0.08], 'B'),
-        PART.ball([0.5, 0.95, -0.2], [0.2, 0.2, 0.42], 'A', { both: true }),
+        PART.ball([0.5, 0.95, -0.2], [0.2, 0.2, 0.42], 'A', { both: true, limb: 'arm' }),
       ],
     });
     const wall = (x, z, w, d, color = '#4e4a78') => game.block([x, 0, z], [w, H, d], color);
@@ -248,7 +248,8 @@ defineGame({
     const s = game.state;
     const bars = [{ label: 'Ghost', value: Math.round(s.left ?? 100), max: 100, color: '#8fd8ff' }];
     const lines = ['Stolen: ' + s.got + ' of ' + game.settings.loot];
-    if (p.role !== 'ghost') return { objective: 'Find the ghost, and keep the light on it', bars, lines, crosshair: false };
+    if (p.role !== 'ghost')
+      return { objective: 'Find the ghost, and keep the light on it', bars, lines, crosshair: false, off: { Click: 'Only the ghost can do that' } };
     if (game.live) p.point(p.data.loot ? s.mirror : null, { up: 2.6, color: '#8fd8ff' });
     return {
       objective: p.data.loot ? 'Carry it to the mirror that is awake' : 'Steal a treasure, and stay out of the light',

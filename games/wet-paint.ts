@@ -40,7 +40,7 @@ defineGame({
   },
   controls: [
     { key: 'Click', label: 'Paint: take the colour that you look at' },
-    { key: '1 2 3 4', label: 'Head, top, legs, all' },
+    { key: 'Wheel', label: 'Head, top, legs or all' },
     { key: 'Q', label: 'Pose' },
   ],
   tags: ['hide and seek', 'painting'],

@@ -152,10 +152,7 @@ const MODELS = {
     box([0, 14.8, 0], [14.8, 0.5, 14.8], 'B'),
     box([0, 3.7, 0], [14.3, 0.3, 14.3], 'B'),
     ...[0, 90, 180, 270].flatMap((turn) => {
-      const at = (x: number, y: number, z: number) => {
-        const a = turn / 57.2958;
-        return [x * Math.cos(a) + z * Math.sin(a), y, z * Math.cos(a) - x * Math.sin(a)];
-      };
+      const at = (x: number, y: number, z: number) => V.from([0, 0, 0], turn, [x, y, z]);
       return [
         ...[5.6, 8.6, 11.6].flatMap((y) => [-4.6, 0, 4.6].map((x) => box(at(x, y, -7.02), [2, 1.9, 0.1], '#ffdf9e', { turn: [0, turn, 0], mat: 'glow' }))),
         ...[-3.4, 3.4].map((x) => box(at(x, 1.6, -7.02), [4.6, 2.3, 0.1], '#5a6f8f', { turn: [0, turn, 0] })),
@@ -340,7 +337,7 @@ defineGame({
     { key: 'Click', label: 'Fire, or throw the bag' },
     { key: 'E', label: 'Take, crack the safe, get in and out' },
     { key: 'Q', label: 'Change who drives' },
-    { key: '1 2 3', label: 'Pistol, shotgun, tommy gun' },
+    { key: 'Wheel', label: 'Pistol, shotgun or tommy gun' },
   ],
   tags: ['co-op', 'teams', 'shooter', 'driving'],
 
@@ -357,7 +354,7 @@ defineGame({
       height: 5,
     });
     game.models(MODELS);
-    game.state = { heist: 0, crook: 0, phase: 'wait', haul: [0, 0], all: 0, streets: game.streets(NODES, EDGES), patrols: [], bags: [], blocks: [] };
+    game.state = { heist: 0, crook: 0, phase: 'wait', haul: [0, 0], all: 0, streets: game.streets(NODES, EDGES), patrols: [], bags: [] };
     this.town(game);
     this.bank(game);
     for (const p of game.players) {
@@ -524,7 +521,6 @@ defineGame({
       stash: [],
       bags: [],
       patrols: [],
-      blocks: [],
       crack: null,
       open: false,
       last: 0,
@@ -682,12 +678,8 @@ defineGame({
       p.tip('You asked ' + driver.name + ' for the wheel');
       return driver.tip(p.name + ' wants to drive. Special gives the wheel away');
     }
-    const from = seats.indexOf(to);
     s.asks = null;
-    if (driver) s.van.leave(driver, true);
-    s.van.put(to, 0);
-    if (driver) s.van.put(driver, from);
-    s.van.idle = 0;
+    s.van.wheel(to);
     this.drives(game, to);
   },
   /** Who can get in and out right now, and a lift for who was left behind. */
@@ -1103,7 +1095,7 @@ defineGame({
     }
     if (s.patrols.some((c) => c.mode === 'come' || c.mode === 'chase') && game.time > (s.wail ?? 0)) {
       s.wail = game.time + 0.9;
-      const near = s.patrols.reduce((a, b) => (V.flat(a.at, s.van.at) < V.flat(b.at, s.van.at) ? a : b));
+      const near = best(s.patrols, (c) => -V.flat(c.at, s.van.at));
       game.synth([{ from: 620, to: 900, secs: 0.45, type: 'triangle', volume: 0.1, hold: true }, { from: 900, to: 620, secs: 0.45, at: 0.45, type: 'triangle', volume: 0.1, hold: true }], near.base); // prettier-ignore
     }
   },
@@ -1217,10 +1209,13 @@ defineGame({
   onAction(game, { player: p, action }) {
     if (action === 'ability' && this.crook(game, p) && game.state.phase !== 'over') return this.wheel(game, p);
     const i = Number(action) - 1;
-    if (GUNS[i] && i !== p.data.gun && p.ready('swap', 2)) {
-      this.arm(p, i);
-      p.sound('reload');
-    }
+    if (!GUNS[i] || i === p.data.gun || !p.alive) return;
+    // The hands are empty for a moment, or a change would be faster than reloading.
+    const at = (p.data.swap = game.time);
+    p.data.gun = i;
+    p.give(null);
+    p.sound('reload');
+    game.after(0.9, () => p.data.swap === at && p.alive && this.arm(p, i));
   },
   onHit(game, { player, by }) {
     if (player.data.guest || !game.playing) return false;
@@ -1271,12 +1266,6 @@ defineGame({
     p.data.own = { ...p.look };
     this.dress(game, p);
   },
-  onSwap(game, { player: p }) {
-    const car = game.cars.of(p);
-    if (!car || p.isBot || !car.seats[0]?.isBot) return;
-    car.leave(p, true);
-    car.enter(p);
-  },
   onTimeUp(game) {
     this.over(game, false, 'The ferry is gone');
   },
@@ -1284,13 +1273,13 @@ defineGame({
   // --- Where to ---
 
   /** What a robber should do at the bank: a text and a place. */
-  job(game: Game, p: Player): { text: string; at: Point | null; up?: number; thing?: Thing } {
+  job(game: Game, p: Player): { text: string; at: Point | null; up?: number } {
     const s = game.state;
     if (p.holding?.tag === 'bag') return { text: 'Bring it to the truck', at: s.van.at, up: 3 };
     if (game.cars.of(p)) return { text: s.stash.length ? 'Drive off when you have enough' : 'Get out, and into the bank', at: null };
     if (!s.open) {
       if (s.crack?.by && !s.crack.by.isBot) return { text: 'Keep the police away from the safe', at: null };
-      return { text: s.crack?.by ? 'Keep the police away, or crack the safe yourself' : 'Crack the safe', at: [0, 2.6, VAULT[2]! + 1], thing: s.safe };
+      return { text: s.crack?.by ? 'Keep the police away, or crack the safe yourself' : 'Crack the safe', at: [0, 2.6, VAULT[2]! + 1] };
     }
     const t = p.nearest<Thing>(s.bags.filter((o) => !o.holder));
     if (t)
@@ -1298,7 +1287,6 @@ defineGame({
         text: t.data.kind === 'diamond' ? 'The diamond! But all the police will know' : s.heat > 3 ? 'Take the last of it, or run' : 'Take the money',
         at: t.pos,
         up: 1.1,
-        thing: t,
       };
     return { text: 'Everything is out. To the truck!', at: s.van.at, up: 3 };
   },
@@ -1310,15 +1298,15 @@ defineGame({
     const on = s.phase === 'drive' || s.phase === 'run';
     if (on) {
       const route = s.streets.from(van.at, van.turn).to(s.phase === 'run' ? s.goal : FRONT);
-      const { way } = route;
-      s.next = way.find((q, i) => i === way.length - 1 || V.flat(q, van.spot([0, 0, 2])) > 9.5);
-      if (s.phase === 'run' && way.length === 1) s.next = s.goal;
+      s.next = s.phase === 'run' && route.way.length === 1 ? s.goal : route.next(van.spot([0, 0, 2]), 9.5);
       van.show(route, { look: s.phase === 'run' ? s.goal : BANK, only: game.teams.length ? this.crooks(game) : null });
     } else van.show(null);
     for (const c of s.patrols) {
       if (c.mode !== 'chase' && c.mode !== 'come') continue;
-      const { way } = s.streets.from(c.at, c.turn).to(c.mode === 'come' ? c.park : van.at);
-      c.next = way.find((q, i) => i === way.length - 1 || V.flat(q, c.at) > 8);
+      c.next = s.streets
+        .from(c.at, c.turn)
+        .to(c.mode === 'come' ? c.park : van.at)
+        .next(c.at, 8);
     }
     for (const p of game.players) {
       const job = !p.isBot && s.phase === 'bank' && this.crook(game, p) && p.alive && s.crack?.by !== p ? this.job(game, p) : null;
@@ -1365,6 +1353,7 @@ defineGame({
       objective: listens ? 'Turn left and right. Let go where it ticks loudest. Step back to leave' : job[s.phase],
       crosshair: !listens,
       lines,
+      off: { Q: !(crook && seat >= 0) && 'That is for robbers on the truck' },
       keys: crook && seat >= 0 && s.phase !== 'over' ? [{ key: 'Q', label: seat ? 'Take the wheel' : 'Let somebody else drive' }] : [],
       bars: [
         ...(listens ? [{ label: 'How loud it ticks', value: Math.round((c.near ?? 0) * 20) / 20, max: 1, color: c.near > 0.9 ? '#5fd66a' : '#ffd23f' }] : []),

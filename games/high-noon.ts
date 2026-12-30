@@ -114,10 +114,10 @@ defineGame({
       parts: [
         part('sphere', [0, 0.4, 0], [0.6, 0.6, 0.55], '#4a3b66'),
         part('cone', [0.18, 0.74, 0], [0.2, 0.3, 0.12], '#4a3b66', { both: true }),
-        part('sphere', [0.13, 0.46, -0.25], [0.14, 0.17, 0.08], '#ffffff', { both: true }),
-        part('sphere', [0.13, 0.45, -0.29], [0.06, 0.08, 0.04], '#1f1a2e', { both: true }),
-        part('sphere', [0.52, 0.48, 0.03], [0.66, 0.4, 0.07], '#6b5796', { turn: [0, 0, 18], both: true }),
-        part('sphere', [0.8, 0.42, 0.03], [0.4, 0.26, 0.06], '#6b5796', { turn: [0, 0, -24], both: true }),
+        part('sphere', [0.13, 0.46, -0.25], [0.14, 0.17, 0.08], '#ffffff', { both: true, limb: 'eye' }),
+        part('sphere', [0.13, 0.45, -0.29], [0.06, 0.08, 0.04], '#1f1a2e', { both: true, limb: 'eye' }),
+        part('sphere', [0.52, 0.48, 0.03], [0.66, 0.4, 0.07], '#6b5796', { turn: [0, 0, 18], both: true, limb: 'wing' }),
+        part('sphere', [0.8, 0.42, 0.03], [0.4, 0.26, 0.06], '#6b5796', { turn: [0, 0, -24], both: true, limb: 'wing' }),
       ],
     });
     game.model('parasol', {
@@ -296,7 +296,7 @@ defineGame({
     const lit = this.lit(game, p.pos);
     d.heat = clamp(d.heat + (lit ? BURN : -COOL) * dt, 0, 100);
     const glow = d.heat > 65 ? '#ff5d3d' : d.heat > 30 ? '#ffb454' : null;
-    if (p.glow !== glow) p.glow = glow;
+    p.glow = glow;
     if (lit && d.heat > 35 && p.ready('sizzle', 0.6)) game.fx('smoke', V.add(p.pos, [0, 1.3, 0]), { size: 0.35, sound: 'tick', volume: 0.5 });
     if (d.shade && game.time > d.shade.until) this.fold(game, p);
     if (d.heat >= 100) return this.burn(game, p);

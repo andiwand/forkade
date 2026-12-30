@@ -1,6 +1,6 @@
 // Shellfish: divers fetch pearls out of clams. There is air only under the diving bell, and the bell moves on. The more one
 // carries, the slower one gets, and without air all of it is gone.
-const { ball, box, cone, cyl, ring, rock } = PART;
+const { ball, cone, cyl, ring, rock } = PART;
 const AIR = 30; // seconds
 const FILL = 14; // seconds of air for each second under the bell
 const UNDER = 3.4; // metres around the bell with air
@@ -92,8 +92,8 @@ defineGame({
       fish: [
         [0.3, 0.45, 0.9],
         ball([0, 0.22, -0.08], [0.24, 0.42, 0.66], 'A'),
-        cone([0, 0.22, 0.36], [0.1, 0.4, 0.4], 'B', { turn: [-90, 0, 0] }),
-        ball([0.1, 0.28, -0.26], [0.07, 0.09, 0.09], '#1a1030', { both: true }),
+        cone([0, 0.22, 0.36], [0.1, 0.4, 0.4], 'B', { turn: [-90, 0, 0], limb: 'tail' }),
+        ball([0.1, 0.28, -0.26], [0.07, 0.09, 0.09], '#1a1030', { both: true, limb: 'eye' }),
         ball([0, 0.22, 0], [0.255, 0.4, 0.13], 'B'),
       ],
       weed: [

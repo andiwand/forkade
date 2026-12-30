@@ -12,12 +12,14 @@ defineGame({
     rounds({ count: 3, last: true, slow: true, points: 5 }),
     credit({ points: 2 }),
     zone({ from: 27, to: 0, seconds: 85, damage: 9 }),
-    loot({ count: 14, area: 25, drop: true }),
+    loot({ count: 14, area: 25, drop: true, put: true }),
     bounds({ radius: 30 }),
   ],
   controls: [
     { key: 'Walk over it', label: 'Take a weapon or first aid' },
     { key: 'Click', label: 'Shoot or strike' },
+    { key: 'E', label: 'Swap your weapon' },
+    { key: 'Q', label: 'Drop it, also for a friend' },
   ],
   tags: ['shooter', 'survival'],
 

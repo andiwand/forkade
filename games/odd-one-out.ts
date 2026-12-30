@@ -240,6 +240,7 @@ defineGame({
     const clock = secs <= 5 ? ['The clock strikes in ' + Math.max(1, secs)] : [];
     if (p.data.hunts) return { objective: 'Find who does not belong here', lines: clock };
     return {
+      off: { Click: 'Only the hunter can shoot' },
       objective: p.data.left ? 'Errands left: ' + p.data.left : 'Done! Just keep walking.',
       lines: [...clock, ...(p.data.jobs ?? []).filter((t) => t.exists).map((t) => '• ' + t.data.job.name)],
     };

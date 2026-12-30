@@ -2,7 +2,6 @@
 const TIME = 300;
 const G = 12; // how fast water and buns fall
 const REACH = 17; // metres of hose
-const TANK = 100; // the water in the engine itself, enough for a start
 const EACH = 3; // so many nozzles get all they need from one hydrant
 
 const NEAR = 15; // so near to a house the engine can stop
@@ -211,6 +210,9 @@ const lob = (a, b, slow = 0.045) => {
   const secs = 0.22 + V.dist(a, b) * slow;
   return { secs, v: V.lob(a, b, secs, G) };
 };
+/** Where somebody sits on the engine, 0 is at the wheel. null: they are on their feet. */
+const seat = (s, p: Player): number | null => (s.e.seats.includes(p) ? s.e.seats.indexOf(p) : null);
+
 defineGame({
   name: "Where's the Fire?",
   about:
@@ -248,7 +250,7 @@ defineGame({
     });
     game.models(MODELS, { solid: (name) => (name === 'hydrant' ? 'cyl' : null) });
     game.state = {
-      phase: 'wait', saved: 0, lost: 0, folk: 0, alarms: 0, fires: [], balls: [], people: [], ducks: null, high: 5.4, tank: TANK,
+      phase: 'wait', saved: 0, lost: 0, folk: 0, alarms: 0, fires: [], balls: [], people: [], ducks: null, high: 5.4,
     }; // prettier-ignore
     this.town(game);
     this.engine(game);
@@ -272,15 +274,17 @@ defineGame({
 
     s.houses = HOUSES.map(([x, z, turn], i) => {
       const pos = [x, 0, z];
-      const color = i ? WALLS[i % WALLS.length] : '#f7d9a0';
-      const color2 = i ? ROOFS[(i * 3) % ROOFS.length] : '#b4623c';
-      const thing = game.spawn({ model: 'townhouse', pos, turn, color, color2 });
+      const thing = game.spawn({
+        ...{ model: 'townhouse', pos, turn },
+        color: i ? WALLS[i % WALLS.length] : '#f7d9a0',
+        color2: i ? ROOFS[(i * 3) % ROOFS.length] : '#b4623c',
+      });
       const solid = (at, size) => game.spawn({ shape: 'none', pos: from(pos, turn, at), turn, size, solid: true });
       solid([0, 0, 0], [7, 5.2, 6]);
       solid([0, 5.2, 0], [7, 1.6, 3.8]);
       solid([0, 2.6, -3.45], [6.6, 0.12, 1]);
       const front = from(pos, turn, [0, 0, -9.4]);
-      return { i, pos, turn, thing, color, color2, front, hp: TOUGH, oven: 0, spoilt: 0 };
+      return { i, pos, turn, thing, front, hp: TOUGH, oven: 0, spoilt: 0 };
     });
     // A pretzel over the bakery.
     for (const x of [-0.42, 0.42]) game.spawn({ shape: 'ring', pos: [x, 5.2, -31.9], size: [1.1, 0.3, 1.1], tilt: [90, 0, 0], color: '#b06a30' });
@@ -386,20 +390,10 @@ defineGame({
   /** A stream that nobody sees yet. */
   water: (game: Game) => game.spawn({ shape: 'none', size: [0.1, 0.1, 0.1], color: '#9fe0ff', color2: '#e8f9ff', mat: 'glass', hidden: true }),
 
-  /** Where something on the engine is, given as seen from its middle. */
-  spot: (s, p: Point) => s.e.spot(p),
-
-  leave(game: Game, p: Player) {
-    game.state.e.leave(p);
-    p.data.seat = null;
-  },
   hopOn(game: Game, p: Player) {
     const { e } = game.state;
     this.drop(game, p);
-    p.data.seat = e.enter(p);
-    // Who had the wheel may have another place now.
-    e.seats.forEach((o, i) => o && (o.data.seat = i));
-    if (!p.data.seat && !p.isBot) p.tip('You drive! Follow the arrows on the street');
+    if (!e.enter(p) && !p.isBot) p.tip('You drive! Follow the arrows on the street');
   },
 
   /** May somebody else drive? When a bot does, or a person who has not touched anything for a while. */
@@ -408,14 +402,9 @@ defineGame({
     const s = game.state;
     const { e } = s;
     const [driver] = e.seats;
-    const i = e.seats.indexOf(p);
-    if (i < 1) return;
+    if (!seat(s, p)) return;
     if (!this.free(s)) return driver && p.tip(driver.name + ' drives');
-    if (driver) e.leave(driver, true);
-    e.put(p, 0);
-    if (driver) e.put(driver, i);
-    e.idle = 0;
-    e.seats.forEach((o, k) => o && (o.data.seat = k));
+    e.wheel(p);
     p.tip('You drive! Follow the arrows on the street');
   },
 
@@ -426,7 +415,7 @@ defineGame({
     game.setTimer(game.settings.minutes * 60);
     const kinds = shuffle([0, 1, 2, 3, 4, 5, 6, 7]);
     game.players.forEach((p, i) => {
-      p.data = { seat: null, tool: null, line: null, thing: null, skill: 0.75 + (kinds[i] % 4) * 0.12 };
+      p.data = { tool: null, line: null, thing: null, skill: 0.75 + (kinds[i] % 4) * 0.12 };
     });
     this.alarm(game);
     game.every(0.2, () => this.guide(game));
@@ -470,7 +459,7 @@ defineGame({
     const s = game.state;
     const tones = [440, 587, 440, 587].flatMap((from, i) => {
       const o = { secs: 0.36, at: i * 0.36, hold: true };
-      return [{ ...o, from, volume: 0.16, type: 'triangle' as const }, { ...o, from, volume: 0.035, type: 'sawtooth' as const }]; // prettier-ignore
+      return [{ ...o, from, volume: 0.09, type: 'triangle' as const }, { ...o, from, volume: 0.018, type: 'sawtooth' as const }]; // prettier-ignore
     });
     game.synth(tones, s.e.at);
     s.rung = game.time;
@@ -478,7 +467,7 @@ defineGame({
   depart(game: Game) {
     const s = game.state;
     for (const p of game.players) {
-      if (p.data.seat !== null) continue;
+      if (seat(s, p) !== null) continue;
       game.fx('dust', p, { size: 1.2 });
       this.hopOn(game, p);
     }
@@ -488,7 +477,6 @@ defineGame({
     // Nothing burns beside the street: what buns have lit is out.
     for (const f of s.fires) if (!f.house) this.out(game, f);
     s.fires = s.fires.filter((f) => !f.dead);
-    s.tank = TANK;
     this.horn(game);
     // Whoever has looked around while waiting looks ahead again.
     s.e.place(s.e.at);
@@ -510,7 +498,7 @@ defineGame({
       }),
     );
     s.ducks?.things.forEach((t) => t.remove());
-    s.ducks = { at: q.at, side, turn: q.turn, things, far: -7, go: false };
+    s.ducks = { at: q.at, side, things, far: -7, go: false };
   },
 
   // --- The way ---
@@ -555,8 +543,8 @@ defineGame({
   riders(game: Game, dt: number) {
     const s = game.state;
     if (s.phase === 'board') {
-      for (const p of game.players) if (p.data.seat === null && V.flat(p, s.e.at) < 5.4 && s.e.base.covers(p, 1.5)) this.hopOn(game, p);
-      if (game.time > s.until || game.players.every((p) => p.data.seat !== null)) this.depart(game);
+      for (const p of game.players) if (seat(s, p) === null && V.flat(p, s.e.at) < 5.4 && s.e.base.covers(p, 1.5)) this.hopOn(game, p);
+      if (game.time > s.until || game.players.every((p) => seat(s, p) !== null)) this.depart(game);
     }
     const { e } = s;
     // Too late: it is only soot now, and the bell rings for the next one.
@@ -598,8 +586,8 @@ defineGame({
     // They get off at the back, where the hoses are, and look at the fire.
     const fire = best(this.burning(s), (h) => -V.flat(h, s.e.at)) ?? s.house;
     game.players.forEach((p, i) => {
-      this.leave(game, p);
-      const to = this.spot(s, [((i % 4) - 1.5) * 1.1, 0.1, 5 + Math.floor(i / 4) * 1.1]);
+      s.e.leave(p);
+      const to = s.e.spot([((i % 4) - 1.5) * 1.1, 0.1, 5 + Math.floor(i / 4) * 1.1]);
       if ((game.floorAt(to[0], to[2]) ?? 9) < 0.3) p.teleport(to, V.turn(to, fire.pos));
     });
     this.tools(game);
@@ -607,7 +595,7 @@ defineGame({
     if (s.met !== s.alarms) this.jumpers(game);
     s.met = s.alarms;
     game.music({ style: 'bouncy', energy: 0.7, tempo: 132 });
-    if (s.alarms === 1) game.banner('Water!', { sub: 'Splash! And bring the big hose to a hydrant', color: '#7fd4ff', secs: 2.6 });
+    if (s.alarms === 1) game.banner('Water!', { sub: 'Bring the big hose to a hydrant and turn it on. Then splash!', color: '#7fd4ff', secs: 2.6 });
   },
 
   // --- Fire ---
@@ -682,7 +670,7 @@ defineGame({
     h.hp -= dt * 4.2 * (heat / 700) ** 1.2;
     if (!h.i && s.phase === 'fight' && (h.oven -= dt) < 0) {
       h.oven = rand(3.2, 5) / Math.sqrt(s.hard);
-      const near = game.players.filter((p) => p.data.seat === null && V.flat(p, h.front) < 13);
+      const near = game.players.filter((p) => seat(s, p) === null && V.flat(p, h.front) < 13);
       const to = near.length && chance(0.6) ? V.add(pick(near).pos, [rand(-1, 1), 0, rand(-1, 1)]) : from(h.front, h.turn, [rand(-9, 9), 0, rand(-2, 3)]);
       this.throwIt(game, 'bun', from(h.pos, h.turn, [0, 1.6, -3.6]), V.at(to, 0.1), 0.14);
       game.sound('pop', h.pos);
@@ -830,7 +818,7 @@ defineGame({
     if (kind === 'feed' || kind === 'jet') {
       const l = s.lines.find((o) => o.kind === kind && !o.pts);
       if (!l) return;
-      const at = this.spot(s, [l.x, 1.25, 3.2]);
+      const at = s.e.spot([l.x, 1.25, 3.2]);
       Object.assign(l, { by: p, pts: [at, V.lerp(at, p.pos, 0.5), p.pos], wild: 0 });
       Object.assign(l.start, { pos: at, hidden: false });
       l.head.hidden = false;
@@ -868,15 +856,14 @@ defineGame({
     Object.assign(l, { pts: null, plug: null, wild: 0, on: false });
     for (const t of [l.start, l.head, l.water]) t.hidden = true;
   },
-  /** How much water there is for each nozzle, 0 to 1. Without a hydrant it comes out of the engine, and is weaker. */
+  /** How much water there is for each nozzle, 0 to 1. Without an open hydrant there is none. */
   power(s) {
     const open = s.hydrants.filter((h) => h.open && h.line).length;
-    if (!open) return s.tank > 0 ? 0.55 : 0;
     return Math.min(1, (open * EACH) / Math.max(1, s.lines.filter((l) => l.kind === 'jet' && l.on).length));
   },
   onUse(game, { player: p, thing }) {
     const s = game.state;
-    if (s.phase !== 'fight' || p.data.seat !== null) return;
+    if (s.phase !== 'fight' || seat(s, p) !== null) return;
     if (thing.tag === 'tool') return this.take(game, p, thing.data.kind);
     if (thing === s.e.wheel) {
       s.phase = 'board';
@@ -920,12 +907,12 @@ defineGame({
   onAction(game, { player: p, action }) {
     const s = game.state;
     const d = p.data;
-    if (action === 'ability') return d.seat === null ? this.drop(game, p) : this.wheel(game, p);
+    if (action === 'ability') return seat(s, p) === null ? this.drop(game, p) : this.wheel(game, p);
     if (action !== 'primary' || !game.playing) return;
-    if (d.seat === 0) return void (p.ready('horn', 1.6) && this.horn(game));
-    if (d.seat > 0) return void (p.ready('bell', 1.2) && this.ring(game, s.e.bell));
+    if (seat(s, p) === 0) return void (p.ready('horn', 1.6) && this.horn(game));
+    if (seat(s, p) > 0) return void (p.ready('bell', 1.2) && this.ring(game, s.e.bell));
     if (d.tool === 'jet' && this.onTop(s, p)) return p.tip('Not from the engine: get off, and closer to the fire');
-    if (d.tool === 'jet' && !this.power(s) && !p.isBot) p.tip('The engine is empty: plug the big hose into a hydrant');
+    if (d.tool === 'jet' && !this.power(s) && !p.isBot) p.tip('No water yet: the big hose has to be in a hydrant, and turned on');
   },
 
   /** The hose lies where it was pulled to: each piece follows the next one, and slides along houses. */
@@ -964,7 +951,7 @@ defineGame({
     l.age = (l.age ?? 0) + dt;
     if (l.age < 0.14 || !l.pts) return;
     l.age = 0;
-    const wet = this.power(s) > 0 && (l.kind === 'jet' || s.hydrants.some((h) => h.line === l && h.open));
+    const wet = l.kind === 'jet' ? this.power(s) > 0 : s.hydrants.some((h) => h.line === l && h.open);
     const wide = wet ? 0.2 : 0.1;
     const sum = Math.round(pts.reduce((a, p) => a + p[0] * 31 + p[2] * 17, 0) * 5) + wide + (by?.id ?? 0);
     if (sum === l.sum) return;
@@ -984,16 +971,18 @@ defineGame({
     else {
       const look = V.dir(p.turn, p.pitch);
       const eye = V.add(p.pos, [0, 1.6, 0]);
-      to = d.seat === null ? p.aim(30).pos : V.add(eye, V.scale(look, look[1] < -0.05 ? Math.min(24, eye[1] / -look[1]) : 24));
-      let near = d.seat === null ? 9 : 25;
+      to = seat(s, p) === null ? p.aim(30).pos : V.add(eye, V.scale(look, look[1] < -0.05 ? Math.min(24, eye[1] / -look[1]) : 24));
+      let near = seat(s, p) === null ? 9 : 25;
       const way = V.sub(to, eye);
       for (const at of [...s.fires.map((f) => V.add(f.at, [0, 0.4, 0])), ...s.balls.map((b) => b.at)]) {
         const v = V.sub(at, eye);
-        const off = Math.hypot(V.bend(V.turn(way), V.turn(v)), (V.pitch(way) - V.pitch(v)) * 0.8);
+        const off = Math.hypot(V.bend(V.turn(way), V.turn(v)), (V.pitch(way) - V.pitch(v)) * 0.5);
         if (V.dist(at, hand) < reach + 1 && off < near) [near, to] = [off, at];
       }
     }
     if (!to) return null;
+    // From up here one mostly looks at the street right in front. Water flies farther than that.
+    if (!p.isBot && to[1] < 0.3) to = V.go(V.at(hand, 0.15), V.turn(hand, to), clamp(V.flat(hand, to) * 1.5, reach * 0.55, reach));
     const far = V.dist(hand, to);
     return far > reach ? [hand[0] + ((to[0] - hand[0]) * reach) / far, Math.max(0.1, to[1] - (far - reach)), hand[2] + ((to[2] - hand[2]) * reach) / far] : to;
   },
@@ -1014,11 +1003,9 @@ defineGame({
       if (l.wild <= 0 || !power) return this.reel(game, l);
     } else if (p && power && !this.onTop(s, p) && (p.isBot ? p.data.aim : p.input.primary)) {
       hand = from(p.pos, p.turn, [0.3, 1.05, -1]);
-      l.on = true;
       to = this.aimOf(game, p, hand, 8 + 6 * power);
     }
     l.on = !!to;
-    if (l.on && !s.hydrants.some((h) => h.open)) s.tank = Math.max(0, s.tank - 4 * dt);
     this.stream(game, l.water, hand, to, power, dt, p);
   },
   /** Who has climbed onto the engine. */
@@ -1029,11 +1016,11 @@ defineGame({
     const w = water.data;
     if (water.hidden === !!to) water.hidden = !to;
     if (!to) return;
-    const { v, secs } = lob(hand, to);
+    const { v, secs } = lob(hand, to, 0.075);
     if ((w.beat = !w.beat)) water.rope = { points: [1, 2, 3, 4, 5, 6].map((i) => V.flown(hand, v, (secs * i) / 6, G)), wide: 0.14 + 0.12 * power, flow: 16 };
     this.wet(game, to, 1.5, 24 * power * dt, p);
     for (const o of game.players) {
-      if (o === p || o.data.seat !== null) continue;
+      if (o === p || seat(s, o) !== null) continue;
       const near = [0.5, 0.75, 1].some((k) => V.dist(V.flown(hand, v, secs * k, G), V.add(o.pos, [0, 0.8, 0])) < 1.1);
       if (near) o.push(V.scale(V.norm(V.at(v)), 42 * dt));
       if (near && !o.isBot && o.ready('soaked', 6)) o.tip('Splish, splash!');
@@ -1103,7 +1090,7 @@ defineGame({
         game.banner('It has jumped next door!', { color: '#ff8a3c', secs: 2 });
         continue;
       }
-      const hit = game.players.filter((p) => p.data.seat === null && V.flat(p, b.b) < 1.2);
+      const hit = game.players.filter((p) => seat(s, p) === null && V.flat(p, b.b) < 1.2);
       for (const p of hit) {
         p.hit({ dir: V.norm(V.at(b.v)), push: 6, up: 3, stun: 0.7, sound: 'squish' });
         p.paint = { head: '#4a444c', top: '#5a5058' };
@@ -1132,7 +1119,6 @@ defineGame({
       if (l.pts) this.lay(game, l, dt);
       if (l.pts && l.kind === 'jet') this.spray(game, l, dt);
     }
-    if (s.hydrants.some((h) => h.open)) s.tank = Math.min(TANK, s.tank + 12 * dt);
     // A bright fire lights up the street.
     const h = s.house;
     const heat = s.fires.reduce((n, f) => n + (f.house === h ? f.heat : 0), 0);
@@ -1157,7 +1143,7 @@ defineGame({
     const water = this.power(s) > 0;
     const plugged = s.hydrants.find((h) => h.line && !h.open);
     const waits = s.people.filter((n) => !n.data.fly && !n.data.free);
-    const hydrants = s.hydrants.filter((h) => !h.line && V.flat(h.thing, this.spot(s, [0, 0, 3.8])) < REACH - 0.5);
+    const hydrants = s.hydrants.filter((h) => !h.line && V.flat(h.thing, s.e.spot([0, 0, 3.8])) < REACH - 0.5);
     const hot = [...s.fires].filter((f) => V.flat(f.at, s.e.at) < 24).sort((a, b) => this.worth(s, b) - this.worth(s, a));
     if (tool === 'feed') {
       const h = p.nearest(hydrants.map((o) => o.thing));
@@ -1186,7 +1172,7 @@ defineGame({
     this.way(game);
     for (const p of game.players) {
       const job = (p.data.job = s.phase === 'fight' && !p.isBot ? this.job(game, p) : null);
-      if (s.phase === 'board' && p.data.seat === null) p.point(e.at, { up: 3.2 });
+      if (s.phase === 'board' && seat(s, p) === null) p.point(e.at, { up: 3.2 });
       else if (s.phase === 'drive') p.point(s.house.pos, { up: 9.4 });
       else p.point(job?.at ?? null, { up: job?.up });
     }
@@ -1198,7 +1184,7 @@ defineGame({
     if (s.phase !== 'drive') return e.show(null);
     const route = s.streets.from(e.at, e.turn).to(s.house.front);
     s.stop = route.way.at(-1);
-    s.next = route.way.find((q, i) => i === route.way.length - 1 || V.flat(q, this.spot(s, [0, 0, AXLE])) > 9);
+    s.next = route.next(e.spot([0, 0, AXLE]), 9);
     e.show(route, { look: s.house.pos });
   },
   hud(game, p) {
@@ -1208,27 +1194,26 @@ defineGame({
     const h = best(this.burning(s), (h) => -h.hp) ?? s.house;
     return {
       objective:
-        s.phase === 'board' ? (d.seat === null ? 'Run to the engine!' : 'Wait for the others')
-        : s.phase === 'drive' ? (d.seat === 0 ? 'Follow the arrows, and stop at the green ring' : 'Hold on, the engine is on its way to the fire')
+        s.phase === 'board' ? (seat(s, p) === null ? 'Run to the engine!' : 'Wait for the others')
+        : s.phase === 'drive' ? (seat(s, p) === 0 ? 'Follow the arrows, and stop at the green ring' : 'Hold on, the engine is on its way to the fire')
         : s.phase === 'done' ? (s.house.spoilt ? 'Too late, it is only soot now' : 'The fire is out!')
         : (d.job?.text ?? 'Put out the fire'), // prettier-ignore
       keys: [
-        ...(d.seat === 0
+        ...(seat(s, p) === 0
           ? [{ key: 'Click', label: 'Horn' }]
-          : d.seat > 0
+          : seat(s, p) > 0
             ? [{ key: 'Click', label: 'Bell' }]
             : d.tool === 'jet'
               ? [{ key: 'Click', label: 'Splash' }]
               : []),
-        ...(d.seat > 0 && this.free(s) ? [{ key: 'Q', label: 'Take the wheel' }] : []),
+        ...(seat(s, p) > 0 && this.free(s) ? [{ key: 'Q', label: 'Take the wheel' }] : []),
       ],
+      off: {
+        Click: seat(s, p) === null && d.tool !== 'jet' && 'Take a hose first',
+        Q: seat(s, p) === null ? !d.tool && 'Your hands are empty' : !seat(s, p) ? 'You have the wheel already' : !this.free(s) && 'Somebody else drives',
+      },
       crosshair: d.tool === 'jet',
-      bars: [
-        { label: 'The house', value: Math.max(0, Math.round(h.hp)), max: TOUGH, color: h.hp > 50 ? '#9be37a' : h.hp > 25 ? '#ffb03a' : '#ff5d5d' },
-        ...(s.phase === 'fight' && !s.hydrants.some((o) => o.open)
-          ? [{ label: 'Water in the engine', value: Math.round(s.tank), max: TANK, color: '#7fd4ff' }]
-          : []),
-      ],
+      bars: [{ label: 'The house', value: Math.max(0, Math.round(h.hp)), max: TOUGH, color: h.hp > 50 ? '#9be37a' : h.hp > 25 ? '#ffb03a' : '#ff5d5d' }],
       lines: ['Houses saved: ' + s.saved, 'People caught: ' + s.folk, 'Sooty houses: ' + s.lost + ' of 3'],
     };
   },
@@ -1238,8 +1223,8 @@ defineGame({
   bot(game, p) {
     const s = game.state;
     const d = p.data;
-    if (d.seat !== null) return this.ride(game, p);
-    if (s.phase === 'board') return p.goTo(this.spot(s, [p.id % 2 ? 2.3 : -2.3, 0, 1.5]), { run: true, near: 1 });
+    if (seat(s, p) !== null) return this.ride(game, p);
+    if (s.phase === 'board') return p.goTo(s.e.spot([p.id % 2 ? 2.3 : -2.3, 0, 1.5]), { run: true, near: 1 });
     if (s.phase !== 'fight') return p.wander({ around: s.e.at, radius: 6 });
     // Nothing that burns is near enough: somebody rings for the engine.
     const far = this.burning(s).length && !this.burning(s).some((h) => V.flat(h.front, s.e.at) < NEAR + 5);
@@ -1249,12 +1234,12 @@ defineGame({
     if (job.use) {
       // People go first, when there are any with empty hands.
       const person = game.players.some((o) => !o.isBot && !o.data.tool);
-      if (person && game.time - s.since < 6) return p.goTo(this.spot(s, [2.6, 0, 5]), { near: 1.5 });
+      if (person && game.time - s.since < 6) return p.goTo(s.e.spot([2.6, 0, 5]), { near: 1.5 });
       // One job for one bot.
       const doing = game.bots.find((o) => o !== p && o.data.goal === job.use && o.data.tool === d.tool && game.time - o.data.asked < 0.5);
       const spare = !doing || job.use === s.tools.jet;
       const use = spare ? job.use : s.tools.jet.use ? s.tools.jet : null;
-      if (!use) return p.wander({ around: this.spot(s, [0, 0, 7]), radius: 3 });
+      if (!use) return p.wander({ around: s.e.spot([0, 0, 7]), radius: 3 });
       Object.assign(d, { goal: use, asked: game.time });
       return p.useThing(use, { run: true });
     }
@@ -1286,18 +1271,9 @@ defineGame({
     const s = game.state;
     const d = p.data;
     if (s.phase !== 'drive') return;
-    if (!d.seat) return void (this.blocked(s) && p.ready('horn', 2) && chance(0.6) && this.horn(game));
+    if (!seat(s, p)) return void (this.blocked(s) && p.ready('horn', 2) && chance(0.6) && this.horn(game));
     // The wheel is free: somebody takes it.
-    if (!s.e.seats[0] && game.time - s.since > 3) {
-      s.e.put(p, 0);
-      d.seat = 0;
-      return;
-    }
-  },
-  /** Somebody takes over from a bot, or the other way around: a person has the wheel. */
-  onSwap(game, { player: p }) {
-    const s = game.state;
-    if (!p.isBot && p.data.seat > 0 && s.e.seats[0]?.isBot) this.hopOn(game, p);
+    if (!s.e.seats[0] && game.time - s.since > 3) s.e.put(p, 0);
   },
 
   onTimeUp(game) {

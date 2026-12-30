@@ -66,20 +66,21 @@ const PLACES = [
 ];
 
 const { ball, cyl, cone, box, ring } = PART;
-const BOTH = { both: true };
+const [EYE, LEG, ARM] = ['eye', 'leg', 'arm'].map((limb) => ({ both: true, limb }) as const);
 const GLOW = { mat: 'glow' };
 const eyes = (x, y, z, k) => [
-  ball([x, y, z], [0.24 * k, 0.28 * k, 0.12 * k], '#ffffff', BOTH),
-  ball([x * 0.92, y - 0.01, z - 0.05 * k], [0.12 * k, 0.15 * k, 0.08 * k], '#3a2a2a', BOTH),
+  ball([x, y, z], [0.24 * k, 0.28 * k, 0.12 * k], '#ffffff', EYE),
+  ball([x * 0.92, y - 0.01, z - 0.05 * k], [0.12 * k, 0.15 * k, 0.08 * k], '#3a2a2a', EYE),
 ];
-const feet = (x, k) => ball([x, 0.09 * k, -0.05], [0.24 * k, 0.18 * k, 0.34 * k], '#6b4028', BOTH);
+const feet = (x, k) => ball([x, 0.09 * k, -0.05], [0.24 * k, 0.18 * k, 0.34 * k], '#6b4028', LEG);
 const SPRINKLES = ['#ffffff', '#ffe27a', '#b7f0c0'];
 /** A is the colour of the team, and B a light one. */
 const MODELS = {
   bun: [
     ...[ball([0, 0.42, 0], [0.92, 0.66, 0.9], '#dd9a4b'), ball([0, 0.57, 0.03], [0.84, 0.5, 0.8], 'A')],
     ...V.ring(0.2, 5, 0.79).map((p, i) => ball(p, [0.09, 0.07, 0.09], SPRINKLES[i % 3])),
-    ...[...eyes(0.17, 0.46, -0.41, 0.8), feet(0.2, 1)],
+    ...[...eyes(0.17, 0.46, -0.41, 0.8), feet(0.2, 1), ball([0, 0.27, -0.42], [0.2, 0.08, 0.08], '#5a3422')],
+    box([0.18, 0.61, -0.43], [0.24, 0.06, 0.08], '#5a3422', { turn: [0, 0, 20], both: true }),
   ],
   loaf: [
     ...[ball([0, 0.72, 0], [1.2, 1.15, 1.45], '#c98442'), ball([0, 0.95, 0.04], [1.02, 0.86, 1.25], 'A')],
@@ -88,11 +89,11 @@ const MODELS = {
   ],
   ginger: [
     ...[ball([0, 2.72, 0], [1.35, 1.3, 0.62], '#b9713a'), ball([0, 1.5, 0], [1.3, 1.7, 0.6], '#b9713a')],
-    ball([0.88, 1.75, 0], [1.05, 0.52, 0.5], '#b9713a', { turn: [0, 0, 22], both: true }),
-    ball([0.4, 0.5, 0], [0.56, 1.2, 0.56], '#b9713a', { turn: [0, 0, 10], both: true }),
+    ball([0.88, 1.75, 0], [1.05, 0.52, 0.5], '#b9713a', { turn: [0, 0, 22], ...ARM }),
+    ball([0.4, 0.5, 0], [0.56, 1.2, 0.56], '#b9713a', { turn: [0, 0, 10], ...LEG }),
     ...[2.05, 1.65, 1.25].map((y) => ball([0, y, -0.31], [0.22, 0.22, 0.14], 'A')),
-    ...[cyl([0, 2.16, 0], [0.9, 0.2, 0.66], 'A'), cyl([1.2, 1.88, 0], [0.12, 0.56, 0.54], '#fff6e4', { turn: [0, 0, 22], both: true })],
-    ...[cyl([0.42, 0.34, 0], [0.6, 0.1, 0.6], '#fff6e4', BOTH), ball([0, 2.42, -0.3], [0.5, 0.1, 0.1], '#fff6e4'), ...eyes(0.27, 2.82, -0.28, 1.1)],
+    ...[cyl([0, 2.16, 0], [0.9, 0.2, 0.66], 'A'), cyl([1.14, 1.86, 0], [0.56, 0.12, 0.54], '#fff6e4', { turn: [0, 0, 112], ...ARM })],
+    ...[cyl([0.42, 0.34, 0], [0.6, 0.1, 0.6], '#fff6e4', LEG), ball([0, 2.42, -0.3], [0.5, 0.1, 0.1], '#fff6e4'), ...eyes(0.27, 2.82, -0.28, 1.1)],
   ],
   cupcake: [
     ...[cyl([0, 0.1, 0], [2.7, 0.2, 2.7], '#fff6e8'), cyl([0, 0.75, 0], [2, 1.2, 2], 'A')],
@@ -118,11 +119,6 @@ const MODELS = {
     ball([0, 4.35, 0], [0.4, 0.4, 0.4], '#ffd23f'),
     cyl([0, 0.12, 0], [3.4, 0.14, 3.4], '#ffd23f'),
   ],
-  // What a swing leaves in the air. It goes around the one who swings.
-  slash: [-60, -42, -24, -6, 12, 30, 48].map((a, i) => {
-    const q = V.go([0, 0.75, 0], a, 1.55);
-    return box(q, [0.52, 0.05, 0.12 + i * 0.07], i > 4 ? '#ffffff' : 'A', { turn: [0, a, 0], mat: 'glow' });
-  }),
   cream: [
     ball([0, 0, 0.1], [0.5, 0.46, 0.46], '#fff3d6'),
     ball([0, 0.04, -0.12], [0.36, 0.34, 0.34], '#fffaf0'),
@@ -170,7 +166,8 @@ defineGame({
     { key: 'Click', label: 'Hit: hold it down' },
     { key: 'Space', label: 'Special of your tool' },
     { key: 'Q', label: 'Other: the second special' },
-    { key: '1 2 3 4', label: 'Choose a tool, or a card' },
+    { key: 'Wheel', label: 'Look at the other card' },
+    { key: 'E', label: 'Take the card' },
   ],
   tags: ['teams', 'moba'],
 
@@ -370,8 +367,8 @@ defineGame({
     const m = MOBS[kind];
     // They get harder with the time, and where many bakers wait for them.
     const hp = m.hp * (1 + game.state.clock / 260) * (0.55 + game.players.length * (kind === 'ginger' ? 0.16 : 0.1));
-    const t = game.spawn({ model: 'bun-' + kind, pos, turn: way(side) * -90, color, color2: light(color), bob: 0.07 });
-    t.data = { ...m, side, kind, hp, max: hp, next: 0, slow: 0, across: pos[2] };
+    const t = game.spawn({ model: 'bun-' + kind, pos, turn: way(side) * -90, color, color2: light(color) });
+    t.data = { ...m, side, kind, hp, max: hp, next: 0, slow: 0, across: Math.abs(pos[2]) > LANE ? 0 : pos[2] };
     game.state.mobs.push(t);
     return t;
   },
@@ -392,20 +389,26 @@ defineGame({
     if (foe && gap(foe) < 0.35) {
       if (d.next < s.clock) {
         d.next = s.clock + d.every;
-        t.tilt = V.lean(turn, 22, turn);
-        game.after(0.2, () => (t.tilt = null));
-        if (giant) game.fx('dust', V.go(t, turn, 1.4), { size: 2, sound: 'hammer' });
+        t.act('strike');
+        if (giant) {
+          game.fx('ring', V.go(t, turn, 1.4), { size: 2.2, color: '#ffb84a' });
+          game.fx('dust', V.go(t, turn, 1.4), { size: 2, sound: 'hammer' });
+        }
         this.hurt(game, foe, d.hurt * (!POSTS[foe.data.kind] ? 1 : giant ? 2 : 3), t);
       }
     }
     // Who fights stays there, but nobody stands inside of somebody else.
     let to = V.go(t, turn, foe && gap(foe) < 0.3 ? 0 : d.speed * dt * (d.slow > s.clock ? 0.45 : 1));
     for (const o of s.mobs) if (o !== t && !giant) to = V.around(to, o, (o.data.r + d.r) * 0.95);
-    for (const p of game.players) if (!p.data.down) to = V.around(to, p, d.r + 0.35);
+    // One walks around bakers, but the giant pushes them out of his way.
+    for (const p of game.players)
+      if (!p.data.down)
+        if (!giant) to = V.around(to, p, d.r + 0.35);
+        else if (V.flat(t, p) < d.r + 0.6) p.push(V.scale(V.dir(V.turn(t, p)), 4));
     for (const o of s.posts[side]) if (o.data.hp > 0) to = V.around(to, o, o.data.r + d.r);
     to = V.around(to, OVEN, 1.7 + d.r);
     if (to[2] > -5) to[2] = clamp(to[2], -LANE - 0.4, LANE + 1);
-    t.moveTo(V.at(to), dt, t.turn + V.bend(t.turn, turn));
+    t.moveTo(V.at(to), dt, t.turn + clamp(V.bend(t.turn, turn), -240 * dt, 240 * dt));
   },
   /** Cherries: at buns first, so nobody has to go in alone. */
   shoot(game: Game, t, dt: number) {
@@ -415,7 +418,7 @@ defineGame({
     const e = near.sort((a, b) => +!!a.data.role - +!!b.data.role || V.flat(t, a) - V.flat(t, b))[0];
     d.wait = e ? d.every : 0.15;
     if (!e) return;
-    this.fly(game, V.add(t.pos, [0, t.size[1] - 0.4, 0]), e, { shape: 'sphere', size: [0.42, 0.42, 0.42], color: '#e3263f' }, () =>
+    this.fly(game, V.add(t.pos, [0, t.size[1] - 0.4, 0]), e, { shape: 'sphere', size: [0.42, 0.42, 0.42], color: '#e3263f', trail: '#ff5a70' }, () =>
       this.hurt(game, e, d.hurt * (1 + game.state.clock / 400), t),
     );
     game.sound('pop', t, { volume: 0.35 });
@@ -451,9 +454,9 @@ defineGame({
     if (POSTS[d.kind]) return this.chip(game, x, n, by);
     d.hp -= n;
     if (d.kind === 'ginger') x.label = '♥'.repeat(Math.max(1, Math.ceil((d.hp / d.max) * 5)));
-    if (d.hp > 0) return b.role && x.during(0.12, { shake: 0.6 });
+    if (d.hp > 0) return b.role && x.act('hurt');
     game.fx('dust', V.add(x.pos, [0, 0.4, 0]), { color: '#dd9a4b', size: d.kind === 'ginger' ? 3 : 1.1, sound: 'pop', volume: 0.4 });
-    x.remove();
+    x.act('fall', 0.6).remove(0.6);
   },
   /** A cupcake or the bakery loses something. */
   chip(game: Game, t, n, by) {
@@ -523,8 +526,8 @@ defineGame({
     this.slide(game, p);
     if (p.input.primary) this.act(game, p, 'main');
     if (p.input.jump) this.act(game, p, 'one');
-    // Who thinks for too long gets the first one.
-    if (d.cards.length && s.clock > d.late) this.take(game, p, 0);
+    // Who thinks for too long gets the one that they look at.
+    if (d.cards.length && (s.clock > d.late || (p.input.use && !p.isBot && s.clock > d.late - 19.5))) this.take(game, p, d.pick);
   },
 
   /** The cupcakes stand in the middle of the street. Who walks straight into one goes around it. */
@@ -545,7 +548,8 @@ defineGame({
     game.sound('bell');
     for (const p of game.players) {
       const d = p.data;
-      if (d.cards.length) this.take(game, p, 0);
+      if (d.cards.length) this.take(game, p, d.pick);
+      d.pick = 0;
       d.cards = d.deck.splice(0, 2);
       d.late = s.clock + 20;
       s.quiet = game.time + 3.5;
@@ -613,10 +617,17 @@ defineGame({
     if (m.shot) return this.squirt(game, p, m, far, hurt, big);
     const slam = big && p.role === 'pin';
     const list = this.inside(game, p, { far: far * (big ? 1.2 : 1), wide: slam ? -1 : m.wide, most: big ? 9 : m.most });
-    this.swing(game, p, d.chain % 2 ? -1 : 1);
-    if (slam) game.fx('ring', p, { color: '#ffd9a0', size: far * 1.2, sound: 'hammer', volume: 0.5 });
+    if (!slam) this.swing(game, p, far * (big ? 1.2 : 1));
+    if (slam) {
+      p.act('slam');
+      game.fx('ring', p, { color: '#ffb84a', size: far * 1.2, sound: 'hammer', volume: 0.5 });
+      for (const at of V.ring(far * 0.7, 6)) game.fx('dust', V.add(p.pos, at), { size: 1.4 });
+    }
     // The whisk goes along with its last hit.
-    else if (big) p.push(V.scale(V.dir(p.turn), 6));
+    else if (big) {
+      p.act('thrust');
+      p.push(V.scale(V.dir(p.turn), 6));
+    }
     game.sound('swing', p, { volume: big ? 0.7 : 0.4 });
     for (const x of list) {
       this.hurt(game, x, hurt, p);
@@ -625,23 +636,34 @@ defineGame({
     }
     if (big && list.length) p.shake(0.25);
   },
-  /** An arc in the air, from the left or from the right. */
-  swing(game: Game, p: Player, side: number, secs = 0.16) {
-    const t = game.spawn({ model: 'bun-slash', pos: p.pos, turn: side * -45, spin: (side * 0.3) / secs, color: p.role === 'pin' ? '#ffcf8a' : '#dfefff' });
-    t.attach(p).remove(secs);
+  /** An arc in the air, as far as it reaches. */
+  swing(game: Game, p: Player, far: number, turn = p.turn) {
+    game.fx('slash', V.add(p.pos, [0, 0.8, 0]), { to: V.go(p, turn, 1), size: far, color: p.role === 'pin' ? '#ff9d2e' : '#4aa8ff' });
   },
   /** Cream or sugar. */
   squirt(game: Game, p: Player, m, far, hurt, big) {
     const from = V.add(V.go(p, p.turn, 0.7), [0, 0.8, 0]);
     const list = this.inside(game, p, { far, wide: big && p.role === 'bag' ? 0.5 : m.wide, most: big && p.role === 'bag' ? 3 : 1 });
     const send = (x, to, more = 1) =>
-      this.fly(game, from, to, { model: 'bun-' + m.shot, size: V.scale([0.5, 0.46, 0.8], big ? 1.5 : 1), spin: m.shot === 'sugar' ? 2 : 0 }, () => {
-        if (x) this.hurt(game, x, hurt * more, p);
-        game.fx(m.shot === 'cream' ? 'splash' : 'confetti', V.add(V.at(to), [0, 0.7, 0]), {
-          color: m.shot === 'cream' ? '#fff3c4' : '#ff9ed8',
-          size: big ? 0.8 : 0.4,
-        });
-      });
+      this.fly(
+        game,
+        from,
+        to,
+        {
+          model: 'bun-' + m.shot,
+          size: V.scale([0.5, 0.46, 0.8], big ? 1.5 : 1),
+          spin: m.shot === 'sugar' ? 2 : 0,
+          trail: m.shot === 'sugar' ? '#ff6fbf' : '#ffe08a',
+        },
+        () => {
+          if (x) this.hurt(game, x, hurt * more, p);
+          game.fx(m.shot === 'cream' ? 'splash' : 'confetti', V.add(V.at(to), [0, 0.7, 0]), {
+            color: m.shot === 'cream' ? '#fff3c4' : '#ff9ed8',
+            size: big ? 0.8 : 0.4,
+          });
+          if (x) game.fx('sparks', V.add(V.at(to), [0, 0.8, 0]), { color: m.shot === 'cream' ? '#ffb84a' : '#ff6fbf', size: big ? 1.3 : 0.7 });
+        },
+      );
     for (const x of list) send(x, x);
     if (big && p.role === 'bag') for (const a of [-14, 0, 14].slice(list.length)) send(null, { pos: V.go(p, p.turn + a, far) });
     else if (!list.length) send(null, { pos: V.go(p, p.turn, far) });
@@ -668,12 +690,13 @@ defineGame({
     for (let k = 1; k <= 6; k++)
       game.after(k * 0.07, () => {
         if (p.data.down) return;
+        game.fx('dust', p, { size: 0.9 });
         for (const x of this.inside(game, p, { far: 1.5 })) {
           if (hit.has(x)) continue;
           hit.add(x);
           this.hurt(game, x, hurt, p);
           this.shove(game, x, p, shove);
-          game.sound('punch', x, { volume: 0.5 });
+          game.fx('sparks', V.add(x.pos, [0, 0.9, 0]), { size: 1.4, sound: 'punch', volume: 0.5 });
         }
       });
   },
@@ -686,25 +709,24 @@ defineGame({
   pintwo(game: Game, p: Player) {
     p.effect('puff', 3.5);
     p.say('Come here!', 1.2);
-    game.fx('ring', p, { color: '#ffd23f', size: 5, sound: 'powerup' });
+    p.act('cast');
+    game.fx('pillar', p, { color: '#ffb81f', size: 1.4 });
+    game.fx('ring', p, { color: '#ffb81f', size: 5, sound: 'powerup' });
   },
   whiskone(game: Game, p: Player) {
     // Where they walk, so it also gets one out of trouble. Who stands goes where they aim.
     const { x, z } = p.input;
     this.charge(game, p, 18, 14, 0, Math.hypot(x, z) > 0.3 ? V.norm([x, 0, z]) : V.dir(p.turn));
-    this.swing(game, p, 1, 0.3);
+    p.act('thrust', 0.5);
+    this.swing(game, p, 2);
   },
   whisktwo(game: Game, p: Player) {
-    p.emote('dance', 0.8);
+    p.act('spin', 0.8);
     for (const k of [0, 0.25, 0.5])
       game.after(k, () => {
         if (p.data.down) return;
-        for (const side of [-1, 1])
-          game
-            .spawn({ model: 'bun-slash', pos: p.pos, turn: side * 90, spin: 2.6, color: '#dfefff' })
-            .attach(p)
-            .remove(0.24);
-        game.fx('ring', p, { color: '#e8edf5', size: 2.9, sound: 'swing' });
+        for (const turn of [0, 180]) this.swing(game, p, 2.9, p.turn + turn + k * 300);
+        game.fx('ring', p, { color: '#4aa8ff', size: 2.9, sound: 'swing' });
         for (const x of this.inside(game, p, { far: 2.9 })) this.hurt(game, x, 9, p);
       });
   },
@@ -712,8 +734,10 @@ defineGame({
   bagone(game: Game, p: Player) {
     const color = light(game.teams[p.team].color);
     const to = V.go(this.inside(game, p, { far: 9.5 * p.data.reach, wide: 0.85, most: 1 })[0] ?? V.go(p, p.turn, 6), 0, 0);
-    this.fly(game, V.add(p.pos, [0, 1.2, 0]), { pos: to }, { shape: 'sphere', size: [0.8, 0.8, 0.8], color }, () => {
+    p.act('cast');
+    this.fly(game, V.add(p.pos, [0, 1.2, 0]), { pos: to }, { shape: 'sphere', size: [0.8, 0.8, 0.8], color, trail: color }, () => {
       game.fx('splash', to, { color, size: 1.2, sound: 'squish' });
+      game.fx('ring', to, { color: game.teams[p.team].color, size: 2.4 });
       game.spawn({ shape: 'cyl', pos: V.at(to, 0.06), size: [4.6, 0.04, 4.6], color }).remove(2.5);
       for (const x of game.state.foes[p.data.side].filter((x) => V.flat(x, to) < 2.3 + x.data.r)) {
         this.hurt(game, x, 22, p);
@@ -725,20 +749,28 @@ defineGame({
   bagtwo(game: Game, p: Player) {
     for (const x of this.inside(game, p, { far: 2.8 })) this.shove(game, x, p, 1.6);
     p.push(V.add(V.scale(V.dir(p.turn), -14), [0, 3, 0]));
+    p.act('cast', 0.4);
+    game.fx('ring', p, { color: '#ff6fbf', size: 2.8 });
     game.fx('splash', p, { color: '#ff9ed8', sound: 'jump' });
   },
   friends: (game: Game, p: Player, far) => game.team(p.team).filter((o) => !o.data.down && V.flat(o, p) < far),
   shakerone(game: Game, p: Player) {
-    game.fx('ring', p, { color: '#8ff0a4', size: 5, sound: 'chirp' });
+    p.act('cast');
+    game.fx('ring', p, { color: '#3fcf6a', size: 5, sound: 'chirp' });
     for (const o of this.friends(game, p, 5)) {
       o.heal(34);
+      game.fx('pillar', o, { color: '#3fcf6a' });
       game.fx('hearts', V.add(o.pos, [0, 1.2, 0]), { size: 0.7 });
     }
     for (const t of game.state.mobs) if (t.data.side === p.data.side && V.flat(t, p) < 5) t.data.hp = Math.min(t.data.max, t.data.hp + 20);
   },
   shakertwo(game: Game, p: Player) {
-    game.fx('ring', p, { color: '#ff9ed8', size: 6, sound: 'powerup' });
-    for (const o of this.friends(game, p, 6)) o.effect('rush', 4);
+    p.act('cast');
+    game.fx('ring', p, { color: '#ff5fb8', size: 6, sound: 'powerup' });
+    for (const o of this.friends(game, p, 6)) {
+      o.effect('rush', 4);
+      game.fx('pillar', o, { color: '#ff5fb8' });
+    }
   },
   onAction(game, { player: p, action }) {
     const s = game.state;
@@ -746,7 +778,11 @@ defineGame({
     if (action === 'secondary') this.act(game, p, 'one');
     if (action === 'ability') this.act(game, p, 'two');
     if (!s.open && NAMES[+action - 1]) this.choose(game, p, NAMES[+action - 1]);
-    if (p.data.cards[+action - 1]) this.take(game, p, +action - 1);
+    const i = +action - 1;
+    if (!p.data.cards[i]) return;
+    // Twice the same takes it: that is a second tap.
+    if (p.data.pick === i) this.take(game, p, i);
+    p.data.pick = i;
   },
   onHit: () => false,
 
@@ -799,7 +835,7 @@ defineGame({
       { key: 'Space', label: one.label, color, active: !p.wait('one'), ...(p.wait('one') ? { count: Math.ceil(p.wait('one')) } : {}) },
       { key: 'Q', label: two.label, color, active: !p.wait('two'), ...(p.wait('two') ? { count: Math.ceil(p.wait('two')) } : {}) },
     ];
-    d.cards.forEach((c, i) => slots.push({ key: String(i + 1), label: c[0], color: '#ffd23f', active: true }));
+    d.cards.forEach((c, i) => slots.push({ key: String(i + 1), label: c[0], color: '#ffd23f', active: i === d.pick }));
     return {
       objective: d.down
         ? 'Dust off the flour: ' + Math.ceil(d.down)
@@ -807,6 +843,7 @@ defineGame({
           ? 'Stand around the old oven, or go with your buns'
           : 'Go with your buns to the ' + next.data.kind,
       slots,
+      keys: d.cards.length ? [{ key: 'E', label: 'Take ' + d.cards[d.pick][0] }] : [],
       draw: this.map(game, p),
     };
   },
