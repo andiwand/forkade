@@ -89,6 +89,8 @@ export const MODELS: Record<string, ModelDef> = {
   // Weapons, also held in the hand by p.give()
   pistol: m('weapon', 0.08, 0.25, 0.35),
   rifle: m('weapon', 0.1, 0.3, 0.9),
+  sniperrifle: m('weapon', 0.1, 0.36, 1.3),
+  tommygun: m('weapon', 0.18, 0.32, 0.86),
   shotgun: m('weapon', 0.1, 0.25, 0.8),
   paintgun: m('weapon', 0.18, 0.4, 0.6),
   club: m('weapon', 0.18, 0.8, 0.18),

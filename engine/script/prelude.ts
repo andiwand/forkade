@@ -393,9 +393,9 @@ type Aim = { error?: number; delay?: number };
       const d = spin(V.sub(vec((at as Thing).pos ?? at), this.pos), -this.turn);
       return Math.abs(d[0]) < this.size[0] / 2 + gap && Math.abs(d[2]) < this.size[2] / 2 + gap;
     }
-    push(v: Point) {
+    push(v: Point, by: Player | null = null) {
       this._patch = null;
-      if (this.exists) cmd('push', this.id, vec(v));
+      if (this.exists) cmd('push', this.id, vec(v), by?.id ?? 0);
       return this;
     }
     attach(player: Player | null, at: Point = [0, 0, 0], o: { lean?: [number, number]; turns?: boolean } = {}) {

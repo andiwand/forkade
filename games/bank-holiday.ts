@@ -311,7 +311,7 @@ const ROOFS = ['#a5484e', '#5a5f8a', '#3f7f7a', '#b8734a', '#7a5488'];
 const GUNS = [
   { ...WEAPONS.pistol, name: 'Pistol', damage: 26, reload: 1.3 },
   { ...WEAPONS.shotgun, name: 'Shotgun', damage: 10, ammo: 5, reload: 2 },
-  { ...WEAPONS.rifle, name: 'Tommy gun', damage: 9, ammo: 28, reload: 2.2, spread: 2.6 },
+  { ...WEAPONS.rifle, model: 'tommygun', name: 'Tommy gun', damage: 9, ammo: 28, reload: 2.2, spread: 2.6 },
 ] as (Weapon & { name: string })[];
 const POLICE = { Sleepy: 0.7, Awake: 1, Furious: 1.35 };
 /** How exact one has to be at the dial, pin after pin. */

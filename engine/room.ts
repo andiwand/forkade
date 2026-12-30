@@ -1074,7 +1074,7 @@ export class Room {
         }
         case 'push': {
           const e = this.ents.get(count(c[1]));
-          if (e) this.matter.kick(e, vec(c[2]), null);
+          if (e) this.matter.kick(e, vec(c[2]), this.actors.get(count(c[3])) ?? null);
           break;
         }
         case 'N+': {

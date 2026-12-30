@@ -53,6 +53,27 @@ describe('helpers for games', () => {
       });
     }`));
 
+  test('what somebody throws with push does not bounce off them, also when they run after it', () =>
+    run(`setup(game) { game.state = { hits: [] }; },
+    onThrowHit(game, { player, by }) { game.state.hits.push([player.id, by?.id]); return false; },
+    start(game) {
+      const [a, b, c] = game.players;
+      a.teleport([0, 0.1, 8], 0);
+      b.teleport([20, 0.1, 20]);
+      c.teleport([-20, 0.1, 20]);
+      a.push([0, 0, -6]);
+      const t = game.spawn({ model: 'duck', pos: [0, 1.4, 7.6], size: [0.5, 0.5, 0.5], loose: true, bounce: 0.5 });
+      t.push([0, 3.5, -13], a);
+      game.after(0.6, () => {
+        is('hits', game.state.hits, []);
+        is('far ahead', t.pos[2] < 3, true);
+        b.teleport([0, 0.1, -10]);
+        const u = game.spawn({ model: 'duck', pos: [0, 1, -8], size: [0.5, 0.5, 0.5], loose: true });
+        u.push([0, 1, -13], a);
+        game.after(0.5, () => is('the throw of a', game.state.hits[0], [b.id, a.id]));
+      });
+    }`));
+
   test('parts go along, also over a part of a part', () =>
     run(`setup(game) {
       const a = game.spawn({ pos: [0, 5, 0], size: [1, 1, 1] });

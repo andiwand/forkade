@@ -16,7 +16,7 @@ const GUNS = [
   gun('shotgun', { damage: 14, pellets: 8, spread: 4.5, cooldown: 0.8, ammo: 6, reload: 1.8, range: 28, push: 4 }),
   gun('paintgun', { damage: 14, spread: 2.4, cooldown: 0.09, ammo: 32, reload: 1.7, auto: true, range: 45 }),
   gun('rifle', { damage: 23, spread: 1.1, cooldown: 0.13, ammo: 30, reload: 2, auto: true }),
-  gun('rifle', { color: TEAL, damage: 115, spread: 0.1, cooldown: 1.5, ammo: 5, reload: 2.6, range: 100, push: 5 }),
+  gun('sniperrifle', { damage: 115, spread: 0.1, cooldown: 1.5, ammo: 5, reload: 2.6, range: 100, push: 5 }),
 ];
 /** In the order in which it stands on the shelves. */
 const SHOP: Item[] = [
@@ -450,10 +450,10 @@ defineGame({
     p.data.ducks--;
     const dir = V.dir(p.turn, p.pitch);
     const duck = game.spawn({
-      ...{ model: 'duck', pos: V.add(V.go(p, p.turn, 0.7), [0, 1.3, 0]), size: [0.5, 0.5, 0.5], color: GOLD },
+      ...{ model: 'duck', pos: V.add(V.go(p, p.turn, 0.4), [0, 1.3, 0]), size: [0.5, 0.5, 0.5], color: GOLD },
       ...{ loose: true, bounce: 0.5, tag: 'grenade' },
     });
-    duck.push(V.add(V.scale(dir, 13), [0, 3.5, 0]));
+    duck.push(V.add(V.scale(dir, 13), [0, 3.5, 0]), p);
     game.synth(
       [0, 0.2].map((at) => ({ from: 700, to: 400, secs: 0.14, at, type: 'sawtooth' })),
       p,

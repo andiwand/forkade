@@ -107,6 +107,8 @@ type ModelName =
   | 'flag'
   | 'pistol'
   | 'rifle'
+  | 'sniperrifle'
+  | 'tommygun'
   | 'shotgun'
   | 'paintgun'
   | 'club'
@@ -361,8 +363,9 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
   slide(pos: Point, turn?: number): Pos;
   /** Whether a place is inside of it, seen from above, or not farther away from its sides than gap. */
   covers(at: Place, gap?: number): boolean;
-  /** Adds speed to a loose thing. */
-  push(speed: Point): Thing;
+  /** Adds speed to a loose thing. by: who throws it. It then flies past them at first instead of bouncing off, does nothing to
+   *  their team, and is their throw in onThrowHit. */
+  push(speed: Point, by?: Player | null): Thing;
   /** Fixes it to a player, who then always looks where they aim. With turns: false they go on looking where they walk, as
    *  with a load that they only carry. `at` counts from the feet: x to the right,
    *  y up, z back, so [0, 0, -1] is one metre ahead. Everybody sees it exactly there, which setting `pos` in
