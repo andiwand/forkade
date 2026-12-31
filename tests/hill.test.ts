@@ -57,7 +57,10 @@ test('some blows, and the king rolls all the way down', async () => {
   const { errors, tick, p, q, far } = await play(
     at('[0, 6.1, 1]', '[0, 6.1, -0.6]') + 'game.every(0.1, () => { if (!q.data.roll && q.hp > 1 && !q.wait("fresh")) q.teleport([0, 6.1, -0.6], 0); });',
   );
-  tick(66, { p: { b: BTN.primary } });
+  for (let i = 0; i < 4; i++) {
+    tick(2, { p: { b: BTN.primary } });
+    if (i < 3) tick(24);
+  }
   expect(q.stun).toBeGreaterThan(0);
   tick(75);
   expect(far(q)).toBeGreaterThan(18);
@@ -115,4 +118,48 @@ test('an arrow goes where one aims, also down from the hill', async () => {
   tick(20, { p: { p: -0.24 } });
   expect(q.hp).toBeLessThan(100);
   expect(errors).toEqual([]);
+});
+
+test('an arrow flies ahead, whatever is right beside the bow or in the way of the eye only', async () => {
+  // Flowers in the line of the crosshair, near and far, and arrows that stick in the own shield.
+  const { errors, tick, p, things } = await play(
+    at('[0, 0.1, 24]', '[-22, 0.1, 0]') +
+      `this.arm(p, true); p.data.archer = true;
+      for (const z of [23.6, 22.5, 20]) game.spawn({ model: 'flower', pos: [0.55, 0, z], size: [1.5, 3, 0.3], solid: false });`,
+  );
+  // To +x, along the foot of the hill, and to -z, through the flowers.
+  for (const r of [0, -Math.PI / 2]) {
+    tick(30, { p: { b: BTN.primary, r } });
+    tick(4, { p: { r } });
+    const arrow = things('arrow').at(-1);
+    const [x, z] = [arrow.pos[0] - p.c.x, arrow.pos[2] - p.c.z];
+    const off = Math.atan2(-x, -z) - r;
+    expect(Math.abs(Math.atan2(Math.sin(off), Math.cos(off)))).toBeLessThan(0.2);
+    tick(60, { p: { r } });
+  }
+  expect(errors).toEqual([]);
+});
+
+test('a shield stops a blow and opens who struck, and a blow out of a jump breaks it', async () => {
+  // q looks to +z, at p.
+  const scene = at('[0, 0.1, 24]', '[0, 0.1, 22.4]');
+  const q = { r: Math.PI, b: BTN.secondary };
+  const plain = await play(scene);
+  plain.tick(5, { q });
+  plain.tick(2, { p: { b: BTN.primary }, q });
+  plain.tick(2, { q });
+  expect(plain.q.hp).toBe(100);
+  expect(plain.p.frozen).toBe(true);
+  // Clicking on does nothing until that is over.
+  plain.tick(30, { q });
+  expect(plain.p.frozen).toBe(false);
+  const leap = await play(scene);
+  leap.tick(5, { q });
+  leap.tick(5, { p: { b: BTN.jump }, q });
+  leap.tick(3, { p: { b: BTN.jump | BTN.primary }, q });
+  expect(leap.p.frozen).toBe(false);
+  leap.tick(24, { q });
+  leap.tick(3, { p: { b: BTN.primary }, q });
+  expect(leap.q.hp).toBeLessThan(100);
+  expect([...plain.errors, ...leap.errors]).toEqual([]);
 });

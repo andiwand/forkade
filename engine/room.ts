@@ -1002,7 +1002,7 @@ export class Room {
         const range = Math.min(200, finite(args[what === 'aim' ? 1 : 2], 40));
         if (what === 'aim') {
           self = this.actors.get(finite(args[0])) ?? null;
-          if (!self) return { pos: [0, 0, 0], dist: 0, color: '#ffffff' };
+          if (!self) return { from: [0, 0, 0], pos: [0, 0, 0], dist: 0, color: '#ffffff' };
           ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first', self.ride, self.scale));
         } else {
           [o, d] = [vec(args[0]), vec(args[1])];
@@ -1018,7 +1018,7 @@ export class Room {
         if (what === 'ray' && h.miss) return null;
         const e = this.ents.get(h.e);
         const color = h.a ? h.a.look.shirt : (e?.v.color ?? (h.miss ? this.realm.sky.bottom : (this.shown.view.ground?.color ?? this.realm.ground.color)));
-        return { pos: [0, 1, 2].map((i) => r2(o[i]! + d[i]! * h.t)), dist: r2(h.t), a: h.a?.id ?? null, e: h.e || null, color };
+        return { from: o.map(r3), pos: [0, 1, 2].map((i) => r2(o[i]! + d[i]! * h.t)), dist: r2(h.t), a: h.a?.id ?? null, e: h.e || null, color };
       }
     }
     return null;

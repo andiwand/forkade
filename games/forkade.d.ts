@@ -664,8 +664,8 @@ interface Player {
   stop(): void;
 
   canSee(what: Place, range?: number): boolean;
-  /** What the crosshair is on, with its colour. */
-  aim(range?: number): { pos: Pos; dist: number; color: Color; player: Player | null; thing: Thing | null };
+  /** What the crosshair is on, with its colour. from: where that line begins, beside the head and not in the middle of the body. */
+  aim(range?: number): { from: Pos; pos: Pos; dist: number; color: Color; player: Player | null; thing: Thing | null };
   distance(to: Place): number;
   /** Seen from above: 1 is straight ahead, 0 beside, -1 behind. Above 0.9 it is in a narrow beam. */
   facing(to: Place): number;

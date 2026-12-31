@@ -860,6 +860,7 @@ type Aim = { error?: number; delay?: number };
     aim(range = 40) {
       const r = ask('aim', [this.id, range]);
       return {
+        from: r.from,
         pos: r.pos,
         dist: r.dist,
         color: r.color,

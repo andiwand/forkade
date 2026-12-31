@@ -1146,6 +1146,21 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       const off = V.dist(V.add(from, V.scale(step, u)), mid);
       return off <= r + 0.2 ? { t, u, off, ring: 0 } : null;
     };
+    /** Where an arrow has to go to, so that it meets what the crosshair is on. What an arrow flies through, such as a flower or
+     *  another arrow, doesn't count. And it never turns to something right beside the bow: it starts in the middle of the body,
+     *  and the line of the crosshair beside it, so it would fly off to the side. */
+    const aimed = (game: G, p: Player): Pos => {
+      const { from, pos } = p.aim(60);
+      const dir = V.norm(V.sub(pos, from));
+      const end = V.add(from, V.scale(dir, 60));
+      let dist = o.walls ? (game.raycast(from, dir, 60, { solid: true })?.dist ?? 60) : 60;
+      for (const t of game.things) {
+        if (!tags.includes(t.tag!) || t.hidden) continue;
+        const m = meets(t, from, end);
+        if (m) dist = Math.min(dist, m.u * 60);
+      }
+      return V.add(from, V.scale(dir, Math.max(3, dist)));
+    };
     const land = (game: G, a: Arrow) => {
       a.done = true;
       a.thing.remove(4);
@@ -1211,7 +1226,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           game.sound('whoosh', p, { volume: 0.7 });
         };
       },
-      onLoose: (game, { player, pull }) => game.shoot(player, player.aim(60).pos, pull),
+      onLoose: (game, { player, pull }) => game.shoot(player, aimed(game, player), pull),
       tick(game, dt) {
         if (!arrows.length) return;
         const all = game.things.filter((t) => tags.includes(t.tag!));

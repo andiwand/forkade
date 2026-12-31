@@ -11,12 +11,15 @@ const GOLD = '#ffd23f';
 /** One for each knight, when there are no teams. */
 const COLORS = ['#e4413a', '#3f7fe0', '#f2a922', '#3fa35c', '#9a5bd6', '#ff7ab8', '#2bb5b8', '#5a4a42'];
 const MID: Pos = [0, 0, 0];
-const SWORD: Weapon = { ...WEAPONS.sword, damage: 24, range: 2.3, cooldown: 0.5, auto: true };
+const SWORD: Weapon = { ...WEAPONS.sword, damage: 30, range: 2.3, cooldown: 0.75, auto: false };
 const BOW: Weapon = { ...WEAPONS.bow, cooldown: 0.7 };
 const ARROW = { damage: 25, push: 4 };
 const QUIVER = 6;
 /** What a shield takes until it breaks. */
 const GUARD = 110;
+/** So long one is open after a blow against a shield, and so much more it hurts then. */
+const REEL = 0.8;
+const OPEN = 1.5;
 /** Places with something to hide behind. They lie right between the tents, so that all of these are equally good. */
 const WALLS = [22.5, 112.5, 202.5, 292.5].map((turn) => ({ at: V.go(MID, turn, 12.6), turn }));
 const ROCKS = [67.5, 157.5, 247.5, 337.5].map((turn) => V.go(MID, turn, 8.6));
@@ -46,9 +49,12 @@ defineGame({
     2. Everybody has a sword, a shield and a bow, and holds either the sword or the bow. The shield works only with the sword, only to
        the front, and breaks when it takes too much. Arrows stick in it. They are few, and come back slowly.
     3. Each blow also pushes, more from above. So a king behind a shield can still be pushed off the top.
-    4. Who is beaten curls up and rolls down the hill. Nobody dies and nobody waits: what one loses is the way up. Whoever did it
+    4. A fight is about the right moment, and not about clicking fast. A shield stops a blow, and whoever struck it reels and is open for
+       a moment. A blow out of a jump breaks the shield. A plain blow gets who jumps, and they land badly. Who strikes has the shield down for
+       a moment, also when they strike at nothing. And one blow at a time: who was just struck is safe from the next sword for a blink.
+    5. Who is beaten curls up and rolls down the hill. Nobody dies and nobody waits: what one loses is the way up. Whoever did it
        gets points, and more for a king. Who beats the king while standing at the top is the next one.
-    5. The king can send a barrel down the slope now and then. It bowls over everybody in its way, and no shield helps. One jumps over it.
+    6. The king can send a barrel down the slope now and then. It bowls over everybody in its way, and no shield helps. One jumps over it.
 
     Tense: up with the shield, slow and safe, or run? Two who fight each other below the top both help the king.
     The end: the sun goes down, and in the last part the crown counts double, so that nobody is too far behind.
@@ -65,8 +71,8 @@ defineGame({
     barrels: { type: 'boolean', label: 'The king can roll barrels', default: true },
   },
   controls: [
-    { key: 'Click', label: 'Strike. With the bow: hold to draw, let go to shoot' },
-    { key: 'Right click', label: 'Hold up the shield, with the sword in hand' },
+    { key: 'Click', label: 'Strike, out of a jump to break a shield. With the bow: hold to draw, let go to shoot' },
+    { key: 'Right click', label: 'Hold up the shield: who strikes it is open for a moment' },
     { key: 'Q', label: 'Change between sword and bow' },
     { key: 'R', label: 'Roll a barrel down, as the king' },
   ],
@@ -88,7 +94,7 @@ defineGame({
     game.players.forEach((p, i) => {
       const color = this.color(game, p);
       Object.assign(p, { maxHp: 100, hp: 100 });
-      p.data = { guard: GUARD, arrows: QUIVER, bow: false, up: false, roll: null, since: null, brace: 0, archer: i % 3 === 2 };
+      p.data = { guard: GUARD, arrows: QUIVER, bow: false, up: false, roll: null, since: null, brace: 0, stood: 0, leapt: -9, plan: null, archer: i % 3 === 2 };
       p.data.shield = game.spawn({ model: 'crest', color, color2: '#f1e6cf' });
       // What an arrow has to meet.
       p.data.body = game.spawn({ shape: 'none', size: [0.9, 0.9, 0.9], tag: 'knight', data: { p } }).attach(p, [0, 0.45, 0]);
@@ -209,10 +215,17 @@ defineGame({
     else shield.attach(p, [0, 0.42, 0.36], { turns: false });
     shield.turn = up ? 0 : 180;
   },
+  /** In the air because of a jump, and not because of a step in the hill. */
+  leaps: (game: Game, p: Player) => !p.onGround && game.time - p.data.leapt < 0.9,
   guards(game: Game, p: Player, dt: number) {
     const d = p.data;
+    if (p.onGround) d.stood = game.time;
+    // Who jumps is off the ground as soon as one hears of the key.
+    if (p.input.jump && game.time - d.stood < 0.15) d.leapt = game.time;
+    const reels = p.wait('reel') > 0;
+    if (p.frozen !== reels) p.frozen = reels;
     const wants = p.input.secondary || d.brace > game.time;
-    const up = wants && !p.input.primary && !d.bow && !d.roll && !p.wait('broken');
+    const up = wants && !p.input.primary && !d.bow && !d.roll && !p.wait('broken') && !p.wait('swung') && !p.wait('reel');
     if (!up) d.guard = Math.min(GUARD, d.guard + dt * 16);
     if (up === d.up) return;
     d.up = up;
@@ -223,6 +236,7 @@ defineGame({
   onAction(game, { player: p, action }) {
     const d = p.data;
     if (d.roll || !game.playing) return;
+    if (action === 'primary' && !d.bow) p.effect('swung', 0.4);
     if (action === 'ability') this.arm(p, !d.bow);
     if (action === '1' || action === '2') this.arm(p, action === '2');
     if (action === 'secondary' && d.bow) p.tip('The shield needs the sword in your hand');
@@ -232,7 +246,7 @@ defineGame({
 
   // --- Blows ---
   onHit(game, { player, by, damage }) {
-    this.struck(game, player, by, damage, 6);
+    this.struck(game, player, by, damage, 6, true);
     return false;
   },
   onArrow(game, { player: by, thing }) {
@@ -242,15 +256,21 @@ defineGame({
     return true;
   },
   /** false: it did nothing, because nobody can hit them right now. */
-  struck(game: Game, p: Player, by: Player, damage: number, push: number) {
+  struck(game: Game, p: Player, by: Player, damage: number, push: number, blade = false) {
     const d = p.data;
-    if (d.roll || p.wait('fresh') || !game.playing) return false;
+    if (d.roll || p.wait('fresh') || !game.playing || (blade && p.wait('struck'))) return false;
+    const leaps = blade && this.leaps(game, by);
     const dir = V.norm(V.sub(V.at(p), V.at(by)));
     // It is good to stand higher.
     if (by.pos[1] > p.pos[1] + 0.4) push *= 1.4;
     if (d.up && p.facing(by) > 0.3) {
-      d.guard -= damage;
+      d.guard -= leaps ? GUARD : damage;
       p.push(V.scale(dir, push * 0.6));
+      if (blade && !leaps) {
+        by.effect('reel', REEL);
+        by.push(V.scale(dir, -4));
+        if (by.ready('told', 12)) by.tip('Blocked! A blow out of a jump breaks a shield');
+      }
       game.fx('sparks', V.add(V.go(p.pos, p.turn, 0.7), [0, 0.8, 0]), { color: GOLD, size: 0.6, sound: 'hammer', volume: 0.5 });
       if (d.guard > 0) return true;
       d.guard = 0;
@@ -260,6 +280,9 @@ defineGame({
       return true;
     }
     d.hurt = game.time;
+    if (blade) p.effect('struck', 0.45);
+    if (p.wait('reel')) damage *= OPEN;
+    if (this.leaps(game, p)) p.effect('reel', 0.5);
     p.hp = Math.max(1, p.hp - damage);
     if (p.hp <= 1) {
       this.beaten(game, p, by, dir);
@@ -277,6 +300,7 @@ defineGame({
     const king = s.king === p;
     // Down is away from the middle. Right at the top it is where the blow went.
     const down = far(p) > 1.5 ? V.norm(V.add(V.norm(V.at(p)), V.scale(dir, 0.4))) : V.norm(V.at(dir));
+    p.effect('reel', 0);
     p.data.roll = { dir: down, end: game.time + 3.2 };
     p.stun(0.5);
     p.pose = 'curl';
@@ -443,6 +467,29 @@ defineGame({
     };
   },
 
+  /** A bot does one thing at a time, long enough to be read: strike, stand behind the shield, or jump at a shield. */
+  duel(game: Game, p: Player, foe: Player) {
+    const d = p.data;
+    const open = foe.wait('reel') > 0;
+    if (!d.plan || d.plan.end < game.time || d.plan.foe !== foe || (open && d.plan.does !== 'strike')) {
+      // Not everybody at once.
+      const busy = game.players.filter((o) => o !== p && o.isBot && o.data.plan?.foe === foe && o.data.plan.end > game.time && o.data.plan.does !== 'guard');
+      const guards = !p.wait('broken') && d.guard > 30;
+      const does = open ? 'strike' : busy.length > 1 && guards ? 'guard' : foe.data.up && chance(0.5) ? 'leap' : guards && chance(0.45) ? 'guard' : 'strike';
+      d.plan = { foe, does, end: game.time + rand(0.7, 1.3) };
+    }
+    const { does, end } = d.plan;
+    d.brace = does === 'guard' ? end : 0;
+    if (does === 'strike') return p.attack(foe, { error: 8, delay: open ? 0.1 : 0.3 });
+    if (does === 'leap' && this.leaps(game, p)) return p.attack(foe, { error: 8, delay: 0 });
+    p.attack(null);
+    p.lookAt(foe);
+    if (does === 'leap' && p.onGround && p.distance(foe) < 2.6 && p.ready('leap', 1.2)) {
+      d.leapt = game.time;
+      p.press('jump');
+    }
+  },
+
   bot(game, p) {
     const d = p.data;
     if (d.roll) return;
@@ -463,7 +510,8 @@ defineGame({
       else p.wander({ around: p.pos, radius: 3 });
       return;
     }
-    p.attack(close ? near : null, { error: 8, delay: 0.15 });
+    if (close) this.duel(game, p, near);
+    else p.attack(null);
     if (king === p) {
       const below = foes.find((o) => far(o) > TOP && p.distance(o) > 3 && p.distance(o) < 12);
       if (below && game.settings.barrels && !p.wait('barrel') && chance(0.3)) {
@@ -476,7 +524,6 @@ defineGame({
     // Up with the shield when somebody shoots, but not all the way.
     if (!close && far(p) < FOOT && far(p) > TOP && foes.some((o) => o.data.bow && o.facing(p) > 0.95) && p.ready('brace', 4))
       d.brace = game.time + rand(0.8, 1.6);
-    if (close) d.brace = d.guard > 40 && near.ready('seen' + p.id, 1.4) && chance(0.4) ? game.time + 0.6 : Math.min(d.brace, game.time + 0.6);
     const to = king && !p.mate(king) ? king : close ? near : MID;
     p.goTo(to, { near: to === MID ? 2 : 1.4, run: true });
   },
