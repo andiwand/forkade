@@ -199,6 +199,8 @@ defineGame({
     const s = game.state;
     game.clear('mark');
     for (const n of game.npcs) if (!n.alive) n.removeNpc();
+    // Or whoever looks new would be a player.
+    for (const n of game.npcs) n.look = game.randomLook();
     this.crowd(game);
     s.hunters = game.players.filter((p) => p.role === 'hunter');
     for (const p of game.players) {

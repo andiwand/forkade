@@ -166,7 +166,7 @@ defineGame({
     const s = game.state;
     s.dish = pick(DISHES.filter((d) => d !== s.dish));
     s.until = game.time + game.settings.menu;
-    s.grace = game.time + GRACE;
+    s.grace = game.time + GRACE * Math.max(1, 1.8 / game.settings.speed);
     game.banner(s.dish.name + '!', { sub: s.dish.of.join(' + ') + (s.dish.worth ? '. Counts twice' : ''), color: '#ffc914' });
     game.sound('horn', null, { volume: 0.5 });
   },

@@ -20,6 +20,11 @@ const rgb = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 /** 0 for the same colour, 1 for very different ones. */
 const differs = (a, b) => Math.min(1, Math.hypot(...rgb(a).map((v, i) => v - rgb(b)[i])) / 220);
 
+/** Who is painted looks like a dummy, also in the face. */
+const PLAIN = { kind: 'person', hair: 'none', hat: 'none', back: 'none', shape: 'normal', face: 'smile' } as const;
+/** What a dummy costs. With less it pays to shoot at everything. */
+const DUMMY = 8;
+
 defineGame({
   name: 'Wet Paint',
   about:
@@ -147,7 +152,7 @@ defineGame({
     ];
     for (const p of game.players) p.data = { home: p.look };
     for (let i = 0; i < game.settings.dummies; i++) {
-      const n = game.npc({ look: { kind: 'person', hair: 'none', hat: 'none', back: 'none', shape: 'normal' }, data: { dummy: true } });
+      const n = game.npc({ look: PLAIN, data: { dummy: true } });
       n.nameHidden = true;
     }
   },
@@ -163,7 +168,7 @@ defineGame({
       if (p.role === 'critic') this.makeSeeker(game, p, true);
       else {
         p.nameHidden = true;
-        p.look = { ...p.data.home, kind: 'person', hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
+        p.look = { ...p.data.home, ...PLAIN };
         p.paint = { head: BLANK, top: BLANK, legs: BLANK };
         p.pose = 'stand';
         p.give(null);
@@ -206,7 +211,7 @@ defineGame({
     // A bot goes on as whoever has left, and that one wears the disguise now.
     const home = player.isBot ? player.data.home : player.look;
     player.data.home = home;
-    player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, kind: 'person', hair: 'none', hat: 'none', back: 'none', shape: 'normal' };
+    player.look = player.data.seeks ? { ...home, hat: 'party' } : { ...home, ...PLAIN };
   },
 
   makeSeeker(game: Game, p: Player, first) {
@@ -369,9 +374,9 @@ defineGame({
     if (player.isNpc) {
       player.data.known = true;
       player.glow = '#8d99ae';
-      by.score -= 3;
+      by.score -= DUMMY;
       by.data.blind = game.time + 4;
-      by.tip('Only a dummy. −3');
+      by.tip('Only a dummy. −' + DUMMY);
       game.fx('paint', player, { color: player.paint.top, size: 1.5 });
       by.sound('error');
       return false;

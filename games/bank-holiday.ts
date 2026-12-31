@@ -1431,7 +1431,6 @@ defineGame({
   onDeath(game, { player: p, by }) {
     const s = game.state;
     if (s.crack?.by === p) this.listen(game, null);
-    game.cars.of(p)?.leave(p, true);
     game.fx('smoke', V.add(p.pos, [0, 1, 0]), { color: '#ffffff', size: 0.9, sound: 'pop' });
     if (by && !by.isNpc && by !== p) by.gain(1, 'for ' + (this.crook(game, p) ? 'a robber' : 'the police'));
     if (p.isNpc) game.after(1.6, () => p.data.cop && p.removeNpc());

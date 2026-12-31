@@ -129,6 +129,7 @@ defineGame({
     this.wake(game);
     for (const p of game.players) {
       const is = p === ghost;
+      p.point(null);
       Object.assign(p, { hidden: is, ghost: is, nameHidden: is, speed: is ? 1.08 : 0.94 });
       Object.assign(p.data, { loot: null, lit: 0, off: 0, scared: false });
       if (is) {

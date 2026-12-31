@@ -397,6 +397,7 @@ defineGame({
     const k = makeCase(s.n, game.settings.clues === 'Tricky');
     s.case = { ...k, npcs: this.build(game, k) };
     for (const p of game.players) p.data = { asked: [], found: [], holds: null, figure: null, done: false, goal: null };
+    for (const p of game.players) p.effect('liar', 0);
     this.offer(game);
     game.banner(VICTIM + ' was murdered!', { sub: 'Case ' + game.round + ' of ' + game.rounds + ': one of the guests did it', color: '#ff5d5d', secs: 5 });
     game.sound('thunder');
@@ -497,7 +498,15 @@ defineGame({
   onFall: (game, { player }) => player.revive(),
   onSwap(game, { player }) {
     this.overview(game, player);
-    if (game.live) for (const i of player.data.found) this.show(game, player, i);
+    if (!game.live) return;
+    for (const i of player.data.found) this.show(game, player, i);
+    // It was the last one who still had to find it.
+    if (game.state.solved.length && this.all(game)) this.reveal(game);
+  },
+  /** Whether everybody knows it. Nobody waits for a bot. */
+  all(game: Game) {
+    const people = game.players.filter((o) => !o.isBot);
+    return (people.length ? people : game.players).every((o) => o.data.done);
   },
   accuse(game: Game, p: Player, i: number) {
     const s = game.state;
@@ -516,9 +525,7 @@ defineGame({
     p.sound('fanfare');
     p.emote('dance', 2);
     p.banner('Case solved!', { sub: 'Now carry a wrong figure around, and fool the others', color: '#ffd23f', secs: 3 });
-    // Nobody waits for a bot.
-    const people = game.players.filter((o) => !o.isBot);
-    if ((people.length ? people : game.players).every((o) => o.data.done)) return this.reveal(game);
+    if (this.all(game)) return this.reveal(game);
     if (s.solved.length > 1) return;
     game.setTimer(Math.min(game.timeLeft, POLICE));
     game.sound('bell');

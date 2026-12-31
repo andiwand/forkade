@@ -35,7 +35,7 @@ defineGame({
 
     Tense: one black sheep, or a few white ones? Go on driving, or see to the wolf first?
     The end: the clock. Nobody is ever out, and the points of a team count together.
-    A team with fewer dogs sometimes gets a point more for a sheep.
+    For a team with fewer dogs each sheep counts for more.
     In front of a gate the sheep run only from the dogs of that team, so nobody can block it by standing there. A bark still works.
     Never: a sheep that gets out of a pen again. A meadow that stays empty. A wolf that eats a sheep, it only scares them.
   `,
@@ -213,11 +213,8 @@ defineGame({
     s.push = null;
     const p = s.by?.team === team ? s.by : pick(game.team(team));
     if (p) {
-      // A smaller team gets as much more as it has fewer dogs.
-      const size = game.team(team).length;
-      const worth = s.worth + (chance(game.team(1 - team).length / size - 1) ? 1 : 0);
-      p.score += worth;
-      s.t.label = '+' + worth;
+      p.score += s.worth;
+      s.t.label = '+' + s.worth;
       game.fx('confetti', s.t, { sound: 'coin' });
     }
     this.baa(game, s);
@@ -229,11 +226,7 @@ defineGame({
       this.sheep(game);
     });
   },
-  baa: (game: Game, s) =>
-    game.synth(
-      Array.from({ length: 5 }, (_, i) => ({ from: 340 - i * 14 + (i % 2) * 45, to: 310 - i * 14, secs: 0.09, at: i * 0.085, type: 'sawtooth', volume: 0.16 })),
-      s.t,
-    ),
+  baa: (game: Game, s) => game.sound('baa', s.t),
 
   // --- Who comes out of the woods ---
   prowl(game: Game) {

@@ -226,8 +226,9 @@ defineGame({
     // Being put back onto the road stops the sled too, but costs no dog.
     if (d.at && V.flat(p, d.at) > 3) p.effect('lose', 2);
     d.at = V.at(p.pos);
-    // From fast to slow in a moment: that was a tree.
-    if (d.pace > 8 && pace < d.pace * 0.55 && !p.input.jump) this.lose(game, p);
+    // From fast to slow in a moment: that was a tree, also for who brakes only then.
+    d.brakes = p.input.jump ? (d.brakes ?? game.time) : null;
+    if (d.pace > 8 && pace < d.pace * 0.55 && (d.brakes === null || game.time - d.brakes < 0.3)) this.lose(game, p);
     d.pace = Math.max(pace, d.pace - 1);
     p.speed = help * (0.82 + d.dogs.length * 0.09) * (p.wait('fast') ? 1.35 : 1) * (out ? 0.62 : 1);
     // Many dogs hold the curve worse, and nobody holds it on ice.

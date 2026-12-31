@@ -175,11 +175,12 @@ defineGame({
       const w = rand(4.6, 6) - hard * 1.9;
       const kinds = ['plain', 'plain', 'plain', 'loose', 'slide', 'spring'];
       const x = clamp(last + pick([-1, 1]) * rand(3, 6), -HALF + w / 2, HALF - w / 2);
-      this.ledge(game, x, y, w, y > 5 ? pick(kinds) : 'plain');
-      if (n > 1) {
-        const x2 = x > 0 ? x - w - rand(3, 6) : x + w + rand(3, 6);
-        if (Math.abs(x2) < HALF - 1.5) this.ledge(game, x2, y + rand(-0.4, 0.4), w * 0.8, y > 5 ? pick(kinds) : 'plain');
-      }
+      const x2 = x > 0 ? x - w - rand(3, 6) : x + w + rand(3, 6);
+      const two = n > 1 && Math.abs(x2) < HALF - 1.5;
+      // One that falls is never the only way up.
+      const first = y <= 5 ? 'plain' : pick(two ? kinds : kinds.filter((k) => k !== 'loose'));
+      this.ledge(game, x, y, w, first);
+      if (two) this.ledge(game, x2, y + rand(-0.4, 0.4), w * 0.8, y <= 5 ? 'plain' : pick(first === 'loose' ? kinds.filter((k) => k !== 'loose') : kinds));
       if (chance(0.35))
         game.spawn({
           model: 'star',

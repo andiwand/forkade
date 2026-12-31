@@ -173,9 +173,7 @@ defineGame({
   },
 
   onThrowHit(game, { player, by, thing }) {
-    if (by && by !== player) {
-      by.gain(1, 'for a good throw');
-    }
+    if (game.live && by && by !== player) by.gain(1, 'for a good throw');
     if (thing.model === 'cake') {
       game.fx('paint', player, { color: '#ffb3c7', sound: 'squish' });
       player.paint = { head: '#ffb3c7', top: '#ffd9e4' };

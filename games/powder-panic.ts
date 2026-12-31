@@ -544,8 +544,9 @@ defineGame({
     p.banner(clock(d.time), { sub: d.missed ? 'with ' + d.missed * PENALTY + ' seconds for missed gates' : 'No gate missed!', color: '#ffd23f', secs: 2.5 });
     game.fx('confetti', p, { sound: d.end === 1 ? 'fanfare' : 'bell' });
     game.feed(p.name + ' is down: ' + clock(d.time));
-    const all = done.length === game.players.length;
-    if (all || d.end === 1) game.setTimer(all ? 2 : 25);
+    // Nobody waits for long, and not at all for bots alone.
+    const secs = done.length === game.players.length ? 2 : game.players.every((o) => o.isBot || o.data.end) ? 5 : 25;
+    if (d.end === 1 || secs < (game.timeLeft ?? 99)) game.setTimer(secs);
   },
   onTimeUp(game) {
     if (!game.live) return;

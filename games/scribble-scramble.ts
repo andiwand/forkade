@@ -447,7 +447,7 @@ defineGame({
     // This one is no choice any more.
     thing.only = [thing.only].flat().filter((o) => o !== p);
     game.spawn({ shape: 'ring', pos: V.add(thing.pos, [0, 0.06, 0]), size: [2.2, 0.08, 2.2], color: '#2b2838', only: p, tag: 'word' });
-    p.gain(-1, 'for a wrong word');
+    p.gain(s.last ? -2 : -1, 'for a wrong word');
     p.effect('wrong', 5);
     Object.assign(p.data, { goal: null, at: game.time + rand(6, 14) });
     const color = pick(PAINTS.slice(1));

@@ -209,8 +209,9 @@ defineGame({
     s.house.tip('Not enough energy');
     return false;
   },
-  /** Can it be used now? One carpet at a time, or the house only has to press fast. */
-  free: (game: Game, t) => !(t.sill ? [t] : game.state.traps.filter((o) => !o.sill)).some((o) => o.at || o.until),
+  /** Can it be used now? One carpet at a time, or the house only has to press fast. And a door that was shut stays open for a while,
+   *  or nobody would ever get out of the hall. */
+  free: (game: Game, t) => !(t.calm > game.time) && !(t.sill ? [t] : game.state.traps.filter((o) => !o.sill)).some((o) => o.at || o.until),
   arm(game: Game, t) {
     const what = t.sill ? 'door' : 'carpet';
     if (!this.free(game, t) || !this.pay(game, what)) return;
@@ -280,7 +281,10 @@ defineGame({
     s.energy = Math.min(FULL, s.energy + game.settings.energy * (1.5 + s.runners.length * 0.35) * (0.7 + (0.9 * s.open) / s.locks.length) * dt);
     for (const t of s.traps) {
       if (t.at && game.time >= t.at) this.spring(game, t);
-      else if (t.until && game.time >= t.until) this.rest(t);
+      else if (t.until && game.time >= t.until) {
+        this.rest(t);
+        if (t.sill) t.calm = game.time + 4;
+      }
     }
     for (const b of s.barrels) this.roll(game, b, dt);
     s.barrels = s.barrels.filter((b) => b.t.exists);

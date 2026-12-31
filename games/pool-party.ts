@@ -99,7 +99,7 @@ defineGame({
   setup(game) {
     this.level(game);
     // A duel is over fast, so it takes more of them.
-    game.rounds += Math.max(0, 3 - game.team(0).length);
+    game.rounds += Math.max(0, 3 - Math.min(game.team(0).length, game.team(1).length));
     game.state = { phase: 'over', gates: [], sites: [], stands: [], bomb: null, defuse: null, carrier: null, goal: 0, beep: 0 };
     game.world({
       ground: { on: false },

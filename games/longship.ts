@@ -420,8 +420,9 @@ defineGame({
   onAction(game, { player, action }) {
     if (action === 'primary') this.chop(game, player);
     if (action === 'ability' && player === game.state.traitor) {
-      if (!player.ready('drill', 22)) return player.tip('The drill is hot: ' + Math.ceil(player.wait('drill')) + ' s');
-      if (this.leak(game, player.pos)) player.score += 2;
+      if (player.wait('drill')) return player.tip('The drill is hot: ' + Math.ceil(player.wait('drill')) + ' s');
+      // The points come at the end: everybody would see them.
+      if (this.leak(game, player.pos) && player.ready('drill', 22)) game.state.drilled = (game.state.drilled ?? 0) + 1;
     }
   },
 
