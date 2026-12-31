@@ -89,7 +89,7 @@ export function normal(b: Binds, code: string, letter = ''): { code: string; let
 /** "Hold E" with the key that E is now. */
 export function rename(text: string, b: Binds): string {
   if (!Object.keys(b).length) return text;
-  return text.replace(/\b(WASD|[WASDCEQRFGHJ]|Space|Shift)\b/g, (w) =>
+  return text.replace(/\b(WASD|[WASDCEQRVFGHJ]|Space|Shift)\b/g, (w) =>
     w === 'WASD' ? [...w].map((c) => keyOf(b, 'Key' + c).name).join(' ') : keyOf(b, ACTIONS.find((a) => a.name === w)!.code).name,
   );
 }

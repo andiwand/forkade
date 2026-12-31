@@ -1599,7 +1599,7 @@ export class View {
       fov = 50;
     } else if (this.mode === 'first' && f === own) {
       cam.position.set(c.x, c.y + EYE + 0.1, c.z);
-      cam.rotation.set(pitch + glance.pitch, yaw + glance.yaw, 0, 'YXZ');
+      cam.rotation.set(glance.from(pitch), yaw + glance.yaw, 0, 'YXZ');
       this.archer?.move(this.blows.draw ?? own?.v.draw ?? 0, dt, yaw, pitch, own?.speed ?? 0);
       // A drawn bow looks closer.
       fov = 74 - 16 * (this.archer?.bow.pull ?? 0);
@@ -1613,10 +1613,10 @@ export class View {
       this.tip = flies ? this.tip + (up * 0.7 - this.tip) * (1 - Math.exp(-dt * 4)) : pitch;
       this.big += ((f?.v.scale ?? 1) - this.big) * (jump ? 1 : 1 - Math.exp(-dt * 2.5));
       const { big } = this;
-      const [head, tilt] = [this.trail + glance.yaw, this.tip + glance.pitch];
+      const [head, tilt] = [this.trail + glance.yaw, glance.from(this.tip)];
       const ray = aimRay(c, head, tilt, 'third', ride, big);
       const { o } = ray;
-      const d = steers(ride) ? lookDir(head, ROAD + glance.pitch) : ray.d;
+      const d = steers(ride) ? lookDir(head, glance.from(ROAD)) : ray.d;
       // The shoulder point may be inside a wall next to the character.
       const side: Vec3 = [o[0] - c.x, 0, o[2] - c.z];
       const sl = Math.hypot(side[0], side[2]) || 0.001;
@@ -1669,7 +1669,7 @@ export class View {
     const lead = this.shot?.follow ? this.ents.get(this.shot.follow) : undefined;
     if (lead) {
       // One looks where one steers, and the thing comes after.
-      const [to, tilt] = [yaw + glance.yaw, pitch + glance.pitch];
+      const [to, tilt] = [yaw + glance.yaw, glance.from(pitch)];
       const d = lookDir(to, tilt);
       const { back = 3, up = 0 } = this.shot!;
       if (this.lead.distanceTo(this.spot.set(...lead.p)) > 4) this.lead.copy(this.spot);

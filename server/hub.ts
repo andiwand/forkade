@@ -365,6 +365,8 @@ export class Hub {
   }
 
   enter(c: Client, m: Match | null) {
+    // Before a room says their name: spectators with a link only get the nickname.
+    this.meet(c.lobby);
     c.match = m;
     this.room(c)?.send({
       t: 'connect',
@@ -500,6 +502,8 @@ export class Hub {
   power(on: boolean) {
     this.aiReady = on;
     for (const c of this.clients.values()) this.hello(c);
+    // A page that says hello plays. Who only watches is told so again.
+    this.everyoneChanged();
   }
   drop(id: string) {
     this.clients.get(id)?.ws.close(4003, 'Signed out');

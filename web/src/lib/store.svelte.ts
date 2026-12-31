@@ -211,7 +211,9 @@ class Store {
     if (s.me?.id !== this.me?.id) {
       this.open = [];
       this.feed = [];
-      this.typing = false;
+      this.typing = this.coding = this.building = false;
+      this.lab = null;
+      this.chat = [];
     }
     if (s.me) drafts.belongTo(s.me.id);
     this.me = s.me;
@@ -241,6 +243,8 @@ class Store {
       this.ws = null;
       this.connected = false;
       if (e.code === 4001) this.replaced = true;
+      // It is the account of a child now, or no longer: nothing that is loaded may stay.
+      else if (e.code === 4004) location.reload();
       else if (e.code === 4010 || e.code === 4011) this.ended = e.reason;
       else if (this.guest) {
         this.waited = Math.min(8000, this.waited * 1.7 + 400);

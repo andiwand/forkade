@@ -167,7 +167,8 @@ export class Mcp {
     const ideas = from && from.user !== u.id ? [from.userName] : [];
     /** The game is saved by now, whatever has happened to the wish. */
     const told = (game: string, version: number) => {
-      desk.from = { id: game, version };
+      // Another game may have been opened while the bots tried this one.
+      if (desk.draft === code) desk.from = { id: game, version };
       try {
         if (from) this.ai.reply(u, from.id, note, true, { game, version });
         return '';

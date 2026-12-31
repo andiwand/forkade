@@ -37,6 +37,7 @@
     ['Space', 'Jump'],
     ['C', 'Crouch'],
     ['E', 'Use, pick up'],
+    ['V', 'Hold to look around'],
     ['F G H J', 'Four emotes'],
     ['T', 'Chat'],
     ['B', 'All emotes'],

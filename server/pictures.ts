@@ -61,7 +61,15 @@ export class Pictures {
       u.role === 'admin' ? 1 : 0,
       Date.now(),
     );
-    this.db.run('DELETE FROM pictures WHERE game = ? AND id NOT IN (SELECT id FROM pictures WHERE game = ? ORDER BY id DESC LIMIT ?)', game, game, MOST);
+    this.trim(game);
+  }
+  /** The newest ones stay. Those that an admin has seen count on their own, so new ones don't take them away from children. */
+  private trim(game: string) {
+    for (const seen of [0, 1])
+      this.db.run(
+        'DELETE FROM pictures WHERE game = ? AND seen = ? AND id NOT IN (SELECT id FROM pictures WHERE game = ? AND seen = ? ORDER BY id DESC LIMIT ?)',
+        ...[game, seen, game, seen, MOST],
+      );
   }
 
   remove(game: string, name: string) {
@@ -71,5 +79,6 @@ export class Pictures {
   /** An admin has published the game with these. One that came a second ago waits for the next time. */
   approve(game: string, names: unknown[]) {
     for (const name of names.slice(0, MOST)) this.db.run('UPDATE pictures SET seen = 1 WHERE game = ? AND id = ?', game, Number(name) || 0);
+    this.trim(game);
   }
 }

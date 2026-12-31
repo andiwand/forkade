@@ -113,7 +113,8 @@ export class Matches {
         c.party = match;
         const to = match.state === 'playing' ? match : null;
         this.hub.wake(c, to);
-        if (to && match.members.length > match.seats)
+        // While it is still loading there is a place for everybody.
+        if (to && match.room && match.members.length > match.seats)
           this.hub.send(c, { t: 'toast', text: 'All places are taken. You watch now, and play from the next game on' });
         if (to && c.match !== to) this.hub.go(c, to);
         return this.hub.everyoneChanged();
@@ -349,7 +350,10 @@ export class Matches {
         return this.hub.everyoneChanged();
       }
     }
-    if (this.all.has(m.id) && m.state !== 'playing') await this.start(m);
+    if (!this.all.has(m.id) || m.state === 'playing') return;
+    // The host may have changed while the other version was loading.
+    if (!this.allPlay(m)) throw new Error('Not everybody here may play this version');
+    await this.start(m);
   }
 
   /** The next game of a night begins by itself. null: it doesn't. */

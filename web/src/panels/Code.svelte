@@ -137,6 +137,7 @@ defineGame({
       gone = true;
       removeEventListener('pagehide', keep);
       // What comes too late meets no editor any more.
+      app.onDraft = () => undefined;
       if (docked) app.onBuilt = app.onUndo = app.onLine = () => undefined;
       if (keep() && !app.lab) app.note('Your changes are kept for when you open the code again');
       ed?.close();

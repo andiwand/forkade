@@ -28,6 +28,11 @@ export class Glance {
     if (Math.hypot(this.yaw, this.pitch) < 0.002) this.clear();
   }
 
+  /** Where one looks up or down, from there. That may have changed since: a plane pulls up its nose. */
+  from(base: number): number {
+    return this.away ? Math.max(LOW, Math.min(HIGH, base + this.pitch)) : base;
+  }
+
   clear() {
     this.yaw = this.pitch = 0;
   }
