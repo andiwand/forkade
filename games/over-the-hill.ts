@@ -13,7 +13,8 @@ const COLORS = ['#e4413a', '#3f7fe0', '#f2a922', '#3fa35c', '#9a5bd6', '#ff7ab8'
 const MID: Pos = [0, 0, 0];
 const SWORD: Weapon = { ...WEAPONS.sword, damage: 30, range: 2.3, cooldown: 0.75, auto: false };
 const BOW: Weapon = { ...WEAPONS.bow, cooldown: 0.7 };
-const ARROW = { damage: 25, push: 4 };
+/** For a bow that is fully drawn. One that was only plucked does little. */
+const ARROW = { damage: 32, push: 4 };
 const QUIVER = 6;
 /** What a shield takes until it breaks. */
 const GUARD = 110;
@@ -45,9 +46,10 @@ defineGame({
     Aim: most points when the sun has set. The king of the hill gets some each second, and that is worth much more than any blow.
 
     1. Everybody starts at a tent around the foot. The first one at the top gets the crown, and is king for as long as they stay up there. A new king is
-       at full strength again, and nobody can hurt them for a moment.
+       at full strength again, and nobody can hurt them for a moment. Who only steps out and in again gets none of that.
     2. Everybody has a sword, a shield and a bow, and holds either the sword or the bow. The shield works only with the sword, only to
        the front, and breaks when it takes too much. Arrows stick in it. They are few, and come back slowly.
+       How much one hurts depends on how far the bow was drawn.
     3. Each blow also pushes, more from above. So a king behind a shield can still be pushed off the top.
     4. A fight is about the right moment, and not about clicking fast. A shield stops a blow, and whoever struck it reels and is open for
        a moment. A blow out of a jump breaks the shield. A plain blow gets who jumps, and they land badly. Who strikes has the shield down for
@@ -249,9 +251,9 @@ defineGame({
     this.struck(game, player, by, damage, 6, true);
     return false;
   },
-  onArrow(game, { player: by, thing }) {
+  onArrow(game, { player: by, thing, pull }) {
     const p = thing.data.p;
-    if (p === by || by.mate(p) || !this.struck(game, p, by, ARROW.damage, ARROW.push)) return false;
+    if (p === by || by.mate(p) || !this.struck(game, p, by, ARROW.damage * pull, ARROW.push * pull)) return false;
     by.sound('ding', { volume: 0.5 });
     return true;
   },
@@ -345,12 +347,14 @@ defineGame({
     }
     s.crown.attach(p, [0, 1.72, 0]);
     p.glow = GOLD;
-    // A new king is fresh, or nobody would stay one for long.
-    p.hp = 100;
-    p.data.guard = GUARD;
-    p.effect('broken', 0);
-    p.effect('fresh', 2);
-    p.effect('barrel', 3);
+    // A new king is fresh, or nobody would stay one for long. But not again for a step out of the ring and back.
+    if (p.ready('crowned', 15)) {
+      p.hp = 100;
+      p.data.guard = GUARD;
+      p.effect('broken', 0);
+      p.effect('fresh', 2);
+      p.effect('barrel', 3);
+    }
     p.banner('You are the king!', { sub: 'Stay in the ring', color: GOLD, secs: 1.8 });
     game.feed(p.name + ' is the king of the hill');
     game.sound('fanfare', p, { volume: 0.6 });
