@@ -84,6 +84,8 @@ export class Hub {
   private peopleAgain = false;
   /** Who has lost the connection keeps the place in a match for a while. */
   private away = new Map<string, NodeJS.Timeout>();
+  /** Who only watched when the connection ended, and until when they go on with it. */
+  private rested = new Map<string, { eyes: Eyes; until: number }>();
   /** Who watches without an account. */
   readonly watch: Watch;
   /** What goes wrong. */
@@ -238,6 +240,9 @@ export class Hub {
       this.matches.quit(party, user.id);
       party = null;
     }
+    const rest = this.rested.get(user.id);
+    this.rested.delete(user.id);
+    const eyes = old ? old.eyes : rest && rest.until > Date.now() ? rest.eyes : null;
     const lobby = party ? party.lobby : this.lobbies.home(user);
     const c: Client = {
       ws,
@@ -246,7 +251,7 @@ export class Hub {
       match: null,
       party,
       plays: old?.plays ?? { on: 'pc', with: 'keys' },
-      eyes: null,
+      eyes: party ? null : eyes,
       burst: 0,
       told: new Map(),
       talks: new Map(),
@@ -257,7 +262,7 @@ export class Hub {
     this.send(c, this.gameList(user));
     this.tellJobs(c);
     this.arrive(c);
-    // After a lost connection one goes on where one was.
+    // After a lost connection one goes on where one was, and who only watched still does.
     this.enter(c, party?.state === 'playing' ? party : null);
     void this.checkLobbies();
     this.everyoneChanged();
@@ -281,6 +286,7 @@ export class Hub {
       if (this.clients.get(user.id) !== c) return;
       this.leaveRoom(c);
       this.clients.delete(user.id);
+      if (c.eyes) this.rested.set(user.id, { eyes: c.eyes, until: Date.now() + LINGER });
       const p = c.party;
       if (p) this.away.set(user.id, setTimeout(() => this.matches.quit(p, user.id), 20_000).unref());
       this.everyoneChanged();

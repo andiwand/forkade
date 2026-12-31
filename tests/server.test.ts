@@ -833,6 +833,18 @@ describe('spectators', () => {
     user.send({ t: 'see', id: null });
     expect((await user.wait('scene', (m) => !m.scene.match)).scene.you).toBe(null);
     await admin.wait('matches', (m) => m.matches.find((x) => x.id === id)?.members.length === 1);
+    // They still only watch after a lost connection, and also when the server has not noticed yet that the old one is gone.
+    for (const lost of [true, false]) {
+      admin.fresh();
+      if (lost) {
+        user.ws.terminate();
+        await admin.wait('online', (m) => !m.users.some((u) => u.id === user.me.id));
+      }
+      user.fresh();
+      await user.connect();
+      expect((await user.wait('scene', (m) => !m.scene.match)).scene.you).toBe(null);
+      await user.wait('watch');
+    }
     user.fresh();
     user.send({ t: 'play' });
     expect((await user.wait('scene', (m) => !m.scene.match)).scene.you).not.toBe(null);
