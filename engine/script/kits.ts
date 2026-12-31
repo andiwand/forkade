@@ -1169,10 +1169,11 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         // Behind the wall that stops it. A target may be the wall itself.
         if (wall && wall.thing !== t && V.dist(from, pos) > wall.dist + 0.05) break;
         a.seen.add(t);
-        if (game.hook('onArrow', { player: a.player, thing: t, pos, off, ring }) === false) continue;
+        const says = game.hook('onArrow', { player: a.player, thing: t, pos, off, ring });
+        if (says === false) continue;
         a.hits++;
-        if (t.model !== 'target' || !t.exists) continue;
-        // It stays in the target, and goes where that goes.
+        if ((t.model !== 'target' && says !== true) || !t.exists) continue;
+        // It stays in there, and goes where that goes.
         a.done = true;
         a.thing.pos = V.sub(pos, V.scale(V.norm(a.v), 0.3));
         a.thing.on = t;

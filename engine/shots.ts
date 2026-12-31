@@ -11,6 +11,25 @@ export const REWIND = 12;
 
 const loud = (w: Weapon) => (w.damage > 60 ? 'bigshot' : 'shot');
 
+/** How far a ray goes until it meets a ball, which may be flat or long, from outside. null: it doesn't. */
+export function rayBall(pos: Vec3, size: Vec3, yaw: number, o: Vec3, d: Vec3): number | null {
+  const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+  // As if the ball had a radius of 1 and its middle were the middle of the world.
+  const into = (x: number, y: number, z: number): Vec3 => [
+    (x * cos - z * sin) / (size[0] / 2 || 1e-6),
+    y / (size[1] / 2 || 1e-6),
+    (x * sin + z * cos) / (size[2] / 2 || 1e-6),
+  ];
+  const p = into(o[0] - pos[0], o[1] - pos[1] - size[1] / 2, o[2] - pos[2]);
+  const v = into(...d);
+  const a = v[0] ** 2 + v[1] ** 2 + v[2] ** 2;
+  const b = p[0] * v[0] + p[1] * v[1] + p[2] * v[2];
+  const c = p[0] ** 2 + p[1] ** 2 + p[2] ** 2 - 1;
+  const root = b * b - a * c;
+  if (c <= 0 || b >= 0 || root < 0) return null;
+  return (-b - Math.sqrt(root)) / a;
+}
+
 export class Shots {
   private gauss = () => (this.room.rnd() + this.room.rnd() + this.room.rnd() - 1.5) * 1.2;
   private room: Room;
@@ -128,7 +147,11 @@ export class Shots {
       if (self && x.stuck?.a === self) continue;
       if (this.room.world.solids.has(x.id) || x.holder || x.v.hidden || x.v.shape === 'none' || (x.only && self && !x.only.has(self.id))) continue;
       if (x.touch && !x.v.model && x.v.mat === 'ghost') continue;
-      const h = raySolid(makeSolid(x.id, this.room.matter.kind(x), x.pos, x.size, yawOf(x)), o, d);
+      // A ball is round. In the box around a hill that is the top of a large one, everybody would aim at that hill.
+      const h =
+        x.v.shape === 'sphere' && !x.v.model
+          ? rayBall(x.pos, x.size, yawOf(x), o, d)
+          : raySolid(makeSolid(x.id, this.room.matter.kind(x), x.pos, x.size, yawOf(x)), o, d);
       if (h !== null && h < t) {
         t = h;
         a = null;

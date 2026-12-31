@@ -1145,7 +1145,8 @@ interface Hooks {
   /** With the horses kit: somebody wants to ride. Return false when they can't. */
   onMount?(game: Game, e: { player: Player; horse: Thing }): boolean | void;
   /** With the archery kit: an arrow has met a thing. ring: 5 is the middle of a target, 1 its edge, 0 anything else.
-   *  off: metres from its middle. false: it doesn't count, and the arrow flies on. */
+   *  off: metres from its middle. false: it doesn't count, and the arrow flies on. true: it stays in the thing, as in a target, and
+   *  goes where that goes, also with a thing that is attached to somebody. */
   onArrow?(game: Game, e: { player: Player; thing: Thing; pos: Pos; off: number; ring: number }): boolean | void;
   /** With the archery kit: an arrow has hit nothing. */
   onMiss?(game: Game, e: { player: Player }): void;
@@ -1324,7 +1325,8 @@ declare function arcade(o?: { size?: [number, number]; view?: 'side' | 'top'; li
 
 /** Arrows for the weapon 'bow': they fly in a curve from whoever lets go, and game.shoot(player, to, pull) shoots one for a
  *  bot. hits: the tags of what they can hit. Those with the model 'target' (which comes with the kit) count from the
- *  front, and the arrow stays in them; everything else is as round as it is high, and the arrow flies on through it.
+ *  front, and the arrow stays in them; everything else is as round as it is high, and the arrow flies on through it,
+ *  unless onArrow says true.
  *  walls: they stop at what is solid. floor: the height where they end. onArrow and onMiss say what happened. */
 declare function archery(o?: { hits?: string[]; walls?: boolean; floor?: number }): Kit;
 

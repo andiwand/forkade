@@ -274,6 +274,8 @@ type Aim = { error?: number; delay?: number };
     _goalTurn?: number | null;
     /** Who it is fixed to. */
     _stuck?: Actor | null;
+    /** Where on them, and how. */
+    _held?: { at: Pos; o: { lean?: [number, number]; turns?: boolean } };
     _was?: Record<string, { v: unknown; on: { v: unknown }[] }>;
     /** For what comes back by itself. */
     _home: Pos;
@@ -323,7 +325,24 @@ type Aim = { error?: number; delay?: number };
       this._on?._parts.delete(this);
       this._on = t;
       t?._parts.add(this);
-      if (t) this._keep(this.pos, this.turn);
+      if (t?._stuck && t._held) this._join(t, t._stuck, t._held);
+      else if (t) this._keep(this.pos, this.turn);
+    }
+    /** Becomes a part of something that is fixed to somebody already, and goes along from now on. */
+    _join(whole: Thing, player: Actor, { at, o }: NonNullable<Thing['_held']>) {
+      this._free();
+      // The turn of what is fixed counts from where that one looks.
+      const turn = whole.turn + player.turn;
+      this._off = spin(V.sub(this.pos, whole.pos), -turn);
+      this._offTurn = this.turn - turn;
+      const outer = leading;
+      leading = true;
+      try {
+        this.turn = whole.turn + this._offTurn;
+        this.attach(player, V.add(at, spin(this._off, whole.turn)), o);
+      } finally {
+        leading = outer;
+      }
     }
     /** Remembers its place on the whole, as if that looked to turn 0. */
     _keep(pos: Point, turn: number) {
@@ -423,6 +442,7 @@ type Aim = { error?: number; delay?: number };
       if (player) this.holder?.drop();
       else this._free();
       this._stuck = player;
+      this._held = { at: place, o };
       this._patch = null;
       if (this.exists) cmd('stick', this.id, player ? player.id : -1, place, lean);
       // Its parts come along, each in its place on the whole.

@@ -3,7 +3,7 @@
 ## Done
 
 - Lobby with doors, a computer, a wardrobe; accounts, invites, roles, accounts for children
-- Fourteen realms, each with its own costume and drawing style, 61 games and two lobbies, bots, 2 to 8 players, teams and coop
+- Fourteen realms, each with its own costume and drawing style, 62 games and two lobbies, bots, 2 to 8 players, teams and coop
 - Kits, own models, sounds, cameras, screen drawing and raw input for games
 - Editor in the browser, forks, versions as git tags, playtests before every save
 - Claude as a game maker: new games, changes, mixes of up to three

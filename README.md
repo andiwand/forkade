@@ -54,6 +54,7 @@ fork it, or tell the computer in the lobby what you want and Claude writes it wh
 | The House Wins | a manor with trapdoors | One player is the house and sets the traps. The others carry keys to the front door. |
 | High Noon | the yard of a castle | Vampires run from shadow to shadow, while one of you steers the sun. |
 | Same Again | a duck museum | Bring the ducks home, over and over, while copies of you repeat your last runs. |
+| Over the Hill | a round green hill | King of the hill with sword, shield and bow. Whoever is beaten rolls all the way down, and the king sends barrels after them. |
 | Quiver River | a raft on a river | Everybody has a bow, and the targets drift by. Hit after hit counts more, and a miss begins again. |
 | Last Circle | a village in a red canyon | A small battle royale, with supplies that come down by parachute. |
 | Long Worm, Brick Brunch, Saucer Season | the screen of an old machine, 2D | Three small ones for one or two, all about the best score. |

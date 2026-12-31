@@ -629,6 +629,7 @@ that is still being tried out. It comes to other servers as a beta, so an admin 
 | [Neigh More Grey](../games/neigh-more-grey.ts) | `game.grey`, everybody together, help for who forgets to jump, big moments with a name |
 | [Snow Paws](../games/snow-paws.ts) | `ride: 'sled'`, many things that follow one player |
 | [Quiver River](../games/quiver-river.ts) | the `archery` kit, the camera `first`, a raft that carries everybody |
+| [Over the Hill](../games/over-the-hill.ts) | a round hill that one can walk on, shields, arrows that hit people and stay in shields, `onArrow` with `true` |
 | [Whirlybirds](../games/whirlybirds.ts) | `ride: 'fly'`, NPCs to pick up, water that rises |
 | [Loose Ends](../games/loose-ends.ts) | `ride: 'plane'`, a `ribbon`, finding out who crosses the way of whom |
 | [Sheep Thrills](../games/sheep-thrills.ts) | `player.soar` and the model `dragon`, things that fly away under a parachute |
