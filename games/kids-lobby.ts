@@ -655,7 +655,8 @@ defineGame({
     for (const p of game.players) {
       const inside = Math.abs(p.pos[0] - POOL.at[0]) < POOL.size[0] / 2 - 0.2 && Math.abs(p.pos[2] - POOL.at[2]) < POOL.size[1] / 2 - 0.2;
       const { run } = p.data;
-      if (run && !inside && V.flat(p, POOL.at) > 13) p.data.run = null;
+      // Nobody goes around on the grass.
+      if (run && !inside && ((p.onGround && p.pos[1] < 0.1) || V.flat(p, POOL.at) > 13)) p.data.run = null;
       if (!inside || p.pos[1] > 0.1 || !p.ready('splash', 0.5)) continue;
       game.fx('splash', p, { sound: 'splash', volume: 0.6 });
       if (run) p.teleport(V.add(STONES[run.at], [0, 0.5, 0]));

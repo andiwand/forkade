@@ -153,8 +153,8 @@ defineGame({
 
     1. First everybody chooses a tool: a tough rolling pin, a piping bag that shoots far, a sugar shaker that heals, or a quick whisk.
        What a bot has one can take, what another person has not.
-    2. Buns come in waves and fight what they meet. The bakers go with them and clear the way. Every third blow in a row is a big one.
-    3. A cupcake throws cherries, at buns first. So one goes in behind the buns, and not alone.
+    2. Buns come in waves and fight what they meet. The bakers go with them and clear the way. Every third blow in a row that hits is a big one.
+    3. A cupcake throws cherries, at buns first, and also at who hits it from far away. So one goes in behind the buns, and not alone.
     4. A few times a bell rings, and everybody chooses one of two cards that make them better, or their waves larger.
     5. Now and then the old oven on the square is hot. The team that stands around it alone gets a gingerbread giant,
        which goes straight for the cupcakes.
@@ -312,13 +312,7 @@ defineGame({
     game.setTimer(null);
     for (const p of game.players)
       p.banner(ROLES[p.role].name, { sub: ROLES[p.role].what + '. Or stand on another tool', secs: 4, color: game.teams[p.team].color });
-    [3, 2, 1].forEach((n) =>
-      game.after(READY - n * 0.8, () => {
-        game.banner(String(n), { secs: 0.7 });
-        game.synth([{ from: 330, secs: 0.18, type: 'square', volume: 0.3 }]);
-      }),
-    );
-    game.after(READY, () => {
+    game.countdown(READY, () => {
       s.open = true;
       for (const t of s.mats) t.remove();
       for (const p of game.players) p.nameHidden = false;
@@ -433,7 +427,9 @@ defineGame({
   shoot(game: Game, t, dt: number) {
     const d = t.data;
     if ((d.wait -= dt) > 0) return;
-    const near = game.state.foes[d.side].filter((x) => V.flat(t, x) < d.far + x.data.r && !x.data.max === !!x.data.role);
+    const near = game.state.foes[d.side].filter(
+      (x) => (V.flat(t, x) < d.far + x.data.r || (x === d.by && game.state.clock < d.angry)) && !x.data.max === !!x.data.role,
+    );
     const e = near.sort((a, b) => +!!a.data.role - +!!b.data.role || V.flat(t, a) - V.flat(t, b))[0];
     d.wait = e ? d.every : 0.15;
     if (!e) return;
@@ -486,6 +482,7 @@ defineGame({
     const k = clamp(d.hp / d.max, 0.02, 1);
     d.bar.size = [2.7 * k, 0.24, 0.24];
     d.bar.pos = V.add(d.back.pos, [-1.35 * (1 - k), 0, 0]);
+    if (by.data.role) Object.assign(d, { by, angry: s.clock + 2.5 });
     if (by.data.role && s.clock > (d.said ?? 0)) {
       d.said = s.clock + 12;
       for (const p of game.team(d.side)) p.tip('They are at your ' + d.kind + '!');
@@ -654,6 +651,11 @@ defineGame({
       game.fx('sparks', V.add(V.go(x, V.turn(x, p), x.data.r), [0, 0.9, 0]), { size: big ? 1 : 0.5, sound: 'punch', volume: big ? 0.6 : 0.35 });
     }
     if (big && list.length) p.shake(0.25);
+    this.miss(p, list);
+  },
+  /** A blow into the air is none in a row, so it is worth going up to somebody first. */
+  miss(p: Player, list) {
+    if (!list.length) p.data.chain = -1;
   },
   /** An arc in the air, as far as it reaches. */
   swing(game: Game, p: Player, far: number, turn = p.turn) {
@@ -683,6 +685,7 @@ defineGame({
           if (x) game.fx('sparks', V.add(V.at(to), [0, 0.8, 0]), { color: m.shot === 'cream' ? '#ffb84a' : '#ff6fbf', size: big ? 1.3 : 0.7 });
         },
       );
+    this.miss(p, list);
     for (const x of list) send(x, x);
     if (big && p.role === 'bag') for (const a of [-14, 0, 14].slice(list.length)) send(null, { pos: V.go(p, p.turn + a, far) });
     else if (!list.length) send(null, { pos: V.go(p, p.turn, far) });

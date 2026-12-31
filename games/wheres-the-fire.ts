@@ -570,6 +570,7 @@ defineGame({
     // Too late: it is only soot now, and the bell rings for the next one.
     if (s.phase === 'drive' && !this.burning(s).length) {
       s.phase = 'done';
+      this.count(game);
       game.after(2.4, () => this.alarm(game));
     }
     // They have stopped at a fire: everybody gets off.
@@ -712,24 +713,28 @@ defineGame({
     if (s.lost >= 3) game.end({ winners: [], reason: 'Three sooty houses, and ' + this.tally(s) });
   },
   tally: (s) => s.saved + (s.saved === 1 ? ' house' : ' houses') + ' and ' + s.folk + (s.folk === 1 ? ' person' : ' people') + ' saved',
+  /** The houses of this alarm that are saved. */
+  count(game: Game) {
+    const s = game.state;
+    const good = s.hurt.filter((h) => !h.spoilt);
+    s.saved += good.length;
+    for (const p of game.players) p.score += 3 * good.length;
+    return good;
+  },
   /** Is it all out? */
   check(game: Game) {
     const s = game.state;
     if (s.phase !== 'fight' || !game.playing || this.burning(s).length || s.balls.some((b) => b.kind === 'ember')) return;
     if (s.people.some((n) => !n.data.fly && !n.data.free)) return;
     s.phase = 'done';
-    const good = s.hurt.filter((h) => !h.spoilt);
-    s.saved += good.length;
+    const good = this.count(game);
     for (const p of game.players) this.drop(game, p);
     for (const l of s.lines) this.reel(game, l);
     for (const h of s.hydrants) Object.assign(h, { open: false, line: null });
     this.tools(game);
     if (good.length) {
       const clean = Math.round(good.reduce((n, h) => n + h.hp, 0) / good.length);
-      for (const p of game.players) {
-        p.score += 3 * good.length;
-        p.emote('dance', 2.5);
-      }
+      for (const p of game.players) p.emote('dance', 2.5);
       for (const x of [-3, 0, 3]) game.fx('confetti', from(good[0].pos, good[0].turn, [x, 5, -5]));
       game.sound('fanfare');
       game.banner('The fire is out!', {

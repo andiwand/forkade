@@ -1494,12 +1494,10 @@ defineGame({
       this.playTune(game, thing);
       for (const p of game.players) if (p.distance(thing) < 9) p.emote('dance', 6);
     }
-    if (thing.tag === 'horse') {
-      player.teleport(V.add(thing.pos, [0, thing.size[1] + 0.05, 0]), thing.turn);
-      player.emote('sit', 3600);
-    }
-    if (thing.tag === 'seat') {
-      player.teleport(V.at(thing, thing.pos[1] + 0.5), thing.turn);
+    if (thing.tag === 'horse' || thing.tag === 'seat') {
+      const at = V.at(thing, thing.pos[1] + (thing.tag === 'horse' ? thing.size[1] + 0.05 : 0.5));
+      if (game.players.some((o) => o !== player && V.dist(o, at) < 0.5)) return player.tip('Somebody sits there');
+      player.teleport(at, thing.turn);
       player.emote('sit', 3600);
     }
   },

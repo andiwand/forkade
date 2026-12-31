@@ -860,7 +860,12 @@ defineGame({
     }
     // The best ball of each team counts.
     const tops = teams.map((_, i) => game.team(i).reduce((a, b) => ((val(b) - val(a) || a.data.done - b.data.done) > 0 ? b : a)));
-    for (const p of tops) if (val(p)) p.gain(val(p), 'for your team');
+    // The points of a team are counted as if all teams were as many, so that has to be in the points of the one who gets them.
+    const most = Math.max(...teams.map((_, i) => game.team(i).length));
+    for (const p of tops) {
+      p.score += (val(p) * game.team(p.team).length) / most;
+      if (val(p)) p.tip('+' + val(p) + ' for your team');
+    }
     const [a, b] = tops.map(val);
     const team = a === b ? undefined : a > b ? 0 : 1;
     game.endRound({

@@ -994,12 +994,13 @@ defineGame({
     a.thing.pos = V.at(to, y);
     a.thing.tilt = [V.pitch([0, y - from[1], -Math.max(step, 0.01)]), 0, 0];
   },
+  /** As strong as the axe: up there one is safer already. */
   throwCone(game: Game, p: Player) {
     const aim = this.target(game, p, 13, 0.8);
     const to = aim ? V.go(aim.thing.pos, aim.thing.turn, aim.speed * 0.4) : V.go(V.at(p), p.turn, p.cursor ? clamp(V.flat(p, p.cursor), 2, 13) : 7);
     this.toss(game, 'cone', V.add(p.pos, [0, 1.2, 0]), V.add(to, [0, 0.4, 0]), (at) => {
       game.fx('dust', at, { size: 0.9, sound: 'punch', volume: 0.5 });
-      for (const e of game.state.foes) if (V.flat(e.thing, at) - e.wide < 1.1) this.hit(game, e, p, game.state.has.axes ? 3 : 2);
+      for (const e of game.state.foes) if (V.flat(e.thing, at) - e.wide < 1.1) this.hit(game, e, p, game.state.has.axes ? 2 : 1);
     });
   },
   /** The nearest foe in front of somebody. */
@@ -1213,14 +1214,21 @@ defineGame({
     let goal = FIRE;
     if (e.flies && lit.length) goal = best(lit, (o) => -V.flat(o.p, at)).p;
     const far = (p) => V.flat(p, at);
+    // A turnip also gets to somebody up on a tower.
+    const up = (o, p) => e.throws && V.flat(o.p, p) < 1;
+    const open = (p) => {
+      const o = this.between(game, at, p.pos);
+      return !o || up(o, p);
+    };
     const near = best(
-      game.players.filter((p) => !p.down && far(p) < (e.throws ? e.reach : 5) && !this.between(game, at, p.pos)),
+      game.players.filter((p) => !p.down && far(p) < (e.throws ? e.reach : 5) && open(p)),
       (p) => -far(p),
     );
     // They go for the fire, and for who stands in their way.
     if (near && !e.flies && far(near) < far(goal) + 1) goal = near.pos;
     const to = this.way(game, e, goal);
-    const wall = e.flies ? null : this.between(game, at, V.go(at, V.turn(at, to), Math.min(V.flat(at, to), e.throws ? e.reach : e.reach - 0.2)));
+    let wall = e.flies ? null : this.between(game, at, V.go(at, V.turn(at, to), Math.min(V.flat(at, to), e.throws ? e.reach : e.reach - 0.2)));
+    if (wall && near && goal === near.pos && up(wall, near)) wall = null;
     const stop = goal === FIRE ? e.reach + 0.5 : e.reach;
     const aim = wall ?? (far(goal) < stop ? (goal === FIRE ? 'fire' : goal === near?.pos ? near : lit.find((o) => o.p === goal)) : null);
     if (aim) {
