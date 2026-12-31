@@ -520,7 +520,7 @@ The card also has pictures. Play a match, open the menu and choose "Take card pi
 
 ## What you can rely on
 
-Forkade is young (0.21). There is no promise yet that a name never changes. What we can say is how well
+Forkade is young (0.22). There is no promise yet that a name never changes. What we can say is how well
 each part is proven.
 
 **Solid.** Several of the built-in games are made of these, and bots play all of them in the tests:
