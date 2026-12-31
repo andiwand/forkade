@@ -63,6 +63,7 @@ export class Lab {
   private o: RoomOptions;
   private code: string;
   private seed: number;
+  private began = Date.now();
   private tape: Entry[] = [];
   private next = 0;
   private frame = 0;
@@ -114,6 +115,7 @@ export class Lab {
       ...this.o,
       code,
       seed: more.seed ?? this.seed,
+      now: this.began,
       lab: { trace, births: !!more.births },
       send: (pid, m) => !mute && this.send(pid, m),
       // What is tried out here leaves no trace, and no end is the last one.

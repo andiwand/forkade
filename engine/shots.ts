@@ -47,6 +47,13 @@ export class Shots {
     return w.auto ? [r3(w.cooldown), how, 1] : [r3(w.cooldown), how];
   }
 
+  /** The line of the crosshair. It begins beside the head, or at the eyes when a wall is there. */
+  sight(a: Actor): { o: Vec3; d: Vec3 } {
+    const ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.room.camera) : 'first', a.ride, a.scale);
+    const eye: Vec3 = [a.c.x, a.c.y + (this.room.camera === 'top' ? 0.95 : EYE), a.c.z];
+    return this.clear(eye, ray.o) ? ray : { o: eye, d: ray.d };
+  }
+
   fire(a: Actor, w: Weapon) {
     if (w.kind === 'gun' && a.ammo === 0) {
       if (a.buttons & ~a.was & BTN.primary) this.room.shown.at('click', [a.c.x, a.c.y + 1, a.c.z], 0.6, a);
@@ -75,12 +82,15 @@ export class Shots {
         this.room.events.push(['hit', t.id, a.id, w, d ? [dx / d, 0, dz / d] : f, r2(d)]);
       }
       for (const e of this.room.ents.values()) {
-        if ((!e.v.solid && !e.loose) || e.holder || e.v.hidden) continue;
+        if ((!e.v.solid && !e.loose) || e.stuck?.a === a || !this.room.matter.there(e, a)) continue;
         const dx = e.pos[0] - a.c.x;
         const dz = e.pos[2] - a.c.z;
         const d = Math.hypot(dx, dz);
         const reach = w.range + Math.max(e.size[0], e.size[2]) / 2;
         if (d > reach || d > 6 || (d > 0.4 && (dx * f[0] + dz * f[2]) / d < 0.6) || Math.abs(e.pos[1] - a.c.y) > 2) continue;
+        // To its near side: the middle of a long wall may be behind something else.
+        const k = Math.max(0, d - Math.max(e.size[0], e.size[2]) / 2) / (d || 1);
+        if (!this.clear([a.c.x, a.c.y + 1, a.c.z], [a.c.x + dx * k, a.c.y + 1, a.c.z + dz * k], [e.id])) continue;
         if (e.loose) this.room.matter.kick(e, [f[0] * 8, 4, f[2] * 8], a);
         this.room.events.push(['hitThing', a.id, e.id, [r2(e.pos[0]), r2(a.c.y + 1), r2(e.pos[2])]]);
       }
@@ -88,11 +98,9 @@ export class Shots {
       return;
     }
     if (a.ammo > 0) a.ammo--;
-    let ray = aimRay(a.c, a.yaw, a.pitch, a.pid ? (a.camera ?? this.room.camera) : 'first', a.ride, a.scale);
+    const ray = this.sight(a);
     // On a ride the camera looks somewhere else than the head.
     const pitch = Math.asin(Math.max(-1, Math.min(1, ray.d[1])));
-    const eye: Vec3 = [a.c.x, a.c.y + (this.room.camera === 'top' ? 0.95 : EYE), a.c.z];
-    if (!this.clear(eye, ray.o)) ray = { o: eye, d: ray.d };
     const muzzle: Vec3 = [a.c.x - Math.sin(a.yaw) * 0.5 + Math.cos(a.yaw) * 0.25, a.c.y + 1.05, a.c.z - Math.cos(a.yaw) * 0.5 - Math.sin(a.yaw) * 0.25];
     this.room.shown.strike({ e: 'sound', n: loud(w), p: muzzle.map(r2) as Vec3, v: 1 }, a);
     for (let n = 0; n < w.pellets; n++) {
@@ -145,7 +153,7 @@ export class Shots {
     // Things without a body can still be aimed at, but not what one rides or wears.
     for (const x of this.room.ents.values()) {
       if (self && x.stuck?.a === self) continue;
-      if (this.room.world.solids.has(x.id) || x.holder || x.v.hidden || x.v.shape === 'none' || (x.only && self && !x.only.has(self.id))) continue;
+      if (this.room.world.solids.has(x.id) || x.v.shape === 'none' || (self ? !this.room.matter.there(x, self) : x.holder || x.v.hidden)) continue;
       if (x.touch && !x.v.model && x.v.mat === 'ghost') continue;
       // A ball is round. In the box around a hill that is the top of a large one, everybody would aim at that hill.
       const h =

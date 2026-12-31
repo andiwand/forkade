@@ -18,6 +18,8 @@ interface Api {
 
 /** Asks the engine at once. Only the prelude has it. */
 declare var __ask: ((what: string, args: unknown[]) => any) | undefined;
+/** Where the clock begins, when the same match has to come again. Only the prelude has it. */
+declare var __now: number | undefined;
 /** What plays for the bots when neither the game nor a kit does. */
 declare var __brain: { bot?(game: Game, bot: Player, dt: number): void };
 declare var __manifest: () => string;

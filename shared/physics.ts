@@ -149,14 +149,15 @@ export class SolidWorld {
       const t = (this.ground - o[1]) / d[1];
       if (t >= 0 && t <= max) best = { id: 0, t };
     }
-    // Walk along the ray by cells; the solids of each cell once.
+    // Walk along the ray by cells; the solids of each cell once. A step is half a cell, and it may go through a corner between two:
+    // then a cell is at most 0.71 m away.
     const seen = new Set<Solid>();
     const flat = Math.hypot(d[0], d[2]);
     const steps = Math.max(1, Math.ceil((max * flat) / (CELL / 2)));
     for (let i = 0; i <= steps; i++) {
       const t0 = (max * i) / steps;
       if (best && t0 - CELL > best.t) break;
-      for (const s of this.near(o[0] + d[0] * t0, o[2] + d[2] * t0, 0.5)) {
+      for (const s of this.near(o[0] + d[0] * t0, o[2] + d[2] * t0, 0.75)) {
         if (seen.has(s)) continue;
         seen.add(s);
         if (skip?.(s.id)) continue;
@@ -214,7 +215,7 @@ function inside(b: Solid, s: Solid): [number, number, number] | null {
 /** Where a box comes to on its way from `b` to a place and a turn, when it slides along everything solid. `skip`: what
  *  is not in its way. What is lower than a step doesn't stop it either. */
 export function slide(b: Solid, world: SolidWorld, to: Vec3, yaw: number, skip: (id: number) => boolean): Vec3 {
-  const by = Math.atan2(Math.sin(yaw - Math.atan2(b.sin, b.cos)), Math.cos(yaw - Math.atan2(b.sin, b.cos)));
+  const by = angle(yaw - Math.atan2(b.sin, b.cos));
   const way: Vec3 = [to[0] - b.x, to[1] - b.y, to[2] - b.z];
   const wide = Math.hypot(b.hx, b.hz);
   // Small steps, so that it never gets to the other side of a wall. A very long way ends early.
@@ -465,7 +466,8 @@ function fly(c: CharState, input: CharInput, p: CharParams, dt: number) {
 }
 
 const between = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
-const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
+/** The same angle between -π and π: the short way around. */
+export const angle = (d: number) => Math.atan2(Math.sin(d), Math.cos(d));
 
 /** What a plane does by itself when something solid is ahead: turns and climbs (right and up are more than 0) to where it is
  *  free, the more the nearer it is. That holds for hills as well as for a fence or a lid that nobody sees. */

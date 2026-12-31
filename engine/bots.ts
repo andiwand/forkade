@@ -1,5 +1,5 @@
 // The legs and eyes of bots and NPCs: they press the same buttons as people do, from the orders of a script.
-import { EYE, PLANE, STEER, rideSize, steers, type CharInput, type SolidWorld, type Vec3 } from '../shared/physics.ts';
+import { EYE, PLANE, STEER, angle, rideSize, steers, type CharInput, type SolidWorld, type Vec3 } from '../shared/physics.ts';
 import { BTN } from '../shared/protocol.ts';
 import { turnTo, type Actor, type Ent } from './actors.ts';
 import type { Nav } from './nav.ts';
@@ -188,7 +188,7 @@ function steer(a: Actor, t: Vec3, dt: number): CharInput {
   const want = d > 0.5 ? Math.atan2(-dx, -dz) : a.yaw;
   a.yaw = turnTo(a.yaw, want, dt * STEER);
   if (steers(a.ride)) {
-    const off = Math.abs(Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)));
+    const off = Math.abs(angle(want - a.yaw));
     // It waits for its nose in a tight turn, and backs up when something is in the way.
     const back = a.bestT > 1.2 && a.bestT % 2 > 1.2;
     const go = back ? -1 : off > 1.2 ? 0.4 : 1;
@@ -198,7 +198,7 @@ function steer(a: Actor, t: Vec3, dt: number): CharInput {
   const dy = t[1] - a.c.y;
   if (a.soar) {
     // Like a bird: where its nose points, and slower when that is not yet where it wants to go.
-    const off = Math.abs(Math.atan2(Math.sin(want - a.yaw), Math.cos(want - a.yaw)));
+    const off = Math.abs(angle(want - a.yaw));
     const go = Math.min(1, d / 4) * (off > 1.1 ? 0.35 : 1);
     if (dy < -0.4) a.buttons |= BTN.crouch;
     return { mx: -Math.sin(a.yaw) * go, mz: -Math.cos(a.yaw) * go, jump: dy > 0.4, sprint: false };
@@ -216,7 +216,7 @@ function pilot(f: Field, a: Actor, t: Vec3, run: boolean): CharInput {
   const { c } = a;
   const [dx, dy, dz] = [t[0] - c.x, t[1] - c.y, t[2] - c.z];
   const d = Math.hypot(dx, dz);
-  const off = Math.atan2(Math.sin(Math.atan2(-dx, -dz) - c.yaw), Math.cos(Math.atan2(-dx, -dz) - c.yaw));
+  const off = angle(Math.atan2(-dx, -dz) - c.yaw);
   const curve = Math.hypot(c.vx, c.vz) / PLANE.turn;
   const wide = d < 2 * curve * Math.abs(Math.sin(off)) + 1 || (d < curve * 2 && Math.abs(off) > 1.6);
   let up = Math.atan2(dy, Math.max(4, d)) * 1.3;

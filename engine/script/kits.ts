@@ -56,6 +56,8 @@ interface Arrow {
   player: Player;
   thing: Thing;
   v: Pos;
+  /** How far the bow was drawn. */
+  pull: number;
   age: number;
   hits: number;
   seen: Set<Thing>;
@@ -159,6 +161,8 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         },
         next(game) {
           if (game.ended) return;
+          // What was begun in the pause belongs to the round before.
+          if (game.round) for (const stop of stops.splice(0)) stop();
           if (!game.round && o.turns && !o.wins) {
             // As many rounds as it takes until everybody has had the role. When it does not come out even, some have it once more.
             for (const n of Object.values(o.roles ?? {})) {
@@ -247,7 +251,11 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
               // With many sides nobody may get there. Then who is ahead has won, and a tie goes on for some more rounds.
               if (best >= n || game.round >= n * 3 + (tie ? 4 : 0)) {
                 if (game.teams.length) game.end({ ...(tie ? { winners: [] } : { team: first }), reason: game.roundWins.join(' : ') });
-                else game.end({ winners: tie ? [] : [game.players[first]], reason: best + (best === 1 ? ' round won' : ' rounds won') });
+                else
+                  game.end({
+                    winners: tie && best < n ? [] : game.players.filter((_, i) => game.roundWins[i] === best),
+                    reason: best + (best === 1 ? ' round won' : ' rounds won'),
+                  });
               } else kit.next(game);
             } else if (game.round >= n) game.end({ reason: o.reason ?? '' });
             else kit.next(game);
@@ -271,13 +279,14 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
             return h && game.time - h.at < (o.within ?? 5) ? h.by : null;
           };
         },
+        onRound: () => hits.clear(),
         // Only what counted: a game may have said no in onHit.
         onStruck: (game, e) => note(game, e.player, e.by),
         onDeath(game, { player, by }) {
           if (player.isNpc || game.live === false) return;
           const who = by ?? game.lastHitter(player);
           hits.delete(player.id);
-          if (who && who !== player && !who.isNpc) {
+          if (who && who !== player && !who.isNpc && !who.mate(player)) {
             who.score += o.points ?? 1;
             game.feed(o.text ? o.text(who.name, player.name) : who.name + ' got ' + player.name);
           } else game.feed(o.alone ? o.alone(player.name) : player.name + ' is out');
@@ -686,8 +695,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         heading: (i) => V.turn(road[near(i)], road[near(i + 1)]),
         /** How much the road turns there, in degrees: more than 0 to the left. */
         bend(i) {
-          const d = (race.heading(i + 1) - race.heading(i - 1)) / 57.29578;
-          return Math.atan2(Math.sin(d), Math.cos(d)) * 57.29578;
+          return V.bend(race.heading(i - 1), race.heading(i + 1));
         },
         /** A place beside the middle of the road, to the right. */
         beside: (i, side, up = 0) => V.add(V.add(race.at(i), V.scale(V.dir(race.heading(i) - 90), side)), [0, up, 0]),
@@ -860,6 +868,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         },
         go(game) {
           race.began = game.time;
+          for (const p of game.players) p.frozen = false;
           base.go(game);
         },
         tick(game, dt) {
@@ -1184,7 +1193,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         // Behind the wall that stops it. A target may be the wall itself.
         if (wall && wall.thing !== t && V.dist(from, pos) > wall.dist + 0.05) break;
         a.seen.add(t);
-        const says = game.hook('onArrow', { player: a.player, thing: t, pos, off, ring });
+        const says = game.hook('onArrow', { player: a.player, thing: t, pos, off, ring, pull: a.pull });
         if (says === false) continue;
         a.hits++;
         if ((t.model !== 'target' && says !== true) || !t.exists) continue;
@@ -1221,7 +1230,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
           const from = V.add(p.pos, [0, 1.38, 0]);
           const color = pick(['#ffd23f', '#ff7a59', '#5fe0ff', '#ff8ad1', '#9be37a']);
           const thing = game.spawn({ model: 'arrow', pos: from, color, trail: color });
-          arrows.push({ player: p, thing, v: V.scale(V.norm(V.sub(to, from)), 16 + pull * 34), age: 0, hits: 0, seen: new Set() });
+          arrows.push({ player: p, thing, v: V.scale(V.norm(V.sub(to, from)), 16 + pull * 34), pull, age: 0, hits: 0, seen: new Set() });
           game.synth([{ from: 210, to: 90, secs: 0.16, volume: 0.35, type: 'triangle' }], p);
           game.sound('whoosh', p, { volume: 0.7 });
         };
@@ -1315,7 +1324,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
       onTouch(game, { player, thing }) {
         if (thing.tag !== tag || !player.alive || player.isNpc) return;
         // Everybody keeps what they have while it still works, or swaps it on purpose.
-        if (thing.data.by === player || (player.weapon?.kind === 'gun' && player.ammo !== 0)) return false;
+        if (thing.data.by === player || (player.weapon?.model && (player.weapon.kind !== 'gun' || player.ammo !== 0))) return false;
         return take(game, player, thing);
       },
       onUse(game, { player, thing }) {
@@ -2031,6 +2040,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         };
       },
       onPart: (game, { player }) => game.cars.of(player)?.leave(player, true),
+      onDeath: (game, { player }) => game.cars.of(player)?.leave(player, true),
       // Somebody takes over from a bot: a person has the wheel.
       onSwap: (game, { player }) => void (player.isBot || game.cars.of(player)?.enter(player)),
       tick(game) {

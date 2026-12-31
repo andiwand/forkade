@@ -76,6 +76,20 @@ type Aim = { error?: number; delay?: number };
     return [num(v[0]), num(v[1]), num(v[2])];
   };
 
+  // --- The clock of a match that has to come again in the same way ---
+  const began = globalThis.__now;
+  delete globalThis.__now;
+  let passed = 0;
+  if (began !== undefined) {
+    const now = () => Math.floor(began + passed * 1000);
+    globalThis.Date = class extends Date {
+      static override now = now;
+      constructor(...a: [number]) {
+        super(...(a.length ? a : ([now()] as [number])));
+      }
+    } as DateConstructor;
+  }
+
   // --- Random numbers, the same for the same seed ---
   let seed = 1;
   Math.random = () => {
@@ -355,7 +369,7 @@ type Aim = { error?: number; delay?: number };
       return (!this.loose && this._goal) || this.pos;
     }
     _turnAt() {
-      return this._goalTurn ?? this.turn;
+      return this.loose ? this.turn : (this._goalTurn ?? this.turn);
     }
     /** Everything that hangs on it goes along. */
     _lead(pos: Pos, turn: number, f: (t: Thing, pos: Pos, turn: number, off: Pos) => void) {
@@ -890,13 +904,7 @@ type Aim = { error?: number; delay?: number };
     }
     /** The nearest of a list, or null. */
     nearest<T extends Place>(list: T[]): T | null {
-      let best: T | null = null;
-      let bestD = Infinity;
-      for (const t of list) {
-        const d = (t as Place) === this ? Infinity : V.dist(this, t);
-        if (d < bestD) [best, bestD] = [t, d];
-      }
-      return best;
+      return best(list, (t) => ((t as Place) === this ? -Infinity : -V.dist(this, t)));
     }
     /** The nearest of a list, or the one that is worth most, that no other bot goes for. It is taken until this one
      *  claims again or dies. */
@@ -922,12 +930,9 @@ type Aim = { error?: number; delay?: number };
         return this.distance(foe) < 7 && chance(0.3) ? this.press('primary') : this.goTo(foe, { near: 4 });
       }
       const gun = this.weapon?.kind === 'gun' || this.weapon?.kind === 'bow';
+      const reach = this.weapon?.range ?? 2;
       // A weapon that scatters is for close by.
-      const range = !gun
-        ? 1.2
-        : this.weapon!.pellets! > 1
-          ? Math.min(this.weapon!.range! * 0.6, 45 / this.weapon!.spread!)
-          : Math.min(this.weapon!.range! * 0.6, 17);
+      const range = !gun ? 1.2 : this.weapon!.pellets! > 1 ? Math.min(reach * 0.6, 45 / (this.weapon!.spread || 1)) : Math.min(reach * 0.6, 17);
       this.attack(foe, { error: gun ? 5 : 10, delay: gun ? 0.6 : 0.3, ...o });
       if (!gun) return this.goTo(foe, { near: 1.1, run: this.distance(foe) > 3 });
       if (!this.canSee(foe)) return this.goTo(foe, { near: 1 });
@@ -1002,16 +1007,7 @@ type Aim = { error?: number; delay?: number };
     const l = game.spawnPoints;
     if (!l.length) return V.circle(3, game.players.indexOf(p), Math.max(1, game.players.length), 0.1);
     // The free point that is farthest from the others.
-    let best = l[0];
-    let bestD = -1;
-    for (const s of shuffle(l)) {
-      const d = Math.min(99, ...game.players.filter((o) => o !== p && o.alive).map((o) => V.dist(o.pos, s)));
-      if (d > bestD) {
-        bestD = d;
-        best = s;
-      }
-    }
-    return best;
+    return best(shuffle(l), (s) => Math.min(99, ...game.players.filter((o) => o !== p && o.alive).map((o) => V.dist(o.pos, s))))!;
   };
 
   // --- The game ---
@@ -1340,7 +1336,7 @@ type Aim = { error?: number; delay?: number };
       const turn = V.turn(from, to);
       const mid = V.lerp(vec(from), vec(to), 0.5);
       for (const y of [0.45, 0.9]) game.spawn({ pos: V.add(mid, [0, y, 0]), turn, size: [0.09, 0.09, long], color });
-      const n = Math.round(long / 1.4);
+      const n = Math.max(1, Math.round(long / 1.4));
       for (let i = 0; i <= n; i++) game.spawn({ pos: V.lerp(vec(from), vec(to), i / n), turn, size: [0.13, 1.05, 0.13], color });
       game.spawn({ shape: 'none', pos: mid, turn, size: [0.14, 1.05, long], solid: true });
     },
@@ -1546,9 +1542,9 @@ type Aim = { error?: number; delay?: number };
     part(p: number) {
       const a = A(p);
       if (!a) return;
+      game.players = game.players.filter((x) => x !== a);
       hook('onPart', { player: a });
       a._forget();
-      game.players = game.players.filter((x) => x !== a);
     },
   };
 
@@ -1692,6 +1688,7 @@ type Aim = { error?: number; delay?: number };
     }
     if (f.run) {
       game.time += f.dt;
+      passed += f.dt;
       if (timers.length)
         for (const t of [...timers]) {
           if (t.at > game.time || !timers.includes(t)) continue;
@@ -1757,14 +1754,21 @@ type Aim = { error?: number; delay?: number };
     ]),
   );
   Object.assign(globalThis, { V, PART, rand, randInt, chance, pick, shuffle, best, clamp, lerp, mix, WEAPONS });
-  const log = (...a: unknown[]) =>
-    cmd(
-      'log',
-      a
-        .map((x) => (typeof x === 'string' ? x : JSON.stringify(x)))
-        .join(' ')
-        .slice(0, 500),
-      new Error().stack,
-    );
+  /** Somebody and what they hold name each other, so in there a name has to be enough. */
+  const text = (x: unknown): string => {
+    if (typeof x === 'string') return x;
+    try {
+      return JSON.stringify(x);
+    } catch {
+      const seen: unknown[] = [];
+      return JSON.stringify(x, (k, v) => {
+        if (typeof v !== 'object' || !v) return v;
+        if ((k && (v instanceof Actor || v instanceof Thing)) || seen.includes(v)) return (v.name ?? v.model ?? 'thing') + ' ' + (v.id ?? '');
+        seen.push(v);
+        return v;
+      });
+    }
+  };
+  const log = (...a: unknown[]) => cmd('log', a.map(text).join(' ').slice(0, 500), new Error().stack);
   globalThis.console = { log, info: log, warn: log, error: log };
 })();

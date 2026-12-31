@@ -11,7 +11,7 @@
 // walks up steps of 0.45 m. Models and characters look to -z at turn 0.
 //
 // Keep a game small: first see whether a kit already does it (rounds, credit, shove, floor, collect, loot,
-// zone, bounds, archery, parachutes, arcade, race, lobby, football, horses, pets, felling, cars; see KITS below). Everything a kit does, a game can also do itself with this API.
+// zone, bounds, archery, parachutes, arcade, race, jumping, lobby, football, horses, pets, felling, rescue, cars; see KITS below). Everything a kit does, a game can also do itself with this API.
 
 /** A place or a direction, as the API gives it to you: x to the right, y up, z back. */
 type Pos = [number, number, number];
@@ -378,7 +378,7 @@ interface Thing extends Required<Omit<ThingOptions, 'pos' | 'size'>> {
    *  to the side, as a helicopter does. null, moveTo or a new `pos` set it free. */
   attach(player: Player | null, at?: Point, o?: { lean?: [number, number]; turns?: boolean }): Thing;
   /** Is different for some seconds, and then as it was: box.during(4, { hidden: true }). */
-  during(seconds: number, props: Partial<ThingOptions>): Thing;
+  during(seconds: number, props: Partial<Omit<ThingOptions, 'tag' | 'data' | 'on' | 'stay' | 'emote'>>): Thing;
   /** What a model with limbs shows, for the eyes only: it winds up for a blow and strikes, is hurt and white for a moment,
    *  cheers, or falls on its back and is gone: foe.act('fall').remove(0.7). Give the seconds when it should take longer. */
   act(what: 'wind' | 'strike' | 'hurt' | 'fall' | 'cheer', seconds?: number): Thing;
@@ -1146,8 +1146,8 @@ interface Hooks {
   onMount?(game: Game, e: { player: Player; horse: Thing }): boolean | void;
   /** With the archery kit: an arrow has met a thing. ring: 5 is the middle of a target, 1 its edge, 0 anything else.
    *  off: metres from its middle. false: it doesn't count, and the arrow flies on. true: it stays in the thing, as in a target, and
-   *  goes where that goes, also with a thing that is attached to somebody. */
-  onArrow?(game: Game, e: { player: Player; thing: Thing; pos: Pos; off: number; ring: number }): boolean | void;
+   *  goes where that goes, also with a thing that is attached to somebody. pull: how far the bow was drawn, 0.2 to 1. */
+  onArrow?(game: Game, e: { player: Player; thing: Thing; pos: Pos; off: number; ring: number; pull: number }): boolean | void;
   /** With the archery kit: an arrow has hit nothing. */
   onMiss?(game: Game, e: { player: Player }): void;
   onDeath?(game: Game, e: { player: Player; by: Player | null; how: string }): void;

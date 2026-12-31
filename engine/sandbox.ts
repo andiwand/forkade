@@ -45,8 +45,8 @@ export class Sandbox {
   }
 
   /** lab: for a workshop, which looks into the script. trace: and the script says at each line where it is. births: and
-   *  each thing knows where it was made. */
-  static async open(code: string, ask: Ask, { lab = false, trace = false, births = false } = {}): Promise<Sandbox> {
+   *  each thing knows where it was made. now: where a clock begins that goes with the steps, and not with the real time. */
+  static async open(code: string, ask: Ask, { lab = false, trace = false, births = false, now = undefined as number | undefined } = {}): Promise<Sandbox> {
     const quick = await getQuickJS();
     const runtime = quick.newRuntime();
     runtime.setMemoryLimit(64 * 1024 * 1024);
@@ -62,6 +62,7 @@ export class Sandbox {
     f.dispose();
     try {
       box.run('globalThis.__ask = ((h) => (w, a) => JSON.parse(h(w, JSON.stringify(a))))(__askHost); delete globalThis.__askHost;', 'bridge.js', 1000);
+      if (now !== undefined) box.run('globalThis.__now = ' + Number(now) + ';', 'bridge.js', 1000);
       box.run(PRELUDE, 'prelude.ts', 1000);
       box.run(KITS, 'kits.ts', 1000);
       if (lab) box.run(LAB, 'lab.ts', 1000);

@@ -5,7 +5,7 @@ import type { MatchResult } from '../shared/protocol.ts';
 import { BOT_NAMES, randomLook } from '../shared/look.ts';
 import { REALMS } from '../shared/realms.ts';
 import { cleanSettings, readManifest, teamsOf } from './manifest.ts';
-import { Room } from './room.ts';
+import { Room, dice } from './room.ts';
 import { Raw } from './view.ts';
 import { ScriptError } from './sandbox.ts';
 
@@ -49,6 +49,7 @@ export async function playtest(
     const teams = Math.max(1, teamsOf(manifest, cleanSettings(manifest, o.settings)).length);
     const some = Math.ceil((o.players ?? Math.max(4, manifest.players.fill)) / teams) * teams;
     const n = Math.max(manifest.players.min, Math.min(manifest.players.max, some));
+    const rnd = dice(o.seed ?? 1);
     let result: MatchResult | null = null;
     let first = 0;
     room = await Room.open({
@@ -57,7 +58,7 @@ export async function playtest(
       settings: o.settings,
       seed: o.seed ?? 1,
       games: manifest.lobby ? DOORS : [],
-      seats: Array.from({ length: n }, (_, i) => ({ pid: null, name: BOT_NAMES[i % BOT_NAMES.length]!, look: randomLook() })),
+      seats: Array.from({ length: n }, (_, i) => ({ pid: null, name: BOT_NAMES[i % BOT_NAMES.length]!, look: randomLook(rnd) })),
       send: (_pid, m) => {
         const size = m instanceof Raw ? m.json.length : 0;
         if (!first) first = size;

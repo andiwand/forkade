@@ -6,7 +6,6 @@ import {
   HEIGHT,
   RADIUS,
   TICK,
-  aimRay,
   lookDir,
   makeSolid,
   newCharState,
@@ -96,6 +95,8 @@ export interface RoomOptions {
   settings?: unknown;
   seats: Seat[];
   seed?: number;
+  /** With a seed: the time of the clock when it begins, in milliseconds. The clock of the script goes on from there with the steps. */
+  now?: number;
   /** The lobby has no countdown and no end, and everybody who comes gets a new character. */
   lobby?: boolean;
   /** Names and colours instead of those of the game: a game night can have the same teams all the time. */
@@ -172,7 +173,12 @@ export class Room {
   }
 
   private async setup() {
-    this.box = await Sandbox.open(this.o.code, (w, a) => this.ask(w, a), { lab: !!this.o.lab, trace: this.o.lab?.trace, births: this.o.lab?.births });
+    this.box = await Sandbox.open(this.o.code, (w, a) => this.ask(w, a), {
+      lab: !!this.o.lab,
+      trace: this.o.lab?.trace,
+      births: this.o.lab?.births,
+      now: this.o.seed === undefined ? undefined : (this.o.now ?? 0),
+    });
     const seed = this.o.seed ?? Math.floor(Math.random() * 2 ** 31);
     // With a seed everything comes out the same each time. Without one nobody can work out who has which number.
     if (this.o.seed !== undefined) this.chance = dice(seed + 2);
@@ -485,8 +491,15 @@ export class Room {
     if (this.o.lobby || this.phase !== 'play') return;
     if (!on) {
       if (this.halt) this.halt.left ??= AGAIN;
-    } else if (this.halt) this.halt.left = null;
-    else if (this.ticks >= this.nextHalt) this.halt = { by: a, name: a.name, left: null, since: this.ticks };
+    } else if (this.halt) {
+      // It can't be held for ever by asking again and again.
+      if (!this.stale(this.halt)) this.halt.left = null;
+    } else if (this.ticks >= this.nextHalt) this.halt = { by: a, name: a.name, left: null, since: this.ticks };
+  }
+
+  /** Nobody waits forever, and not for somebody who has left, and whose place a bot may have. */
+  private stale(h: { by: Actor; since: number }): boolean {
+    return !this.actors.has(h.by.id) || !h.by.pid || (this.ticks - h.since) * TICK > LONGEST;
   }
 
   /** true while everything stands still. */
@@ -494,8 +507,7 @@ export class Room {
     const h = this.halt;
     if (!h) return false;
     this.ticks++;
-    // Nobody waits forever, and not for somebody who has left, and whose place a bot may have.
-    if (!this.actors.has(h.by.id) || !h.by.pid || (this.ticks - h.since) * TICK > LONGEST) h.left ??= AGAIN;
+    if (this.stale(h)) h.left ??= AGAIN;
     if (h.left !== null && (h.left -= TICK) <= 0) {
       this.halt = null;
       this.nextHalt = this.ticks + GAP / TICK;
@@ -770,7 +782,7 @@ export class Room {
 
   canUse(a: Actor, e: Ent, less = 0): boolean {
     if (!e.v.use && !e.v.carry) return false;
-    if (e.holder || e.v.hidden || (e.only && !e.only.has(a.id))) return false;
+    if (!this.matter.there(e, a)) return false;
     const dy = e.pos[1] - a.c.y;
     if (dy > 2.2 || dy < -1.6) return false;
     // From the side of the thing, not from its middle.
@@ -861,7 +873,8 @@ export class Room {
       if (a.buttons & BTN.primary && a.ammo !== 0 && !a.hold) a.draw = Math.min(1, a.draw + dt / w.cooldown);
       else if (a.draw) {
         // A quick press is a mistake with a bow, and a short throw with anything else.
-        if (a.draw > 0.2 || w.model !== 'bow') {
+        // Whose hands are full by now, or who has no arrow left, only lets the string go.
+        if (!(a.buttons & BTN.primary) && !a.hold && a.ammo !== 0 && (a.draw > 0.2 || w.model !== 'bow')) {
           if (a.ammo > 0) a.ammo--;
           if (w.model !== 'bow') this.shown.strike({ e: 'swing', a: a.pub }, a);
           this.events.push(['loose', a.id, r2(a.draw)]);
@@ -1003,7 +1016,7 @@ export class Room {
         if (what === 'aim') {
           self = this.actors.get(finite(args[0])) ?? null;
           if (!self) return { from: [0, 0, 0], pos: [0, 0, 0], dist: 0, color: '#ffffff' };
-          ({ o, d } = aimRay(self.c, self.yaw, self.pitch, self.pid ? (self.camera ?? this.camera) : 'first', self.ride, self.scale));
+          ({ o, d } = this.shots.sight(self));
         } else {
           [o, d] = [vec(args[0]), vec(args[1])];
           // Not left to the script: a long one would take a very long time.
@@ -1036,6 +1049,13 @@ export class Room {
     const where = place(stack);
     this.o.onLog?.('error', hook + ': ' + text + (where ? ' ' + where : ''), lineOf(where));
     if (this.errors === 60 && !this.o.lab) this.fail('Too many errors. The last: ' + text, place(stack));
+  }
+
+  /** A limit is told once: a script may run into it in every tick, and so many mistakes would end the match. */
+  once(hook: string, text: string) {
+    if (this.odd.has(text)) return;
+    this.odd.add(text);
+    this.error(hook, text);
   }
 
   /** What does not exist would just not show, and nobody would know why. */
@@ -1101,7 +1121,7 @@ export class Room {
         }
         case 'N+': {
           if ([...this.actors.values()].filter((a) => a.npc).length >= MAX_NPCS) {
-            this.error('npc', 'at most ' + MAX_NPCS + ' NPCs');
+            this.once('npc', 'at most ' + MAX_NPCS + ' NPCs');
             break;
           }
           const o = c[2] as Record<string, unknown>;
@@ -1329,7 +1349,8 @@ export class Room {
           a.weapon.model = null;
         }
         a.ammo = a.weapon ? finite((x as Record<string, unknown>).ammo, -1) : 0;
-        a.cool = 0.2;
+        // Who changes to another weapon and back is not ready any sooner.
+        a.cool = Math.max(a.cool, 0.2);
         a.idle = this.ticks + 7;
         a.draw = 0;
         break;
@@ -1416,7 +1437,7 @@ export class Room {
 }
 
 /** The same numbers for the same seed, like in the script. */
-const dice = (seed: number) => () => {
+export const dice = (seed: number) => () => {
   seed = (seed + 0x6d2b79f5) | 0;
   let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
   t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;

@@ -36,7 +36,6 @@ export class Things {
   fences = new SolidWorld();
   /** The things with a rope, and some that had one. */
   private ropes = new Set<number>();
-  private toldRopes = false;
   private room: Room;
 
   constructor(room: Room) {
@@ -60,8 +59,8 @@ export class Things {
     for (const e of this.ents.values()) {
       const g = e.glide;
       if (!g) {
-        // It has come to a halt.
-        const s = e.glided === this.room.ticks - 1 && this.world.solids.get(e.id);
+        // It has come to a halt. In a pause time goes on without this, so that may be longer ago than a step.
+        const s = e.glided >= 0 && e.glided < this.room.ticks && this.world.solids.get(e.id);
         if (s) s.vx = s.vz = s.w = 0;
         continue;
       }
@@ -155,6 +154,11 @@ export class Things {
     (e.dirty ??= {})[k] = v;
   }
 
+  /** Whether a thing is there at all for somebody: they see it, and nobody has it in the hand. */
+  there(e: Ent, a: Actor): boolean {
+    return !e.v.hidden && !e.holder && !(e.only && !e.only.has(a.id));
+  }
+
   props(dt: number) {
     for (const e of this.ents.values()) {
       if (e.stuck) {
@@ -172,7 +176,7 @@ export class Things {
       // Walking into a loose thing pushes it.
       for (const a of this.room.actors.values()) {
         // What lies in the way as something solid is not kicked around.
-        if (a.dead || a.ghost || e.v.solid) continue;
+        if (a.dead || a.ghost || e.v.solid || !this.there(e, a)) continue;
         const dx = l.x - a.c.x;
         const dz = l.z - a.c.z;
         const min = l.r + RADIUS * a.scale;
@@ -237,8 +241,7 @@ export class Things {
       for (const a of this.room.actors.values()) {
         const dx = a.c.x - e.pos[0];
         const dz = a.c.z - e.pos[2];
-        let inside =
-          !a.dead && !e.v.hidden && !e.holder && !(e.only && !e.only.has(a.id)) && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT * a.scale > e.pos[1];
+        let inside = !a.dead && this.there(e, a) && a.c.y < e.pos[1] + e.size[1] + 0.1 && a.c.y + HEIGHT * a.scale > e.pos[1];
         const wide = wideOf(a) + near;
         if (inside)
           inside =
@@ -257,8 +260,7 @@ export class Things {
   spawn(id: number, o: Record<string, unknown>) {
     if (id < 1) return;
     if (this.ents.size >= MAX_THINGS) {
-      if (this.ents.size === MAX_THINGS) this.room.error('spawn', 'at most ' + MAX_THINGS + ' things');
-      return;
+      return this.room.once('spawn', 'at most ' + MAX_THINGS + ' things');
     }
     const model = typeof o.model === 'string' ? o.model : null;
     const def = this.room.shown.model(model);
@@ -417,9 +419,7 @@ export class Things {
           if (o && !e.v.rope) {
             if (this.ropes.size >= ROPES) for (const id of this.ropes) if (!this.ents.get(id)?.v.rope) this.ropes.delete(id);
             if (this.ropes.size >= ROPES) {
-              // Said once: a script may try it in every tick.
-              if (!this.toldRopes) this.room.error('rope', 'at most ' + ROPES + ' ropes');
-              this.toldRopes = true;
+              this.room.once('rope', 'at most ' + ROPES + ' ropes');
               break;
             }
             this.ropes.add(e.id);
