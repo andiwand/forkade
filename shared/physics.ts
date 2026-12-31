@@ -806,6 +806,9 @@ export const CAMERA_BACK = 4.2;
 const CAMERA_SIDE = 0.55;
 export const CAMERA_UP = 1.75;
 
+/** How far down one looks from behind a car, a horse or a sled. */
+export const ROAD = -0.26;
+
 /** The ray through the crosshair, starting beside the character and not at the camera. Behind a car or a helicopter
  *  it starts above the middle and looks a bit down. scale: how big somebody on foot is. */
 export function aimRay(
@@ -818,7 +821,7 @@ export function aimRay(
 ): { o: Vec3; d: Vec3 } {
   if (mode === 'third' && ride && ride !== 'glide') {
     const up = CAMERA_UP + (RIDE[ride].back - CAMERA_BACK) * 0.42;
-    return { o: [c.x, c.y + up, c.z], d: lookDir(yaw, steers(ride) ? -0.26 : Math.max(-1.35, pitch - 0.22)) };
+    return { o: [c.x, c.y + up, c.z], d: lookDir(yaw, steers(ride) ? ROAD : Math.max(-1.35, pitch - 0.22)) };
   }
   const d = lookDir(yaw, mode === 'top' || mode === 'side' ? 0 : pitch);
   if (mode !== 'third') return { o: [c.x, c.y + (mode === 'first' ? EYE + 0.1 : 0.95), c.z], d };

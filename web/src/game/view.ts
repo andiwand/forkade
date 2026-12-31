@@ -23,6 +23,7 @@ import {
   rayCylinder,
   raySolid,
   RIDE,
+  ROAD,
   PLANE,
   steers,
   lookDir,
@@ -214,6 +215,8 @@ interface ViewEvents {
   onReady(ready: boolean): void;
   /** Whether one can jump right now. */
   onJumps(can: boolean): void;
+  /** One looks somewhere else than one aims, or not any more. */
+  onAside(aside: boolean): void;
   onPrompt(p: { text: string; using: number; at: { x: number; y: number } | null } | null): void;
   onStats(s: { fps: number; ping: number; calls: number }): void;
   /** Whom one watches now: empty when they have no name, and null when nobody is there. */
@@ -266,6 +269,7 @@ export class View {
   private slipTurn = 0;
   /** Where one looks in the picture: a turning floor is drawn late, too. */
   private yaw = 0;
+  private aside = false;
   /** The solids that have moved with the last message. */
   private movers = new Set<number>();
   private params: CharParams | null = null;
@@ -388,6 +392,8 @@ export class View {
     if (this.build) this.ready = true;
     else this.on.onReady(false);
     this.halted = null;
+    this.input.still = false;
+    this.input.glance.clear();
     this.input.plane = null;
     this.wv = {};
     this.env.wind.set(0, 0, 0);
@@ -910,7 +916,9 @@ export class View {
     const real = now - this.last;
     const dt = Math.min(0.1, Math.max(0.0001, real));
     this.last = now;
+    this.input.still = this.halted !== null && !this.build;
     this.input.poll(dt);
+    this.input.settle(dt);
     if (!this.info) return;
     const pace = (this.input.pace = this.wv.pace ?? 1);
     const slow = dt * pace;
@@ -1569,8 +1577,12 @@ export class View {
       this.input.yaw += angle((f.v.r ?? 0) - this.input.yaw) * k;
       this.input.pitch += (-0.16 - this.input.pitch) * k;
     }
-    const { pitch } = this.input;
+    const { pitch, glance } = this.input;
     const yaw = f === own && own ? this.yaw : this.input.yaw;
+    const aside = Math.hypot(glance.yaw, glance.pitch) > 0.03;
+    if (aside !== this.aside) this.on.onAside((this.aside = aside));
+    // The weapon points to where one aims, and not to where one looks.
+    this.hands.visible = !aside;
     this.hold(this.mode === 'first' && f && f === own && !this.shot?.at ? (own.v.weapon ?? null) : null);
     let wide = 24;
     let fov = 62;
@@ -1587,7 +1599,7 @@ export class View {
       fov = 50;
     } else if (this.mode === 'first' && f === own) {
       cam.position.set(c.x, c.y + EYE + 0.1, c.z);
-      cam.rotation.set(pitch, yaw, 0, 'YXZ');
+      cam.rotation.set(pitch + glance.pitch, yaw + glance.yaw, 0, 'YXZ');
       this.archer?.move(this.blows.draw ?? own?.v.draw ?? 0, dt, yaw, pitch, own?.speed ?? 0);
       // A drawn bow looks closer.
       fov = 74 - 16 * (this.archer?.bow.pull ?? 0);
@@ -1601,7 +1613,10 @@ export class View {
       this.tip = flies ? this.tip + (up * 0.7 - this.tip) * (1 - Math.exp(-dt * 4)) : pitch;
       this.big += ((f?.v.scale ?? 1) - this.big) * (jump ? 1 : 1 - Math.exp(-dt * 2.5));
       const { big } = this;
-      const { o, d } = aimRay(c, this.trail, this.tip, 'third', ride, big);
+      const [head, tilt] = [this.trail + glance.yaw, this.tip + glance.pitch];
+      const ray = aimRay(c, head, tilt, 'third', ride, big);
+      const { o } = ray;
+      const d = steers(ride) ? lookDir(head, ROAD + glance.pitch) : ray.d;
       // The shoulder point may be inside a wall next to the character.
       const side: Vec3 = [o[0] - c.x, 0, o[2] - c.z];
       const sl = Math.hypot(side[0], side[2]) || 0.001;
@@ -1621,7 +1636,7 @@ export class View {
       const want = hit ? Math.max(0.5, hit.t - 0.25) : far;
       this.back += (want - this.back) * (want < this.back ? 1 : 1 - Math.exp(-dt * 6));
       cam.position.set(s[0] - d[0] * this.back, s[1] - d[1] * this.back, s[2] - d[2] * this.back);
-      cam.rotation.set(Math.asin(d[1]), this.trail, 0, 'YXZ');
+      cam.rotation.set(Math.asin(d[1]), head, 0, 'YXZ');
       if (own && f === own) own.ch.root.visible &&= this.back > 0.9;
       if (own && this.input.buttons & BTN.sprint && own.speed > 5.5) fov = 67;
       if (flies) {
@@ -1654,14 +1669,15 @@ export class View {
     const lead = this.shot?.follow ? this.ents.get(this.shot.follow) : undefined;
     if (lead) {
       // One looks where one steers, and the thing comes after.
-      const d = lookDir(yaw, pitch);
+      const [to, tilt] = [yaw + glance.yaw, pitch + glance.pitch];
+      const d = lookDir(to, tilt);
       const { back = 3, up = 0 } = this.shot!;
       if (this.lead.distanceTo(this.spot.set(...lead.p)) > 4) this.lead.copy(this.spot);
       else this.lead.lerp(this.spot, 1 - Math.exp(-dt * 22));
       const { x, y, z } = this.lead;
       cam.position.set(x - d[0] * back, Math.max(0.3, y + 0.35 + up - d[1] * back), z - d[2] * back);
       // Down to the thing, but a little over it, so that one sees where it goes.
-      cam.rotation.set(Math.max(-1.5, pitch - Math.atan2(up, back) * 0.75), yaw, 0, 'YXZ');
+      cam.rotation.set(Math.max(-1.5, tilt - Math.atan2(up, back) * 0.75), to, 0, 'YXZ');
     }
     this.clear(lead, own);
     if (this.shot?.fov) fov = Math.max(15, Math.min(110, this.shot.fov));
@@ -1688,7 +1704,7 @@ export class View {
       this.shaking *= Math.exp(-dt * 5);
     }
     cam.updateMatrixWorld();
-    this.sound.ear = { p: [c.x, c.y + 1, c.z], yaw: this.mode === 'top' || this.mode === 'side' ? 0 : yaw };
+    this.sound.ear = { p: [c.x, c.y + 1, c.z], yaw: this.mode === 'top' || this.mode === 'side' ? 0 : yaw + glance.yaw };
     this.input.aimFrom(cam, [c.x, c.y + 0.95, c.z]);
     let ship: THREE.Object3D | null = null;
     for (const e of this.ents.values()) if (e.v.model === 'ship' && !e.v.hidden) ship = e.meshes[0] ?? null;

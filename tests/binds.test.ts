@@ -36,6 +36,13 @@ describe('keys of one’s own', () => {
     expect(rename('Walk', b)).toBe('Walk');
   });
 
+  test('who had something on the key for looking around keeps it', () => {
+    const b = readBinds('{"KeyE":{"code":"KeyV","name":"V"},"KeyQ":{"code":"KeyE","name":"E"}}');
+    expect(keyOf(b, 'KeyE').code).toBe('KeyV');
+    expect(keyOf(b, 'KeyQ').code).toBe('KeyE');
+    expect(keyOf(b, 'KeyV').code).toBe('KeyQ');
+  });
+
   test('what the browser kept is not trusted', () => {
     const b = bind({}, 'KeyE', X);
     expect(readBinds(JSON.stringify(b))).toEqual(b);

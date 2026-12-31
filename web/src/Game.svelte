@@ -74,6 +74,8 @@
   const inMatch = $derived(!!app.scene?.match);
   let mode = $state<CameraMode>('third');
   let jumps = $state(true);
+  /** One looks somewhere else than one aims: then there is nothing to aim with. */
+  let aside = $state(false);
   const needsLock = $derived(mode === 'third' || mode === 'first');
   const lines = $derived(app.typing ? app.chat : app.chat.filter((c) => c.seen > clock - 12_000).slice(-6));
   const scores = $derived([...(app.top.scores ?? [])].sort((a, b) => b.score - a.score));
@@ -191,6 +193,7 @@
         onMode: (m) => (mode = m),
         onReady: (r) => (ready = r),
         onJumps: (can) => (jumps = can),
+        onAside: (a) => (aside = a),
         onPrompt: (p) => (prompt = p),
         onStats: (s) => (stats = s),
         onFollow: (name) => (followed = name),
@@ -487,7 +490,7 @@
           {#if app.banner.sub}<span>{app.banner.sub}</span>{/if}
         </div>{/key}{/if}
     {#if app.tip}<div class="tip" bind:clientHeight={tipHigh} style:bottom={tipUp === null ? null : tipUp + 'px'}>{app.tip.text}</div>{/if}
-    {#if inMatch ? needsLock && !app.watching && app.hud.crosshair !== false : app.hud.crosshair}<div class="cross"></div>{/if}
+    {#if !aside && (inMatch ? needsLock && !app.watching && app.hud.crosshair !== false : app.hud.crosshair)}<div class="cross"></div>{/if}
 
     {#if asks}
       <div class="prompt" class:free={!asks.at} style:left={asks.at ? asks.at.x + 'px' : null} style:top={asks.at ? asks.at.y + 'px' : null}>

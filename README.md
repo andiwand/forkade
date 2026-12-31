@@ -185,6 +185,8 @@ before it is stopped. Each game is a process of its own, so games use all cores,
 - **Phone and tablet.** Open the same address. The left thumb walks, the right one looks, and the buttons are what the game needs.
 - **Propose a game.** Everybody sees the game, its rules, pictures and settings, and can join before it starts. Icons show how many can play,
   how long it takes, and how well it plays on a phone, a tablet, a laptop, a PC or a gamepad.
+- **Look around.** Hold `V` and move the mouse: only the view turns, and you go on walking and aiming as before. In a pause, and in a
+  car, on a horse or on a sled, it works without the key, also with the right stick or the right thumb.
 - **Gamepad.** Press any button on it. It walks, looks, and works in the menus too; the menu shows which button does what.
 
 ## Make a game

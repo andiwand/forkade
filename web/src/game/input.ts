@@ -3,8 +3,9 @@ import { saved } from '../lib/saved.ts';
 import type { How } from '../../../shared/devices.ts';
 import { letterOf, normal, type Binds } from './binds.ts';
 import * as THREE from 'three';
-import { LEVEL, PLANE, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
+import { LEVEL, PLANE, ROAD, STEER, STEP, type CameraMode, type Vec3 } from '../../../shared/physics.ts';
 import { BTN, TOUCHES, type InputStep } from '../../../shared/protocol.ts';
+import { Glance } from './glance.ts';
 import { Gamepads, PAD, PadMenu } from './gamepad.ts';
 import { Touches, type Stick } from './touch.ts';
 
@@ -73,6 +74,10 @@ export class Input {
   plane: { yaw: number; nose: number } | null = null;
   private lever = 0;
   private shows = false;
+  /** The match stands still: one looks around, but turns nobody. */
+  still = false;
+  /** How far one looks away from where one faces. */
+  glance = new Glance();
   /** A panel or a text field has the keys. */
   blocked = false;
   /** How fast one looks around, with each of them. */
@@ -233,16 +238,26 @@ export class Input {
 
   /** Looks around, by an angle that fits the mouse at its normal speed. */
   turn(yaw: number, pitch: number) {
-    if (this.wheels !== null) return;
-    if (yaw || pitch) this.turned = performance.now();
     const k = this.speeds[this.how] * this.zoom;
     if (this.invert) pitch = -pitch;
+    // The mouse doesn't steer a car, so there it only looks around.
+    if (!this.guest && (this.holds || this.wheels !== null))
+      return this.glance.turn(yaw * k, pitch * k, this.wheels !== null ? ROAD : this.pitch, performance.now());
+    if (yaw || pitch) this.turned = performance.now();
     this.yaw += yaw * k;
     this.pitch = Math.max(-1.35, Math.min(1.2, this.pitch + pitch * k));
     if (!this.plane || (!yaw && !pitch)) return;
     this.shows = true;
     this.yaw = this.plane.yaw + Math.max(-1.3, Math.min(1.3, angle(this.yaw - this.plane.yaw)));
     this.pitch = Math.max(-PLANE.down, Math.min(PLANE.up, this.pitch));
+  }
+  /** Only the view turns for now, and stays where it is. */
+  private get holds(): boolean {
+    return this.still || this.down.has('KeyV');
+  }
+  /** Once a frame: who has looked around looks ahead again. */
+  settle(dt: number) {
+    this.glance.settle(dt, performance.now(), this.holds, this.wheels !== null);
   }
   /** The stick of a plane, from the keys, a stick or the mouse. */
   private fly(x: number, z: number, nose: { yaw: number; nose: number }): [number, number] {
@@ -296,7 +311,8 @@ export class Input {
   }
   /** A finger on a button that also moves: who shoots can still aim. */
   drag(dx: number, dy: number) {
-    this.touch.turn(dx, dy);
+    // Not in a car: there a thumb on the brake would only turn the view.
+    if (this.wheels === null) this.touch.turn(dx, dy);
   }
 
   release() {

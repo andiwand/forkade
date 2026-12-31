@@ -13,6 +13,7 @@ export const ACTIONS = [
   { code: 'KeyE', name: 'E', label: 'Use, pick up' },
   { code: 'KeyQ', name: 'Q', label: 'Special' },
   { code: 'KeyR', name: 'R', label: 'Reload' },
+  { code: 'KeyV', name: 'V', label: 'Look around (hold)' },
   { code: 'KeyF', name: 'F', label: 'Bow' },
   { code: 'KeyG', name: 'G', label: 'Wave' },
   { code: 'KeyH', name: 'H', label: 'Laugh' },
@@ -105,6 +106,11 @@ export function readBinds(text: string | null): Binds {
     }
   } catch {
     return {};
+  }
+  // Looking around came later. Who had already put something else on its key keeps that, and it gets a key that is free.
+  if (!Object.hasOwn(b, 'KeyV') && Object.values(b).some((k) => k.code === 'KeyV')) {
+    const free = ACTIONS.find((a) => a.code !== 'KeyV' && !ACTIONS.some((x) => keyOf(b, x.code).code === a.code));
+    if (free) b = { ...b, KeyV: { code: free.code, name: free.name } };
   }
   // Two actions on one key: then none of it counts.
   return new Set(ACTIONS.map((a) => keyOf(b, a.code).code)).size === ACTIONS.length ? b : {};
