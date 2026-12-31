@@ -1247,6 +1247,16 @@ type Aim = { error?: number; delay?: number };
     finale(secs, o, f) {
       last = { secs: num(secs, 30), o, f };
     },
+    countdown(secs, f) {
+      // With rounds it ends with the round.
+      const after = game.inRound?.after ?? game.after;
+      for (const n of [3, 2, 1])
+        after(secs - n * 0.8, () => {
+          game.banner(String(n), { secs: 0.7 });
+          game.synth([{ from: 330, to: 330, secs: 0.18, type: 'square', volume: 0.3 }]);
+        });
+      if (f) after(secs, f);
+    },
     /** Throws everything within the radius away from a point. */
     explode(at, o = {}) {
       const p = vec(at);
@@ -1393,9 +1403,12 @@ type Aim = { error?: number; delay?: number };
     },
     /** As if all teams were as many as the largest one. The list of points in the browser counts the same way. */
     teamScore(n) {
+      return Math.round(game.teamSum(n, (p) => p.score));
+    },
+    teamSum(n, of) {
       const most = Math.max(...game.teams.map((_, i) => game.team(i).length));
       const team = game.team(n);
-      return Math.round((team.reduce((s, p) => s + p.score, 0) * most) / (team.length || 1));
+      return (team.reduce((s, p) => s + num(of(p)), 0) * most) / (team.length || 1);
     },
   } satisfies Core as Core as Own<ApiGame>;
 

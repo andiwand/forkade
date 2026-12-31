@@ -93,17 +93,6 @@ defineGame({
 
   setup(game) {
     game.world({ ground: { color: '#e8f0f8', pattern: 'none' }, air: 'snow', move: { speed: 11, sprint: 11 } });
-    game.model('snowman', {
-      size: [1.2, 2.1, 1.2],
-      parts: [
-        ball([0, 0.5, 0], [1.2, 1.1, 1.2], '#ffffff'),
-        ball([0, 1.2, 0], [0.85, 0.8, 0.85], '#ffffff'),
-        ball([0, 1.75, 0], [0.6, 0.58, 0.6], '#ffffff'),
-        cone([0, 1.74, -0.4], [0.12, 0.4, 0.12], '#ff8c2e', { turn: [-90, 0, 0] }),
-        ball([0.12, 1.86, -0.26], [0.08, 0.08, 0.08], '#2b2430', { both: true }),
-        cyl([0, 1.44, 0], [0.62, 0.14, 0.62], 'A'),
-      ],
-    });
     for (let i = 0; i < 22; i++) {
       const w = rand(34, 58);
       const h = rand(22, 46);

@@ -37,6 +37,8 @@ export class Sandbox {
   private runtime: QuickJSRuntime;
   private context: QuickJSContext;
   private deadline = 0;
+  private spent = 0;
+  private limit = 0;
   closed = false;
 
   private constructor(runtime: QuickJSRuntime, context: QuickJSContext) {
@@ -53,7 +55,7 @@ export class Sandbox {
     runtime.setMaxStackSize(512 * 1024);
     const context = runtime.newContext();
     const box = new Sandbox(runtime, context);
-    runtime.setInterruptHandler(() => Date.now() > box.deadline);
+    runtime.setInterruptHandler(() => box.late());
     const f = context.newFunction('__askHost', (what, args) => {
       const answer = ask(context.getString(what), JSON.parse(context.getString(args)) as unknown[]);
       return context.newString(JSON.stringify(answer ?? null));
@@ -87,9 +89,25 @@ export class Sandbox {
     }
   }
 
+  /** Milliseconds of work that this process has done. */
+  private static work(): number {
+    const { user, system } = process.cpuUsage();
+    return (user + system) / 1000;
+  }
+  private begin(ms: number) {
+    this.limit = ms;
+    this.deadline = Date.now() + ms;
+    this.spent = Sandbox.work();
+  }
+  /** Only its own work counts: on a busy computer it may just have had to wait. But nobody waits for it forever. */
+  private late(): boolean {
+    const over = Date.now() - this.deadline;
+    return over > 0 && (over > this.limit * 9 || Sandbox.work() - this.spent > this.limit);
+  }
+
   /** Runs source text and drops its value. */
   private run(source: string, file: string, ms: number): void {
-    this.deadline = Date.now() + ms;
+    this.begin(ms);
     const r = this.context.evalCode(source, file, { type: 'global' });
     if (r.error) throw this.failure(r.error);
     r.value.dispose();
@@ -97,7 +115,7 @@ export class Sandbox {
 
   /** Calls one of the prelude's functions with a text, and returns the text it answers. */
   call(name: '__setup' | '__frame' | '__manifest' | '__lab', arg: string, ms: number): string {
-    this.deadline = Date.now() + ms;
+    this.begin(ms);
     const c = this.context;
     const f = c.getProp(c.global, name);
     const a = c.newString(arg);

@@ -23,7 +23,7 @@ export function ownModels(list: Record<string, OwnModel>) {
 const mine = <T>(list: Record<string, T>, name: string): T | undefined => (Object.hasOwn(list, name) ? list[name] : undefined);
 export const modelDef = (name: string): ModelDef | null => {
   const o = mine(own, name);
-  return mine(MODELS, name) ?? (o ? { size: o.size, group: 'own', ...(o.solid ? { solid: o.solid } : {}) } : null);
+  return o ? { size: o.size, group: 'own', ...(o.solid ? { solid: o.solid } : {}) } : (mine(MODELS, name) ?? null);
 };
 /** The colours of beasts, and the third one: the blanket, the collar or the harness. */
 export const COATS: Record<string, [string, string, string?]> = {
@@ -47,7 +47,7 @@ const shapeOf = (name: string): [Part[], string, string] => {
   if (DINOS.has(name)) return [posed(name), ...(COATS[name] as [string, string])];
   if (BEASTS.has(name) || CRITTERS.has(name)) return [(CRITTERS.has(name) ? resting : standing)(name), COATS[name]![0], COATS[name]![1]];
   const o = mine(own, name);
-  return mine(SHAPES, name) ?? (o ? [o.parts.map(own1), '#cccccc', '#ffd23f'] : SHAPES.crate!);
+  return o ? [o.parts.map(own1), '#cccccc', '#ffd23f'] : (mine(SHAPES, name) ?? SHAPES.crate!);
 };
 
 const color = new THREE.Color();
@@ -181,7 +181,7 @@ export interface Limb {
 }
 /** The pieces of a model of a script that has limbs, or null. Shared, like the ones of model(). */
 export function limbsOf(name: string, a?: string, b?: string): Limb[] | null {
-  const parts = Object.hasOwn(MODELS, name) ? undefined : mine(own, name)?.parts;
+  const parts = mine(own, name)?.parts;
   if (!parts?.some((p) => p.limb)) return null;
   const [ca, cb] = colours(shapeOf(name), a, b);
   const groups = new Map<string, OwnModel['parts']>();

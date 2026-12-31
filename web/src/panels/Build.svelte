@@ -74,7 +74,7 @@
   const words = $derived(search.trim().toLowerCase());
   const names = $derived(
     words
-      ? [...own, ...Object.keys(MODELS)].filter((n) => n.toLowerCase().includes(words))
+      ? [...new Set([...own, ...Object.keys(MODELS)])].filter((n) => n.toLowerCase().includes(words))
       : group === 'own'
         ? own
         : Object.keys(MODELS).filter((n) => MODELS[n]!.group === group),
@@ -404,7 +404,7 @@
               <i class={s.shape} class:flat={s.name === 'Floor'} class:wide={s.name === 'Wall'}></i>{s.name}
             </button>{/each}
         {:else}
-          {#each names as n (n)}<button class="thing" onclick={() => take({ model: n, size: [...((MODELS[n] ?? view.models()[n])?.size ?? [1, 1, 1])] })}>
+          {#each names as n (n)}<button class="thing" onclick={() => take({ model: n, size: [...((view.models()[n] ?? MODELS[n])?.size ?? [1, 1, 1])] })}>
               {#if pictures[n]}<img src={pictures[n]} alt="" draggable="false" />{:else}<i class="none"></i>{/if}{n}
             </button>{:else}<p class="small dim">Nothing is called like that</p>{/each}
         {/if}

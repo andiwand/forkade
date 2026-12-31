@@ -139,13 +139,7 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         ready(game) {
           const secs = game.round === 1 ? kit.counts : Math.max(3, o.ready!);
           for (const p of game.players) p.frozen = true;
-          [3, 2, 1].forEach((n) =>
-            game.inRound.after(secs - n * 0.8, () => {
-              game.banner(String(n), { secs: 0.7 });
-              game.synth([{ from: 330, to: 330, secs: 0.18, type: 'square', volume: 0.3 }]);
-            }),
-          );
-          game.inRound.after(secs, () => {
+          game.countdown(secs, () => {
             for (const p of game.players) p.frozen = false;
             game.banner('Go!', { color: '#9be37a', secs: 0.9 });
             game.synth([{ from: 660, to: 660, secs: 0.45, type: 'square', volume: 0.35 }]);

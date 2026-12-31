@@ -242,6 +242,11 @@ defineGame({
 
   // --- The sun ---
   start(game) {
+    game.finale(
+      NOON,
+      { text: 'High noon', sub: 'Short shadows, and 5 points for each crossing', music: { tempo: 150, energy: 1 } },
+      () => (game.state.noon = true),
+    );
     if (game.settings.steer && game.players.length > 2) this.crown(game, pick(game.players));
     else this.drift(game);
   },
@@ -286,12 +291,6 @@ defineGame({
   tick(game, dt) {
     const s = game.state;
     const left = game.timeLeft;
-    if (left < NOON && !s.noon) {
-      s.noon = true;
-      game.banner('High noon', { sub: 'Short shadows, and 5 points for each crossing', color: '#ffd23f', secs: 2.5 });
-      game.sound('bell');
-      game.music({ tempo: 150, energy: 1 });
-    }
     s.el = s.noon ? Math.min(58, s.el + 4 * dt) : 46 - (left / SECS) * 8;
     if (s.sun) {
       s.sun.data.sun += dt;

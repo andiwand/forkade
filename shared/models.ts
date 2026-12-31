@@ -60,6 +60,7 @@ export const MODELS: Record<string, ModelDef> = {
   campfire: m('outdoor', 1, 0.8, 1),
   island: m('outdoor', 12, 6, 12),
   iceberg: m('outdoor', 6, 5, 6),
+  snowman: m('outdoor', 1.2, 2.1, 1.2),
   lighthouse: m('outdoor', 4, 14, 4),
   // Things to carry, find and throw
   crate: m('item', 0.9, 0.9, 0.9, 'box'),

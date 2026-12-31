@@ -53,12 +53,14 @@ export class View {
   }
 
   model(name: string | null | undefined): ModelDef | null {
-    return name ? (Object.hasOwn(MODELS, name) ? MODELS[name]! : (this.ownModels.get(name) ?? null)) : null;
+    return name ? (this.ownModels.get(name) ?? (Object.hasOwn(MODELS, name) ? MODELS[name]! : null)) : null;
   }
 
   /** A model that a script has made out of simple parts. The browsers get it with the world. */
+  /** One of its own comes before ours with the same name, so a new one of ours breaks no game. But what moves by itself is ours. */
   addModel(name: string, o: Record<string, unknown>) {
-    if (!name || name.length > 40 || Object.hasOwn(MODELS, name)) return this.room.error('model', 'the name "' + name.slice(0, 40) + '" is taken or too long');
+    if (!name || name.length > 40 || (Object.hasOwn(MODELS, name) && (MODELS[name]!.group === 'ride' || ['squirrel', 'bird'].includes(name))))
+      return this.room.error('model', 'the name "' + name.slice(0, 40) + '" is taken or too long');
     if (this.ownModels.size >= 60) return this.room.error('model', 'at most 60 models');
     const abs = (v: unknown) => vec(v).map((x) => Math.max(0.01, Math.min(60, Math.abs(x)))) as Vec3;
     const all = o.parts as Record<string, unknown>[];

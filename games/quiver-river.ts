@@ -284,10 +284,7 @@ defineGame({
 
   onTimeUp(game) {
     // Together with the team, if there is one.
-    const most = Math.max(1, ...game.teams.map((_, i) => game.team(i).length));
-    const crew = (p: Player) => (p.team < 0 ? [p] : game.team(p.team));
-    // A smaller team gets as much more as it has fewer archers.
-    const sum = (p: Player) => crew(p).reduce((n, o) => n + o.data.sum, 0) * (p.team < 0 ? 1 : most / crew(p).length);
+    const sum = (p: Player) => (p.team < 0 ? p.data.sum : game.teamSum(p.team, (o) => o.data.sum));
     const best = Math.max(...game.players.map(sum));
     game.endRound({ winners: best ? game.players.filter((p) => sum(p) === best) : [], points: 10 });
   },

@@ -80,6 +80,7 @@ type ModelName =
   | 'campfire'
   | 'island'
   | 'iceberg'
+  | 'snowman'
   | 'lighthouse'
   | 'crate'
   | 'barrel'
@@ -710,6 +711,8 @@ interface Game {
   team(n: number): Player[];
   /** The points of a team. When teams differ in size, as if all were as many as the largest one. */
   teamScore(n: number): number;
+  /** The same for anything else that the players of a team bring together, not rounded. */
+  teamSum(n: number, of: (p: Player) => number): number;
   /** Where players start and revive. Set it in setup. Who comes back into a lobby from a game stands where they left it. */
   spawnPoints: SpawnPoint[];
   /** Below this height a character has fallen (-12). */
@@ -722,6 +725,8 @@ interface Game {
   /** Seconds left, or null. At 0 onTimeUp is called, or the best score wins. */
   timeLeft: number | null;
   setTimer(seconds: number | null): void;
+  /** 3, 2, 1 at the end of so many seconds, and then f. With the rounds kit it ends with the round. */
+  countdown(seconds: number, f?: () => void): void;
   /** The last part of a match, once, when so many seconds are left: a banner, a bell, and f for what gets different. */
   finale(seconds: number, o: { text: string; sub?: string; color?: Color; secs?: number; sound?: SoundName; music?: MusicStyle | Music }, f?: () => void): void;
   readonly playing: boolean;
@@ -771,6 +776,7 @@ interface Game {
   npc(o?: { pos?: Point; turn?: number; name?: string; look?: Partial<Look>; data?: any }): Player;
   randomLook(): Look;
   /** Makes a model of your own out of simple parts; then use its name like any other. Do it in setup.
+   *  It comes before a built-in one with the same name, but animals and what one rides keep theirs.
    *  at is the middle of a part, y = 0 the floor. The colours 'A' and 'B' are color and color2 of the thing.
    *  A shot hits the whole box of `size` around it, even when nobody bumps into it. So something with a hole, such as a gate,
    *  needs a tiny size, and solid boxes of shape 'none' where it is really in the way. */

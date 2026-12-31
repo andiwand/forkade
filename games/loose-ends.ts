@@ -425,11 +425,8 @@ defineGame({
     }
   },
   onTimeUp(game) {
-    const sum = (l) => l.reduce((n, p) => n + p.data.long, 0);
     if (game.teams.length) {
-      // A smaller team gets as much more as it has fewer players.
-      const most = Math.max(...game.teams.map((_, i) => game.team(i).length));
-      const all = game.teams.map((_, i) => Math.round((sum(game.team(i)) * most) / Math.max(1, game.team(i).length)));
+      const all = game.teams.map((_, i) => Math.round(game.teamSum(i, (p) => p.data.long)));
       const team = all.indexOf(Math.max(...all));
       if (all.lastIndexOf(all[team]) !== team) return game.endRound({ winners: [], text: 'Nobody is ahead', sub: all[team] + ' m of paper each' });
       return game.endRound({
