@@ -10,13 +10,14 @@ README.md for what it is, PLAN.md for what comes next.
 - `engine/` runs a game: `sandbox.ts` (QuickJS), `types.ts` (takes the types out of a script), `script/prelude.ts` (the objects a script sees),
   `script/kits.ts` (rules that games share; both run in the sandbox, so they import nothing and are checked against `games/forkade.d.ts`), `room.ts` (people, their steps, and what the script says), `things.ts` (things: how they change, fly and stick), `view.ts` (the world as players see it, and the snapshots), `shots.ts` (weapons), `actors.ts` (what it knows about each of them), `bots.ts` (their legs),
   `clean.ts` (checks what a script says about the world), `playtest.ts` (bots at
-  full speed), `lab.ts` (a match of the workshop: it keeps a tape of what came from outside, goes back, and takes other code; `trace.ts` and
+  full speed), `tale.ts` (what a match was like: who was ahead, when nothing happened), `lab.ts` (a match of the workshop: it keeps a tape of what came from outside, goes back, and takes other code; `trace.ts` and
   `script/lab.ts` say which line a script is at; `build.ts` turns what somebody builds by hand into a change of the script, and `origin.ts` finds out which
   numbers in it a thing hangs on), `room-process.ts` (the child process of a match).
 - `shared/` is used by the server and the browser: physics, realms, models, looks, the protocol.
 - `server/` accounts, games in git (`library.ts`), who may do what (`games.ts`), who is where
   (`hub.ts`), what they play together (`matches.ts`), the agent loop (`ai.ts`), the tools to write a game (`desk.ts`), the same tools for the Claude of a
   player over MCP (`mcp.ts`), what went wrong (`journal.ts`), HTTP (`main.ts`, and `admin.ts` for what only an admin may do).
+- `tools/` `look.ts`: the real page in a browser without a window, with a clock and a connection of its own (`look-page.js`).
 - `web/` Svelte 5 for the panels, three.js for the world (`web/src/game`).
 - `website/` https://andiwand.github.io/forkade/, plain HTML and CSS. A push to main publishes it.
 - `docs/making-games.md` the guide for people. The tests play the games in it. When the API changes,
@@ -25,7 +26,10 @@ README.md for what it is, PLAN.md for what comes next.
 ## Commands
 
 `npm run check` (types, also of the games), `npm test`, `npm run build`, `npm run playtest -- games/<name>.ts`,
-`npm run format`. Run check and test before you call something done; playtest a game you changed.
+`npm run format`. With `--seeds=12` the playtest compares that many matches.
+`npm run look -- games/<name>.ts` takes pictures of a game that bots play, and `npm run look -- models dog sword` of models (`data/look/*/all.jpg`).
+Read the picture: you can't judge a game, a model or a texture that you have not seen. Do it before and after you change how something looks.
+Run check and test before you call something done; playtest a game you changed.
 
 ## Rules
 

@@ -349,6 +349,25 @@ export class Room {
     if (a?.shot) this.shown.viewers.get(pid)!.events.push({ e: 'camera', cam: a.shot });
   }
 
+  /** Sees and hears what a bot does, which goes on playing: for playtests, and for pictures of them. */
+  eyes(key: string, seat: number) {
+    const a = this.players[seat] ?? null;
+    this.shown.viewers.set(key, {
+      pid: key,
+      actor: a,
+      things: new Set(),
+      actors: new Set(),
+      blind: new Set(),
+      fresh: true,
+      events: [],
+      hud: '',
+      top: '',
+      me: '',
+    });
+    this.o.send(key, { t: 'scene', scene: this.scene(a) });
+    if (a?.shot) this.shown.viewers.get(key)!.events.push({ e: 'camera', cam: a.shot });
+  }
+
   /** A player who goes leaves the character to a bot, except in the lobby. */
   disconnect(pid: string) {
     const v = this.shown.viewers.get(pid);
@@ -528,8 +547,8 @@ export class Room {
   }
 
   /** For playtests: where the players are, how the score stands and how much there is. */
-  peek(): { name: string; x: number; z: number }[] {
-    return this.players.map((p) => ({ name: p.name, x: p.c.x, z: p.c.z }));
+  peek(): { name: string; x: number; z: number; yaw: number }[] {
+    return this.players.map((p) => ({ name: p.name, x: p.c.x, z: p.c.z, yaw: p.yaw }));
   }
   scores(): ScoreRow[] {
     return this.rows();
@@ -1259,9 +1278,11 @@ export class Room {
           ? team.name + ' wins!'
           : names.length === 0
             ? 'Nobody wins'
-            : names.length > 3
-              ? names.length + ' winners!'
-              : names.join(' & ') + (names.length > 1 ? ' win!' : ' wins!'),
+            : names.length > 2 && names.length === rows.length
+              ? 'You all win!'
+              : names.length > 3
+                ? names.length + ' winners!'
+                : names.join(' & ') + (names.length > 1 ? ' win!' : ' wins!'),
       sub: alone ? '' : reason,
       secs: 5,
       color: team?.color ?? '#ffd23f',

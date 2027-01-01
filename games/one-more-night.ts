@@ -82,7 +82,7 @@ const SKY = {
   dawn: sky('#ffc9a8', 2.3, [0.85, 0.4, 0.35], '#ffe3ea', '#8a7a80', 1.4, '#f3cdbb', 34, 90, '#4f8fa8'),
   noon: sky('#fff2d8', 3, [0.25, 0.9, 0.4], '#e0f0ff', '#9a9a78', 1.45, '#cfe4ee', 40, 110, '#2f86a6'),
   evening: sky('#ff9348', 3.2, [-0.85, 0.33, 0.3], '#ffcfae', '#7a5a70', 1.15, '#eba478', 34, 90, '#a8705e'),
-  night: sky('#8fb0ff', 1.1, [0.4, 0.8, 0.3], '#7d9be8', '#36456b', 1.2, '#2a3a63', 26, 70, '#1f3f6e'),
+  night: sky('#86a6ff', 1.5, [0.4, 0.55, -0.6], '#5876d0', '#23284f', 0.55, '#1d2850', 24, 62, '#1b3566'),
 };
 const PALE = '#e6bf83';
 const BARK = '#7a5238';
@@ -146,7 +146,7 @@ const troll = (color, moss) => [
   ball([0.7, 0.78, -0.2], [0.38, 1, 0.42], color, ARM),
   ball([0.72, 0.28, -0.3], [0.44, 0.38, 0.46], color, ARM),
   ...fangs(1.4, -0.5, 1.1),
-  ...face(1.76, -0.46, 0.95, 0.33),
+  ...face(1.76, -0.46, 0.95, 0.33, '#ffb347'),
 ];
 /** What one carries on the back. */
 const load = (n) => [
@@ -241,7 +241,7 @@ const MODELS = {
     cyl([0.42, 0.42, -0.1], [0.1, 0.42, 0.1], '#6b5a3e', { turn: [30, 0, 30], ...ARM }),
     ...[-0.07, 0, 0.07].map((x) => cone([0.52 + x, 0.2, -0.22], [0.06, 0.2, 0.06], '#4c3f2b', { turn: [200, 0, x * 200], ...ARM })),
     ...fangs(0.36, -0.32, 0.8),
-    ...face(0.56, -0.3, 0.9, 0.17),
+    ...face(0.56, -0.3, 0.9, 0.17, '#ffe066'),
   ],
   draugr: [
     [1, 1.6, 0.9],
@@ -276,7 +276,7 @@ const MODELS = {
     ball([0.44, 0.7, -0.1], [0.2, 0.46, 0.2], '#b98a5e', { turn: [-30, 0, -24], ...ARM }),
     ball([0.52, 0.94, -0.24], [0.34, 0.3, 0.34], '#c55fb0', { limb: 'arm' }),
     ...fangs(0.46, -0.36, 0.7),
-    ...face(0.66, -0.32, 0.85, 0.18),
+    ...face(0.66, -0.32, 0.85, 0.18, '#ffb0f0'),
   ],
   troll: [[1.9, 2.1, 1.5], ...troll('#8fae9a', '#4f8f55')],
   old: [
@@ -351,6 +351,7 @@ defineGame({
     2. A tree falls away from who cuts it, takes others along, and knocks down who stands under it.
     3. Around the fire one builds walls, gates, towers and torches, not too close to it and not too far away.
     4. In the evening eyes and footprints show from which sides they will come. Most nights have something special.
+       It is dark away from the fire, and there one sees their eyes first.
     5. By night they go for the fire, and for who stands near them. Axe, bow and shield hold them off, and a tower helps.
        Later nights bring new kinds: some fly over walls, some throw, some break walls. Now and then the biggest troll comes.
     6. At dawn what is left of them melts, and some trees grow again. On some days traders come: one of two gifts, for wood.
@@ -611,7 +612,8 @@ defineGame({
     const k = 0.35 + 0.011 * Math.max(0, s.fuel) + 0.05 * Math.sin(s.beat * 0.5);
     s.fire.size = [k * 1.5, k * 1.7, k * 1.5];
     if (s.beat % 30 === 0) {
-      s.fire.light = { color: '#ff9a4a', power: 2 + 0.09 * s.fuel, range: 6 + 0.1 * s.fuel };
+      // At night it is what one sees by, so a low fire is dark as well.
+      s.fire.light = { color: '#ff9a4a', power: (2 + 0.09 * s.fuel) * (s.night ? 3.4 : 1), range: 6 + (s.night ? 0.2 : 0.1) * s.fuel };
       s.pile.forEach((t, i) => (t.hidden = s.wood < 1 + i * 5));
       for (const e of s.signs) if (e.model === 'omn-eyes') e.hidden = chance(0.12);
       s.fire.use = s.wood && s.fuel < 92 ? 'Put wood on the fire' : null;
@@ -630,6 +632,9 @@ defineGame({
     s.fire.light = null;
     game.fx('smoke', FIRE, { size: 3 });
     game.sound('lose');
+    // All look at where the fire was.
+    game.slow(0.3, 1.5);
+    for (const p of game.players) p.camera({ at: [0, 6, 9], to: [0, 0.6, 0] });
     const top = (what) => best(game.players, (p) => p.data.did[what]);
     const proud = { trees: 'cut the most trees', built: 'built the most', foes: 'sent the most of them home', helps: 'helped the most friends up' };
     for (const [what, text] of Object.entries(proud)) if (top(what).data.did[what]) game.feed(top(what).name + ' ' + text + ': ' + top(what).data.did[what]);
@@ -712,6 +717,7 @@ defineGame({
     t.top.remove();
     t.state = 'gone';
     game.woodSound('crash', V.go(t.p, d, 2), { volume: 0.7 });
+    game.impact(V.go(t.p, d, 2.6 * t.k), { size: 1.3, color: '#e9dcb8', sound: 'hammer', volume: 0.3 });
     for (const far of [2, 3, 4]) {
       const at = V.go(t.p, d, far * t.k);
       game.fx('paint', V.add(at, [0, 0.6, 0]), { color: t.color, size: 1.3 });
@@ -1323,6 +1329,7 @@ defineGame({
     this.leaves(game, e);
     p.data.did.foes++;
     p.data.extra += e.big > 1 ? 4 : 1;
+    if (e.big > 1) game.impact(V.at(e.thing), { size: e.big * 1.5, color: '#e0a92c', slow: e.kind === 'old' ? 1.2 : false });
     if (e.kind !== 'old') return;
     game.banner('Old Grumble goes back to bed', { sub: 'He has left some wood', color: '#ffd23f' });
     game.sound('fanfare');

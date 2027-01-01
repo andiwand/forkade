@@ -119,6 +119,14 @@ const MODELS = {
     ball([0, 4.35, 0], [0.4, 0.4, 0.4], '#ffd23f'),
     cyl([0, 0.12, 0], [3.4, 0.14, 3.4], '#ffd23f'),
   ],
+  // A lolly and a gumdrop, for the lawn.
+  lolly: [
+    cyl([0, 0.9, 0], [0.12, 1.8, 0.12], '#ffffff'),
+    cyl([0, 2.2, 0], [1.3, 0.3, 1.3], 'A', { turn: [90, 0, 0] }),
+    cyl([0, 2.2, 0], [0.86, 0.34, 0.86], '#ffffff', { turn: [90, 0, 0] }),
+    cyl([0, 2.2, 0], [0.44, 0.38, 0.44], 'A', { turn: [90, 0, 0] }),
+  ],
+  gumdrop: [cyl([0, 0.12, 0], [0.9, 0.24, 0.9], 'A'), ball([0, 0.3, 0], [0.84, 0.95, 0.84], 'A'), ball([-0.14, 0.6, 0.14], [0.2, 0.14, 0.2], '#ffffff')],
   cream: [
     ball([0, 0, 0.1], [0.5, 0.46, 0.46], '#fff3d6'),
     ball([0, 0.04, -0.12], [0.36, 0.34, 0.34], '#fffaf0'),
@@ -161,7 +169,7 @@ defineGame({
     6. In the second half it is rush hour: more buns, more giants, and everything crumbles faster.
 
     Tense: fight for the oven, or push on in the street? One hit more, or home to get well?
-    The end: a bakery falls, or the time is up. Then it counts what still stands, how whole it is, and last the points.
+    The end: a bakery falls in on itself, slowly, and everybody sees it. Or the time is up. Then it counts what still stands, how whole it is, and last the points.
     Who has no health left sits at home, white with flour, and is soon back. Later in the game it takes longer.
     Who has lost more cupcakes gets more buns and a stronger giant.
     Never: damage to a cupcake or a bakery while one in front of it stands. Being hit right after coming back.
@@ -226,10 +234,11 @@ defineGame({
   // --- The street ---
   town(game: Game) {
     game.world({
-      ...{ height: 16.5, air: 'none', ground: { color: '#a5dcc5', pattern: 'dots' }, move: { speed: WALK, sprint: WALK, jump: 0 } },
+      ...{ height: 16.5, air: 'none', ground: { color: '#8fd0b0', pattern: 'none' }, move: { speed: WALK, sprint: WALK, jump: 0 } },
       sun: { dir: [-0.35, 0.8, 0.45], intensity: 2.8, color: '#ffedcc' },
       ambient: { sky: '#dff0ff', ground: '#b9a78c', intensity: 1.35 },
     });
+    game.patches({ size: [84, 46], at: [0, 0, -4], colors: ['#9fdcbd', '#82c5a4', '#b4e6c4'], count: 34, wide: [5, 11] });
     const flat = (pos, size, color, more?) => game.spawn({ pos, size, color, ...more });
     flat([0, 0, 0], [72, 0.03, LANE * 2 + 0.9], '#b98f68');
     flat([0, 0.01, 0], [72, 0.04, LANE * 2], '#ecd3a8', { pattern: 'tiles' });
@@ -261,6 +270,18 @@ defineGame({
       for (const u of [-8, -14.5, -22.5, -30, -33]) game.spawn({ model: 'tree', pos: at(side, u, -15.6 - rand(0.5)), turn: rand(360), solid: false });
       for (let u = -1; u > -36; u -= 1.4)
         game.spawn({ model: 'flower', pos: at(side, u, 7.2 + rand(0.5)), color: pick([color, '#ffd23f', '#ffffff']), size: [0.4, 0.6, 0.4] });
+      // Sweets in the grass, small near the street so that they hide nobody.
+      for (let u = -7.5; u > -36; u -= 3.7) {
+        const sweet = pick(['#ff9ed8', '#ffd23f', '#a98bff', '#ff8a5c', '#7fd6ff']);
+        game.spawn({
+          model: 'bun-gumdrop',
+          pos: at(side, u + rand(1), pick([-7.4, -8.3, 9.3])),
+          size: V.scale([0.9, 0.78, 0.9], rand(0.7, 1.2)),
+          color: sweet,
+          solid: false,
+        });
+        game.spawn({ model: 'bun-lolly', pos: at(side, u, -14.2 - rand(0.8)), turn: rand(-25, 25), color: sweet, solid: false });
+      }
       game.fence(at(side, 0, 8.1), at(side, -35.6, 8.1));
       for (let u = -9; u > -36; u -= 4.5) game.spawn({ model: 'bush', pos: at(side, u + rand(1), 9.8), turn: rand(360), color: '#5aa552' });
     }
@@ -403,10 +424,7 @@ defineGame({
       if (d.next < s.clock) {
         d.next = s.clock + d.every;
         t.act('strike');
-        if (giant) {
-          game.fx('ring', V.go(t, turn, 1.4), { size: 2.2, color: '#ffb84a' });
-          game.fx('dust', V.go(t, turn, 1.4), { size: 2, sound: 'hammer' });
-        }
+        if (giant) game.impact(V.go(t, turn, 1.4), { size: 1.8, color: '#ffb84a', sound: 'hammer' });
         this.hurt(game, foe, d.hurt * (!POSTS[foe.data.kind] ? 1 : giant ? 2 : 3), t);
       }
     }
@@ -492,7 +510,8 @@ defineGame({
     d.back.remove();
     const mine = game.team(1 - d.side);
     for (const p of mine) if (V.flat(p, t) < 12) p.gain(3, 'for the ' + d.kind);
-    game.fx('confetti', V.add(t.pos, [0, 2, 0]), { size: 1.6, sound: 'break' });
+    game.fx('confetti', V.add(t.pos, [0, 2, 0]), { size: 1.6 });
+    game.impact(V.add(t.pos, [0, 1.2, 0]), { size: 3, color: '#fff6e8', slow: d.kind === 'bakery' ? 1.6 : 0.4 });
     if (d.kind === 'bakery') return this.win(game, 1 - d.side, 'The bakery of ' + game.teams[d.side].name + ' is full of flour');
     t.collapse({ after: 0.3, depth: 5, secs: 1, tumble: true, fx: 'smoke' });
     // A giant falls to crumbs after one of them.
@@ -823,7 +842,13 @@ defineGame({
     game.sound(none ? 'lose' : 'fanfare');
     for (const t of s.mobs) t.data.side === side || t.remove();
     for (const p of game.team(side)) p.emote('dance', 4);
-    const at = (s.posts[1 - side] ?? s.posts[0])[2].pos;
+    const lost = (s.posts[1 - side] ?? s.posts[0])[2];
+    const at = lost.pos;
+    if (!none && lost.data.hp <= 0) {
+      // Everybody sees it fall, wherever they are.
+      for (const p of game.players) p.camera({ at: V.add(at, [way(side) * -9, 7, 9]), to: V.add(at, [0, 1.6, 0]) });
+      lost.collapse({ after: 0.5, depth: 4.6, secs: 1.5, tumble: true, fx: 'smoke' });
+    }
     if (!none)
       for (let k = 0; k < 5; k++)
         game.after(k * 0.6, () => game.fx(k % 2 ? 'confetti' : 'smoke', V.add(at, [rand(-3, 3), 3, rand(-3, 3)]), { size: 2.5, color: '#ffffff' }));

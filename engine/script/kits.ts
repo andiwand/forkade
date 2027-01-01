@@ -279,7 +279,8 @@ type Area = NonNullable<Parameters<typeof collect>[0]>['area'];
         onDeath(game, { player, by }) {
           if (player.isNpc || game.live === false) return;
           const who = by ?? game.lastHitter(player);
-          hits.delete(player.id);
+          // The game's own onDeath comes after this one, and may ask as well.
+          game.after(0, () => hits.delete(player.id));
           if (who && who !== player && !who.isNpc && !who.mate(player)) {
             who.score += o.points ?? 1;
             game.feed(o.text ? o.text(who.name, player.name) : who.name + ' got ' + player.name);

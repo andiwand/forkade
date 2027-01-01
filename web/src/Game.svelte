@@ -439,7 +439,7 @@
     {#if app.watched.count}<button class="eyes small" onclick={() => (app.panel = { kind: 'watch' })}>👁 {app.watched.count} watching</button>{/if}
     {#if inMatch && !intro && app.top.time !== null}<div class="time" class:hurry={app.top.time <= 10}>{time(app.top.time)}</div>{/if}
     {#if intro}
-      <div class="count" class:low={app.top.phase === 'intro'}>
+      <div class="count" class:low={app.top.phase === 'intro'} class:over={app.watching}>
         {#if app.top.phase === 'countdown'}{#key app.top.time}<div class="big">{app.top.time}</div>{/key}{/if}
         <div class="what">
           <p>{app.scene?.about}</p>
@@ -814,9 +814,15 @@
     justify-items: center;
     font-size: 19px;
   }
-  /** Below the banner with the round and the numbers. */
+  /** The match runs already, so it leaves the middle free, where one sees oneself. */
   .count.low {
-    inset: 38% 0 auto;
+    inset: auto 0 22px;
+    width: min(620px, 40vw);
+    font-size: 16px;
+  }
+  /** And above the buttons of who watches. */
+  .count.low.over {
+    bottom: 76px;
   }
   .what {
     display: grid;
@@ -835,7 +841,9 @@
       width: min(680px, 50vw);
     }
     .count.low {
-      inset: 41% 0 auto;
+      inset: auto 0 10px;
+      width: min(560px, 42vw);
+      font-size: 13px;
     }
   }
   .pause {

@@ -282,6 +282,8 @@ Things that nearly every game needs, so you don't write them again:
 | `if (game.live)` in a timer | `game.inRound.after(5, ...)`, which ends with the round |
 | a loop that removes things with a tag | `game.clear('crate')` |
 | bots that all run to the same thing | `bot.claim(list)` |
+| sparks, a ring, dust, a sound and a shake for a strong blow | `game.impact(place, { size: 2 })` |
+| discs in other greens all over the lawn | `game.patches({ size: [60, 40], colors: [...] })` |
 | a sound right after an effect at the same place | `game.fx('dust', thing, { sound: 'punch' })` |
 | a bot that looks at somebody and then presses | `bot.press('primary', foe)` |
 | a flag for the last half minute, with a banner and a bell | `game.finale(30, { text: 'Double points' }, () => …)` |
@@ -542,6 +544,7 @@ each part is proven.
 
 **Works, but little used.** One game or only a test uses these, so look closely when you do:
 
+- `game.impact` and `game.patches`: new, and so far only in Bun Fight, Last Circle and One More Night
 - `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`; with `solid: true` they are also in the way while they lie still
 - big things that people move: `thing.slide(place, turn)` keeps them out of the walls, and `thing.covers(player)` says who is in the way
@@ -607,6 +610,41 @@ children don't see it.
 
 Give it a few `tags`, best those that other games have: people filter by them. `'prototype'` marks a game
 that is still being tried out. It comes to other servers as a beta, so an admin publishes it there.
+
+### How it feels
+
+- **Three steps for everything big**: one sees it coming, it lands, and something is different afterwards. A giant lifts its arm, the
+  ground shakes, and the wall has a hole. A bakery that has lost falls down, and doesn't just stand there under a banner.
+- **Small, middle, large.** A usual hit gets a spark and a sound. What counts gets `game.impact(place, { size: 2 })`. What decides the match
+  gets slow motion too, `slow: true`, and a look at it for everybody with `player.camera`. When everything shakes, nothing is big.
+- **The end stays open.** Let the last part count more, so that who is behind can still win. The playtest says from when on
+  the winner was ahead for good: after a third of the match is too early.
+- **A reason to go on**: somebody to get back, a best time, one point that was missing. `Last Circle` marks who got you in the round before.
+- **It gets harder or faster**, and one notices: a banner, other music, another light.
+- **Who is out** waits less than half a minute, or has something to do.
+
+### How it looks
+
+- **One thing stands out in each picture**: the fire, the crown, the cake. It has the strongest light or the colour that nothing else has.
+- **People stand out from the ground.** Keep large areas calm and less colourful than who walks on them.
+- **No empty plain.** `game.patches({ size: [80, 60], colors: [...] })` breaks up the ground, with colours close to its own; then low
+  things along the edge, and large ones far behind. Nothing tall between the camera and the players.
+- **Dark places need a light that matters.** Little `ambient`, one warm light, and eyes with `mat: 'glow'`: One More Night does it that way.
+- **The middle belongs to the game.** Texts go to the edge, and a banner is for a moment.
+
+### Look at it
+
+From a copy of the repository bots play, and you get pictures of it, with all texts, on a computer, on a phone and from above:
+
+| | |
+| --- | --- |
+| `npm run look -- games/my-game.ts` | the start, the middle, the biggest moment and the end, all in `data/look/my-game/all.jpg` |
+| `npm run look -- games/my-game.ts --at=20,95` | at these seconds. `--seed=2`, `--seat=1` and `--screens=phone` work as well |
+| `npm run look -- models dog sword person` | models from all sides, on the way, and in somebody's hand. `animals`, `weapons` and `people` are groups |
+| `npm run look -- models --of=games/my-game.ts` | the models that a game makes itself |
+| `npm run playtest -- games/my-game.ts --seeds=12` | twelve matches compared: how long, how close, who wins, and how long nothing happens |
+
+It needs a browser once: `npx playwright-core install chromium`. Ask of each picture: where am I, what do I want, and what is dangerous?
 
 ## Read these
 

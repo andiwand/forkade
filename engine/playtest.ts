@@ -5,9 +5,10 @@ import type { MatchResult } from '../shared/protocol.ts';
 import { BOT_NAMES, randomLook } from '../shared/look.ts';
 import { REALMS } from '../shared/realms.ts';
 import { cleanSettings, readManifest, teamsOf } from './manifest.ts';
-import { Room, dice } from './room.ts';
+import { Room, dice, type RoomOptions } from './room.ts';
 import { Raw } from './view.ts';
 import { ScriptError } from './sandbox.ts';
+import { Teller, told, type Tale } from './tale.ts';
 
 export interface PlaytestReport {
   ok: boolean;
@@ -20,6 +21,8 @@ export interface PlaytestReport {
   story?: string;
   /** The computer was too busy, which says nothing about the game. */
   late?: boolean;
+  /** What the match was like, in numbers. */
+  tale?: Tale;
 }
 
 /** What a lobby finds in game.games while it is tested. */
@@ -32,10 +35,36 @@ const DOORS = Object.entries(REALMS).map(([realm, r], i) => ({
   realm,
 }));
 
-export async function playtest(
-  code: string,
-  o: { seconds?: number; players?: number; settings?: unknown; seed?: number; realMs?: number } = {},
-): Promise<PlaytestReport> {
+export interface TestOptions {
+  seconds?: number;
+  players?: number;
+  settings?: unknown;
+  seed?: number;
+  realMs?: number;
+}
+
+/** A match with bots only. With the same seed it always goes the same way, so one can play it again and look closer. */
+export async function testRoom(code: string, o: TestOptions, on: Pick<RoomOptions, 'send' | 'onEnd' | 'onLog'>) {
+  const { manifest, story, hooks } = await readManifest(code);
+  // In teams of the same size, as the server does it.
+  const teams = Math.max(1, teamsOf(manifest, cleanSettings(manifest, o.settings)).length);
+  const some = Math.ceil((o.players ?? Math.max(4, manifest.players.fill)) / teams) * teams;
+  const n = Math.max(manifest.players.min, Math.min(manifest.players.max, some));
+  const rnd = dice(o.seed ?? 1);
+  const room = await Room.open({
+    code,
+    match: 'test',
+    settings: o.settings,
+    seed: o.seed ?? 1,
+    games: manifest.lobby ? DOORS : [],
+    seats: Array.from({ length: n }, (_, i) => ({ pid: null, name: BOT_NAMES[i % BOT_NAMES.length]!, look: randomLook(rnd) })),
+    ...on,
+  });
+  const seconds = o.seconds ?? (manifest.lobby ? 60 : manifest.duration ? Math.min(600, manifest.duration + 15) : 1200);
+  return { room, manifest, story, hooks, n, seconds };
+}
+
+export async function playtest(code: string, o: TestOptions = {}): Promise<PlaytestReport> {
   const errors = new Map<string, number>();
   const logs: string[] = [];
   const fail = (e: unknown): PlaytestReport => {
@@ -44,24 +73,14 @@ export async function playtest(
   };
   let room: Room | null = null;
   try {
-    const { manifest, story, hooks } = await readManifest(code);
-    // In teams of the same size, as the server does it.
-    const teams = Math.max(1, teamsOf(manifest, cleanSettings(manifest, o.settings)).length);
-    const some = Math.ceil((o.players ?? Math.max(4, manifest.players.fill)) / teams) * teams;
-    const n = Math.max(manifest.players.min, Math.min(manifest.players.max, some));
-    const rnd = dice(o.seed ?? 1);
     let result: MatchResult | null = null;
     let first = 0;
-    room = await Room.open({
-      code,
-      match: 'test',
-      settings: o.settings,
-      seed: o.seed ?? 1,
-      games: manifest.lobby ? DOORS : [],
-      seats: Array.from({ length: n }, (_, i) => ({ pid: null, name: BOT_NAMES[i % BOT_NAMES.length]!, look: randomLook(rnd) })),
+    let teller: Teller | null = null;
+    const test = await testRoom(code, o, {
       send: (_pid, m) => {
-        const size = m instanceof Raw ? m.json.length : 0;
-        if (!first) first = size;
+        if (!(m instanceof Raw)) return;
+        if (!first) first = m.json.length;
+        teller?.hear(m.json);
       },
       onEnd: (r) => (result = r),
       onLog: (kind, t) => {
@@ -69,13 +88,16 @@ export async function playtest(
         else if (logs.length < 40) logs.push(t);
       },
     });
-    room.connect('watcher', 'watcher', randomLook(), {}, true);
-    const seconds = o.seconds ?? (manifest.lobby ? 60 : manifest.duration ? Math.min(600, manifest.duration + 15) : 1200);
+    const { manifest, story, hooks, n, seconds } = test;
+    room = test.room;
+    teller = new Teller(room);
+    room.eyes('watcher', 0);
     const until = performance.now() + (o.realMs ?? 40_000);
     const paths = new Map<string, { x: number; z: number; d: number }>();
     let t = 0;
     while (!result && t < seconds * TICK_HZ && performance.now() < until) {
       room.tick();
+      teller.tick();
       t++;
       if (t % 10 === 0)
         for (const p of room.peek()) {
@@ -86,6 +108,7 @@ export async function playtest(
     }
     const end = result as MatchResult | null;
     const crashed = end?.error;
+    const tale = manifest.lobby ? null : teller.tell(end);
     const list = [...errors].map(([k, v]) => (v > 1 ? v + 'x ' : '') + k);
     const still = [...paths].filter(([, p]) => p.d < 3).map(([k]) => k);
     const rows = end?.rows ?? room.scores();
@@ -106,6 +129,7 @@ export async function playtest(
         (Object.entries(room.counts)
           .map(([k, v]) => k + ' ' + v)
           .join(', ') || 'nothing at all'),
+      ...(tale ? told(tale) : []),
       `Things: ${room.things}. Script: ${(room.scriptMs / Math.max(1, t)).toFixed(2)} ms per tick, worst ${room.worstMs.toFixed(1)} ms (budget 10 ms). First snapshot ${Math.round(first / 1024)} kB.`,
     ];
     if (!hooks.includes('bot')) lines.push('Note: there is no bot() hook, so the engine plays for the bots.');
@@ -114,7 +138,7 @@ export async function playtest(
     if (logs.length) lines.push('Log:', ...logs.map((l) => '  ' + l));
     if (list.length) lines.push('Errors:', ...list.slice(0, 15).map((l) => '  ' + l));
     else lines.push('No errors.');
-    return { ok: !list.length && !crashed, text: lines.join('\n'), errors: list, seconds: t / TICK_HZ, ended: !!end, story };
+    return { ok: !list.length && !crashed, text: lines.join('\n'), errors: list, seconds: t / TICK_HZ, ended: !!end, story, ...(tale ? { tale } : {}) };
   } catch (e) {
     return fail(e);
   } finally {

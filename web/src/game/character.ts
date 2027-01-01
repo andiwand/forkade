@@ -552,6 +552,9 @@ export class Character {
   swing = 0;
   /** 1 when something has just hit it, and the health that it had. */
   private flinch = 0;
+  /** White for a blink, and then not again at once: under fire one would be nothing but white. */
+  private glare = 0;
+  private glared = 0;
   /** A move of the whole body that a game asked for. */
   private move: { what: BodyMove; t: number; secs: number } | null = null;
   private hp: number | null = null;
@@ -834,10 +837,15 @@ export class Character {
     this.swing = Math.max(0, this.swing - dt * (this.axe ? 1 / CHOP_SECS : 3.6));
 
     const hp = a.hp ?? null;
-    if (hp !== null && this.hp !== null && hp < this.hp - 0.01) this.flinch = 1;
+    if (hp !== null && this.hp !== null && hp < this.hp - 0.01) {
+      this.flinch = 1;
+      if (this.glared <= 0) [this.glare, this.glared] = [0.07, 0.4];
+    }
     this.hp = hp;
     this.flinch = Math.max(0, this.flinch - dt * 4);
-    const white = this.flinch > 0.72;
+    this.glare -= dt;
+    this.glared -= dt;
+    const white = this.glare > 0;
     if (white !== this.white) flash(this.body, (this.white = white), this.faceMesh);
     const ouch = down ? 0 : this.flinch ** 2;
 

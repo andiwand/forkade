@@ -16,6 +16,7 @@
     "check": "tsc && tsc -p games && tsc -p engine/script && svelte-check --tsconfig web/tsconfig.json --threshold error",
     "test": "vitest run",
     "playtest": "node --disable-warning=ExperimentalWarning engine/playtest-cli.ts",
+    "look": "node --disable-warning=ExperimentalWarning tools/look.ts",
     "format": "prettier --write ."
   },
   "dependencies": {

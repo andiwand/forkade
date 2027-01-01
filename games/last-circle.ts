@@ -2,6 +2,10 @@
 /** Seconds that supplies come down, and that it takes to open them. */
 const FALLS = 6;
 const OPENS = 1;
+/** Points for a knock-out and for a round, and what it is worth to get back whoever got you. */
+const KNOCK = 2;
+const ROUND = 5;
+const BACK = 3;
 defineGame({
   name: 'Last Circle',
   about:
@@ -16,6 +20,8 @@ defineGame({
        moment in which one can't shoot, so that is where the fight will be.
     4. Who falls leaves the weapon and first aid, so the winner of a fight can go on.
     5. At the end there is no circle left, and no place to hide.
+    6. Whoever got you is marked for you in the next round, and only you see it. Getting them back is worth more.
+    7. The others aim better from round to round, and in the last round everything counts double. So nobody has won before the end.
 
     Tense: go for the supplies, or wait for who does?
     The end: one is left, or one team. Nobody comes back within a round, but a round is short.
@@ -27,8 +33,8 @@ defineGame({
   players: { min: 1, max: 8, fill: 8 },
   modes: ['alone', 'teams'],
   use: [
-    rounds({ count: 3, last: true, slow: true, points: 5 }),
-    credit({ points: 2 }),
+    rounds({ count: 3, last: true, slow: true, points: ROUND }),
+    credit({ points: KNOCK }),
     zone({ from: 27, to: 0, seconds: 85, damage: 9 }),
     loot({ count: 14, area: 25, drop: true, put: true }),
     bounds({ radius: 30 }),
@@ -61,6 +67,14 @@ defineGame({
         PART.rock([0, 7.4, 0], [10.5, 4, 10], '#dd8c58', { turn: [0, 80, 0] }),
       ],
     });
+    // Sand that the wind has sorted, and dry grass.
+    game.patches({ size: [84, 84], colors: ['#eda06a', '#e39259', '#f2ab78', '#dc8a52'], count: 44, wide: [7, 15] });
+    game.model('tuft', {
+      size: [0.7, 0.6, 0.7],
+      parts: [-34, -12, 10, 32].map((a, i) =>
+        PART.cone([a / 130, 0.28, (i % 2) * 0.14 - 0.07], [0.13, 0.62, 0.13], i % 2 ? '#d8b45a' : '#b99a48', { turn: [i * 9 - 14, 0, -a] }),
+      ),
+    });
     game.spawnPoints = V.ring(23, 8, 0.1);
     for (const [x, z, turn] of [
       [-9, -8, 20],
@@ -85,6 +99,7 @@ defineGame({
         PART.box([0, 0.22, 0], [0.1, 0.3, 0.42], '#ff4d5e'),
       ],
     });
+    game.scatter('tuft', 60, { radius: 40, gap: 1.6, solid: false });
     game.scatter('mesa', 13, { radius: 62, inner: 44, gap: 11 });
     game.scatter(['cactus', 'rock', 'spire'], 40, { radius: 44, inner: 31, gap: 2.6 });
   },
@@ -146,13 +161,46 @@ defineGame({
   },
 
   /** Who is out leaves the weapon (that is the kit) and something for the wounds of who won. */
-  onDeath(game, { player }) {
+  onDeath(game, { player, by }) {
     if (!game.live) return;
+    const who = by ?? game.lastHitter(player);
+    game.impact(V.add(player.pos, [0, 0.8, 0]), { size: 1.6, color: '#ffd23f' });
+    if (who && who !== player && !who.mate(player)) {
+      // The kit gives what it is worth in any round.
+      if (this.last(game)) who.score += KNOCK;
+      if (who.data.foe === player) {
+        const more = BACK * (this.last(game) ? 2 : 1);
+        who.score += more;
+        who.data.foe = null;
+        who.banner('Got them back!', { sub: '+' + more, color: '#ffd23f', secs: 1.6 });
+        who.sound('powerup');
+      }
+      player.data.next = who;
+    }
     const at = V.add(player.pos, V.circle(0.9, rand(1), 1));
     game.spawn({ model: 'aidkit', pos: V.at(at, 0.25), bob: 0.12, spin: 0.2, touch: true, solid: false, tag: 'aid' });
   },
 
+  last: (game: Game) => game.round > 1 && game.round === game.rounds,
+  onRoundEnd(game, { winners }) {
+    if (!this.last(game)) return;
+    for (const p of winners) {
+      p.score += ROUND;
+      p.tip('+' + ROUND + ' more for the last round');
+    }
+  },
+
   onRound(game) {
+    if (this.last(game)) {
+      game.banner('The last round', { sub: 'Everything counts double', color: '#ffd23f', secs: 3 });
+      game.sound('bell');
+      game.music({ energy: 1 });
+    }
+    for (const p of game.players) {
+      p.data.foe = p.data.next ?? null;
+      p.data.next = null;
+      if (p.data.foe) p.tip(p.data.foe.name + ' got you. Get them back!');
+    }
     // The last place is somewhere else each time. On the way there the circle never leaves its old one.
     game.state.goal = V.circle(rand(2, 11), rand(1), 1);
     game.clear('supply', 'aid');
@@ -164,6 +212,7 @@ defineGame({
   },
   tick(game) {
     game.zone.at = V.scale(game.state.goal ?? [0, 0, 0], 1 - game.zone.radius / 27);
+    for (const p of game.players) if (!p.isBot) p.point(p.alive && p.data.foe?.alive ? p.data.foe : null, { color: '#ff5d5d' });
   },
   hud: (game, p) => ({
     objective: p.weapon?.damage > 12 && p.ammo !== 0 ? 'Be the last one inside the circle' : 'Find a weapon, and stay inside the circle',
@@ -179,7 +228,11 @@ defineGame({
     const inside = (t) => V.flat(t, at) < radius;
     const foe = p.foes()[0];
     const far = foe ? p.distance(foe) : 99;
-    if (foe && (far < (armed ? 11 : 2.5) || (gun && far < 24 && p.canSee(foe)))) return p.fight(foe, { error: 13, delay: 0.9 });
+    if (foe && (far < (armed ? 11 : 2.5) || (gun && far < 24 && p.canSee(foe)))) {
+      // From round to round they aim better.
+      const k = Math.min(1, (game.round - 1) / 2);
+      return p.fight(foe, { error: 13 - 5 * k, delay: 0.9 - 0.35 * k });
+    }
     p.attack(null);
     const go = (t) => p.goTo(V.flat(p, t) < 2 || t.touch ? t : V.at(t), { run: true, near: 0.3 });
     const aid = p.hp < p.maxHp * 0.6 && p.nearest(game.find('aid').filter(inside));

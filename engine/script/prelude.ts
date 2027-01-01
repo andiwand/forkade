@@ -1166,6 +1166,21 @@ type Aim = { error?: number; delay?: number };
       if (o.sound) game.sound(o.sound, at, o);
     },
     shake: (v = 0.4) => cmd('tell', null, { e: 'shake', v }),
+    /** A blow that one sees, hears and feels, and the more so the nearer one is. */
+    impact(at, o = {}) {
+      const p = vec(at);
+      const size = clamp(num(o.size, 1), 0.3, 5);
+      const floor: Pos = [p[0], (game.floorAt(p[0], p[2]) ?? p[1]) + 0.05, p[2]];
+      game.fx('sparks', p, { size: 0.5 + size * 0.5, color: o.color, sound: o.sound ?? (size < 2 ? 'punch' : 'break'), volume: o.volume });
+      game.fx('ring', floor, { size: 1 + size * 1.6, color: o.color });
+      if (size >= 1.5) game.fx('dust', floor, { size: size * 0.9 });
+      const far = 4 + size * 5;
+      for (const a of game.players) {
+        const k = 1 - V.flat(a, p) / far;
+        if (k > 0) a.shake(Math.min(0.8, 0.12 + 0.2 * size) * k);
+      }
+      if (o.slow) game.slow(0.25, num(o.slow === true ? 0.5 : o.slow, 0.5));
+    },
     /** Flat paint on the front of a thing. */
     sheet(thing) {
       if (!(thing instanceof Thing)) throw new TypeError('sheet: a thing');
@@ -1338,6 +1353,24 @@ type Aim = { error?: number; delay?: number };
         for (let k = 0; k <= long; k += 1.5) along.push(V.lerp(a, to, k / long));
       });
       return along;
+    },
+    /** Lighter and darker places on the ground, so that it isn't one flat colour. */
+    patches(o) {
+      const [w, d] = o.size;
+      const c = vec(o.at ?? [0, 0, 0]);
+      const [from, to] = o.wide ?? [4, 9];
+      const n = num(o.count, 16);
+      // Spread evenly, or they would all lie in one corner.
+      const cols = Math.max(1, Math.round(Math.sqrt((n * w) / d)));
+      const rows = Math.ceil(n / cols);
+      return Array.from({ length: n }, (_, i) => {
+        const wide = rand(from, to);
+        const x = ((i % cols) + rand(0.1, 0.9)) / cols - 0.5;
+        const z = (Math.floor(i / cols) + rand(0.1, 0.9)) / rows - 0.5;
+        // No two of them are as high, or they would flicker.
+        const size = [wide, 0.012 + i * 0.0012, wide * rand(0.5, 0.9)];
+        return game.spawn({ shape: 'cyl', pos: V.add(c, [x * w, 0, z * d]), size, turn: rand(360), color: o.colors[i % o.colors.length], solid: false });
+      });
     },
     /** A wooden fence from one place to another. */
     fence(from, to, o = {}) {

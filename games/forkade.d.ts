@@ -750,6 +750,9 @@ interface Game {
   }): Thing[];
   /** A path on the ground through all the points, with round corners; wide: 2.2. Returns places along it, for `avoid`. */
   path(points: Point[], o?: { color?: Color; wide?: number }): Pos[];
+  /** Lighter and darker places on flat ground of `size` [width, depth], so that it isn't one plain colour. Take colours near the one of the
+   *  ground, and do it before paths and floors. count: 16. wide: from and to how many metres ([4, 9]). */
+  patches(o: { size: [number, number]; colors: Color[]; at?: Point; count?: number; wide?: [number, number] }): Thing[];
   /** A wooden fence from one place to another. It is solid. */
   fence(from: Point, to: Point, o?: { color?: Color }): void;
   /** Models at random places in a circle, not nearer than gap to each other and to avoid, and not inside solid things. */
@@ -842,6 +845,9 @@ interface Game {
    *  something big. ring: a wave on the ground, `size` metres far. sparks: something was hit. */
   fx(name: FxName, at: Place, o?: { color?: Color; size?: number; to?: Point; sound?: SoundName; volume?: number }): void;
   shake(strength?: number): void;
+  /** A blow that matters: sparks, a wave on the ground, dust, a sound, and a shake for who is near. size: 1 is a good hit, 3 the fall of a
+   *  house. slow: so many seconds of slow motion, for everybody, so only for what decides something (true: 0.5). */
+  impact(at: Place, o?: { size?: number; color?: Color; sound?: SoundName; volume?: number; slow?: boolean | number }): void;
   /** Flat paint on the front of a thing, for the eyes only: a canvas, a blackboard, a wall. The front of a box looks to -z at
    *  turn 0, so turn it by 180 when people stand at +z. Take it once for each thing, and keep it. */
   sheet(thing: Thing): Sheet;

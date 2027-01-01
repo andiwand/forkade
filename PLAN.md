@@ -37,6 +37,7 @@
   changes with it
 - Mistakes at their line, a console, and a journal of what went wrong in real matches, for the makers, the admin and Claude
 - One's own weapon strikes, shoots and sounds at the press of the button, whatever the ping; the server still decides what was hit
+- Pictures of games and models without playing by hand, playtests that say how close and how quiet a match was, and a guide to feel and looks
 
 ## Next
 
