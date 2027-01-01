@@ -19,7 +19,7 @@ defineGame({
     Tense: go for the golden apple past the own tail, or keep to the safe way? The own length takes the room away.
     The end: it has no goal and only gets harder, until nobody has a life left. Who is out first watches the other.
     With two, the most points win, so the one who lives longer has not won yet.
-    Never: a worm that turns straight back into itself. An apple that is put onto a worm, or a worm onto an apple or another worm
+    Never: one of two that always gets the cell which both want. A worm that turns straight back into itself. An apple that is put onto a worm, or a worm onto an apple or another worm
     while there is a free row.
   `,
   realm: 'neon',
@@ -93,7 +93,9 @@ defineGame({
     if (game.time < s.next) return;
     s.next = game.time + Math.max(0.085, 0.2 - s.level * 0.014);
     if (!s.gold.hidden && game.time > s.goldEnd) s.gold.hidden = true;
-    for (const p of game.players) if (p.data.lives > 0 && game.time > p.data.wait) this.step(game, p);
+    // By turns the other one is first, or the same one would always win the race for a cell.
+    s.turn = !s.turn;
+    for (const p of s.turn ? game.players : game.players.toReversed()) if (p.data.lives > 0 && game.time > p.data.wait) this.step(game, p);
   },
 
   step(game: Game, p: Player) {

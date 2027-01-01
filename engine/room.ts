@@ -109,6 +109,8 @@ export interface RoomOptions {
   onLog?: (kind: 'log' | 'error', text: string, line: number) => void;
   /** For a workshop: the script can be looked into. trace: and says at each line where it is. */
   lab?: { trace: boolean; births?: boolean };
+  /** For tests: bots get what is on the screen of a person as well. So mistakes in hud() show up, and pictures have it. */
+  huds?: boolean;
 }
 
 export class Room {
@@ -205,6 +207,7 @@ export class Room {
       '__setup',
       JSON.stringify({
         seed,
+        huds: !!this.o.huds,
         settings: this.settings,
         teams: this.teams,
         duration: this.timeLeft,

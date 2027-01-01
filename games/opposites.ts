@@ -50,7 +50,7 @@ defineGame({
   },
   setup(game) {
     const n = game.players.length;
-    const r = 3.4 + n * 0.6;
+    const r = Math.max(4.6, 3 + n * 0.5);
     const s = (game.state = { r, wide: r, next: BEAT, q: 1, ticks: 3, k: 9.8 * (4 / n) ** 0.3, mid: (6 / n) ** 0.4 } as any);
     game.world({ ground: { on: false } });
     game.killY = -9;
@@ -129,7 +129,7 @@ defineGame({
     s.next -= dt;
     const beat = s.late ? LAST : BEAT;
     // The platform gets smaller and smaller.
-    const r = s.wide * lerp(0.72, 1, game.timeLeft! / this.duration);
+    const r = s.wide * lerp(0.62, 1, game.timeLeft! / this.duration);
     if (s.r - r > 0.1) {
       s.r = r;
       s.floor.size = [r * 2, 0.6, r * 2];

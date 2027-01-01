@@ -218,7 +218,8 @@ defineGame({
     3. A quick hit is safe and weak. A smash is strong, and stronger when it is held, but one hardly walks meanwhile, and a hit ends it.
     4. Who flies off can come back: a second jump, and the special, which also lifts in the air. A hit gives the second jump back.
     5. Now and then a star appears. Who gets it has a MEGA special, once, and loses it by going out before.
-    6. At the end each bonk counts double.
+    6. Who is clearly ahead wears a crown, and is worth one point more. So all go for them, and nobody has won early.
+    7. At the end each bonk counts double.
 
     Tense: hold the smash a little longer, or hit now? Follow somebody over the edge, or stay where it is safe?
     The end: the clock. Who is out is back after a moment, without damage, and may take another fighter then.
@@ -253,6 +254,13 @@ defineGame({
   tags: ['prototype', '2D', 'brawl', 'party'],
 
   setup(game) {
+    game.model('bonkcrown', {
+      size: [0.6, 0.36, 0.6],
+      parts: [
+        PART.cyl([0, 0.09, 0], [0.58, 0.18, 0.58], GOLD, { mat: 'metal' }),
+        ...V.ring(0.24, 6).map(([x, , z]) => PART.cone([x, 0.26, z], [0.17, 0.22, 0.17], GOLD, { mat: 'metal' })),
+      ],
+    });
     game.killY = SEA;
     game.world({ water: { on: true, level: SEA + 0.6 }, move: { speed: 6.2, sprint: 7.8, jump: JUMP, gravity: 27 } });
     game.spawnPoints = Array.from({ length: 8 }, (_, i) => [-7.7 + i * 2.2, 0.1, 0]);
@@ -427,6 +435,7 @@ defineGame({
   tick(game, dt) {
     if (!game.playing) return;
     game.state.lift.moveTo([Math.sin(game.time * 0.6) * 4, 5, 0], dt);
+    this.crown(game);
     for (const t of game.find('shot')) this.fly(game, t, dt);
     for (const p of game.alive) {
       const d = p.data;
@@ -448,6 +457,21 @@ defineGame({
       }
       if (Math.abs(x) > OUT || (y > ROOF && p.wait('chased'))) this.out(game, p);
     }
+  },
+  /** For who is ahead by more than one bonk. In teams it is the best of the team that is ahead. */
+  crown(game: Game) {
+    const s = game.state;
+    const sum = (p: Player) => (p.team < 0 ? p.score : game.teamSum(p.team, (o) => o.score));
+    const [a, ...others] = game.players.toSorted((x, y) => sum(y) - sum(x) || y.score - x.score);
+    const next = a && others.find((p) => p.team < 0 || p.team !== a.team);
+    const king = next && sum(a) >= sum(next) + 3 ? a : null;
+    if (king === s.king) return;
+    s.king = king;
+    s.crown?.remove();
+    s.crown = king && game.spawn({ model: 'bonkcrown', bob: 0.06 }).attach(king, [0, 2.15, 0]);
+    if (!king) return;
+    king.tip('You are ahead, and worth one more');
+    game.sound('bell', king);
   },
   leap(game: Game, p: Player) {
     if (!p.data.jumps || p.stunned) return;
@@ -479,7 +503,8 @@ defineGame({
     game.fx('ring', at, { size: 4, color: FIGHTERS[d.f].color });
     const hero = p.wait('chased') ? d.by : null;
     if (game.playing && hero) {
-      hero.gain(game.state.late ? 4 : 2, 'for ' + p.name);
+      const king = p === game.state.king;
+      hero.gain((game.state.late ? 4 : 2) + (king ? 1 : 0), king ? 'for the crown of ' + p.name : 'for ' + p.name);
       hero.sound('coin');
       game.feed(hero.name + ' bonked ' + p.name + ' at ' + d.pct + '%');
     } else if (game.playing) {
@@ -549,7 +574,10 @@ defineGame({
     const [near] = p.foes();
     if (!near) return;
     // Everybody goes for somebody else for a while, so they don't all stand in one heap.
-    if (!d.foe?.alive || p.ready('mood', 5)) d.foe = chance(0.6) ? near : pick(p.foes());
+    if (!d.foe?.alive || p.ready('mood', 5)) {
+      const { king } = game.state;
+      d.foe = king?.alive && king !== p && !p.mate(king) && chance(0.35) ? king : chance(0.6) ? near : pick(p.foes());
+    }
     p.goTo([clamp(d.foe.pos[0], -EDGE + 1, EDGE - 1), Math.max(0, d.foe.pos[1]), 0], { run: true, near: 1.2 });
     if (near.ghost) return;
     const far = Math.abs(near.pos[0] - x);

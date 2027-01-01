@@ -354,7 +354,7 @@ defineGame({
   },
   hud(game, p) {
     const s = game.state;
-    const sign = ([g, who]) => ({ text: SIGNS[g] + who, x: way(g, 58)[0], y: 47 + way(g, 22)[2], size: 3.4, color: '#ffd23f' });
+    const sign = ([g, who]) => ({ text: SIGNS[g] + who, x: way(g, 58)[0], y: g ? 47 + way(g, 22)[2] : 12, size: 3.4, color: '#ffd23f' });
     return {
       objective: p.data.tower ? 'Put it beside a path with arrows' : p.holding ? 'Bring the sack to an empty tower' : 'Carry towers to the arrows',
       lines: ['Wave ' + s.wave + ' of ' + WAVES.length, 'Berries for a new slice: ' + (this.berries(game) - s.fruit)],

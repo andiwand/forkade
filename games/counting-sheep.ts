@@ -59,6 +59,7 @@ defineGame({
 
   setup(game) {
     game.world({ ground: { color: '#86b96a', pattern: 'grass' }, move: { speed: 6.2, sprint: 9.2, jump: 1.1 } });
+    game.patches({ size: [120, 90], colors: ['#92c474', '#7cae62', '#9ccb7a'], count: 46, wide: [7, 15] });
     game.state = { sheep: [], wolf: null };
     const fence = (x, z, w, d) => {
       const long = Math.max(w, d);

@@ -69,3 +69,8 @@ test('who hit somebody last is known in onDeath, also when something else did th
   expect(r.text).toContain('by Biscuit');
   expect(r.tale!.first).toBe(2);
 });
+
+test('a playtest also finds mistakes in what people have on their screen', async () => {
+  const r = await playtest(game(`start(game) { game.after(1, () => game.end()); }, hud: (game, p) => ({ objective: p.data.nothing.here }),`));
+  expect(r.errors.join()).toContain('hud');
+});

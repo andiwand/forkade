@@ -544,7 +544,7 @@ each part is proven.
 
 **Works, but little used.** One game or only a test uses these, so look closely when you do:
 
-- `game.impact` and `game.patches`: new, and so far only in Bun Fight, Last Circle and One More Night
+- `game.impact`: new, and so far only in Bun Fight, Last Circle and One More Night. `game.patches` is also in a few others
 - `anonymous`, NPCs, `paint`, `pose`, `cursor`, `input`, `aim`, `raycast`
 - things that are `loose` or `carry`, with `onThrowHit` and `onThingLand`; with `solid: true` they are also in the way while they lie still
 - big things that people move: `thing.slide(place, turn)` keeps them out of the walls, and `thing.covers(player)` says who is in the way
@@ -630,7 +630,8 @@ that is still being tried out. It comes to other servers as a beta, so an admin 
 - **No empty plain.** `game.patches({ size: [80, 60], colors: [...] })` breaks up the ground, with colours close to its own; then low
   things along the edge, and large ones far behind. Nothing tall between the camera and the players.
 - **Dark places need a light that matters.** Little `ambient`, one warm light, and eyes with `mat: 'glow'`: One More Night does it that way.
-- **The middle belongs to the game.** Texts go to the edge, and a banner is for a moment.
+- **The middle belongs to the game.** Texts go to the edge, and a banner is for a moment. What `hud.draw` has at the top in the middle stays
+  above the banner, and below the buttons of a phone.
 
 ### Look at it
 
@@ -639,7 +640,8 @@ From a copy of the repository bots play, and you get pictures of it, with all te
 | | |
 | --- | --- |
 | `npm run look -- games/my-game.ts` | the start, the middle, the biggest moment and the end, all in `data/look/my-game/all.jpg` |
-| `npm run look -- games/my-game.ts --at=20,95` | at these seconds. `--seed=2`, `--seat=1` and `--screens=phone` work as well |
+| `npm run look -- games/my-game.ts --at=20,95` | at these seconds. `--seed=2`, `--seat=1` and `--screens=phone,upright` work as well |
+| `npm run look -- games/my-game.ts --texts` | whether texts lie over each other when banners come, with pictures of those that do |
 | `npm run look -- models dog sword person` | models from all sides, on the way, and in somebody's hand. `animals`, `weapons` and `people` are groups |
 | `npm run look -- models --of=games/my-game.ts` | the models that a game makes itself |
 | `npm run playtest -- games/my-game.ts --seeds=12` | twelve matches compared: how long, how close, who wins, and how long nothing happens |

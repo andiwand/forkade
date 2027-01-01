@@ -72,6 +72,8 @@ defineGame({
     const n = game.players.length > 6 ? 7 : game.players.length > 4 ? 6 : 5;
     const wide = n * LANE;
     game.world({ ground: { on: true, color: '#86c46a', pattern: 'grass' }, height: 6.5 });
+    for (const k of [-1, 1])
+      game.patches({ size: [70, 24], at: [0, 0, k * (wide / 2 + 19)], colors: ['#94ce76', '#7ab65f', '#a0d680'], count: 18, wide: [5, 11] });
     game.spawn({ pos: [0, 0, 0], size: [LONG + 4, 0.03, wide], color: '#b98556' });
     for (let i = 0; i <= n; i++) game.spawn({ pos: [0, 0, (i - n / 2) * LANE], size: [LONG + 4, 0.06, 0.1], color: WHITE });
     for (const [x, color] of [

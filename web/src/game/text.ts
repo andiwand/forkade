@@ -111,7 +111,8 @@ export class TextSprite {
 
   /** Text stays readable from afar, without covering everything up close. */
   fit(distance: number, scale = 1) {
-    const k = 0.0052 * scale * Math.max(0.75, Math.min(3, distance / 9));
+    // Right in front of the camera it would fill the screen, so there it gets smaller again.
+    const k = 0.0052 * scale * Math.max(Math.min(0.75, distance / 6), Math.min(3, distance / 9));
     this.sprite.scale.set(this.w * k, this.h * k, 1);
   }
 

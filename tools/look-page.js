@@ -120,6 +120,37 @@
       const { calls, triangles } = view.renderer.info.render;
       return { calls, triangles };
     },
+    /** Which texts of the page lie over each other right now. */
+    clashes() {
+      // A banner that is still popping up is larger than it will be.
+      for (const x of document.getAnimations()) if (x.effect?.getComputedTiming().endTime !== Infinity) x.finish();
+      const found = [];
+      const BLOCKS = '.tl, .time, .count, .scores, .feed, .draw, .banner, .tip, .prompt, .bottom, .chat, .bar3 button, .touch button, .eyes';
+      const blocks = [...document.querySelectorAll(BLOCKS)].map((el) => {
+        const lines = [];
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+          if (!n.data.trim() || getComputedStyle(n.parentElement).visibility === 'hidden') continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          // The letters fill only the middle of a line.
+          const edge = el.closest('.right')?.getBoundingClientRect().bottom ?? Infinity;
+          for (const r of range.getClientRects()) {
+            if (r.bottom > edge + 2) found.push(`"${n.data.trim()}" (${el.classList[0]}) and the end of its column`);
+            else lines.push({ text: n.data.trim(), x: r.left, X: r.right, y: r.top + r.height * 0.2, Y: r.bottom - r.height * 0.2 });
+          }
+        }
+        return { name: el.classList[0] ?? el.tagName.toLowerCase(), lines };
+      });
+      blocks.forEach((a, i) => {
+        for (const b of blocks.slice(i + 1)) {
+          const over = (p, q) => Math.min(p.X, q.X) - Math.max(p.x, q.x) > 2 && Math.min(p.Y, q.Y) - Math.max(p.y, q.y) > 1;
+          const p = a.lines.find((l) => b.lines.some((m) => over(l, m)));
+          if (p) found.push(`"${p.text}" (${a.name}) and "${b.lines.find((m) => over(p, m)).text}" (${b.name})`);
+        }
+      });
+      return found;
+    },
     /** Another world, for the next play. */
     anew() {
       first = yaw = null;

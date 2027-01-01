@@ -2,6 +2,7 @@
 //
 //   npm run look -- games/bun-fight.ts              the start, the middle, the biggest moment and the end
 //   npm run look -- games/bun-fight.ts --at=20,95   at these seconds of play
+//   npm run look -- games/bun-fight.ts --texts      whether texts lie over each other when banners come, with pictures of those that do
 //   npm run look -- models dog sword ship           models from all sides, in motion, and in somebody's hand
 //   npm run look -- models --of=games/bun-fight.ts  the models that a game makes itself
 //
@@ -29,6 +30,7 @@ const LEAD = 60;
 const SCREENS = {
   player: { viewport: { width: 1280, height: 720 } },
   phone: { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1.5 },
+  upright: { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1.5 },
   above: { viewport: { width: 1280, height: 720 } },
   model: { viewport: { width: 1280, height: 500 } },
 };
@@ -39,6 +41,7 @@ interface LookPage {
     connected(): boolean;
     say(m: unknown): void;
     play(tape: Tape, lead: number, above: boolean): Promise<{ calls: number; triangles: number }>;
+    clashes(): string[];
     anew(): void;
   };
 }
@@ -128,7 +131,7 @@ async function sheet(browser: Browser, file: string, rows: { title: string; pict
 
 // --- A game ---
 
-async function game(browser: Promise<Browser>, file: string, o: TestOptions, at: number[], seat: number | null, screens: Screen[]) {
+async function game(browser: Promise<Browser>, file: string, o: TestOptions, at: number[], seat: number | null, screens: Screen[], texts: boolean) {
   const code = readFileSync(file, 'utf8');
   const errors = new Set<string>();
   const onLog = (kind: string, t: string) => void (kind === 'error' && errors.add(t));
@@ -136,7 +139,18 @@ async function game(browser: Promise<Browser>, file: string, o: TestOptions, at:
   // First only to know it.
   let end: MatchResult | null = null;
   let teller: Teller | null = null;
-  const scout = await testRoom(code, o, { send: (_, m) => m instanceof Raw && teller?.hear(m.json), onEnd: (r) => (end = r), onLog });
+  const banners = new Map<string, number>();
+  const scout = await testRoom(code, o, {
+    send(_, m) {
+      if (!(m instanceof Raw)) return;
+      teller?.hear(m.json);
+      if (!texts || !m.json.includes('"banner"')) return;
+      for (const e of (JSON.parse(m.json) as { ev?: { e: string; text?: string; sub?: string }[] }).ev ?? [])
+        if (e.e === 'banner') banners.set(`${e.text} ${e.sub ?? ''}`, scout.room.ticks);
+    },
+    onEnd: (r) => (end = r),
+    onLog,
+  });
   teller = new Teller(scout.room);
   scout.room.eyes('scout', seat ?? 0);
   const most = scout.seconds * TICK_HZ;
@@ -156,15 +170,19 @@ async function game(browser: Promise<Browser>, file: string, o: TestOptions, at:
     );
   scout.room.close();
   const long = tale.over - tale.began;
+  // The longest need the most room.
+  const longest = [...banners].sort((a, b) => b[0].length - a[0].length).slice(0, 10);
   const moments = (
-    at.length
-      ? at.map((s): [string, number] => [s + ' s', tale.began + s * TICK_HZ])
-      : ([
-          ['start', tale.began + Math.min(long * 0.1, 4 * TICK_HZ)],
-          ['middle', tale.began + long / 2],
-          ['big moment', tale.peak],
-          ['end', tale.over + (tale.ended ? TICK_HZ : -TICK_HZ)],
-        ] as [string, number][])
+    texts
+      ? [...new Set(longest.map(([, k]) => k + 12))].map((k): [string, number] => [Math.round((k - tale.began) / TICK_HZ) + ' s', k])
+      : at.length
+        ? at.map((s): [string, number] => [s + ' s', tale.began + s * TICK_HZ])
+        : ([
+            ['start', tale.began + Math.min(long * 0.1, 4 * TICK_HZ)],
+            ['middle', tale.began + long / 2],
+            ['big moment', tale.peak],
+            ['end', tale.over + (tale.ended ? TICK_HZ : -TICK_HZ)],
+          ] as [string, number][])
   )
     .map(([name, k]): [string, number] => [name, Math.round(k)])
     .sort((a, b) => a[1] - b[1]);
@@ -182,7 +200,7 @@ async function game(browser: Promise<Browser>, file: string, o: TestOptions, at:
   });
   room.eyes('eyes', star);
   room.connect('above', '', DEFAULT_LOOK, {}, true);
-  const last = moments.at(-1)![1];
+  const last = moments.at(-1)?.[1] ?? 0;
   while (room.ticks < last && !room.finished) {
     yaw = room.peek()[star]?.yaw ?? 0;
     room.tick();
@@ -198,6 +216,7 @@ async function game(browser: Promise<Browser>, file: string, o: TestOptions, at:
   const b = await browser;
   const shots: Record<string, string[]> = {};
   const costs: string[] = [];
+  const clashes = new Map<string, string>();
   await Promise.all(
     screens.map(async (screen) => {
       const page = await open(b, screen, problems);
@@ -212,6 +231,9 @@ async function game(browser: Promise<Browser>, file: string, o: TestOptions, at:
         const cost = await page.evaluate(([t, lead, above]) => window.look.play(t, lead, above), [tape.slice(i, to), LEAD, screen === 'above'] as const);
         if (screen === 'player') costs.push(`${title}: ${cost.calls} draws, ${Math.round(cost.triangles / 1000)}k triangles`);
         i = to;
+        const found = await page.evaluate(() => window.look.clashes());
+        for (const c of found) if (!clashes.has(screen + c)) clashes.set(screen + c, `Texts lie over each other (${screen}, ${title}): ${c}`);
+        if (texts && !found.length) continue;
         const f = join(dir, `${n + 1}-${title.replaceAll(' ', '-')}-${screen}.jpg`);
         await shoot(page, f);
         (shots[title] ??= [])[screens.indexOf(screen)] = f;
@@ -222,13 +244,18 @@ async function game(browser: Promise<Browser>, file: string, o: TestOptions, at:
   const all = join(dir, 'all.jpg');
   const time = (k: number) => Math.round((k - tale.began) / TICK_HZ) + ' s';
   const title = (t: string, k: number) => `${name}: ${t === time(k) ? '' : t + ', '}${time(k)}, ${who}`;
-  await sheet(
-    b,
-    all,
-    moments.filter(([t]) => shots[t]).map(([t, k]) => ({ title: title(t, k), pictures: shots[t]!.filter(Boolean) })),
-    1900,
+  if (Object.keys(shots).length)
+    await sheet(
+      b,
+      all,
+      moments.filter(([t]) => shots[t]).map(([t, k]) => ({ title: title(t, k), pictures: shots[t]!.filter(Boolean) })),
+      1900,
+    );
+  console.log(
+    `${Object.keys(shots).length ? all + '\n' : ''}A match of ${tale.seconds} s with seed ${o.seed ?? 1}, through the eyes of ${who}. ${costs.join('; ')}.`,
   );
-  console.log(`${all}\nA match of ${tale.seconds} s with seed ${o.seed ?? 1}, through the eyes of ${who}. ${costs.join('; ')}.`);
+  for (const c of clashes.values()) console.log(c);
+  if (texts && !clashes.size) console.log(`No texts lie over each other at ${moments.length} banners.`);
   for (const e of [...errors, ...problems]) console.log('Problem: ' + e);
   return !errors.size && !problems.size;
 }
@@ -361,13 +388,14 @@ const { values: v, positionals } = parseArgs({
     seconds: { type: 'string' },
     screens: { type: 'string' },
     settings: { type: 'string' },
+    texts: { type: 'boolean' },
   },
 });
 const [what, ...more] = positionals;
-const screens = (v.screens?.split(',') ?? ['player', 'phone', 'above']) as Screen[];
+const screens = (v.screens?.split(',') ?? (v.texts ? ['player', 'phone', 'upright'] : ['player', 'phone', 'above'])) as Screen[];
 if (!what || screens.some((s) => !(s in SCREENS))) {
   console.error(
-    'usage: npm run look -- <game.ts> [--at=20,95] [--seed=1] [--seat=0] [--players=8] [--seconds=60] [--settings={"rounds":2}] [--screens=player,phone,above]\n' +
+    'usage: npm run look -- <game.ts> [--at=20,95] [--seed=1] [--seat=0] [--players=8] [--seconds=60] [--settings={"rounds":2}] [--screens=player,phone,upright,above] [--texts]\n' +
       '       npm run look -- models [people|animals|weapons|<name> ...] [--of=<game.ts>]',
   );
   process.exit(2);
@@ -391,7 +419,7 @@ try {
   ok =
     what === 'models'
       ? await models(browser, more, v.of)
-      : await game(browser, what, options, v.at?.split(',').map(Number) ?? [], v.seat === undefined ? null : Number(v.seat), screens);
+      : await game(browser, what, options, v.at?.split(',').map(Number) ?? [], v.seat === undefined ? null : Number(v.seat), screens, !!v.texts);
 } finally {
   await (await browser).close();
 }

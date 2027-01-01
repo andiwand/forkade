@@ -155,6 +155,7 @@ defineGame({
   hill(game: Game) {
     const green = '#7fae58';
     game.world({ ground: { color: '#86b05c' } });
+    game.patches({ size: [130, 130], colors: ['#93bc68', '#7aa352', '#9cc471'], count: 60, wide: [8, 17] });
     game.spawn({ shape: 'sphere', pos: [0, HIGH - BALL * 2, 0], size: [BALL * 2, BALL * 2, BALL * 2], color: green });
     const rise = 0.2;
     let r = FOOT + 1;

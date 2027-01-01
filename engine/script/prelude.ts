@@ -92,6 +92,7 @@ type Aim = { error?: number; delay?: number };
 
   // --- Random numbers, the same for the same seed ---
   let seed = 1;
+  let huds = false;
   Math.random = () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -1606,7 +1607,7 @@ type Aim = { error?: number; delay?: number };
 
   /** What the hook hud says that somebody sees, when it has changed. */
   const sight = (p: Player) => {
-    if (p.isBot || p.isNpc || !(has('hud') || kits.some((k) => k.hud))) return;
+    if ((p.isBot && !huds) || p.isNpc || !(has('hud') || kits.some((k) => k.hud))) return;
     const h: Hud = {};
     for (const k of [...kits, def]) {
       const more = k.hud && guard('hud', () => k.hud!(game, p));
@@ -1667,6 +1668,7 @@ type Aim = { error?: number; delay?: number };
   globalThis.__setup = (json) => {
     const o = JSON.parse(json);
     seed = o.seed;
+    huds = !!o.huds;
     game.settings = o.settings;
     game.teams = o.teams;
     game.timeLeft = o.duration;

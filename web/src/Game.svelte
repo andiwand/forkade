@@ -122,13 +122,18 @@
     app.trial ? app.order({ do: 'still', on: !app.labNow?.still }) : app.send({ t: 'pause', on: !app.top.paused || app.top.paused.left !== null });
   const asks = $derived(!app.panel && (locked || pad || touch || !needsLock) ? prompt : null);
   let tipHigh = $state(0);
-  /** A tip stands at the same height, but above what one can use when the two would lie over each other. */
+  let bars = $state<HTMLElement>();
+  let barsHigh = $state(0);
+  /** A tip stands at the same height, but above the bars and what one can use when it would lie over them. */
   const tipUp = $derived.by(() => {
-    if (!asks) return null;
     const { w, h } = room;
+    // The row of choices stands higher while it is large: see .slots.large.
+    const over = bars && barsHigh ? h - bars.offsetTop + 10 + (large ? Math.max(0, 138 - barsHigh) : 0) : 0;
+    const base = over > h * 0.31 ? over : null;
+    if (!asks) return base;
     const { x, y } = asks.at ?? { x: w / 2, y: h * 0.66 };
-    const low = h * 0.69;
-    return Math.abs(x - w / 2) < 400 && y + 24 > low - tipHigh && y - 24 < low ? h - y + 28 : null;
+    const low = h - (base ?? h * 0.31);
+    return Math.abs(x - w / 2) < 400 && y + 24 > low - tipHigh && y - 24 < low ? h - y + 28 : base;
   });
   const toClick = $derived(
     !app.watching &&
@@ -154,9 +159,25 @@
       long = false;
     };
   });
-  /** What a game writes at the top in the middle. On a touch screen all of it moves down together, below the buttons there. */
-  const atTop = (d: { x: number; y: number }) => touch && Math.abs(d.x) < 30 && d.y < 25;
-  const highest = $derived(Math.min(...(app.hud.draw ?? []).filter(atTop).map((d) => d.y)));
+  /** A phone that is held upright has no middle: there the objective and the scores are beside each other, and all else is below them. */
+  const upright = $derived(touch && room.w <= 600 && room.h > room.w);
+  let leftHigh = $state(0);
+  let scoresHigh = $state(0);
+  const columns = $derived(62 + Math.max(leftHigh, scores.length ? scoresHigh : 0) + 6);
+  /** What a game writes at the top in the middle. On a touch screen all of it moves down together, below what is there already. */
+  const isTop = (d: { x: number; y: number }) => Math.abs(d.x) < 30 && d.y < 25;
+  const tops = $derived((app.hud.draw ?? []).filter(isTop));
+  const keep = $derived(upright ? columns : inMatch && app.top.time !== null ? 90 : 60);
+  const highest = $derived(Math.min(...tops.map((d) => d.y)));
+  /** Such drawings are made for a wide screen, so upright they get smaller. */
+  const unit = $derived(upright ? `${Math.min(room.h / 100, room.w / 66)}px` : '1dvh');
+  const down = $derived(touch ? `max(0px, ${keep}px + env(safe-area-inset-top) - ${highest} * ${unit})` : '0px');
+  /** Where that ends. A banner begins below it, so that the two never lie over each other. */
+  const under = $derived.by(() => {
+    if (!tops.length) return upright ? `calc(${columns}px + env(safe-area-inset-top))` : '0px';
+    const low = Math.max(...tops.map((d) => d.y + (d.kind === 'text' ? (d.size ?? 3) * 1.5 : (d.h ?? 0))));
+    return `calc(${low + 1} * ${unit} + ${down})`;
+  });
   /** The keys of the game stay in the corner, but not twice. A touch screen has them on its buttons. */
   const corner = $derived(
     !app.watching && showKeys && inMatch && !intro && !touch && !app.typing
@@ -401,8 +422,8 @@
   {/snippet}
   {#if app.panel}{@render news(true)}{/if}
 
-  <div class="hud" class:away={app.building} inert={!!app.panel || app.building}>
-    <div class="tl">
+  <div class="hud" class:away={app.building} inert={!!app.panel || app.building} style:--under={under}>
+    <div class="tl" bind:clientHeight={leftHigh}>
       {#if inMatch}
         <h3>{app.scene?.title}</h3>
         {#if app.match?.night}<p class="small dim">Game night: {app.match.night.played + 1} of {app.match.night.of}</p>{/if}
@@ -454,9 +475,9 @@
       </div>
     {/if}
 
-    <div class="right">
+    <div class="right" style:--gap={upright && tops.length ? `calc(${under} - ${62 + scoresHigh}px - env(safe-area-inset-top))` : null}>
       {#if scores.length}
-        <div class="scores">
+        <div class="scores" bind:clientHeight={scoresHigh}>
           {#if hasTeams}{#each teams as t, i (i)}<p style:color={t.color}>
                 <b>{t.name}</b><b>{points(scores.filter((s) => s.team === i).reduce((a, s) => a + s.score, 0))}</b>
               </p>{/each}{/if}
@@ -471,13 +492,15 @@
     </div>
 
     {#each app.hud.draw ?? [] as d, i (i)}
+      {@const top = isTop(d)}
+      {@const u = top ? unit : '1dvh'}
       <div
         class="draw {d.kind}"
-        style:left="calc(50% + {d.x}dvh)"
-        style:top={atTop(d) ? `calc(${d.y}dvh + max(0px, 60px + env(safe-area-inset-top) - ${highest}dvh))` : d.y + 'dvh'}
-        style:width={d.w ? d.w + 'dvh' : null}
-        style:height={d.h ? d.h + 'dvh' : null}
-        style:font-size="{d.size ?? 3}dvh"
+        style:left="calc(50% + {d.x} * {u})"
+        style:top={top ? `calc(${d.y} * ${u} + ${down})` : d.y + 'dvh'}
+        style:width={d.w ? `calc(${d.w} * ${u})` : null}
+        style:height={d.h ? `calc(${d.h} * ${u})` : null}
+        style:font-size="calc({d.size ?? 3} * {u})"
         style:color={d.color}
         style:background={d.kind === 'text' ? null : (d.color ?? '#ffffff')}
         style:translate={d.align === 'left' ? '0 0' : d.align === 'right' ? '-100% 0' : '-50% 0'}
@@ -492,14 +515,15 @@
     {#if app.tip}<div class="tip" bind:clientHeight={tipHigh} style:bottom={tipUp === null ? null : tipUp + 'px'}>{app.tip.text}</div>{/if}
     {#if !aside && (inMatch ? needsLock && !app.watching && app.hud.crosshair !== false : app.hud.crosshair)}<div class="cross"></div>{/if}
 
-    {#if asks}
+    <!-- A touch screen has it on its button as well. -->
+    {#if asks && !(touch && app.banner)}
       <div class="prompt" class:free={!asks.at} style:left={asks.at ? asks.at.x + 'px' : null} style:top={asks.at ? asks.at.y + 'px' : null}>
         {#if !touch}<kbd>{keyName({ key: 'E', label: '' }, playing.how, mode)}</kbd>{/if}
         {asks.text}{#if asks.using > 0}<i style:width={asks.using * 100 + '%'}></i>{/if}
       </div>
     {/if}
 
-    {#if !intro}<div class="bottom">
+    {#if !intro}<div class="bottom" bind:this={bars} bind:clientHeight={barsHigh}>
         {#if app.hp && inMatch}<div class="bar health" class:low={app.hp[0] < app.hp[1] * 0.35}>
             <span>Health</span>
             <div><i style:width={Math.max(0, Math.min(1, app.hp[0] / app.hp[1])) * 100 + '%'}></i></div>
@@ -943,7 +967,8 @@
   }
   .banner {
     position: absolute;
-    inset: 19% 0 auto;
+    --at: 19%;
+    inset: max(var(--at), var(--under)) 0 auto;
     margin: auto;
     width: min(900px, 44vw);
     text-align: center;
@@ -1295,7 +1320,14 @@
       font-size: 64px;
     }
     .banner {
-      inset: 24% 0 auto;
+      --at: 24%;
+    }
+    .banner p {
+      font-size: 29px;
+    }
+    /* A banner needs the room of the smaller lines beside it for a moment. */
+    .hud:has(.banner) .tl p.small {
+      visibility: hidden;
     }
     .banner span {
       font-size: 14px;
@@ -1304,6 +1336,13 @@
       display: none;
     }
     .feed p:nth-last-child(n + 4) {
+      display: none;
+    }
+    /* Between the scores and the buttons there is room for one: the newest. */
+    :global(.touch) .right {
+      gap: 6px;
+    }
+    :global(.touch) .right .feed p:nth-last-child(n + 2) {
       display: none;
     }
   }
@@ -1316,8 +1355,25 @@
 
     .count,
     .banner {
-      inset: 27% 0 auto;
+      --at: 27%;
+      inset: max(var(--at), var(--under)) 0 auto;
       width: 92vw;
+    }
+    /* The card at the start stands above the thumbs. */
+    :global(.touch) .count.low {
+      inset: auto 0 calc(268px + env(safe-area-inset-bottom));
+      width: 92vw;
+      max-width: none;
+    }
+    /* The newest is enough, and a banner takes its place for a moment. */
+    :global(.touch) .right .feed {
+      margin-top: var(--gap, 0);
+    }
+    :global(.touch) .right .feed p:nth-last-child(n + 2) {
+      display: none;
+    }
+    :global(.touch) .hud:has(.banner) .right .feed {
+      visibility: hidden;
     }
     .banner p {
       font-size: 30px;

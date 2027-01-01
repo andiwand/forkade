@@ -28,7 +28,7 @@ README.md for what it is, PLAN.md for what comes next.
 `npm run check` (types, also of the games), `npm test`, `npm run build`, `npm run playtest -- games/<name>.ts`,
 `npm run format`. With `--seeds=12` the playtest compares that many matches.
 `npm run look -- games/<name>.ts` takes pictures of a game that bots play, and `npm run look -- models dog sword` of models (`data/look/*/all.jpg`).
-Read the picture: you can't judge a game, a model or a texture that you have not seen. Do it before and after you change how something looks.
+With `--texts` it says which texts lie over each other. Read the picture: you can't judge a game, a model or a texture that you have not seen. Do it before and after you change how something looks.
 Run check and test before you call something done; playtest a game you changed.
 
 ## Rules

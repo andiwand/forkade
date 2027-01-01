@@ -35,7 +35,7 @@ defineGame({
       tile: TILE,
       radius: 16,
       first: (game) => game.settings.melt,
-      every: 0.55,
+      every: 0.42,
       faster: 1,
       mix: 2.5,
       after: 0.7,
@@ -46,7 +46,7 @@ defineGame({
     credit({ points: 2, text: (by, who) => by + ' sent ' + who + ' for a swim', alone: (who) => who + ' went for a swim' }),
   ],
   settings: {
-    melt: { type: 'number', label: 'Seconds until the ice melts', default: 30, min: 10, max: 90, step: 5 },
+    melt: { type: 'number', label: 'Seconds until the ice melts', default: 20, min: 10, max: 90, step: 5 },
     slippery: { type: 'choice', label: 'The ice is', default: 'slippery', options: ['rough', 'slippery', 'polished'] },
   },
   controls: [

@@ -1408,11 +1408,11 @@ defineGame({
     const whole = DAY + NIGHT;
     const x = (t) => (t / whole - 0.5) * 44;
     const now = x(s.night ? DAY + s.t : s.t);
-    const strip = (from, to, color) => ({ kind: 'box', x: x((from + to) / 2), y: 14.4, w: (44 * (to - from)) / whole, h: 1.6, color });
+    const strip = (from, to, color) => ({ kind: 'box', x: x((from + to) / 2), y: 3.4, w: (44 * (to - from)) / whole, h: 1.6, color });
     const news = s.night ? s.t < 8 : s.warned && s.t < DAY - EVENING + 12;
     const marks = (news ? s.sides : []).map((side) => {
       const v = V.dir(SIDES[side]);
-      return { kind: 'text', x: Math.sign(Math.round(v[0] * 9)) * 66, y: 47 + v[2] * 27, size: 3, text: 'Eyes in the ' + side, color: '#ffd23f' };
+      return { kind: 'text', x: Math.sign(Math.round(v[0] * 9)) * 66, y: 45 + v[2] * 17, size: 3, text: 'Eyes in the ' + side, color: '#ffd23f' };
     });
     return {
       objective: d.builds ? PIECES[d.kind].says : texts.find(([is]) => is)[1],
@@ -1445,12 +1445,12 @@ defineGame({
         strip(0, DAY - EVENING, '#ffd76a'),
         strip(DAY - EVENING, DAY, '#f08a4a'),
         strip(DAY, whole, '#34488c'),
-        { kind: 'circle', x: Math.round(now * 2) / 2, y: 13.5, w: 3.4, h: 3.4, color: s.night ? '#e6eeff' : '#fff3c0' },
-        // Below the buttons that a phone has there.
+        { kind: 'circle', x: Math.round(now * 2) / 2, y: 2.5, w: 3.4, h: 3.4, color: s.night ? '#e6eeff' : '#fff3c0' },
+        // At the very top, where no clock is. On a phone all of it moves below the buttons.
         {
           kind: 'text',
           x: 0,
-          y: 18.4,
+          y: 6.4,
           size: 3.6,
           text: [(s.night ? 'Night ' : 'Day ') + s.day, clock(game.time), 'Wood ' + s.wood + (d.load ? ' + ' + d.load : '')].join('  ·  '),
           color: '#fff6e0',

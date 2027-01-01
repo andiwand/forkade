@@ -56,11 +56,12 @@ export async function testRoom(code: string, o: TestOptions, on: Pick<RoomOption
     match: 'test',
     settings: o.settings,
     seed: o.seed ?? 1,
+    huds: true,
     games: manifest.lobby ? DOORS : [],
     seats: Array.from({ length: n }, (_, i) => ({ pid: null, name: BOT_NAMES[i % BOT_NAMES.length]!, look: randomLook(rnd) })),
     ...on,
   });
-  const seconds = o.seconds ?? (manifest.lobby ? 60 : manifest.duration ? Math.min(600, manifest.duration + 15) : 1200);
+  const seconds = o.seconds ?? (manifest.lobby ? 60 : manifest.duration ? Math.min(600, manifest.duration + 30) : 1200);
   return { room, manifest, story, hooks, n, seconds };
 }
 
